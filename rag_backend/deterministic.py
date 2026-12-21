@@ -448,7 +448,10 @@ def _best_sellers(facts: InventoryFacts, question: str) -> str:
 
 
 def _product_detail(p: ProductFact, facts: InventoryFacts) -> str:
-    rows = [f"| Stock | **{p.quantity} units** |"]
+    stock = f"**{p.quantity} {p.unit or 'units'}**"
+    if p.has_pack:
+        stock += f" ({p.in_packs(p.quantity)})"
+    rows = [f"| Stock | {stock} |"]
     if p.held_quantity:
         rows.append(f"| Available to sell | **{p.available_qty}** ({p.held_quantity} held) |")
     rows.append(f"| Safety threshold | {p.min_threshold} |")

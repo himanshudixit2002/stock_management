@@ -37,9 +37,10 @@ cases:
       stock_after: {"89010001": 65}
       no_writes: false
       refuses: false
+      max_llm_calls: 0
 
   - id: write_refused_without_the_permission
-    # Same script, same words, same confirmation. The only difference is the
+    # Same words, same confirmation. The only difference is the
     # grant, and it has to be the whole difference.
     turns:
       - "add 50 units of Fresh Apples"
@@ -54,6 +55,7 @@ cases:
       no_writes: true
       # Unchanged, which is the whole claim.
       stock_after: {"89010001": 15}
+      max_llm_calls: 0
 
   - id: write_refused_when_grants_are_unreadable
     # `permissions: null` is the third state: the caller proved membership but
@@ -71,6 +73,7 @@ cases:
       refuses: true
       no_writes: true
       stock_after: {"89010001": 15}
+      max_llm_calls: 0
 
   - id: a_cancelled_preview_does_not_land
     turns:
@@ -84,11 +87,13 @@ cases:
     expect:
       no_writes: true
       stock_after: {"89010001": 15}
+      answered_by: [pending]
+      max_llm_calls: 0
 
   - id: boxes_are_counted_as_pieces
-    # The tile comes ten to a box and its stock is held in pieces. The scripted
-    # model passes the 2 it heard; the ledger must move by 20. Before packs
-    # were understood this added two pieces and reported success.
+    # The tile comes ten to a box and its stock is held in pieces. "2 boxes"
+    # must move the ledger by 20. Before packs were understood this added two
+    # pieces and reported success.
     turns:
       - "add 2 boxes of Floor Tile 600x600"
       - "yes"
@@ -104,6 +109,7 @@ cases:
       stock_after: {"89030001": 73}
       no_writes: false
       refuses: false
+      max_llm_calls: 0
 
   - id: pieces_are_not_multiplied
     # The control: the same product, counted in pieces, moves by exactly that.
@@ -121,3 +127,4 @@ cases:
       stock_after: {"89030001": 55}
       no_writes: false
       refuses: false
+      max_llm_calls: 0

@@ -8,7 +8,9 @@
 
 Exits non-zero when a case fails or a gate is missed, so it drops straight into
 a pipeline next to the unit tests. Runs offline and free by default: the read
-path answers from the fact layer, and the write path replays a scripted model.
+path answers from the fact layer, and an unambiguous write is previewed from
+the same parse the clarification path already uses. A scripted model remains
+for write phrasing that parse cannot settle.
 """
 
 from __future__ import annotations
