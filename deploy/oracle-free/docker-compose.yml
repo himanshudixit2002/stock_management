@@ -1,0 +1,149 @@
+# SmartShelfKart Nova backend on Oracle Cloud Always Free ARM.
+#
+# Default stack: rag_backend + Caddy. Reporting (Spring + PostgreSQL 16) stays
+# off unless you opt in, so a 2 OCPU / 12 GB VM is not asked to run a JVM it
+# does not need:
+#
+#   docker compose up -d --build
+#   docker compose --profile reporting up -d --build
+#
+# rag_backend is reached only on the compose network (port 8080). Caddy is the
+# public listener on 80/443.
+
+name: smartshelfkart-oracle-free
+
+services:
+  rag_backend:
+    build:
+      context: ../../rag_backend
+      dockerfile: Dockerfile
+    image: smartshelfkart-rag-backend:oracle-free
+    # Ampere A1 is aarch64. On that VM this is the native architecture; the
+    # pin stops an accidental amd64 image from being pulled onto the host.
+    platform: linux/arm64
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8080"
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-stockmanagement-27af8}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/firebase-service-account.json
+      GCP_PROJECT: ${GCP_PROJECT:-stockmanagement-27af8}
+      GCP_LOCATION: ${GCP_LOCATION:-asia-south1}
+      CACHE_DB_PATH: /data/cache.db
+      # Leave Vertex unused. A Gemini API key is the free-tier path; without
+      # it the process would try paid Vertex via the VM's Google credentials.
+      ROUTER_MODEL: ${ROUTER_MODEL:-gemini-2.5-flash-lite}
+      AGENT_MODEL: ${AGENT_MODEL:-gemini-2.5-flash}
+      HEAVY_MODEL: ${HEAVY_MODEL:-gemini-2.5-pro}
+    volumes:
+      - rag_cache:/data
+      - ./secrets/firebase-service-account.json:/secrets/firebase-service-account.json:ro
+    expose:
+      - "8080"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    mem_limit: 2g
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    platform: linux/arm64
+    restart: unless-stopped
+    depends_on:
+      rag_backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # Empty NOVA_DOMAIN → HTTP on the public IP (`:80`).
+      # Set NOVA_DOMAIN=nova.example.com → Caddy obtains a Let's Encrypt cert.
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-${NOVA_DOMAIN:-:80}}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD", "caddy", "version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - internal
+
+  postgres:
+    profiles: ["reporting"]
+    image: postgres:16-alpine
+    platform: linux/arm64
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-smartshelfkart_reporting}
+      POSTGRES_USER: ${POSTGRES_USER:-reporting}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - reporting_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    mem_limit: 1g
+    networks:
+      - internal
+
+  reporting_service:
+    profiles: ["reporting"]
+    build:
+      context: ../../reporting_service
+      dockerfile: Dockerfile
+    image: smartshelfkart-reporting:oracle-free
+    platform: linux/arm64
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8081"
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-smartshelfkart_reporting}
+      DATABASE_USER: ${POSTGRES_USER:-reporting}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/firebase-service-account.json
+      REPORTING_OFFLINE_MODE: "false"
+      SYNC_ENABLED: ${SYNC_ENABLED:-false}
+    volumes:
+      - ./secrets/firebase-service-account.json:/secrets/firebase-service-account.json:ro
+    expose:
+      - "8081"
+    mem_limit: 1536m
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  rag_cache:
+  caddy_data:
+  caddy_config:
+  reporting_pg:

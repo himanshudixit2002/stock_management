@@ -1,0 +1,75 @@
+# Public reverse proxy for the Nova FastAPI backend.
+#
+# CADDY_SITE_ADDRESS is injected by docker-compose:
+#   :80                      HTTP on the VM public IP (no domain yet)
+#   nova.example.com         HTTPS with automatic Let's Encrypt
+#
+# /api/chat/stream is Server-Sent Events. flush_interval -1 disables response
+# buffering so tokens leave the VM as soon as uvicorn writes them.
+
+{$CADDY_SITE_ADDRESS} {
+	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		X-XSS-Protection "0"
+		-Server
+	}
+
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	# Unauthenticated liveness probe. Keep this off the SPA cache path.
+	handle /health {
+		reverse_proxy rag_backend:8080 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 10s
+			}
+		}
+	}
+
+	# Token streaming. Do not buffer, and do not let idle timeouts cut a
+	# long model turn short.
+	@stream path /api/chat/stream
+	handle @stream {
+		reverse_proxy rag_backend:8080 {
+			flush_interval -1
+			transport http {
+				dial_timeout 10s
+				read_timeout 0
+				write_timeout 0
+				response_header_timeout 60s
+			}
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+			header_up Connection {>Connection}
+			header_down X-Accel-Buffering no
+			header_down Cache-Control "no-cache, no-transform"
+			header_down -Server
+		}
+	}
+
+	handle {
+		reverse_proxy rag_backend:8080 {
+			flush_interval -1
+			transport http {
+				dial_timeout 10s
+				read_timeout 300s
+				write_timeout 300s
+				response_header_timeout 120s
+			}
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+			header_down -Server
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

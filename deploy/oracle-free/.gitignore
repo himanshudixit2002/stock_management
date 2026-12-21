@@ -1,0 +1,5 @@
+# Runtime secrets — copy from the examples, never commit.
+.env
+secrets/*
+!secrets/.gitkeep
+*.json

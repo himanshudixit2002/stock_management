@@ -1,0 +1,111 @@
+# Manual deploy of the Nova backend onto the Oracle Always Free VM.
+#
+# This workflow is workflow_dispatch only. Pull-request CI never runs it, so
+# missing SSH secrets cannot turn an unrelated PR red.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   ORACLE_HOST     public IP or DNS name of the VM
+#   ORACLE_USER     SSH user (usually ubuntu)
+#   ORACLE_SSH_KEY  private key that can log in as that user
+#
+# The VM must already have been bootstrapped (deploy/oracle-free/README.md).
+
+name: Deploy Oracle Always Free
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-oracle-free
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: SSH deploy rag_backend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required secrets
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER }}
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+        run: |
+          missing=0
+          for name in ORACLE_HOST ORACLE_USER ORACLE_SSH_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret ${name} is not set."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add ORACLE_HOST, ORACLE_USER and ORACLE_SSH_KEY, then re-run this workflow."
+            exit 1
+          fi
+
+      - name: Pull main, rebuild rag_backend, verify /health
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER }}
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$ORACLE_SSH_KEY" > ~/.ssh/oracle_deploy
+          chmod 600 ~/.ssh/oracle_deploy
+          ssh-keyscan -T 15 -H "$ORACLE_HOST" >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/oracle_deploy \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "${ORACLE_USER}@${ORACLE_HOST}" \
+            'bash -s' << 'REMOTE'
+          set -euo pipefail
+          APP_DIR=/opt/smartshelfkart
+          COMPOSE_DIR="$APP_DIR/deploy/oracle-free"
+
+          if [ ! -d "$APP_DIR/.git" ]; then
+            echo "error: $APP_DIR is not a git checkout. Run bootstrap-vm.sh first." >&2
+            exit 1
+          fi
+          if [ ! -f "$COMPOSE_DIR/.env" ]; then
+            echo "error: $COMPOSE_DIR/.env is missing." >&2
+            exit 1
+          fi
+          if [ ! -f "$COMPOSE_DIR/secrets/firebase-service-account.json" ]; then
+            echo "error: Firebase service account JSON is missing." >&2
+            exit 1
+          fi
+
+          cd "$APP_DIR"
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+
+          cd "$COMPOSE_DIR"
+          docker compose up -d --build rag_backend caddy
+
+          echo "Waiting for /health"
+          ok=0
+          for i in $(seq 1 40); do
+            if curl -fsS --max-time 5 http://127.0.0.1/health >/dev/null 2>&1 \
+              || curl -fsSk --max-time 5 https://127.0.0.1/health >/dev/null 2>&1; then
+              ok=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$ok" -ne 1 ]; then
+            docker compose ps
+            docker compose logs --tail=80 rag_backend caddy
+            echo "error: /health did not become ready" >&2
+            exit 1
+          fi
+          curl -fsS --max-time 5 http://127.0.0.1/health 2>/dev/null \
+            || curl -fsSk --max-time 5 https://127.0.0.1/health
+          echo
+          echo "Deploy complete."
+          REMOTE
