@@ -28,13 +28,19 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: npm
-    directory: /functions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: npm
+    directory: /test/rules
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
       firebase:
-        patterns: ["firebase*"]
+        patterns: ["firebase*", "@firebase*"]
 
   - package-ecosystem: maven
     directory: /reporting_service

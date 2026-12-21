@@ -1,0 +1,12 @@
+# Practical CI lint for the agent backend.
+#
+# The tree is not style-clean: most files still use `Dict`/`Optional`, catch
+# broad exceptions, and import after `load_dotenv()`. Turning those into a gate
+# would rewrite the service in one unreviewable commit. This config therefore
+# fails only on pyflakes findings and syntax errors — unused imports, undefined
+# names, unused locals, and files that do not parse.
+target-version = "py312"
+src = ["."]
+
+[lint]
+select = ["E9", "F"]

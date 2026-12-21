@@ -12,7 +12,7 @@ import testkit  # sets OFFLINE_MODE
 import deterministic
 import llm as llm_factory
 import suggestions
-from facts import derive_batch_fact, fact_store
+from facts import fact_store
 from graph import rag_pipeline
 from memory import resolve_pronoun, session_memory
 from pending import pending_actions, preview_edit_quantity

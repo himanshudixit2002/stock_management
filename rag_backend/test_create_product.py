@@ -9,7 +9,6 @@ rather than a confident guess.
 import sys
 
 import testkit
-from facts import InventoryFacts, derive_product_fact, fact_store
 from nodes import _vet_new_product
 
 _failures = []

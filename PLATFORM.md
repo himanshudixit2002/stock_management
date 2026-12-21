@@ -233,17 +233,20 @@ If those two ever disagree, a query has started depending on a dialect.
 
 ## 6. CI — `.github/workflows/ci.yml`
 
-Seven jobs, none of which need a secret to be useful.
+Ten jobs, none of which need a secret to be useful.
 
 | Job | Gate |
 |---|---|
-| `flutter` | `flutter analyze`, 781 tests, coverage artifact |
-| `backend` | 20 test files, **both** conventions in this repo |
+| `flutter` | format on changed Dart files, `flutter analyze`, tests, coverage floor |
+| `flutter-web` | `flutter build web --release` smoke check |
+| `web` | source HTML/JS syntax, marketing-site build, SEO/meta, calculator JS, internal links |
+| `backend` | `ruff` pyflakes/syntax, then 20+ test files, **both** conventions |
 | `evals` | 100% pass rate and ≥70% deterministic coverage |
 | `contract` | schema and generated client are current |
-| `reporting` | 35 JVM tests, run twice: H2, then real PostgreSQL |
-| `security` | `pip-audit`, `npm audit`, gitleaks |
-| `image` | Docker build + Trivy scan → GitHub code scanning |
+| `reporting` | JVM tests, run twice: H2, then real PostgreSQL |
+| `rules` | Firestore emulator tests with `npm ci` and pinned `firebase-tools` |
+| `security` | blocking `pip-audit`, root `npm audit`, gitleaks |
+| `image` | both container images build; Trivy scans agent **and** reporting |
 
 Two details that are not boilerplate:
 
@@ -307,6 +310,6 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-`dart format` is deliberately not part of any gate. This repo is not
-formatter-clean, and making it one would rewrite most of the tree in a single
-unreviewable commit.
+Full-tree `dart format` is still not a gate: most of `lib/` and `test/` are
+not formatter-clean, and rewriting them would hide every real review. CI does
+fail if a Dart file changed in the pull request is not formatted.

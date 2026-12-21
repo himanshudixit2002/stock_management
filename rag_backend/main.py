@@ -18,13 +18,12 @@ change anywhere rotates the key and stale answers become unreachable.
 import asyncio
 import voice
 import json
-import os
 import re
 from typing import Any, Dict, List, Optional, Set
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
@@ -34,7 +33,6 @@ load_dotenv()
 import auth
 import bill_ocr
 import bills
-import deterministic
 import llm as llm_factory
 import telemetry
 import writes

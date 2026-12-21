@@ -14,7 +14,6 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, ".")
 
-import deterministic
 from facts import InventoryFacts, derive_product_fact
 from graph import rag_pipeline
 from inventory_db import db_instance

@@ -34,10 +34,10 @@ switching, join codes) so tightening the rules cannot silently break sign-in.
 Needs a JDK 21+ (the emulator refuses older ones):
 
 ```bash
-cd test/rules && npm install
+cd test/rules && npm ci
 JAVA_HOME=/opt/homebrew/opt/openjdk PATH="/opt/homebrew/opt/openjdk/bin:$PATH" \
-  firebase emulators:exec --only firestore --project rules-test \
-  "node firestore_rules_test.mjs"
+  npx firebase emulators:exec --only firestore --project rules-test \
+    "node firestore_rules_test.mjs"
 ```
 
 Two gotchas that cost time before:

@@ -9,8 +9,8 @@
     "needs. Here the app is the site: it is served at /, seo/build.mjs never runs,",
     "and every path falls through to the SPA.",
     "",
-    "`functions` is absent on purpose — functions/index.js is a documented no-op,",
-    "and deploying it would put this project on the Blaze plan for nothing."
+    "`functions` is absent on purpose — this repo has no Cloud Functions tree,",
+    "and deploying one would put this project on the Blaze plan for nothing."
   ],
   "firestore": {
     "//": "Same rules and indexes as the other project. They are tenant-agnostic; they gate on companies/{id}/members/{uid}, not on a project.",
