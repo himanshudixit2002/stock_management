@@ -52,6 +52,7 @@ MIN_HISTORY_COVERAGE = float(os.environ.get("MIN_HISTORY_COVERAGE", "0.05"))
 
 _OUT_TYPES = {"stock_out", "damage"}
 _IN_TYPES = {"stock_in"}
+MAX_INVOICES = int(os.environ.get("FACTS_MAX_INVOICES", "5000"))
 
 
 def _now() -> datetime:
@@ -90,6 +91,71 @@ def _to_dt(value: Any) -> Optional[datetime]:
             except ValueError:
                 return None
     return None
+
+
+def _optional_cost(value: Any) -> Optional[float]:
+    """Historical unit cost. Missing stays None — never coerced to 0."""
+    if value is None or value is True or value is False:
+        return None
+    if isinstance(value, (int, float)):
+        cost = float(value)
+        return 0.0 if cost < 0 else cost
+    if isinstance(value, str) and value.strip():
+        try:
+            cost = float(value.strip())
+        except ValueError:
+            return None
+        return 0.0 if cost < 0 else cost
+    return None
+
+
+def realized_margin_from_invoices(invoices: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Gross margin from sales invoice lines that froze cost at sale.
+
+    Lines with no ``unitCostAtSale`` are excluded. A recorded 0 is kept, because
+    a genuine zero-cost line is not the same fact as an unknown historical cost.
+    """
+    revenue = 0.0
+    cost = 0.0
+    included = 0
+    excluded = 0
+    for doc in invoices:
+        kind = _text(doc.get("invoiceType"), "sales")
+        status = _text(doc.get("status"), "sent")
+        if kind not in ("", "sales") or status in ("draft", "cancelled"):
+            continue
+        for item in doc.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            qty = _int(item.get("quantity"))
+            if qty <= 0:
+                continue
+            frozen = _optional_cost(item.get("unitCostAtSale"))
+            if frozen is None:
+                excluded += 1
+                continue
+            unit_price = _num(item.get("unitPrice"))
+            discount = min(100.0, max(0.0, _num(item.get("discountPercent"))))
+            sell = unit_price * (1.0 - discount / 100.0) * qty
+            revenue += sell
+            cost += frozen * qty
+            included += 1
+    profit = revenue - cost
+    return {
+        "realized_revenue": round(revenue, 2),
+        "realized_cogs": round(cost, 2),
+        "realized_margin": round(profit, 2),
+        "realized_margin_pct": round((profit / revenue) * 100, 1) if revenue else 0.0,
+        "realized_margin_lines": included,
+        "realized_margin_excluded_legacy_lines": excluded,
+        "realized_margin_note": (
+            f"{excluded} older sale line(s) have no cost recorded at the time of "
+            "sale and are left out of realized margin. A missing cost is unknown, "
+            "not zero."
+            if excluded
+            else ""
+        ),
+    }
 
 
 def _num(value: Any, default: float = 0.0) -> float:
@@ -342,6 +408,9 @@ class InventoryFacts:
     categories: List[Dict[str, str]] = field(default_factory=list)
     configured_locations: List[str] = field(default_factory=list)
 
+    # Realized sales margin from invoice lines that froze cost at sale.
+    sales_margin: Dict[str, Any] = field(default_factory=dict)
+
     _by_id: Dict[str, ProductFact] = field(default_factory=dict, repr=False)
     _by_barcode: Dict[str, ProductFact] = field(default_factory=dict, repr=False)
 
@@ -546,6 +615,7 @@ class InventoryFacts:
             "expiring_soon_count": len(self.expiring_soon()),
             "expired_batch_count": len(self.expired_batches()),
             "margin_anomaly_count": len(self.margin_anomalies),
+            **(self.sales_margin or realized_margin_from_invoices([])),
         }
 
     def summary_line(self) -> str:
@@ -555,6 +625,18 @@ class InventoryFacts:
             f"{s['out_of_stock_count']} out, {s['reorder_count']} below reorder point. "
             f"Retail value {s['total_inventory_value']:,.2f}, cost basis {s['total_cost_value']:,.2f}."
         )
+        if s.get("realized_margin_lines"):
+            line += (
+                f" Realized margin {s['realized_margin']:,.2f} "
+                f"({s['realized_margin_pct']}%) on {s['realized_margin_lines']} sale lines "
+                f"with cost frozen at sale."
+            )
+        excluded = int(s.get("realized_margin_excluded_legacy_lines") or 0)
+        if excluded:
+            line += (
+                f" {excluded} older sale lines have unknown historical cost and are "
+                f"excluded from realized margin (unknown is not zero)."
+            )
         if s["history_is_reliable"]:
             line += f" {s['dead_stock_count']} dead stock (no sales in {self.window_days}d)."
         else:
@@ -778,6 +860,22 @@ def _load_transactions(
     return grouped
 
 
+def _load_sales_invoices(client, company_id: str) -> List[Dict[str, Any]]:
+    docs = (
+        client.collection("companies")
+        .document(company_id)
+        .collection("invoices")
+        .limit(MAX_INVOICES)
+        .stream()
+    )
+    out = []
+    for doc in docs:
+        data = doc.to_dict() or {}
+        data["id"] = doc.id
+        out.append(data)
+    return out
+
+
 def _load_categories(client, company_id: str) -> List[Dict[str, str]]:
     docs = (
         client.collection("companies")
@@ -911,18 +1009,20 @@ class FactStore:
         categories: List[Dict[str, str]] = []
         configured_locations: List[str] = []
         raw_batches: List[Dict[str, Any]] = []
+        invoices: List[Dict[str, Any]] = []
 
         offline = os.environ.get("OFFLINE_MODE") == "1"
 
         if client is not None and not offline:
             since = now - timedelta(days=self.window_days)
-            with ThreadPoolExecutor(max_workers=6) as pool:
+            with ThreadPoolExecutor(max_workers=7) as pool:
                 f_products = pool.submit(_load_products, client, company_id)
                 f_tx = pool.submit(_load_transactions, client, company_id, since)
                 f_vendors = pool.submit(_load_vendors, client, company_id)
                 f_cats = pool.submit(_load_categories, client, company_id)
                 f_locs = pool.submit(_load_locations, client, company_id)
                 f_batches = pool.submit(_load_batches, client, company_id)
+                f_invoices = pool.submit(_load_sales_invoices, client, company_id)
                 try:
                     raw_products = f_products.result()
                 except Exception as exc:
@@ -947,6 +1047,10 @@ class FactStore:
                     raw_batches = f_batches.result()
                 except Exception as exc:
                     warnings.append(f"batch load failed: {exc}")
+                try:
+                    invoices = f_invoices.result()
+                except Exception as exc:
+                    warnings.append(f"invoice load failed: {exc}")
 
         # The local JSON store is a development convenience only. Silently
         # falling back to it in production is what let one tenant be shown
@@ -982,6 +1086,7 @@ class FactStore:
             warnings=warnings,
             categories=categories,
             configured_locations=configured_locations,
+            sales_margin=realized_margin_from_invoices(invoices),
         )
         for warning in warnings:
             print(f"[FactStore:{company_id}] {warning}")

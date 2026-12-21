@@ -159,6 +159,10 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
     }
 
     final avgMargin = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0.0;
+    final legacyExcluded = stockProvider.recentTransactions.where((t) {
+      if (t.type != TransactionType.stockOut) return false;
+      return t.unitCostAtSale == null;
+    }).length;
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
@@ -278,6 +282,15 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                   ),
                 ],
               ),
+              if (legacyExcluded > 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '$legacyExcluded older stock-out${legacyExcluded == 1 ? '' : 's'} '
+                  'had no cost recorded at sale, so ${legacyExcluded == 1 ? 'it is' : 'they are'} '
+                  'left out of revenue and margin.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+                ),
+              ],
               const SizedBox(height: 14),
 
               filteredRows.isEmpty

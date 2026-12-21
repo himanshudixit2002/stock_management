@@ -243,11 +243,16 @@ class SalesOrderProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final shortId = order.id.length >= 6 ? order.id.substring(0, 6) : order.id;
+      // addSalesOrder freezes cost onto the stored lines. Re-read so the
+      // outbound ledger rows written below carry that snapshot even if the
+      // caller still holds the pre-write model.
+      final stored = await db.getSalesOrderById(order.id);
+      final source = stored ?? order;
       // Saved after every line, as purchase-order cancellation does: the
       // order was only updated once every line's stock had gone out, so a
       // failure on a later line left the earlier ones dispatched in stock but
       // not on the order, and a retry took their stock out again.
-      var working = order;
+      var working = source;
       var anyDispatched = false;
 
       for (final entry in dispatchByItemIndex.entries) {
@@ -290,6 +295,8 @@ class SalesOrderProvider extends ChangeNotifier {
               sourceType: 'sales_order',
               sourceId: order.id,
               reason: 'SO #$shortId hold consumed',
+              unitCostAtSale: item.unitCostAtSale,
+              snapshotLiveCost: item.unitCostAtSale != null,
             );
             remainingQty -= consumed;
           }
@@ -303,6 +310,8 @@ class SalesOrderProvider extends ChangeNotifier {
               userId: userId,
               userName: userName,
               reason: 'SO #$shortId',
+              unitCostAtSale: item.unitCostAtSale,
+              snapshotLiveCost: item.unitCostAtSale != null,
             );
             remainingQty = 0;
           }
@@ -417,9 +426,10 @@ class SalesOrderProvider extends ChangeNotifier {
       // Each line is zeroed as its stock goes back, so a failure partway leaves
       // the order consistent with what happened and a retry resumes instead of
       // restoring the earlier lines twice.
-      var working = order;
-      if (order.status == SOStatus.dispatched ||
-          order.status == SOStatus.delivered) {
+      final stored = await _databaseService.getSalesOrderById(order.id);
+      var working = stored ?? order;
+      if (working.status == SOStatus.dispatched ||
+          working.status == SOStatus.delivered) {
         for (var i = 0; i < working.items.length; i++) {
           final item = working.items[i];
           // Units already returned by the customer are back on the shelf
@@ -438,6 +448,7 @@ class SalesOrderProvider extends ChangeNotifier {
             userName: userName,
             reason: 'Cancelled SO #${order.id.substring(0, 6)}',
             documentDate: order.createdAt,
+            unitCostAtSale: item.unitCostAtSale,
           );
 
           final lines = List.of(working.items);

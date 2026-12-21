@@ -97,12 +97,14 @@ void main() {
     int quantity = 10,
     double price = 100,
     double discount = 0,
+    double? costAtSale = 60,
   }) => InvoiceItem(
     productId: productId,
     productName: 'Widget',
     quantity: quantity,
     unitPrice: price,
     discountPercent: discount,
+    unitCostAtSale: costAtSale,
   );
 
   group('plan selection', () {
@@ -161,13 +163,31 @@ void main() {
       expect(base, 900);
     });
 
-    test('margin subtracts the product cost', () {
+    test('margin subtracts the cost frozen at sale, not today\'s product cost', () {
       final base = CommissionCalculator.baseFor(
-        invoice: invoice(items: [line()]),
+        invoice: invoice(items: [line(costAtSale: 60)]),
+        basis: CommissionBasis.margin,
+        productsById: {'p1': product(cost: 90)},
+      );
+      expect(base, 400);
+    });
+
+    test('legacy lines without cost-at-sale are left out of margin', () {
+      final base = CommissionCalculator.baseFor(
+        invoice: invoice(items: [line(costAtSale: null)]),
         basis: CommissionBasis.margin,
         productsById: {'p1': product(cost: 60)},
       );
-      expect(base, 400);
+      expect(base, 0);
+    });
+
+    test('a genuine zero cost at sale is included in margin', () {
+      final base = CommissionCalculator.baseFor(
+        invoice: invoice(items: [line(costAtSale: 0)]),
+        basis: CommissionBasis.margin,
+        productsById: {'p1': product(cost: 60)},
+      );
+      expect(base, 1000);
     });
 
     test('a whole-invoice discount is spread across the lines', () {
@@ -181,13 +201,13 @@ void main() {
       expect(base, 900);
     });
 
-    test('a deleted product contributes its full revenue as margin', () {
+    test('a deleted product still uses the cost frozen on the invoice line', () {
       final base = CommissionCalculator.baseFor(
-        invoice: invoice(items: [line()]),
+        invoice: invoice(items: [line(costAtSale: 60)]),
         basis: CommissionBasis.margin,
         productsById: const {},
       );
-      expect(base, 1000);
+      expect(base, 400);
     });
   });
 

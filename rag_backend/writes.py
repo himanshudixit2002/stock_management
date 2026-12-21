@@ -136,6 +136,11 @@ def _transaction_payload(
         "date": now,
         "vendorId": vendor_id or product.vendor_id or "",
         "vendorName": vendor_name or product.vendor_name or "",
+        **(
+            {"unitCostAtSale": float(product.cost_price)}
+            if tx_type in ("stock_out", "damage")
+            else {}
+        ),
     }
 
 

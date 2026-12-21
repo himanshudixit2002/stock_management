@@ -214,6 +214,7 @@ class ReturnProvider extends ChangeNotifier {
             userId: userId,
             userName: userName,
             reason: ref,
+            unitCostAtSale: await _sourceCostForReturn(db, actualReturn, item),
           );
           // ...then unsellable goods are written straight off again, rather
           // than silently rejoining sellable stock. An unset condition keeps
@@ -328,17 +329,29 @@ class ReturnProvider extends ChangeNotifier {
       if (invoice == null || invoice.isCancelled || invoice.isDraft) return 0;
 
       final priceByProduct = <String, double>{};
+      final costByProduct = <String, double?>{};
       for (final line in invoice.items) {
         if (line.quantity <= 0) continue;
         // Per unit, after the line's own discount — what this customer paid.
         priceByProduct[line.productId] = line.lineTaxable / line.quantity;
+        costByProduct[line.productId] = line.unitCostAtSale;
       }
 
       var amount = 0.0;
+      final creditItems = <InvoiceItem>[];
       for (final item in returnModel.items) {
         final unit = priceByProduct[item.productId];
         if (unit == null || unit <= 0) continue;
         amount += unit * item.quantity;
+        creditItems.add(
+          InvoiceItem(
+            productId: item.productId,
+            productName: item.productName,
+            quantity: item.quantity,
+            unitPrice: unit,
+            unitCostAtSale: costByProduct[item.productId],
+          ),
+        );
       }
       amount = (amount * 100).roundToDouble() / 100;
       if (amount <= 0) return 0;
@@ -362,6 +375,7 @@ class ReturnProvider extends ChangeNotifier {
           customerPhone: invoice.customerPhone,
           customerAddress: invoice.customerAddress,
           status: InvoiceStatus.sent,
+          items: creditItems,
           subtotal: amount,
           grandTotal: amount,
           amountDue: 0,
@@ -382,6 +396,31 @@ class ReturnProvider extends ChangeNotifier {
           'Issue it manually from the invoice.';
       return 0;
     }
+  }
+
+  /// Original sale cost for a returned product, from the linked sales order
+  /// or its invoice. Null when the source never recorded cost-at-sale.
+  Future<double?> _sourceCostForReturn(
+    DatabaseService db,
+    ReturnModel returnModel,
+    ReturnItem item,
+  ) async {
+    if (returnModel.relatedOrderId.isEmpty) return null;
+    final so = await db.getSalesOrderById(returnModel.relatedOrderId);
+    if (so != null) {
+      for (final line in so.items) {
+        if (line.productId == item.productId) return line.unitCostAtSale;
+      }
+      if (so.invoiceId.isNotEmpty) {
+        final invoice = await db.getInvoiceById(so.invoiceId);
+        if (invoice != null) {
+          for (final line in invoice.items) {
+            if (line.productId == item.productId) return line.unitCostAtSale;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   /// Conditions that mean returned goods must not rejoin sellable stock.

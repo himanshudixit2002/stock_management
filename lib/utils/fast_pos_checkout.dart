@@ -86,6 +86,7 @@ FastPosCheckoutPayload buildFastPosInvoice({
           location: entry.location,
           hsnCode: entry.product.hsnCode,
           costPrice: entry.product.costPrice,
+          unitCostAtSale: entry.product.costPrice,
         ),
       )
       .toList();

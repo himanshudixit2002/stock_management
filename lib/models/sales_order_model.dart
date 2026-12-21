@@ -13,6 +13,10 @@ class SOItem {
   final int returnedQuantity;
   final double unitPrice;
 
+  /// Product cost frozen when this line was written. Null on legacy orders
+  /// recorded before cost-at-sale existed — unknown, not ₹0.
+  final double? unitCostAtSale;
+
   SOItem({
     required this.productId,
     this.productName = '',
@@ -20,6 +24,7 @@ class SOItem {
     this.dispatchedQuantity = 0,
     this.returnedQuantity = 0,
     this.unitPrice = 0,
+    this.unitCostAtSale,
   });
 
   factory SOItem.fromMap(Map<String, dynamic> map) {
@@ -30,6 +35,7 @@ class SOItem {
       dispatchedQuantity: safeInt(map['dispatchedQuantity']),
       returnedQuantity: safeInt(map['returnedQuantity']),
       unitPrice: safeDouble(map['unitPrice']),
+      unitCostAtSale: _unitCostAtSaleFromMap(map),
     );
   }
 
@@ -40,6 +46,7 @@ class SOItem {
     'dispatchedQuantity': dispatchedQuantity,
     'returnedQuantity': returnedQuantity,
     'unitPrice': unitPrice,
+    if (unitCostAtSale != null) 'unitCostAtSale': unitCostAtSale,
   };
 
   /// Units of this line still awaiting dispatch (never negative).
@@ -55,6 +62,7 @@ class SOItem {
     int? dispatchedQuantity,
     int? returnedQuantity,
     double? unitPrice,
+    double? unitCostAtSale,
   }) {
     return SOItem(
       productId: productId ?? this.productId,
@@ -63,8 +71,18 @@ class SOItem {
       dispatchedQuantity: dispatchedQuantity ?? this.dispatchedQuantity,
       returnedQuantity: returnedQuantity ?? this.returnedQuantity,
       unitPrice: unitPrice ?? this.unitPrice,
+      unitCostAtSale: unitCostAtSale ?? this.unitCostAtSale,
     );
   }
+}
+
+double? _unitCostAtSaleFromMap(Map<String, dynamic> map) {
+  if (!map.containsKey('unitCostAtSale') || map['unitCostAtSale'] == null) {
+    return null;
+  }
+  final parsed = safeNullableDouble(map['unitCostAtSale']);
+  if (parsed == null) return null;
+  return parsed < 0 ? 0 : parsed;
 }
 
 class SalesOrderModel {

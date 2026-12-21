@@ -404,6 +404,7 @@ class ReportAnalyticsService {
         'stockOutQty': 0.0,
         'damageQty': 0.0,
         'damageVal': 0.0,
+        'legacyExcluded': 0.0,
       });
 
       final row = groupData[key]!;
@@ -413,8 +414,17 @@ class ReportAnalyticsService {
 
       if (tx.type == TransactionType.stockOut) {
         row['stockOutQty'] = row['stockOutQty']! + tx.quantity;
-        row['salesRevenue'] = row['salesRevenue']! + (tx.quantity * (price > 0 ? price : cost));
-        row['cost'] = row['cost']! + (tx.quantity * cost);
+        // Margin uses the cost frozen on the ledger row. Legacy rows with no
+        // snapshot are counted as units out but left out of revenue/cost so a
+        // missing cost is not treated as ₹0.
+        if (tx.unitCostAtSale != null) {
+          final frozen = tx.unitCostAtSale!;
+          row['salesRevenue'] =
+              row['salesRevenue']! + (tx.quantity * (price > 0 ? price : frozen));
+          row['cost'] = row['cost']! + (tx.quantity * frozen);
+        } else {
+          row['legacyExcluded'] = (row['legacyExcluded'] ?? 0) + 1;
+        }
       } else if (tx.type == TransactionType.stockIn) {
         row['stockInQty'] = row['stockInQty']! + tx.quantity;
       } else if (tx.type == TransactionType.damage) {
