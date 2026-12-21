@@ -28,6 +28,7 @@ class AppRoutes {
   static const String productDetail = '/products/detail';
   static const String categories = '/categories';
   static const String stockIn = '/stock/in';
+  static const String billReview = '/stock/bill-review';
   static const String stockOut = '/stock/out';
   static const String stockTransfer = '/stock/transfer';
   static const String damageReport = '/stock/damage';

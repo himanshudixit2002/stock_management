@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional, Set
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
@@ -32,6 +32,8 @@ from pydantic import BaseModel
 load_dotenv()
 
 import auth
+import bill_ocr
+import bills
 import deterministic
 import llm as llm_factory
 import telemetry
@@ -912,6 +914,196 @@ async def process_voice_command_endpoint(
     fact_store.bump(company_id)
     answer_cache.clear(company_id)
     return result
+
+
+# ---------------------------------------------------------------------------
+# Supplier bill OCR — scan is read-only; commit writes only after confirm
+# ---------------------------------------------------------------------------
+
+class BillScanRequest(BaseModel):
+    file_base64: str
+    mime_type: Optional[str] = "image/jpeg"
+    filename: Optional[str] = None
+
+
+class BillCandidateModel(BaseModel):
+    product_id: str
+    barcode: str = ""
+    name: str
+    current_stock: int = 0
+    unit: str = "pcs"
+    cost_price: float = 0.0
+    score: float = 0.0
+    location: str = ""
+
+
+class BillNewItemModel(BaseModel):
+    name: str
+    qty: float = 0
+    unit: str = "pcs"
+    buy_rate: float = 0.0
+
+
+class BillScanLineModel(BaseModel):
+    line_id: str
+    raw_name: str
+    qty: float = 0
+    unit: str = "pcs"
+    buy_rate: float = 0.0
+    confidence: float = 0.0
+    qty_confidence: float = 0.0
+    rate_confidence: float = 0.0
+    low_confidence_qty: bool = False
+    low_confidence_rate: bool = False
+    status: str
+    matched_product: Optional[BillCandidateModel] = None
+    candidates: List[BillCandidateModel] = []
+    new_item: Optional[BillNewItemModel] = None
+    before_stock: Optional[int] = None
+    after_stock: Optional[int] = None
+    checked: bool = True
+
+
+class BillScanResponse(BaseModel):
+    supplier_name: str = ""
+    bill_number: str = ""
+    bill_date: str = ""
+    total_amount: float = 0.0
+    line_count: int = 0
+    lines: List[BillScanLineModel] = []
+    mime_type: str = ""
+    wrote: bool = False
+
+
+class BillCommitLine(BaseModel):
+    line_id: Optional[str] = None
+    checked: bool = True
+    status: str = "matched"
+    product_id: Optional[str] = None
+    barcode: Optional[str] = None
+    create_new: bool = False
+    name: Optional[str] = None
+    raw_name: Optional[str] = None
+    qty: float = 0
+    unit: str = "pcs"
+    buy_rate: float = 0.0
+    location: Optional[str] = None
+
+
+class BillCommitRequest(BaseModel):
+    supplier_name: Optional[str] = ""
+    bill_number: Optional[str] = ""
+    bill_date: Optional[str] = ""
+    lines: List[BillCommitLine]
+
+
+class BillCommitResultLine(BaseModel):
+    kind: str
+    product_id: Optional[str] = None
+    product_name: Optional[str] = None
+    barcode: Optional[str] = None
+    old_stock: Optional[int] = None
+    new_stock: Optional[int] = None
+    quantity: Optional[int] = None
+    buy_rate: Optional[float] = None
+    cost_price: Optional[float] = None
+
+
+class BillCommitResponse(BaseModel):
+    success: bool
+    added: int = 0
+    supplier_name: str = ""
+    bill_number: str = ""
+    results: List[BillCommitResultLine] = []
+    message: str = ""
+    error: Optional[str] = None
+
+
+def _ocr_http(exc: bill_ocr.BillOcrError) -> HTTPException:
+    return HTTPException(
+        status_code=exc.status_code,
+        detail={"error": exc.code, "message": exc.message},
+    )
+
+
+async def _read_bill_upload(request: Request) -> tuple:
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        upload = form.get("file") or form.get("bill")
+        if upload is None:
+            raise HTTPException(
+                status_code=400,
+                detail={"error": "empty_file", "message": "Attach a photo or PDF of the bill."},
+            )
+        data = await upload.read()
+        mime = getattr(upload, "content_type", None) or str(form.get("mime_type") or "")
+        filename = getattr(upload, "filename", None) or str(form.get("filename") or "")
+        return data, mime, filename
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "invalid_body", "message": "Send a photo or PDF as base64 or multipart."},
+        )
+    if not isinstance(body, dict):
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "invalid_body", "message": "Send a photo or PDF as base64 or multipart."},
+        )
+    raw = body.get("file_base64") or body.get("image_base64") or body.get("data")
+    data = bill_ocr.decode_base64_payload(str(raw or ""))
+    return data, str(body.get("mime_type") or ""), str(body.get("filename") or "")
+
+
+@app.post("/api/bills/scan", response_model=BillScanResponse)
+async def scan_supplier_bill(
+    request: Request,
+    principal: auth.Principal = Depends(auth.verified_principal_rate_limited),
+):
+    """Read a supplier bill and match lines. Never writes stock."""
+    try:
+        data, mime, filename = await _read_bill_upload(request)
+        result = await asyncio.to_thread(
+            bills.scan_bill, principal.company_id, data, mime, filename
+        )
+    except bill_ocr.BillOcrError as exc:
+        raise _ocr_http(exc)
+    return BillScanResponse(**result)
+
+
+@app.post("/api/bills/commit", response_model=BillCommitResponse)
+async def commit_supplier_bill(
+    request: BillCommitRequest,
+    principal: auth.Principal = Depends(auth.verified_principal_rate_limited),
+    company_id: str = Depends(auth.require_permission("canStockIn")),
+):
+    """Write confirmed bill lines to the ledger. Scan never calls this."""
+    if principal.company_id != company_id:
+        raise HTTPException(
+            status_code=403,
+            detail={"error": "not_a_member", "message": "You do not have access to this workspace."},
+        )
+    payload = request.model_dump()
+    outcome = await asyncio.to_thread(
+        bills.commit_bill,
+        company_id,
+        payload,
+        can_add_products=principal.has("canAddProducts"),
+    )
+    if not outcome.get("success"):
+        status = 403 if outcome.get("error") == "permission_denied" else 400
+        raise HTTPException(
+            status_code=status,
+            detail={
+                "error": outcome.get("error") or "commit_failed",
+                "message": outcome.get("message") or "Could not add this bill to stock.",
+            },
+        )
+    answer_cache.clear(company_id)
+    return BillCommitResponse(**outcome)
 
 
 # ---------------------------------------------------------------------------

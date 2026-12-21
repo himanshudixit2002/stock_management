@@ -16,6 +16,7 @@ import '../../services/rag_api_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../bills/bill_scan_flow.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_empty_state.dart';
 import 'widgets/chat_markdown.dart';
@@ -631,6 +632,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     onSend: _send,
                     onStop: _stop,
                     isGenerating: _isGenerating,
+                    onScanBill: () => BillScanFlow.start(context),
                   ),
                 ),
               ],

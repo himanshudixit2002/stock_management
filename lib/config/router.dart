@@ -19,6 +19,8 @@ import '../screens/products/product_detail_screen.dart';
 import '../screens/products/product_list_screen.dart';
 import '../screens/categories/category_screen.dart' deferred as categories_scr;
 import '../screens/stock/stock_in_screen.dart';
+import '../screens/bills/bill_review_screen.dart';
+import '../models/bill_scan_model.dart';
 import '../screens/stock/stock_out_screen.dart';
 import '../screens/stock/damage_report_screen.dart' deferred as stock_damage;
 import '../screens/stock/stock_transfer_screen.dart' deferred as stock_transfer;
@@ -351,6 +353,20 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Stock --
     AppRoutes.stockIn => _slideRoute(settings, 
       StockInScreen(product: settings.arguments as ProductModel?),
+    ),
+    AppRoutes.billReview => _slideRoute(
+      settings,
+      BillReviewScreen(
+        scan: settings.arguments is BillScanResult
+            ? settings.arguments as BillScanResult
+            : BillScanResult(
+                supplierName: '',
+                billNumber: '',
+                billDate: '',
+                totalAmount: 0,
+                lines: const [],
+              ),
+      ),
     ),
     AppRoutes.stockOut => _slideRoute(settings, 
       StockOutScreen(

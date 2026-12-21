@@ -10,6 +10,495 @@
 //
 // ignore_for_file: type=lint
 
+/// `BillCandidateModel` from the API contract.
+class BillCandidateModel {
+  final String barcode;
+  final double costPrice;
+  final int currentStock;
+  final String location;
+  final String name;
+  final String productId;
+  final double score;
+  final String unit;
+
+  const BillCandidateModel({
+    this.barcode = "",
+    this.costPrice = 0.0,
+    this.currentStock = 0,
+    this.location = "",
+    required this.name,
+    required this.productId,
+    this.score = 0.0,
+    this.unit = "pcs",
+  });
+
+  factory BillCandidateModel.fromJson(Map<String, dynamic> json) => BillCandidateModel(
+        barcode: json['barcode'] as String? ?? "",
+        costPrice: (json['cost_price'] as num?)?.toDouble() ?? 0.0,
+        currentStock: json['current_stock'] as int? ?? 0,
+        location: json['location'] as String? ?? "",
+        name: json['name'] as String,
+        productId: json['product_id'] as String,
+        score: (json['score'] as num?)?.toDouble() ?? 0.0,
+        unit: json['unit'] as String? ?? "pcs",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'barcode': barcode,
+        'cost_price': costPrice,
+        'current_stock': currentStock,
+        'location': location,
+        'name': name,
+        'product_id': productId,
+        'score': score,
+        'unit': unit,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'barcode',
+    'cost_price',
+    'current_stock',
+    'location',
+    'name',
+    'product_id',
+    'score',
+    'unit',
+  ];
+}
+
+/// `BillCommitLine` from the API contract.
+class BillCommitLine {
+  final String? barcode;
+  final double buyRate;
+  final bool checked;
+  final bool createNew;
+  final String? lineId;
+  final String? location;
+  final String? name;
+  final String? productId;
+  final double qty;
+  final String? rawName;
+  final String status;
+  final String unit;
+
+  const BillCommitLine({
+    this.barcode,
+    this.buyRate = 0.0,
+    this.checked = true,
+    this.createNew = false,
+    this.lineId,
+    this.location,
+    this.name,
+    this.productId,
+    this.qty = 0,
+    this.rawName,
+    this.status = "matched",
+    this.unit = "pcs",
+  });
+
+  factory BillCommitLine.fromJson(Map<String, dynamic> json) => BillCommitLine(
+        barcode: json['barcode'] as String?,
+        buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0.0,
+        checked: json['checked'] as bool? ?? true,
+        createNew: json['create_new'] as bool? ?? false,
+        lineId: json['line_id'] as String?,
+        location: json['location'] as String?,
+        name: json['name'] as String?,
+        productId: json['product_id'] as String?,
+        qty: (json['qty'] as num?)?.toDouble() ?? 0,
+        rawName: json['raw_name'] as String?,
+        status: json['status'] as String? ?? "matched",
+        unit: json['unit'] as String? ?? "pcs",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'barcode': barcode,
+        'buy_rate': buyRate,
+        'checked': checked,
+        'create_new': createNew,
+        'line_id': lineId,
+        'location': location,
+        'name': name,
+        'product_id': productId,
+        'qty': qty,
+        'raw_name': rawName,
+        'status': status,
+        'unit': unit,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'barcode',
+    'buy_rate',
+    'checked',
+    'create_new',
+    'line_id',
+    'location',
+    'name',
+    'product_id',
+    'qty',
+    'raw_name',
+    'status',
+    'unit',
+  ];
+}
+
+/// `BillCommitRequest` from the API contract.
+class BillCommitRequest {
+  final String billDate;
+  final String billNumber;
+  final List<BillCommitLine> lines;
+  final String supplierName;
+
+  const BillCommitRequest({
+    this.billDate = "",
+    this.billNumber = "",
+    required this.lines,
+    this.supplierName = "",
+  });
+
+  factory BillCommitRequest.fromJson(Map<String, dynamic> json) => BillCommitRequest(
+        billDate: json['bill_date'] as String? ?? "",
+        billNumber: json['bill_number'] as String? ?? "",
+        lines: (json['lines'] as List<dynamic>?)?.map((dynamic e) => BillCommitLine.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+        supplierName: json['supplier_name'] as String? ?? "",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'bill_date': billDate,
+        'bill_number': billNumber,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'supplier_name': supplierName,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'bill_date',
+    'bill_number',
+    'lines',
+    'supplier_name',
+  ];
+}
+
+/// `BillCommitResponse` from the API contract.
+class BillCommitResponse {
+  final int added;
+  final String billNumber;
+  final String? error;
+  final String message;
+  final List<BillCommitResultLine> results;
+  final bool success;
+  final String supplierName;
+
+  const BillCommitResponse({
+    this.added = 0,
+    this.billNumber = "",
+    this.error,
+    this.message = "",
+    this.results = const [],
+    required this.success,
+    this.supplierName = "",
+  });
+
+  factory BillCommitResponse.fromJson(Map<String, dynamic> json) => BillCommitResponse(
+        added: json['added'] as int? ?? 0,
+        billNumber: json['bill_number'] as String? ?? "",
+        error: json['error'] as String?,
+        message: json['message'] as String? ?? "",
+        results: (json['results'] as List<dynamic>?)?.map((dynamic e) => BillCommitResultLine.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+        success: json['success'] as bool,
+        supplierName: json['supplier_name'] as String? ?? "",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'added': added,
+        'bill_number': billNumber,
+        'error': error,
+        'message': message,
+        'results': results.map((e) => e.toJson()).toList(),
+        'success': success,
+        'supplier_name': supplierName,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'added',
+    'bill_number',
+    'error',
+    'message',
+    'results',
+    'success',
+    'supplier_name',
+  ];
+}
+
+/// `BillCommitResultLine` from the API contract.
+class BillCommitResultLine {
+  final String? barcode;
+  final double? buyRate;
+  final double? costPrice;
+  final String kind;
+  final int? newStock;
+  final int? oldStock;
+  final String? productId;
+  final String? productName;
+  final int? quantity;
+
+  const BillCommitResultLine({
+    this.barcode,
+    this.buyRate,
+    this.costPrice,
+    required this.kind,
+    this.newStock,
+    this.oldStock,
+    this.productId,
+    this.productName,
+    this.quantity,
+  });
+
+  factory BillCommitResultLine.fromJson(Map<String, dynamic> json) => BillCommitResultLine(
+        barcode: json['barcode'] as String?,
+        buyRate: (json['buy_rate'] as num?)?.toDouble(),
+        costPrice: (json['cost_price'] as num?)?.toDouble(),
+        kind: json['kind'] as String,
+        newStock: json['new_stock'] as int?,
+        oldStock: json['old_stock'] as int?,
+        productId: json['product_id'] as String?,
+        productName: json['product_name'] as String?,
+        quantity: json['quantity'] as int?,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'barcode': barcode,
+        'buy_rate': buyRate,
+        'cost_price': costPrice,
+        'kind': kind,
+        'new_stock': newStock,
+        'old_stock': oldStock,
+        'product_id': productId,
+        'product_name': productName,
+        'quantity': quantity,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'barcode',
+    'buy_rate',
+    'cost_price',
+    'kind',
+    'new_stock',
+    'old_stock',
+    'product_id',
+    'product_name',
+    'quantity',
+  ];
+}
+
+/// `BillNewItemModel` from the API contract.
+class BillNewItemModel {
+  final double buyRate;
+  final String name;
+  final double qty;
+  final String unit;
+
+  const BillNewItemModel({
+    this.buyRate = 0.0,
+    required this.name,
+    this.qty = 0,
+    this.unit = "pcs",
+  });
+
+  factory BillNewItemModel.fromJson(Map<String, dynamic> json) => BillNewItemModel(
+        buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0.0,
+        name: json['name'] as String,
+        qty: (json['qty'] as num?)?.toDouble() ?? 0,
+        unit: json['unit'] as String? ?? "pcs",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'buy_rate': buyRate,
+        'name': name,
+        'qty': qty,
+        'unit': unit,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'buy_rate',
+    'name',
+    'qty',
+    'unit',
+  ];
+}
+
+/// `BillScanLineModel` from the API contract.
+class BillScanLineModel {
+  final int? afterStock;
+  final int? beforeStock;
+  final double buyRate;
+  final List<BillCandidateModel> candidates;
+  final bool checked;
+  final double confidence;
+  final String lineId;
+  final bool lowConfidenceQty;
+  final bool lowConfidenceRate;
+  final BillCandidateModel? matchedProduct;
+  final BillNewItemModel? newItem;
+  final double qty;
+  final double qtyConfidence;
+  final double rateConfidence;
+  final String rawName;
+  final String status;
+  final String unit;
+
+  const BillScanLineModel({
+    this.afterStock,
+    this.beforeStock,
+    this.buyRate = 0.0,
+    this.candidates = const [],
+    this.checked = true,
+    this.confidence = 0.0,
+    required this.lineId,
+    this.lowConfidenceQty = false,
+    this.lowConfidenceRate = false,
+    this.matchedProduct,
+    this.newItem,
+    this.qty = 0,
+    this.qtyConfidence = 0.0,
+    this.rateConfidence = 0.0,
+    required this.rawName,
+    required this.status,
+    this.unit = "pcs",
+  });
+
+  factory BillScanLineModel.fromJson(Map<String, dynamic> json) => BillScanLineModel(
+        afterStock: json['after_stock'] as int?,
+        beforeStock: json['before_stock'] as int?,
+        buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0.0,
+        candidates: (json['candidates'] as List<dynamic>?)?.map((dynamic e) => BillCandidateModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+        checked: json['checked'] as bool? ?? true,
+        confidence: (json['confidence'] as num?)?.toDouble() ?? 0.0,
+        lineId: json['line_id'] as String,
+        lowConfidenceQty: json['low_confidence_qty'] as bool? ?? false,
+        lowConfidenceRate: json['low_confidence_rate'] as bool? ?? false,
+        matchedProduct: json['matched_product'] == null ? null : BillCandidateModel.fromJson(Map<String, dynamic>.from(json['matched_product'] as Map)),
+        newItem: json['new_item'] == null ? null : BillNewItemModel.fromJson(Map<String, dynamic>.from(json['new_item'] as Map)),
+        qty: (json['qty'] as num?)?.toDouble() ?? 0,
+        qtyConfidence: (json['qty_confidence'] as num?)?.toDouble() ?? 0.0,
+        rateConfidence: (json['rate_confidence'] as num?)?.toDouble() ?? 0.0,
+        rawName: json['raw_name'] as String,
+        status: json['status'] as String,
+        unit: json['unit'] as String? ?? "pcs",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'after_stock': afterStock,
+        'before_stock': beforeStock,
+        'buy_rate': buyRate,
+        'candidates': candidates.map((e) => e.toJson()).toList(),
+        'checked': checked,
+        'confidence': confidence,
+        'line_id': lineId,
+        'low_confidence_qty': lowConfidenceQty,
+        'low_confidence_rate': lowConfidenceRate,
+        'matched_product': matchedProduct?.toJson(),
+        'new_item': newItem?.toJson(),
+        'qty': qty,
+        'qty_confidence': qtyConfidence,
+        'rate_confidence': rateConfidence,
+        'raw_name': rawName,
+        'status': status,
+        'unit': unit,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'after_stock',
+    'before_stock',
+    'buy_rate',
+    'candidates',
+    'checked',
+    'confidence',
+    'line_id',
+    'low_confidence_qty',
+    'low_confidence_rate',
+    'matched_product',
+    'new_item',
+    'qty',
+    'qty_confidence',
+    'rate_confidence',
+    'raw_name',
+    'status',
+    'unit',
+  ];
+}
+
+/// `BillScanResponse` from the API contract.
+class BillScanResponse {
+  final String billDate;
+  final String billNumber;
+  final int lineCount;
+  final List<BillScanLineModel> lines;
+  final String mimeType;
+  final String supplierName;
+  final double totalAmount;
+  final bool wrote;
+
+  const BillScanResponse({
+    this.billDate = "",
+    this.billNumber = "",
+    this.lineCount = 0,
+    this.lines = const [],
+    this.mimeType = "",
+    this.supplierName = "",
+    this.totalAmount = 0.0,
+    this.wrote = false,
+  });
+
+  factory BillScanResponse.fromJson(Map<String, dynamic> json) => BillScanResponse(
+        billDate: json['bill_date'] as String? ?? "",
+        billNumber: json['bill_number'] as String? ?? "",
+        lineCount: json['line_count'] as int? ?? 0,
+        lines: (json['lines'] as List<dynamic>?)?.map((dynamic e) => BillScanLineModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+        mimeType: json['mime_type'] as String? ?? "",
+        supplierName: json['supplier_name'] as String? ?? "",
+        totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
+        wrote: json['wrote'] as bool? ?? false,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'bill_date': billDate,
+        'bill_number': billNumber,
+        'line_count': lineCount,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'mime_type': mimeType,
+        'supplier_name': supplierName,
+        'total_amount': totalAmount,
+        'wrote': wrote,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'bill_date',
+    'bill_number',
+    'line_count',
+    'lines',
+    'mime_type',
+    'supplier_name',
+    'total_amount',
+    'wrote',
+  ];
+}
+
 /// `ChatMessage` from the API contract.
 class ChatMessage {
   final String content;

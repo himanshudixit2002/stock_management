@@ -25,6 +25,7 @@ class ChatComposer extends StatefulWidget {
     required this.isGenerating,
     this.onMicPressed,
     this.isListening = false,
+    this.onScanBill,
   });
 
   final TextEditingController controller;
@@ -33,6 +34,7 @@ class ChatComposer extends StatefulWidget {
   final bool isGenerating;
   final VoidCallback? onMicPressed;
   final bool isListening;
+  final VoidCallback? onScanBill;
 
   @override
   State<ChatComposer> createState() => _ChatComposerState();
@@ -102,6 +104,16 @@ class _ChatComposerState extends State<ChatComposer> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          if (widget.onScanBill != null)
+            IconButton(
+              tooltip: 'Scan Supplier Bill',
+              onPressed: widget.isGenerating ? null : widget.onScanBill,
+              icon: Icon(
+                Icons.document_scanner_outlined,
+                size: 21,
+                color: AppTheme.textTer(context),
+              ),
+            ),
           if (widget.onMicPressed != null)
             IconButton(
               tooltip: widget.isListening ? 'Stop listening' : 'Speak',

@@ -80,6 +80,7 @@ WRITE_PATHS = {
     "/api/agent/visual_audit",
     "/api/agent/voice_command",
     "/api/swarm/approve_po",
+    "/api/bills/commit",
 }
 for r in main.app.routes:
     if not isinstance(r, APIRoute) or r.path not in WRITE_PATHS:
