@@ -17,6 +17,8 @@ import '../../providers/settings_provider.dart';
 import '../../services/billing_pdf_service.dart';
 import '../../services/escpos_receipt_service.dart';
 import '../../services/file_helper.dart' as file_helper;
+import '../../utils/invoice_print_format.dart';
+import '../../widgets/invoice_print_format_sheet.dart';
 import '../../services/gst_compliance_service.dart';
 import '../../services/integrations_payload_service.dart';
 import '../../utils/dialogs.dart';
@@ -130,243 +132,258 @@ class InvoiceDetailScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              invoice.invoiceNumber,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (invoice.partyName.isNotEmpty)
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Text(
-                invoice.partyName,
+                invoice.invoiceNumber,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  color: Theme.of(
-                    context,
-                  ).appBarTheme.foregroundColor?.withValues(alpha: 0.85),
-                ),
               ),
+              if (invoice.partyName.isNotEmpty)
+                Text(
+                  invoice.partyName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: Theme.of(
+                      context,
+                    ).appBarTheme.foregroundColor?.withValues(alpha: 0.85),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.print_outlined),
+              tooltip: 'Print Invoice',
+              onPressed: () => _handleAction(context, 'print', invoice, bs),
+            ),
+            IconButton(
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              tooltip: 'Share PDF',
+              onPressed: () => _handleAction(context, 'share', invoice, bs),
+            ),
+            IconButton(
+              icon: const Icon(Icons.chat_rounded),
+              tooltip: 'Share on WhatsApp',
+              onPressed: () =>
+                  shareInvoiceOnWhatsApp(context, invoice, settings: bs),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Invoice actions',
+              onSelected: (v) => _handleAction(context, v, invoice, bs),
+              itemBuilder: (_) => [
+                if (invoice.isDraft && canEdit)
+                  const PopupMenuItem(
+                    value: 'send',
+                    child: Text('Mark as Sent'),
+                  ),
+                // isCreditNote matters here: a credit note is money owed *back*,
+                // and its grandTotal is positive, so without this check it looked
+                // like an unpaid document and offered to take a payment against
+                // it — landing a phantom receipt in the ledger, filed as "paid
+                // out" because a credit note is not a sales invoice.
+                if (!invoice.isPaid &&
+                    !invoice.isCancelled &&
+                    !invoice.isCreditNote &&
+                    !invoice.isDebitNote &&
+                    !invoice.isNonTaxDocument &&
+                    canRecordPayments)
+                  const PopupMenuItem(
+                    value: 'payment',
+                    child: Text('Record Payment'),
+                  ),
+                const PopupMenuItem(
+                  value: 'print',
+                  child: Text('Print Invoice'),
+                ),
+                const PopupMenuItem(
+                  value: 'receipt',
+                  child: Text('Print Receipt (80mm)'),
+                ),
+                const PopupMenuItem(
+                  value: 'receipt_58',
+                  child: Text('Print Receipt (58mm)'),
+                ),
+                const PopupMenuItem(
+                  value: 'receipt_text_58',
+                  child: Text('Share Receipt Text (58mm)'),
+                ),
+                const PopupMenuItem(
+                  value: 'receipt_text_80',
+                  child: Text('Share Receipt Text (80mm)'),
+                ),
+                const PopupMenuItem(
+                  value: 'escpos_58',
+                  child: Text('Export ESC/POS (58mm)'),
+                ),
+                const PopupMenuItem(
+                  value: 'escpos_80',
+                  child: Text('Export ESC/POS (80mm)'),
+                ),
+                const PopupMenuItem(value: 'share', child: Text('Share PDF')),
+                const PopupMenuItem(
+                  value: 'whatsapp',
+                  child: Text('Share on WhatsApp'),
+                ),
+                if (invoice.outstanding > 0 &&
+                    !invoice.isVendorSide &&
+                    !invoice.isCreditNote &&
+                    !invoice.isNonTaxDocument)
+                  const PopupMenuItem(
+                    value: 'whatsapp_remind',
+                    child: Text('WhatsApp Reminder'),
+                  ),
+                if ((invoice.isDeliveryChallan || invoice.isProforma) &&
+                    canCreate)
+                  const PopupMenuItem(
+                    value: 'convert_to_invoice',
+                    child: Text('Convert to Tax Invoice'),
+                  ),
+                if (canEdit && !invoice.isNonTaxDocument)
+                  const PopupMenuItem(
+                    value: 'gst_compliance',
+                    child: Text('E-Invoice / E-Way Bill'),
+                  ),
+                if (!invoice.isVendorSide && !invoice.isCreditNote) ...[
+                  if (invoice.outstanding > 0 && !invoice.isNonTaxDocument)
+                    const PopupMenuItem(
+                      value: 'export_razorpay',
+                      child: Text('Export Razorpay Link JSON'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'export_shiprocket',
+                    child: Text('Export Shiprocket Order JSON'),
+                  ),
+                ],
+                if (canCreate)
+                  const PopupMenuItem(
+                    value: 'duplicate',
+                    child: Text('Duplicate Document'),
+                  ),
+                // Cancelling is blocked once money has been taken (the cash
+                // would vanish from reports), so offer the credit note that
+                // actually unwinds the balance instead.
+                if (!invoice.isCancelled &&
+                    !invoice.isCreditNote &&
+                    !invoice.isDebitNote &&
+                    !invoice.isNonTaxDocument &&
+                    invoice.amountPaid > 0.01 &&
+                    canEdit)
+                  const PopupMenuItem(
+                    value: 'creditNote',
+                    child: Text('Issue Credit Note'),
+                  ),
+                if (!invoice.isPaid &&
+                    !invoice.isCancelled &&
+                    invoice.amountPaid <= 0.01 &&
+                    canEdit)
+                  const PopupMenuItem(
+                    value: 'cancel',
+                    child: Text('Cancel Invoice'),
+                  ),
+                if (invoice.isDraft && canDelete)
+                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+              ],
+            ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.print_outlined),
-            tooltip: 'Print Invoice',
-            onPressed: () => _handleAction(context, 'print', invoice, bs),
-          ),
-          IconButton(
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            tooltip: 'Share PDF',
-            onPressed: () => _handleAction(context, 'share', invoice, bs),
-          ),
-          IconButton(
-            icon: const Icon(Icons.chat_rounded),
-            tooltip: 'Share on WhatsApp',
-            onPressed: () =>
-                shareInvoiceOnWhatsApp(context, invoice, settings: bs),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Invoice actions',
-            onSelected: (v) => _handleAction(context, v, invoice, bs),
-            itemBuilder: (_) => [
-              if (invoice.isDraft && canEdit)
-                const PopupMenuItem(value: 'send', child: Text('Mark as Sent')),
-              // isCreditNote matters here: a credit note is money owed *back*,
-              // and its grandTotal is positive, so without this check it looked
-              // like an unpaid document and offered to take a payment against
-              // it — landing a phantom receipt in the ledger, filed as "paid
-              // out" because a credit note is not a sales invoice.
-              if (!invoice.isPaid &&
-                  !invoice.isCancelled &&
-                  !invoice.isCreditNote &&
-                  !invoice.isDebitNote &&
-                  !invoice.isNonTaxDocument &&
-                  canRecordPayments)
-                const PopupMenuItem(
-                  value: 'payment',
-                  child: Text('Record Payment'),
-                ),
-              const PopupMenuItem(value: 'print', child: Text('Print Invoice')),
-              const PopupMenuItem(
-                value: 'receipt',
-                child: Text('Print Receipt (80mm)'),
+        body: Container(
+          decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: Responsive.formMaxWidth(context),
               ),
-              const PopupMenuItem(
-                value: 'receipt_58',
-                child: Text('Print Receipt (58mm)'),
-              ),
-              const PopupMenuItem(
-                value: 'escpos_58',
-                child: Text('Export ESC/POS (58mm)'),
-              ),
-              const PopupMenuItem(
-                value: 'escpos_80',
-                child: Text('Export ESC/POS (80mm)'),
-              ),
-              const PopupMenuItem(value: 'share', child: Text('Share PDF')),
-              const PopupMenuItem(
-                value: 'whatsapp',
-                child: Text('Share on WhatsApp'),
-              ),
-              if (invoice.outstanding > 0 &&
-                  !invoice.isVendorSide &&
-                  !invoice.isCreditNote &&
-                  !invoice.isNonTaxDocument)
-                const PopupMenuItem(
-                  value: 'whatsapp_remind',
-                  child: Text('WhatsApp Reminder'),
-                ),
-              if ((invoice.isDeliveryChallan || invoice.isProforma) &&
-                  canCreate)
-                const PopupMenuItem(
-                  value: 'convert_to_invoice',
-                  child: Text('Convert to Tax Invoice'),
-                ),
-              if (canEdit && !invoice.isNonTaxDocument)
-                const PopupMenuItem(
-                  value: 'gst_compliance',
-                  child: Text('E-Invoice / E-Way Bill'),
-                ),
-              if (!invoice.isVendorSide && !invoice.isCreditNote) ...[
-                if (invoice.outstanding > 0 && !invoice.isNonTaxDocument)
-                  const PopupMenuItem(
-                    value: 'export_razorpay',
-                    child: Text('Export Razorpay Link JSON'),
-                  ),
-                const PopupMenuItem(
-                  value: 'export_shiprocket',
-                  child: Text('Export Shiprocket Order JSON'),
-                ),
-              ],
-              if (canCreate)
-                const PopupMenuItem(
-                  value: 'duplicate',
-                  child: Text('Duplicate Document'),
-                ),
-              // Cancelling is blocked once money has been taken (the cash
-              // would vanish from reports), so offer the credit note that
-              // actually unwinds the balance instead.
-              if (!invoice.isCancelled &&
-                  !invoice.isCreditNote &&
-                  !invoice.isDebitNote &&
-                  !invoice.isNonTaxDocument &&
-                  invoice.amountPaid > 0.01 &&
-                  canEdit)
-                const PopupMenuItem(
-                  value: 'creditNote',
-                  child: Text('Issue Credit Note'),
-                ),
-              if (!invoice.isPaid &&
-                  !invoice.isCancelled &&
-                  invoice.amountPaid <= 0.01 &&
-                  canEdit)
-                const PopupMenuItem(
-                  value: 'cancel',
-                  child: Text('Cancel Invoice'),
-                ),
-              if (invoice.isDraft && canDelete)
-                const PopupMenuItem(value: 'delete', child: Text('Delete')),
-            ],
-          ),
-        ],
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            // The payment bar is a bottomNavigationBar, so the body already
-            // ends above it; the extra 80 px only left an empty band.
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              24,
-            ),
-            children: [
-              _buildStatusBanner(context, invoice, sym),
-              const SizedBox(height: 16),
-              invoice.isVendorSide
-                  ? _buildVendorCard(context, invoice)
-                  : _buildCustomerCard(context, invoice),
-              const SizedBox(height: 12),
-              _buildDatesCard(context, invoice),
-              const SizedBox(height: 12),
-              _buildDocumentIdRow(context, invoice),
-              const SizedBox(height: 12),
-              _buildItemsCard(context, invoice, bs, sym),
-              const SizedBox(height: 12),
-              _buildTotalsCard(context, invoice, bs, sym),
-              if (invoice.irn.isNotEmpty ||
-                  invoice.eWayBillNumber.isNotEmpty ||
-                  invoice.vehicleNumber.isNotEmpty ||
-                  invoice.transporterName.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                _buildComplianceCard(context, invoice),
-              ],
-              if (bs.enablePaymentTracking && invoice.payments.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                _buildPaymentsCard(context, invoice, sym),
-              ],
-              if (invoice.notes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                _buildNotesCard(context, invoice),
-              ],
-              if (invoice.linkedSalesOrderId.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                _buildLinkedSalesOrder(context, invoice),
-              ],
-              if (invoice.linkedPurchaseOrderId.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                _buildLinkedPurchaseOrder(context, invoice),
-              ],
-            ],
-          ),
-        ),
-        ),
-      ),
-      bottomNavigationBar:
-          (!invoice.isPaid &&
-              !invoice.isCancelled &&
-              !invoice.isCreditNote &&
-              !invoice.isDebitNote &&
-              !invoice.isNonTaxDocument &&
-              bs.enablePaymentTracking &&
-              canRecordPayments)
-          ? SafeArea(
-              child: Padding(
+              child: ListView(
+                // The payment bar is a bottomNavigationBar, so the body already
+                // ends above it; the extra 80 px only left an empty band.
                 padding: EdgeInsets.fromLTRB(
                   Responsive.horizontalPadding(context),
-                  8,
+                  12,
                   Responsive.horizontalPadding(context),
-                  8,
+                  24,
                 ),
-                // As wide as the invoice above it, not the whole window.
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: Responsive.formMaxWidth(context),
-                    ),
-                    child: ShimmerButton(
-                      label:
-                          'Record Payment ($sym${_numFormat.format(invoice.amountDue)} due)',
-                      icon: Icons.payment_rounded,
-                      onPressed: () => _showPaymentSheet(context, invoice),
+                children: [
+                  _buildStatusBanner(context, invoice, sym),
+                  const SizedBox(height: 16),
+                  invoice.isVendorSide
+                      ? _buildVendorCard(context, invoice)
+                      : _buildCustomerCard(context, invoice),
+                  const SizedBox(height: 12),
+                  _buildDatesCard(context, invoice),
+                  const SizedBox(height: 12),
+                  _buildDocumentIdRow(context, invoice),
+                  const SizedBox(height: 12),
+                  _buildItemsCard(context, invoice, bs, sym),
+                  const SizedBox(height: 12),
+                  _buildTotalsCard(context, invoice, bs, sym),
+                  if (invoice.irn.isNotEmpty ||
+                      invoice.eWayBillNumber.isNotEmpty ||
+                      invoice.vehicleNumber.isNotEmpty ||
+                      invoice.transporterName.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _buildComplianceCard(context, invoice),
+                  ],
+                  if (bs.enablePaymentTracking &&
+                      invoice.payments.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _buildPaymentsCard(context, invoice, sym),
+                  ],
+                  if (invoice.notes.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _buildNotesCard(context, invoice),
+                  ],
+                  if (invoice.linkedSalesOrderId.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _buildLinkedSalesOrder(context, invoice),
+                  ],
+                  if (invoice.linkedPurchaseOrderId.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _buildLinkedPurchaseOrder(context, invoice),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        bottomNavigationBar:
+            (!invoice.isPaid &&
+                !invoice.isCancelled &&
+                !invoice.isCreditNote &&
+                !invoice.isDebitNote &&
+                !invoice.isNonTaxDocument &&
+                bs.enablePaymentTracking &&
+                canRecordPayments)
+            ? SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    Responsive.horizontalPadding(context),
+                    8,
+                    Responsive.horizontalPadding(context),
+                    8,
+                  ),
+                  // As wide as the invoice above it, not the whole window.
+                  child: Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: Responsive.formMaxWidth(context),
+                      ),
+                      child: ShimmerButton(
+                        label:
+                            'Record Payment ($sym${_numFormat.format(invoice.amountDue)} due)',
+                        icon: Icons.payment_rounded,
+                        onPressed: () => _showPaymentSheet(context, invoice),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            )
-          : null,
+              )
+            : null,
       ),
     );
   }
@@ -555,7 +572,10 @@ class InvoiceDetailScreen extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.tint(context, AppTheme.warning(context)),
+                        color: AppTheme.tint(
+                          context,
+                          AppTheme.warning(context),
+                        ),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -800,7 +820,8 @@ class InvoiceDetailScreen extends StatelessWidget {
             context,
           ),
           if (invoice.totalDiscount > 0)
-            if (invoice.invoiceDiscount > 0 && invoice.totalDiscount > invoice.invoiceDiscount) ...[
+            if (invoice.invoiceDiscount > 0 &&
+                invoice.totalDiscount > invoice.invoiceDiscount) ...[
               _row(
                 'Line Discount',
                 '- $sym${_numFormat.format(invoice.totalDiscount - invoice.invoiceDiscount)}',
@@ -823,10 +844,22 @@ class InvoiceDetailScreen extends StatelessWidget {
             ],
           if (invoice.totalTax > 0)
             if (invoice.igstTotal > 0)
-              _row('IGST', '$sym${_numFormat.format(invoice.igstTotal)}', context)
+              _row(
+                'IGST',
+                '$sym${_numFormat.format(invoice.igstTotal)}',
+                context,
+              )
             else if (invoice.cgstTotal > 0 || invoice.sgstTotal > 0) ...[
-              _row('CGST', '$sym${_numFormat.format(invoice.cgstTotal)}', context),
-              _row('SGST', '$sym${_numFormat.format(invoice.sgstTotal)}', context),
+              _row(
+                'CGST',
+                '$sym${_numFormat.format(invoice.cgstTotal)}',
+                context,
+              ),
+              _row(
+                'SGST',
+                '$sym${_numFormat.format(invoice.sgstTotal)}',
+                context,
+              ),
             ] else
               _row(
                 invoice.taxLabel,
@@ -1153,7 +1186,15 @@ class InvoiceDetailScreen extends StatelessWidget {
         break;
       case 'print':
         try {
-          await pdfService.printInvoice(invoice, bs);
+          final remembered = await InvoicePrintPrefs.loadInvoiceFormat();
+          if (!context.mounted) return;
+          final picked = await showInvoicePrintFormatSheet(
+            context,
+            selected: remembered,
+          );
+          if (picked == null) return;
+          await InvoicePrintPrefs.saveInvoiceFormat(picked);
+          await pdfService.printByFormat(invoice, bs, picked);
         } catch (e) {
           if (context.mounted) {
             showErrorSnackBar(context, 'Print failed: $e');
@@ -1162,6 +1203,9 @@ class InvoiceDetailScreen extends StatelessWidget {
         break;
       case 'receipt':
         try {
+          await InvoicePrintPrefs.saveInvoiceFormat(
+            InvoicePrintFormat.thermal80,
+          );
           await pdfService.printReceipt(invoice, bs, widthMm: 80);
         } catch (e) {
           if (context.mounted) {
@@ -1171,10 +1215,27 @@ class InvoiceDetailScreen extends StatelessWidget {
         break;
       case 'receipt_58':
         try {
+          await InvoicePrintPrefs.saveInvoiceFormat(
+            InvoicePrintFormat.thermal58,
+          );
           await pdfService.printReceipt(invoice, bs, widthMm: 58);
         } catch (e) {
           if (context.mounted) {
             showErrorSnackBar(context, 'Print failed: $e');
+          }
+        }
+        break;
+      case 'receipt_text_58':
+      case 'receipt_text_80':
+        try {
+          final widthMm = action == 'receipt_text_58' ? 58.0 : 80.0;
+          await pdfService.shareReceiptText(invoice, bs, widthMm: widthMm);
+          if (context.mounted) {
+            showSuccessSnackBar(context, 'Receipt text ready to share');
+          }
+        } catch (e) {
+          if (context.mounted) {
+            showErrorSnackBar(context, 'Receipt text share failed: $e');
           }
         }
         break;
