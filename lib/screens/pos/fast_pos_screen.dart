@@ -21,6 +21,7 @@ import '../../services/billing_pdf_service.dart';
 import '../../services/credit_control_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/fast_pos_checkout.dart';
+import '../../utils/invoice_print_format.dart';
 import '../../utils/product_search.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/pack_quantity_field.dart';
@@ -31,7 +32,8 @@ import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_card.dart';
-import '../../widgets/searchable_picker.dart' show PickerItem, showSearchablePicker;
+import '../../widgets/searchable_picker.dart'
+    show PickerItem, showSearchablePicker;
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
@@ -52,11 +54,16 @@ class _FastPosScreenState extends State<FastPosScreen> {
   FastCheckoutMode _checkoutMode = FastCheckoutMode.paidNow;
   String _paymentMethod = 'cash';
   bool _printReceipt = false;
+  InvoicePrintFormat _printFormat = InvoicePrintFormat.thermal80;
   bool _isResolvingAdd = false;
 
   @override
   void initState() {
     super.initState();
+    InvoicePrintPrefs.loadFastPosFormat().then((format) {
+      if (!mounted) return;
+      setState(() => _printFormat = format);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<ProductProvider>().loadAnalytics();
@@ -92,13 +99,17 @@ class _FastPosScreenState extends State<FastPosScreen> {
   List<String> _locationsWithStock(ProductModel product) {
     final configured = context.read<SettingsProvider>().locations;
     final all = <String>{...configured, ...product.locationQuantities.keys};
-    final locs = all
-        .where((l) => l.trim().isNotEmpty && product.availableAtLocation(l) > 0)
-        .toList()
-      ..sort(
-        (a, b) =>
-            product.availableAtLocation(b).compareTo(product.availableAtLocation(a)),
-      );
+    final locs =
+        all
+            .where(
+              (l) => l.trim().isNotEmpty && product.availableAtLocation(l) > 0,
+            )
+            .toList()
+          ..sort(
+            (a, b) => product
+                .availableAtLocation(b)
+                .compareTo(product.availableAtLocation(a)),
+          );
     if (locs.isEmpty && product.availableQuantity > 0) {
       return [configured.isNotEmpty ? configured.first : 'Main'];
     }
@@ -144,7 +155,11 @@ class _FastPosScreenState extends State<FastPosScreen> {
       final products = await _ensureProductCatalogReady();
       if (!mounted || products.isEmpty) return;
 
-      final candidates = rankedProductsByBarcodeOrName(products, query, limit: 50);
+      final candidates = rankedProductsByBarcodeOrName(
+        products,
+        query,
+        limit: 50,
+      );
       if (candidates.isEmpty) {
         showInfoSnackBar(context, 'No product found for "$query"');
         return;
@@ -336,8 +351,9 @@ class _FastPosScreenState extends State<FastPosScreen> {
                     final isCurrent = loc == current;
                     return ListTile(
                       leading: CircleAvatar(
-                        backgroundColor:
-                            AppTheme.primaryColor.withValues(alpha: 0.12),
+                        backgroundColor: AppTheme.primaryColor.withValues(
+                          alpha: 0.12,
+                        ),
                         child: Text(
                           '${product.availableAtLocation(loc)}',
                           style: const TextStyle(
@@ -400,8 +416,9 @@ class _FastPosScreenState extends State<FastPosScreen> {
       return;
     }
     setState(() {
-      _cart[_key(line.product.id, line.location)] =
-          line.copyWith(unitPrice: parsed);
+      _cart[_key(line.product.id, line.location)] = line.copyWith(
+        unitPrice: parsed,
+      );
     });
   }
 
@@ -549,8 +566,11 @@ class _FastPosScreenState extends State<FastPosScreen> {
       selectedValue: _selectedCustomer?.id,
       items: customers
           .map(
-            (c) =>
-                PickerItem(value: c.id, label: c.name, subtitle: c.phone.isEmpty ? null : c.phone),
+            (c) => PickerItem(
+              value: c.id,
+              label: c.name,
+              subtitle: c.phone.isEmpty ? null : c.phone,
+            ),
           )
           .toList(),
     );
@@ -621,7 +641,9 @@ class _FastPosScreenState extends State<FastPosScreen> {
           '${latest.name}: need ${line.quantity}, ${line.location} has $availableAtLocation.',
         );
       }
-      refreshed[_key(latest.id, line.location)] = line.copyWith(product: latest);
+      refreshed[_key(latest.id, line.location)] = line.copyWith(
+        product: latest,
+      );
     }
     setState(() {
       _cart
@@ -764,7 +786,8 @@ class _FastPosScreenState extends State<FastPosScreen> {
     if (_printReceipt) {
       try {
         final toPrint = payload.invoice.copyWith(id: id);
-        await BillingPdfService().printReceipt(toPrint, bs);
+        await InvoicePrintPrefs.saveFastPosFormat(_printFormat);
+        await BillingPdfService().printByFormat(toPrint, bs, _printFormat);
       } catch (_) {
         if (mounted) {
           showInfoSnackBar(context, 'Sale saved, but receipt print failed');
@@ -820,8 +843,9 @@ class _FastPosScreenState extends State<FastPosScreen> {
             return Container(
               decoration: BoxDecoration(
                 color: AppTheme.surface(context),
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(20)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
               ),
               padding: EdgeInsets.only(
                 bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
@@ -853,9 +877,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
                             const SizedBox(width: 8),
                             Text(
                               'Checkout',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
+                              style: Theme.of(context).textTheme.titleLarge
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                             const Spacer(),
@@ -865,7 +887,8 @@ class _FastPosScreenState extends State<FastPosScreen> {
                         const SizedBox(height: 12),
                         _CheckoutRow(
                           label: 'Subtotal',
-                          value: '$symbol${_numFmt.format(payload.totals.subtotal)}',
+                          value:
+                              '$symbol${_numFmt.format(payload.totals.subtotal)}',
                         ),
                         if (payload.totals.totalTax > 0)
                           _CheckoutRow(
@@ -887,7 +910,8 @@ class _FastPosScreenState extends State<FastPosScreen> {
                           children: [
                             ChoiceChip(
                               label: const Text('Paid Now'),
-                              selected: _checkoutMode == FastCheckoutMode.paidNow,
+                              selected:
+                                  _checkoutMode == FastCheckoutMode.paidNow,
                               onSelected: (_) {
                                 _checkoutMode = FastCheckoutMode.paidNow;
                                 setSheet(() {});
@@ -895,7 +919,8 @@ class _FastPosScreenState extends State<FastPosScreen> {
                             ),
                             ChoiceChip(
                               label: const Text('Credit'),
-                              selected: _checkoutMode == FastCheckoutMode.credit,
+                              selected:
+                                  _checkoutMode == FastCheckoutMode.credit,
                               onSelected: (_) {
                                 _checkoutMode = FastCheckoutMode.credit;
                                 setSheet(() {});
@@ -935,6 +960,29 @@ class _FastPosScreenState extends State<FastPosScreen> {
                           },
                           controlAffinity: ListTileControlAffinity.leading,
                         ),
+                        if (_printReceipt) ...[
+                          const SizedBox(height: 4),
+                          Wrap(
+                            key: const Key('fast-pos-print-formats'),
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final format in InvoicePrintFormat.values)
+                                ChoiceChip(
+                                  key: Key(
+                                    'fast-pos-print-${format.storageValue}',
+                                  ),
+                                  label: Text(format.label),
+                                  selected: _printFormat == format,
+                                  onSelected: (_) {
+                                    _printFormat = format;
+                                    setSheet(() {});
+                                    setState(() {});
+                                  },
+                                ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 6),
                         SizedBox(
                           width: double.infinity,
@@ -1113,44 +1161,43 @@ class _FastPosScreenState extends State<FastPosScreen> {
     // No horizontal padding of its own: the layouts around it already pad,
     // and doubling it set the strip 12 px in from the search card above.
     return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: AppTheme.surface(context),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.dividerC(context)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Quick picks',
-              style: Theme.of(context)
-                  .textTheme
-                  .labelLarge
-                  ?.copyWith(fontWeight: FontWeight.w700),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: AppTheme.surface(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.dividerC(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Quick picks',
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            // Follows the text size; a fixed 40 px clipped the chips at 1.4x.
+            height: MediaQuery.textScalerOf(context).scale(14) * 1.3 + 22,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              itemBuilder: (context, index) {
+                final product = favoriteProducts[index];
+                return ActionChip(
+                  avatar: const Icon(Icons.favorite_rounded, size: 16),
+                  label: Text(product.name),
+                  onPressed: () => _addProduct(product),
+                );
+              },
+              separatorBuilder: (_, idx) => const SizedBox(width: 8),
+              itemCount: favoriteProducts.length,
             ),
-            const SizedBox(height: 6),
-            SizedBox(
-              // Follows the text size; a fixed 40 px clipped the chips at 1.4x.
-              height: MediaQuery.textScalerOf(context).scale(14) * 1.3 + 22,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemBuilder: (context, index) {
-                  final product = favoriteProducts[index];
-                  return ActionChip(
-                    avatar: const Icon(Icons.favorite_rounded, size: 16),
-                    label: Text(product.name),
-                    onPressed: () => _addProduct(product),
-                  );
-                },
-                separatorBuilder: (_, idx) => const SizedBox(width: 8),
-                itemCount: favoriteProducts.length,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1396,81 +1443,73 @@ class _FastPosScreenState extends State<FastPosScreen> {
               // list no height at all and the totals overflowed, so below
               // that the whole panel scrolls around a fixed-height list.
               child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final tight = constraints.maxHeight < 560;
-                    final cartArea = _cart.isEmpty
-                        ? _emptyCart(context)
-                        : _cartListView(
-                            context,
-                            symbol: symbol,
-                            compact: true,
-                          );
-                    final panel = Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.shopping_cart_rounded, size: 20),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Cart',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '$_cartItemCount item${_cartItemCount == 1 ? '' : 's'}',
-                          style: TextStyle(color: AppTheme.textSec(context)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    _customerButton(context),
-                    _shiftStrip(context),
-                    if (_selectedCustomer != null && customerDue > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Outstanding: $symbol${_numFmt.format(customerDue)}',
-                            style: TextStyle(
-                              color: AppTheme.warning(context),
-                              fontWeight: FontWeight.w600,
+                builder: (context, constraints) {
+                  final tight = constraints.maxHeight < 560;
+                  final cartArea = _cart.isEmpty
+                      ? _emptyCart(context)
+                      : _cartListView(context, symbol: symbol, compact: true);
+                  final panel = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.shopping_cart_rounded, size: 20),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Cart',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '$_cartItemCount item${_cartItemCount == 1 ? '' : 's'}',
+                            style: TextStyle(color: AppTheme.textSec(context)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      _customerButton(context),
+                      _shiftStrip(context),
+                      if (_selectedCustomer != null && customerDue > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Outstanding: $symbol${_numFmt.format(customerDue)}',
+                              style: TextStyle(
+                                color: AppTheme.warning(context),
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
+                      const Divider(height: 20),
+                      if (tight)
+                        SizedBox(height: 240, child: cartArea)
+                      else
+                        Expanded(child: cartArea),
+                      const Divider(height: 20),
+                      _totalsBlock(
+                        context,
+                        symbol: symbol,
+                        subtotal: subtotal,
+                        totalTax: totalTax,
+                        taxLabel: taxLabel,
+                        grandTotal: grandTotal,
                       ),
-                    const Divider(height: 20),
-                    if (tight)
-                      SizedBox(height: 240, child: cartArea)
-                    else
-                      Expanded(child: cartArea),
-                    const Divider(height: 20),
-                    _totalsBlock(
-                      context,
-                      symbol: symbol,
-                      subtotal: subtotal,
-                      totalTax: totalTax,
-                      taxLabel: taxLabel,
-                      grandTotal: grandTotal,
-                    ),
-                    const SizedBox(height: 12),
-                    _checkoutButton(
-                      context,
-                      symbol: symbol,
-                      grandTotal: grandTotal,
-                    ),
-                  ],
-                );
-                    return tight
-                        ? SingleChildScrollView(child: panel)
-                        : panel;
-                  },
-                ),
+                      const SizedBox(height: 12),
+                      _checkoutButton(
+                        context,
+                        symbol: symbol,
+                        grandTotal: grandTotal,
+                      ),
+                    ],
+                  );
+                  return tight ? SingleChildScrollView(child: panel) : panel;
+                },
               ),
+            ),
           ),
         ],
       ),
@@ -1629,10 +1668,9 @@ class _SearchEntryCard extends StatelessWidget {
                 children: [
                   Text(
                     'Search products',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   Text(
                     'Tap to search by name or barcode',
@@ -1693,8 +1731,9 @@ class _CartBar extends StatelessWidget {
           top: false,
           child: Container(
             decoration: BoxDecoration(
-              border:
-                  Border(top: BorderSide(color: AppTheme.dividerC(context))),
+              border: Border(
+                top: BorderSide(color: AppTheme.dividerC(context)),
+              ),
             ),
             padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
             child: Row(
@@ -2052,10 +2091,9 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
                   children: [
                     Text(
                       'Add products',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const Spacer(),
                     if (_addedCount > 0)
@@ -2295,7 +2333,9 @@ class _CheckoutRow extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w500),
+            style: TextStyle(
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+            ),
           ),
           countValue != null
               ? CountUpText(
@@ -2357,10 +2397,7 @@ class _UnitPriceFieldState extends State<_UnitPriceField> {
     return TextField(
       controller: _controller,
       focusNode: _focusNode,
-      decoration: const InputDecoration(
-        labelText: 'Price',
-        isDense: true,
-      ),
+      decoration: const InputDecoration(labelText: 'Price', isDense: true),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textInputAction: TextInputAction.done,
       onSubmitted: widget.onCommit,
