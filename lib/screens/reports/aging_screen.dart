@@ -6,6 +6,7 @@ import '../../providers/billing_provider.dart';
 import '../../services/aging_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
@@ -194,12 +195,24 @@ class _PartyTile extends StatelessWidget {
                     : 'Due ${AppDates.day.format(inv.dueDate)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              trailing: Text(
-                Money.of(context, inv.amountDue),
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: days > 90 ? AppTheme.dangerColor : null,
-                ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    Money.of(context, inv.amountDue),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: days > 90 ? AppTheme.dangerColor : null,
+                    ),
+                  ),
+                  if (sales)
+                    IconButton(
+                      tooltip: 'Share on WhatsApp',
+                      icon: const Icon(Icons.chat_rounded, size: 18),
+                      onPressed: () =>
+                          sharePaymentNudgeOnWhatsApp(context, inv),
+                    ),
+                ],
               ),
             );
           }).toList(),

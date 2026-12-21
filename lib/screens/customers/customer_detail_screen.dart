@@ -23,7 +23,7 @@ import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/gst_helpers.dart';
-import '../../utils/whatsapp_share.dart';
+import '../../utils/whatsapp_share_ui.dart';
 
 class CustomerDetailScreen extends StatelessWidget {
   final String customerId;
@@ -256,21 +256,12 @@ class CustomerDetailScreen extends StatelessWidget {
                                         final overdue = invoices
                                             .where((i) => i.overdueDays > 0)
                                             .length;
-                                        final bs = context
-                                            .read<BillingSettingsProvider>()
-                                            .settings;
-                                        final msg = due > 0
-                                            ? WhatsAppShare.buildCustomerReminderMessage(
-                                                customerName: customer.name,
-                                                totalDue: due,
-                                                overdueCount: overdue,
-                                                bs: bs,
-                                              )
-                                            : 'Hi ${customer.name}, thank you for your business with '
-                                                  '${bs.businessName.isNotEmpty ? bs.businessName : 'us'}!';
-                                        WhatsAppShare.open(
+                                        shareCustomerReminderOnWhatsApp(
+                                          context,
                                           phone: customer.phone,
-                                          message: msg,
+                                          customerName: customer.name,
+                                          totalDue: due,
+                                          overdueCount: overdue,
                                         );
                                       },
                                       icon: const Icon(

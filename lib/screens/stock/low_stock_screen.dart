@@ -7,6 +7,7 @@ import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/responsive.dart';
+import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -41,6 +42,18 @@ class LowStockScreen extends StatelessWidget {
       iconColor: AppTheme.warningColor,
       title: 'Low Stock Alerts',
       isLoading: productProvider.isLoadingAnalytics,
+      actions: lowStock.isEmpty
+          ? null
+          : [
+              IconButton(
+                icon: const Icon(Icons.chat_rounded),
+                tooltip: 'Share on WhatsApp',
+                onPressed: () => shareLowStockNudgeOnWhatsApp(
+                  context,
+                  products: lowStock,
+                ),
+              ),
+            ],
       body: lowStock.isEmpty
           ? const EmptyStateWidget(
               icon: Icons.check_circle_outline_rounded,
@@ -185,6 +198,14 @@ class _LowStockTile extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Share on WhatsApp',
+                    icon: const Icon(Icons.chat_rounded, size: 20),
+                    onPressed: () => shareLowStockNudgeOnWhatsApp(
+                      context,
+                      products: [product],
                     ),
                   ),
                   if (context.watch<AuthProvider>().currentUser?.hasPermission(

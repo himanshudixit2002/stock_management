@@ -22,7 +22,7 @@ import '../../services/integrations_payload_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/responsive.dart';
-import '../../utils/whatsapp_share.dart';
+import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/shimmer_loading.dart';
@@ -154,6 +154,12 @@ class InvoiceDetailScreen extends StatelessWidget {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.chat_rounded),
+            tooltip: 'Share on WhatsApp',
+            onPressed: () =>
+                shareInvoiceOnWhatsApp(context, invoice, settings: bs),
+          ),
           PopupMenuButton<String>(
             tooltip: 'Invoice actions',
             onSelected: (v) => _handleAction(context, v, invoice, bs),
@@ -1187,16 +1193,10 @@ class InvoiceDetailScreen extends StatelessWidget {
         }
         break;
       case 'whatsapp':
-        await WhatsAppShare.open(
-          phone: invoice.customerPhone,
-          message: WhatsAppShare.buildInvoiceMessage(invoice, bs),
-        );
+        await shareInvoiceOnWhatsApp(context, invoice, settings: bs);
         break;
       case 'whatsapp_remind':
-        await WhatsAppShare.open(
-          phone: invoice.customerPhone,
-          message: WhatsAppShare.buildOverdueReminderMessage(invoice, bs),
-        );
+        await sharePaymentNudgeOnWhatsApp(context, invoice, settings: bs);
         break;
       case 'convert_to_invoice':
         if (user == null) {

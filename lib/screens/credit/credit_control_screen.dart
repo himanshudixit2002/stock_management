@@ -7,12 +7,11 @@ import '../../config/theme.dart';
 import '../../models/customer_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
-import '../../providers/billing_settings_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../services/credit_control_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
-import '../../utils/whatsapp_share.dart';
+import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -253,11 +252,6 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
                     );
                     if (idx == -1) return;
                     final c = customers[idx];
-                    if (c.phone.trim().isEmpty) {
-                      showInfoSnackBar(context, 'No phone number on file.');
-                      return;
-                    }
-                    final bs = context.read<BillingSettingsProvider>().settings;
                     final overdueCount = invoices
                         .where(
                           (inv) =>
@@ -269,13 +263,13 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
                               inv.overdueDays > 0,
                         )
                         .length;
-                    final msg = WhatsAppShare.buildCustomerReminderMessage(
+                    shareCustomerReminderOnWhatsApp(
+                      context,
+                      phone: c.phone,
                       customerName: c.name,
                       totalDue: exposures[i].outstanding,
                       overdueCount: overdueCount,
-                      bs: bs,
                     );
-                    WhatsAppShare.open(phone: c.phone, message: msg);
                   },
                   onEdit: canManage
                       ? () {
