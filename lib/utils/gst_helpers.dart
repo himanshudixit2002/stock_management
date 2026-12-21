@@ -1,6 +1,8 @@
 /// India GST helpers: state codes, GSTIN parsing, CGST/SGST/IGST split, and UPI URI.
 library;
 
+import 'upi_payment_helper.dart';
+
 class GstSplit {
   final double cgst;
   final double sgst;
@@ -133,16 +135,13 @@ class GstHelpers {
     String transactionNote = '',
     String currency = 'INR',
   }) {
-    final vpa = upiId.trim();
-    if (vpa.isEmpty) return '';
-    final params = <String, String>{
-      'pa': vpa,
-      if (payeeName.trim().isNotEmpty) 'pn': payeeName.trim(),
-      if (amount > 0) 'am': amount.toStringAsFixed(2),
-      'cu': currency.trim().isEmpty ? 'INR' : currency.trim().toUpperCase(),
-      if (transactionNote.trim().isNotEmpty) 'tn': transactionNote.trim(),
-    };
-    return Uri(scheme: 'upi', host: 'pay', queryParameters: params).toString();
+    return UpiPaymentHelper.buildPaymentUri(
+      vpa: upiId,
+      payeeName: payeeName,
+      amount: amount,
+      transactionNote: transactionNote,
+      currency: currency,
+    );
   }
 
   static double _cents(double value) => (value * 100).roundToDouble() / 100;

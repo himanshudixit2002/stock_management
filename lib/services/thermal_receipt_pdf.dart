@@ -7,6 +7,7 @@ import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
 import '../utils/currency.dart';
 import '../utils/gst_helpers.dart';
+import '../utils/upi_payment_helper.dart';
 import 'thermal_receipt_text.dart';
 
 /// Compact 58mm / 80mm roll layout used by counter billing print and share.
@@ -53,6 +54,8 @@ class ThermalReceiptPdf {
     final bodySize = compact ? 7.0 : 8.0;
     final smallSize = compact ? 6.5 : 7.0;
     final totalSize = compact ? 10.0 : 11.0;
+    final qrData = _qrDataFor(invoice, bs);
+    final qrSize = compact ? 52.0 : 60.0;
 
     pdf.addPage(
       pw.Page(
@@ -168,6 +171,32 @@ class ThermalReceiptPdf {
                   _fmt(_amountDue(invoice), sym),
                   bodySize,
                   bold: true,
+                ),
+            ],
+            if (qrData.isNotEmpty) ...[
+              pw.SizedBox(height: 6),
+              pw.Center(
+                child: pw.BarcodeWidget(
+                  barcode: pw.Barcode.qrCode(),
+                  data: qrData,
+                  width: qrSize,
+                  height: qrSize,
+                ),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                invoice.signedQrCode.trim().isNotEmpty
+                    ? 'E-Invoice QR'
+                    : 'Scan to Pay (UPI)',
+                style: pw.TextStyle(fontSize: smallSize),
+                textAlign: pw.TextAlign.center,
+              ),
+              if (invoice.signedQrCode.trim().isEmpty &&
+                  bs.upiId.trim().isNotEmpty)
+                pw.Text(
+                  bs.upiId.trim(),
+                  style: pw.TextStyle(fontSize: smallSize),
+                  textAlign: pw.TextAlign.center,
                 ),
             ],
             pw.SizedBox(height: 6),
@@ -298,6 +327,13 @@ class ThermalReceiptPdf {
         ],
       ),
     );
+  }
+
+  static String _qrDataFor(InvoiceModel invoice, BillingSettings bs) {
+    if (invoice.signedQrCode.trim().isNotEmpty) {
+      return invoice.signedQrCode.trim();
+    }
+    return UpiPaymentHelper.payloadForInvoice(invoice: invoice, settings: bs);
   }
 
   static double _amountDue(InvoiceModel invoice) {

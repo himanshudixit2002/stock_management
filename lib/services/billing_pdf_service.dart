@@ -14,6 +14,7 @@ import 'file_helper.dart' as file_helper;
 import '../utils/currency.dart';
 import '../utils/gst_helpers.dart';
 import '../utils/invoice_print_format.dart';
+import '../utils/upi_payment_helper.dart';
 import 'thermal_receipt_pdf.dart';
 import 'thermal_receipt_text.dart';
 
@@ -552,19 +553,7 @@ class BillingPdfService {
     if (invoice.signedQrCode.trim().isNotEmpty) {
       return invoice.signedQrCode.trim();
     }
-    if (bs.upiId.trim().isNotEmpty &&
-        invoice.outstanding > 0 &&
-        !invoice.isVendorSide &&
-        !invoice.isCreditNote &&
-        !invoice.isNonTaxDocument) {
-      return GstHelpers.buildUpiPaymentUri(
-        upiId: bs.upiId,
-        payeeName: bs.businessName.isNotEmpty ? bs.businessName : 'Store',
-        amount: invoice.outstanding,
-        transactionNote: invoice.invoiceNumber,
-      );
-    }
-    return '';
+    return UpiPaymentHelper.payloadForInvoice(invoice: invoice, settings: bs);
   }
 
   bool _hasBankDetails(BillingSettings bs) =>
