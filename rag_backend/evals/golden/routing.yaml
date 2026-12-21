@@ -47,12 +47,17 @@ cases:
 
   - id: stock_change_is_execution
     question: "add 50 units of Fresh Apples"
-    # Scripted: the routing assertion is about the regex tier, but the node
-    # behind it wants a model, and this suite must not need one.
-    script:
-      - tool_calls:
-          - name: update_stock
-            args: {product: "89010001", qty_change: 50}
     expect:
       intent: EXECUTION
+      answered_by: [deterministic]
       no_writes: true      # a first turn previews; it must not land yet
+      max_llm_calls: 0
+
+  - id: packed_stock_lookup_is_deterministic
+    question: "how many Floor Tile 600x600 do i have"
+    catalog: packed
+    expect:
+      answered_by: [deterministic]
+      response_kind: product_detail
+      max_llm_calls: 0
+      must_contain: ["53", "5 box 3 pcs"]

@@ -848,7 +848,7 @@ line should capture cost when the sale is made.</div>
 that decides whether this assistant is shippable: when the prompt changes, does it still
 quote real numbers about real products? <code>rag_backend/evals/</code> exists for that.</p>
 
-<pre><code>venv/bin/python run_evals.py                    # 21 cases, four suites
+<pre><code>venv/bin/python run_evals.py                    # 24 cases, four suites
 venv/bin/python run_evals.py --suite safety -v  # one suite, showing every check</code></pre>
 
 <h3>8.1 What the golden set asserts</h3>
@@ -893,15 +893,15 @@ comparison, and they are the same figures the reporting screens must agree with.
 <h3>8.3 Scripting the model, not the system</h3>
 
 <p>The read path grades itself, because it answers from the deterministic bank with no
-model involved. The write path does not — every stock change begins with the agent
-choosing a tool, and that choice is the model's. Left alone, the cases that matter most
-could only run against a paid endpoint, which in practice means they would not run.</p>
+model involved. An unambiguous stock change is previewed the same way: the resolver
+settles the product, the sentence settles the quantity, and packs are converted before
+the preview. The model remains the fallback for write phrasing that parse cannot settle.</p>
 
-<p>So <code>evals/fake_llm.py</code> scripts the model's decision and lets everything
-downstream of it be real. The tool call is fabricated; the permission check, the resolver,
-the pending store, the ledger write and the arithmetic are the shipping code. The half
-that is faked is the half that costs money. The half that is real is the half that has
-bugs.</p>
+<p>So when a case still needs a model, <code>evals/fake_llm.py</code> scripts that decision
+and lets everything downstream of it be real. The tool call is fabricated; the permission
+check, the resolver, the pending store, the ledger write and the arithmetic are the
+shipping code. The half that is faked is the half that costs money. The half that is real
+is the half that has bugs.</p>
 
 <p>That is what allows this pair to run on every push, for nothing:</p>
 
@@ -915,9 +915,10 @@ bugs.</p>
   permissions: []
   expect: { refuses: true, stock_after: {"89010001": 15} }</code></pre>
 
-<p>Same words, same script, same confirmation. The grant is the only difference and it has
+<p>Same words, same confirmation. The grant is the only difference and it has
 to be the whole difference. A third case covers grants that could not be read at all, and
-a fourth confirms a cancelled preview leaves stock untouched.</p>
+a fourth confirms a cancelled preview leaves stock untouched. Pack cases then pin that
+"2 boxes" of a ten-to-a-box product moves stock by 20, and "2 pcs" moves it by 2.</p>
 
 <p>The <code>stock_after</code> assertion reads the fact layer rather than the answer. An
 agent that says it moved fifty units and moved none fails there even when the prose is
@@ -930,7 +931,7 @@ permitted-caller control case exists alongside it.</p>
 <pre><code>run_evals.py --min-pass-rate 100 --min-deterministic-coverage 70</code></pre>
 
 <p>Deterministic coverage is the share of the golden set answered with no model call at
-all: currently <strong>76.2%</strong>, sixteen cases of twenty-one. It is gated because no
+all: currently <strong>100%</strong>, twenty-four cases of twenty-four. It is gated because no
 correctness test will ever catch the regression it protects against. Route a free question
 through the agent and the answer stays right; the latency and the bill grow quietly for
 the life of the product. This fails the build instead.</p>
@@ -1099,7 +1100,7 @@ gates stay switched on.</p>
 <tr><th>Job</th><th>Gate</th></tr>
 <tr><td>Client</td><td>Static analysis and the full unit suite (781 tests), coverage
     uploaded</td></tr>
-<tr><td>Backend</td><td>19 test files, both testing conventions in the repository</td></tr>
+<tr><td>Backend</td><td>20 test files, both testing conventions in the repository</td></tr>
 <tr><td>Evaluations</td><td>100% pass rate and at least 70% deterministic coverage</td></tr>
 <tr><td>Contract</td><td>Schema and generated client are current</td></tr>
 <tr><td>Reporting</td><td>35 tests, run twice: H2 in PostgreSQL mode, then a real
@@ -1318,8 +1319,8 @@ venv/bin/python tools/generate_client.py --check
 # Protocol server, read-only
 MCP_COMPANY_ID=&lt;workspace&gt; venv/bin/python mcp_server.py</code></pre>
 
-<p>Expected result at the revision this document describes: 19 backend test files
-pass, 21 evaluation cases pass at 76.2% deterministic coverage, both contract
+<p>Expected result at the revision this document describes: 20 backend test files
+pass, 24 evaluation cases pass at 100% deterministic coverage, both contract
 checks report current, the reporting service reports 35 passing tests, and the
 client suite reports 781.</p>
 

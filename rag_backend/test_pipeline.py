@@ -249,6 +249,16 @@ check("confirming applies it", res["response_kind"], "executed")
 acts = res.get("executed_actions") or []
 check("stock moved 16 -> 28", acts[0]["result"].get("new_stock") if acts else None, 28)
 
+print("\n== An unambiguous stock change is previewed without a model ==")
+_fs.bump(CID)
+pending_actions.clear(CID, SID)
+res = run("add 5 units of Sterile Gauze Pad")
+check("previewed without a model", res.get("answered_by"), "deterministic")
+check("declared as a preview", res.get("response_kind"), "preview")
+check("nothing written yet", res.get("executed_actions") or [], [])
+contains("previews the gauze", res.get("generation"), "Sterile Gauze Pad")
+pending_actions.clear(CID, SID)
+
 print("\n== Confirm-before-write executes the previewed action exactly ==")
 pending_actions.put(
     CID,
@@ -285,6 +295,23 @@ res = run("cancel")
 contains("says it cancelled", res["generation"], "cancelled")
 check("no actions executed", res.get("executed_actions"), [])
 check("pending cleared", pending_actions.get(CID, SID), None)
+
+pending_actions.put(
+    CID,
+    SID,
+    {
+        "tool": "update_stock",
+        "args": {"qty_change": -999, "reason": "should never run"},
+        "barcode": "2002",
+        "product_id": "p_gauze",
+        "product_name": "Sterile Gauze Pad",
+    },
+)
+res = run("no, cancel that")
+contains("a comma does not hide the cancel", res["generation"], "cancelled")
+check("comma cancel executes nothing", res.get("executed_actions"), [])
+check("comma cancel clears pending", pending_actions.get(CID, SID), None)
+check("comma cancel stayed off the model", res.get("answered_by"), "pending")
 
 print("\n== A bare 'confirm' with nothing pending never mutates ==")
 res = run("confirm")
