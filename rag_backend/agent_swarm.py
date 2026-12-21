@@ -4,8 +4,9 @@ Integrates Planner, Code Engine, Guardrail, and Reflection Agents into a closed-
 Supports tenant isolation per company_id.
 """
 
-import time
 import collections
+import threading
+import time
 from typing import Dict, Any, List, Optional
 try:
     from .inventory_db import InventoryDB
@@ -18,14 +19,19 @@ except ImportError:
 
 
 
+_MAX_TENANTS = 500
+_MAX_PENDING_POS_PER_TENANT = 500
+
+
 class AutonomousSwarm:
     def __init__(self, db: Optional[InventoryDB] = None):
         self.db = db or InventoryDB()
         self.guardrails = InventoryGuardrails()
-        # Keyed by company_id so one process can serve many tenants without
-        # sharing purchase-order queues or swarm logs across workspaces.
-        self._episodic_memory: Dict[str, collections.deque] = {}
-        self._pending_pos: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        # shortcut: in-memory swarm state is lost on scale-to-zero/multi-replica;
+        # upgrade to Firestore persistence when autopilot is promoted.
+        self._lock = threading.RLock()
+        self._episodic_memory: "collections.OrderedDict[str, collections.deque]" = collections.OrderedDict()
+        self._pending_pos: "collections.OrderedDict[str, collections.OrderedDict[str, Dict[str, Any]]]" = collections.OrderedDict()
 
     @staticmethod
     def _cid(company_id: Optional[str]) -> str:
@@ -34,25 +40,39 @@ class AutonomousSwarm:
             raise ValueError("company_id is required for swarm tenant isolation")
         return cid
 
+    def _evict_tenants(self, mapping: collections.OrderedDict) -> None:
+        while len(mapping) > _MAX_TENANTS:
+            mapping.popitem(last=False)
+
     def episodic_memory_for(self, company_id: str) -> collections.deque:
         cid = self._cid(company_id)
-        if cid not in self._episodic_memory:
-            self._episodic_memory[cid] = collections.deque(maxlen=200)
-        return self._episodic_memory[cid]
+        with self._lock:
+            if cid not in self._episodic_memory:
+                self._episodic_memory[cid] = collections.deque(maxlen=200)
+                self._evict_tenants(self._episodic_memory)
+            else:
+                self._episodic_memory.move_to_end(cid)
+            return self._episodic_memory[cid]
 
-    def pending_pos_for(self, company_id: str) -> Dict[str, Dict[str, Any]]:
+    def pending_pos_for(self, company_id: str) -> "collections.OrderedDict[str, Dict[str, Any]]":
         cid = self._cid(company_id)
-        if cid not in self._pending_pos:
-            self._pending_pos[cid] = {}
-        return self._pending_pos[cid]
+        with self._lock:
+            if cid not in self._pending_pos:
+                self._pending_pos[cid] = collections.OrderedDict()
+                self._evict_tenants(self._pending_pos)
+            else:
+                self._pending_pos.move_to_end(cid)
+            return self._pending_pos[cid]
 
     def get_logs(self, company_id: str) -> List[Dict[str, Any]]:
         """Return this tenant's swarm log, never another workspace's."""
-        return list(self.episodic_memory_for(company_id))
+        with self._lock:
+            return list(self.episodic_memory_for(company_id))
 
     def get_pending_pos(self, company_id: str) -> Dict[str, Dict[str, Any]]:
         """Return this tenant's queued POs, never another workspace's."""
-        return dict(self.pending_pos_for(company_id))
+        with self._lock:
+            return dict(self.pending_pos_for(company_id))
 
     def refresh_engine(self, company_id: str) -> List[Dict[str, Any]]:
         """Load the swarm's working set from the fact layer.
@@ -131,16 +151,20 @@ class AutonomousSwarm:
                     )
                     msg = f"Autonomous PO of {eoq} units created automatically for '{product.get('name')}'."
                 else:
-                    pending[po_id] = {
-                        "po_id": po_id,
-                        "company_id": self._cid(company_id),
-                        "product_name": product.get("name"),
-                        "barcode": product.get("barcode"),
-                        "quantity": eoq,
-                        "total_cost": round(eoq * cost_price, 2),
-                        "status": "QUEUED_FOR_APPROVAL",
-                        "reasons": guardrail_res.reasons
-                    }
+                    with self._lock:
+                        pending[po_id] = {
+                            "po_id": po_id,
+                            "company_id": self._cid(company_id),
+                            "product_name": product.get("name"),
+                            "barcode": product.get("barcode"),
+                            "quantity": eoq,
+                            "total_cost": round(eoq * cost_price, 2),
+                            "status": "QUEUED_FOR_APPROVAL",
+                            "reasons": guardrail_res.reasons,
+                        }
+                        pending.move_to_end(po_id)
+                        while len(pending) > _MAX_PENDING_POS_PER_TENANT:
+                            pending.popitem(last=False)
                     msg = f"PO drafted for '{product.get('name')}' (${round(eoq * cost_price, 2):,.2f}). Queued for approval (ID: {po_id})."
             else:
                 msg = f"PO blocked by guardrails: {', '.join(guardrail_res.reasons)}"
@@ -152,7 +176,8 @@ class AutonomousSwarm:
                 "requires_approval": guardrail_res.requires_human_approval
             }
             sweep_log["reorders_processed"].append(log_item)
-            memory.append(log_item)
+            with self._lock:
+                memory.append(log_item)
 
         # 2. STOCK DECAY & IDLE CLEARANCE AGENT
         for p in all_prods:
@@ -172,7 +197,8 @@ class AutonomousSwarm:
                     "action": f"Apply {rec_discount}% discount on '{p.get('name')}' to accelerate slow-moving inventory."
                 }
                 sweep_log["clearance_recommendations"].append(rec_item)
-                memory.append({"event": "CLEARANCE_RECOMMENDATION", "details": rec_item})
+                with self._lock:
+                    memory.append({"event": "CLEARANCE_RECOMMENDATION", "details": rec_item})
 
         # 3. SUPPLIER COST & VARIANCE WATCH AGENT
         for p in all_prods:
@@ -188,7 +214,8 @@ class AutonomousSwarm:
                     "recommendation": f"Low margin alert on '{p.get('name')}'. Negotiate vendor discount or raise price."
                 }
                 sweep_log["supplier_alerts"].append(sup_alert)
-                memory.append({"event": "SUPPLIER_MARGIN_ALERT", "details": sup_alert})
+                with self._lock:
+                    memory.append({"event": "SUPPLIER_MARGIN_ALERT", "details": sup_alert})
 
         return sweep_log
 
@@ -201,34 +228,44 @@ class AutonomousSwarm:
         record is neither returned nor mutated.
         """
         cid = self._cid(company_id)
-        pending = self.pending_pos_for(cid)
-        po_data = pending.get(po_id)
-        owner = (po_data or {}).get("company_id")
-        if po_data is None or (owner and owner != cid):
-            return {
-                "status": "ERROR",
-                "code": "not_found",
-                "message": f"PO ID '{po_id}' not found in pending queue.",
-            }
+        with self._lock:
+            pending = self.pending_pos_for(cid)
+            po_data = pending.get(po_id)
+            owner = (po_data or {}).get("company_id")
+            if po_data is None or (owner and owner != cid):
+                return {
+                    "status": "ERROR",
+                    "code": "not_found",
+                    "message": f"PO ID '{po_id}' not found in pending queue.",
+                }
+            barcode = po_data.get("barcode")
 
         # Pre-validation check: Does the product still exist?
-        barcode = po_data.get("barcode")
         if barcode:
             product = self.db.get_product(barcode, company_id=cid)
             if not product:
                 return {"status": "ERROR", "message": f"Cannot approve PO '{po_id}': Product '{barcode}' no longer exists in inventory."}
 
-        pending.pop(po_id)
+        # Pop atomically before logging so concurrent requests cannot double-approve.
+        with self._lock:
+            claimed = pending.pop(po_id, None)
+            if claimed is None or (claimed.get("company_id") and claimed.get("company_id") != cid):
+                return {
+                    "status": "ERROR",
+                    "code": "not_found",
+                    "message": f"PO ID '{po_id}' not found in pending queue.",
+                }
 
         self.db.add_action_log(
             action_type="APPROVED_REORDER_PO",
-            details=po_data,
+            details=claimed,
             user="MANAGER_HUMAN_APPROVAL",
             company_id=cid,
         )
-        log_entry = {"event": "PO_APPROVED", "po_id": po_id, "po_data": po_data}
-        self.episodic_memory_for(cid).append(log_entry)
-        return {"status": "APPROVED", "message": f"Purchase Order '{po_id}' approved & executed.", "po_data": po_data}
+        log_entry = {"event": "PO_APPROVED", "po_id": po_id, "po_data": claimed}
+        with self._lock:
+            self.episodic_memory_for(cid).append(log_entry)
+        return {"status": "APPROVED", "message": f"Purchase Order '{po_id}' approved & executed.", "po_data": claimed}
 
     def process_event_trigger(self, event_name: str, payload: Dict[str, Any], company_id: str) -> Dict[str, Any]:
         """

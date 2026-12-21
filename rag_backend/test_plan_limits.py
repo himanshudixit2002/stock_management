@@ -52,14 +52,29 @@ class _DocRef:
         self.path = path
         self.id = path.rsplit("/", 1)[-1]
 
-    def get(self):
+    def get(self, transaction=None):
         return _Snap(self._store.docs.get(self.path), self.id)
 
-    def set(self, data, merge=False):
+    def _apply_patch(self, data, merge=False):
         current = dict(self._store.docs.get(self.path) or {}) if merge else {}
         if merge:
             for key, value in dict(data).items():
-                if isinstance(value, dict) and isinstance(current.get(key), dict):
+                if "." in key:
+                    parts = key.split(".")
+                    target = current
+                    for part in parts[:-1]:
+                        if not isinstance(target.get(part), dict):
+                            target[part] = {}
+                        else:
+                            target[part] = dict(target[part])
+                        target = target[part]
+                    leaf = parts[-1]
+                    inc = getattr(value, "value", None)
+                    if type(value).__name__ == "Increment" and inc is not None:
+                        target[leaf] = (target.get(leaf) or 0) + inc
+                    else:
+                        target[leaf] = value
+                elif isinstance(value, dict) and isinstance(current.get(key), dict):
                     nested = dict(current[key])
                     nested.update(value)
                     current[key] = nested
@@ -69,11 +84,16 @@ class _DocRef:
         else:
             self._store.docs[self.path] = dict(data)
 
+    def set(self, data, merge=False):
+        self._apply_patch(data, merge=merge)
+
     def collection(self, name: str) -> "_ColRef":
         return _ColRef(self._store, f"{self.path}/{name}")
 
     def update(self, data):
-        self.set(data, merge=True)
+        if self.path not in self._store.docs:
+            raise KeyError(f"Document not found: {self.path}")
+        self._apply_patch(data, merge=True)
 
 
 class _ColRef:
@@ -118,6 +138,48 @@ class _Batch:
         self._ops.clear()
 
 
+class _Transaction:
+    def __init__(self, store: "FakeFirestore"):
+        self._store = store
+        self._in_progress = False
+        self._max_attempts = 1
+        self._read_only = False
+        self._id = b"fake-txn"
+        self._ops: List[tuple] = []
+
+    def _begin(self, retry_id=None):
+        self._in_progress = True
+        self._ops = []
+
+    def _clean_up(self):
+        self._in_progress = False
+        self._ops = []
+
+    def _rollback(self):
+        self._in_progress = False
+        self._ops = []
+
+    def _commit(self):
+        for kind, ref, data, merge in self._ops:
+            if kind == "set":
+                ref.set(data, merge=merge)
+            elif kind == "update":
+                ref.update(data)
+            elif kind == "delete":
+                self._store.docs.pop(ref.path, None)
+        self._in_progress = False
+        self._ops = []
+
+    def set(self, ref: _DocRef, data, merge=False):
+        self._ops.append(("set", ref, data, merge))
+
+    def update(self, ref: _DocRef, data):
+        self._ops.append(("update", ref, data, True))
+
+    def delete(self, ref: _DocRef):
+        self._ops.append(("delete", ref, None, False))
+
+
 class FakeFirestore:
     def __init__(self):
         self.docs: Dict[str, Dict[str, Any]] = {}
@@ -128,6 +190,9 @@ class FakeFirestore:
 
     def batch(self) -> _Batch:
         return _Batch(self)
+
+    def transaction(self) -> _Transaction:
+        return _Transaction(self)
 
 
 COMPANY = "co_limits"

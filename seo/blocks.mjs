@@ -85,18 +85,21 @@ export const humanDate = (iso) =>
   });
 
 /** schema.org Article node for a guide. */
-export const articleLd = ({ path, title, description, published, modified }) => ({
-  '@type': 'Article',
-  headline: title,
-  description,
-  datePublished: published,
-  dateModified: modified || published,
-  inLanguage: 'en',
-  mainEntityOfPage: { '@type': 'WebPage', '@id': site.origin + path },
-  author: { '@id': site.origin + '/#organization' },
-  publisher: { '@id': site.origin + '/#organization' },
-  image: site.origin + '/static/og-default.png',
-});
+export const articleLd = ({ path, title, description, published, modified, image }) => {
+  const img = image || '/static/og/default.jpg';
+  return {
+    '@type': 'Article',
+    headline: title,
+    description,
+    datePublished: published,
+    dateModified: modified || published,
+    inLanguage: 'en',
+    mainEntityOfPage: { '@type': 'WebPage', '@id': site.origin + path },
+    author: { '@id': site.origin + '/#organization' },
+    publisher: { '@id': site.origin + '/#organization' },
+    image: img.startsWith('http') ? img : site.origin + (img.startsWith('/') ? img : '/' + img),
+  };
+};
 
 /** schema.org SoftwareApplication node — the product itself. */
 export const softwareLd = () => ({

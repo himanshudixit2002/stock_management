@@ -150,12 +150,14 @@ class BillCommitLine {
 class BillCommitRequest {
   final String billDate;
   final String billNumber;
+  final String? idempotencyKey;
   final List<BillCommitLine> lines;
   final String supplierName;
 
   const BillCommitRequest({
     this.billDate = "",
     this.billNumber = "",
+    this.idempotencyKey,
     required this.lines,
     this.supplierName = "",
   });
@@ -163,6 +165,7 @@ class BillCommitRequest {
   factory BillCommitRequest.fromJson(Map<String, dynamic> json) => BillCommitRequest(
         billDate: json['bill_date'] as String? ?? "",
         billNumber: json['bill_number'] as String? ?? "",
+        idempotencyKey: json['idempotency_key'] as String?,
         lines: (json['lines'] as List<dynamic>?)?.map((dynamic e) => BillCommitLine.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
         supplierName: json['supplier_name'] as String? ?? "",
       );
@@ -170,6 +173,7 @@ class BillCommitRequest {
   Map<String, dynamic> toJson() => <String, dynamic>{
         'bill_date': billDate,
         'bill_number': billNumber,
+        'idempotency_key': idempotencyKey,
         'lines': lines.map((e) => e.toJson()).toList(),
         'supplier_name': supplierName,
       };
@@ -179,6 +183,7 @@ class BillCommitRequest {
   static const List<String> wireKeys = <String>[
     'bill_date',
     'bill_number',
+    'idempotency_key',
     'lines',
     'supplier_name',
   ];

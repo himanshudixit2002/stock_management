@@ -23,7 +23,10 @@ collect_changed() {
   fi
 }
 
-mapfile -t files < <(collect_changed | awk 'NF && $0 !~ /^lib\/firebase_options/ { print }')
+files=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && files+=("$line")
+done < <(collect_changed | awk 'NF && $0 !~ /^lib\/firebase_options/ { print }')
 
 if [[ ${#files[@]} -eq 0 ]]; then
   echo "No Dart files changed; format gate skipped."

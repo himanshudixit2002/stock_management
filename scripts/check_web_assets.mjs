@@ -69,7 +69,44 @@ function checkHtmlBasics(file, html, { requireLang = true, requireViewport = tru
   if (!has(html, /<title>[^<]+<\/title>/i)) fail(`${rel}: missing <title>`);
 }
 
-function checkInlineScripts(file, html) {
+const SITE_ORIGIN = 'https://smartshelfkart.com';
+
+function checkLdImageUrl(rel, out, raw) {
+  if (typeof raw !== 'string') return;
+  let local = null;
+  if (raw.startsWith(`${SITE_ORIGIN}/`)) local = raw.slice(SITE_ORIGIN.length);
+  else if (raw.startsWith('/')) local = raw;
+  if (!local) return;
+  const clean = local.split(/[?#]/)[0];
+  if (clean && !fs.existsSync(path.join(out, clean.slice(1)))) {
+    fail(`build/web/${rel}: JSON-LD image ${raw} does not exist`);
+  }
+}
+
+function checkLdImages(rel, out, node) {
+  if (!node) return;
+  if (Array.isArray(node)) {
+    for (const item of node) checkLdImages(rel, out, item);
+    return;
+  }
+  if (typeof node !== 'object') return;
+  if ('image' in node) {
+    const img = node.image;
+    if (typeof img === 'string') checkLdImageUrl(rel, out, img);
+    else checkLdImages(rel, out, img);
+  }
+  if (node['@type'] === 'ImageObject' && typeof node.url === 'string') {
+    checkLdImageUrl(rel, out, node.url);
+  }
+  if (node['@graph']) checkLdImages(rel, out, node['@graph']);
+  for (const [k, v] of Object.entries(node)) {
+    if (k !== '@graph' && k !== 'image' && v && typeof v === 'object') {
+      checkLdImages(rel, out, v);
+    }
+  }
+}
+
+function checkInlineScripts(file, html, out) {
   const rel = path.relative(ROOT, file);
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ssk-js-'));
@@ -77,7 +114,8 @@ function checkInlineScripts(file, html) {
   for (const [, attrs, body] of scripts) {
     if (/type=["']application\/ld\+json["']/i.test(attrs)) {
       try {
-        JSON.parse(body);
+        const parsed = JSON.parse(body);
+        if (out) checkLdImages(rel, out, parsed);
       } catch (e) {
         fail(`${rel}: JSON-LD does not parse (${e.message})`);
       }
@@ -85,9 +123,9 @@ function checkInlineScripts(file, html) {
     }
     if (/\ssrc=/i.test(attrs)) continue;
     if (!body.trim()) continue;
-    const out = path.join(tmp, `inline-${i++}.js`);
-    fs.writeFileSync(out, body);
-    const r = spawnSync(process.execPath, ['--check', out], { encoding: 'utf8' });
+    const scriptPath = path.join(tmp, `inline-${i++}.js`);
+    fs.writeFileSync(scriptPath, body);
+    const r = spawnSync(process.execPath, ['--check', scriptPath], { encoding: 'utf8' });
     if (r.status !== 0) {
       fail(`${rel}: inline script syntax error: ${((r.stderr || r.stdout) ?? '').trim()}`);
     }
@@ -169,7 +207,7 @@ function builtChecks() {
     const rel = path.relative(out, file).replaceAll('\\', '/');
     const html = read(file);
     checkHtmlBasics(file, html);
-    checkInlineScripts(file, html);
+    checkInlineScripts(file, html, out);
 
     const title = decode((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '');
     const desc = decode((html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i) ||

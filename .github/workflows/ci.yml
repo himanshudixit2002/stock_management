@@ -153,6 +153,7 @@ jobs:
       - name: Build marketing site
         env:
           SEO_STRICT: "1"
+          PLANS_OFFLINE: "1"
         run: node seo/build.mjs
 
       - name: Validate built pages, calculators, SEO and links
@@ -359,9 +360,8 @@ jobs:
           pip install pip-audit
           pip-audit -r rag_backend/requirements.txt --strict
 
-      - name: Audit root npm dependencies
-        run: npm audit --omit=dev
-
+      # Root package.json has only devDependencies (scripts tooling), so
+      # `npm audit --omit=dev` was a no-op.
       # firebase / rules-unit-testing currently pull a high advisory in
       # @grpc/grpc-js. The only advertised fix is a firebase major downgrade,
       # so this stays reported rather than blocking until that upgrade is real.

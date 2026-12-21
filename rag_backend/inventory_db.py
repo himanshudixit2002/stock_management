@@ -8,14 +8,15 @@ from datetime import datetime
 DB_FILE = os.path.join(os.path.dirname(__file__), "inventory_db.json")
 
 # Initialize Firebase Admin SDK for Cloud Run / Firestore native sync
+_GCP_PROJECT = os.environ.get("GCP_PROJECT", "stockmanagement-27af8").strip() or "stockmanagement-27af8"
 db_firestore = None
 try:
     import firebase_admin
     from firebase_admin import firestore
     if not firebase_admin._apps:
-        firebase_admin.initialize_app(options={'projectId': 'stockmanagement-27af8'})
+        firebase_admin.initialize_app(options={'projectId': _GCP_PROJECT})
     db_firestore = firestore.client()
-    print("[Firestore Native Client] Connected to project 'stockmanagement-27af8'")
+    print(f"[Firestore Native Client] Connected to project '{_GCP_PROJECT}'")
 except Exception as e:
     db_firestore = None
     print(f"[Firestore Native Client Note] Initialized in offline/local mode: {e}")

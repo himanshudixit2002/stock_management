@@ -346,35 +346,48 @@ def _dead_stock(facts: InventoryFacts, question: str = "") -> str:
         )
 
     items = facts.dead_stock_in_window(window)
+    effective_window = min(window, facts.window_days)
+    window_note = (
+        (
+            f"\n\n> History abhi sirf last **{facts.window_days}** din ki hai, "
+            f"isliye **{effective_window}** din ka check kiya hai."
+            if hinglish
+            else f"\n\n> History covers the last **{facts.window_days}** days, "
+            f"so I checked **{effective_window}** days instead of **{window}**."
+        )
+        if window > facts.window_days
+        else ""
+    )
     if not items:
         if hinglish:
             return (
-                f"Dead stock nahi hai — har product last **{window}** din mein "
-                f"kam se kam ek baar bika hai."
+                f"Dead stock nahi hai — har product last **{effective_window}** din mein "
+                f"kam se kam ek baar bika hai." + window_note
             )
         return (
             f"No dead stock — every product has moved at least once in the last "
-            f"{window} days." + _no_history_note(facts)
+            f"{effective_window} days." + window_note + _no_history_note(facts)
         )
     tied = sum(p.cost_value for p in items)
     rows = [
         f"| **{p.name}** | `{p.barcode}` | **{p.quantity}** | {_money(p.cost_value)} | "
-        f"{p.days_since_last_sale if p.days_since_last_sale is not None else f'{window}+'}d |"
+        f"{p.days_since_last_sale if p.days_since_last_sale is not None else f'{effective_window}+'}d |"
         for p in items[:MAX_TABLE_ROWS]
     ]
     if hinglish:
         lead = (
-            f"**{len(items)} products** last **{window}** din se nahi bike, "
+            f"**{len(items)} products** last **{effective_window}** din se nahi bike, "
             f"**{_money(tied)}** working capital fansa hua hai:\n\n"
         )
     else:
         lead = (
-            f"**{len(items)} products** haven't sold in {window} days, "
+            f"**{len(items)} products** haven't sold in {effective_window} days, "
             f"tying up **{_money(tied)}** of working capital:\n\n"
         )
     return (
         lead
         + _table(["Product", "Barcode", "Stock", "Cost tied up", "Last sold"], rows)
+        + window_note
         + (
             "\n\nSabse upar wale items pe clearance price lagana cash sabse jaldi wapas laata hai."
             if hinglish
@@ -430,13 +443,17 @@ def _runs_out_first(facts: InventoryFacts) -> str:
     )
 
 
-def _valuation(facts: InventoryFacts) -> str:
-    s = facts.summary()
+def _valuation(facts: InventoryFacts, *, can_view_invoices: bool = True) -> str:
+    s = facts.summary(include_invoices=can_view_invoices)
     rows = [
         f"| Retail value | **{_money(s['total_inventory_value'])}** |",
         f"| Cost basis | **{_money(s['total_cost_value'])}** |",
         f"| Unrealised margin | **{_money(s['unrealized_margin'])}** |",
-        f"| Realized sales margin | **{_money(s.get('realized_margin', 0.0))}** |",
+        *(
+            [f"| Realized sales margin | **{_money(s.get('realized_margin', 0.0))}** |"]
+            if can_view_invoices
+            else []
+        ),
         *([f"| Dead stock at cost | **{_money(s['dead_stock_value'])}** |"]
           if facts.history_is_reliable else []),
         f"| Products | **{s['total_products']}** |",
@@ -1046,6 +1063,8 @@ def answer(
     business_type: str = "retail_store",
     history: Optional[List[Dict[str, str]]] = None,
     memory: Any = None,
+    *,
+    can_view_invoices: bool = True,
 ) -> Optional[DeterministicAnswer]:
     """Return a complete answer, or None to let the LLM handle it.
 
@@ -1063,7 +1082,10 @@ def answer(
     if chat is not None:
         return DeterministicAnswer(chat.text, kind=chat.kind)
 
-    found = _dispatch(question, facts, company_id, business_type, history, memory)
+    found = _dispatch(
+        question, facts, company_id, business_type, history, memory,
+        can_view_invoices=can_view_invoices,
+    )
     if found is None:
         return None
 
@@ -1076,6 +1098,20 @@ def answer(
     return found
 
 
+def _invoice_permission_denied(question: str) -> DeterministicAnswer:
+    if language.is_hinglish(question):
+        return DeterministicAnswer(
+            "Aapko invoices, overdue payments, ya realized sales margin dekhne ki "
+            "permission nahi hai. Admin se **canViewInvoices** permission maango.",
+            kind="prose",
+        )
+    return DeterministicAnswer(
+        "You don't have permission to view invoices, overdue receivables, or "
+        "realized sales margins. Ask an admin for the **canViewInvoices** permission.",
+        kind="prose",
+    )
+
+
 def _dispatch(
     question: str,
     facts: InventoryFacts,
@@ -1083,6 +1119,8 @@ def _dispatch(
     business_type: str,
     history: Optional[List[Dict[str, str]]],
     memory: Any = None,
+    *,
+    can_view_invoices: bool = True,
 ) -> Optional[DeterministicAnswer]:
     q = (question or "").lower().strip()
     if not q:
@@ -1124,7 +1162,11 @@ def _dispatch(
         "receivable", "receivables", "who owes", "outstanding payment",
         "paisa baki", "paisa baaki", "payment due hai", "kis customer ka payment",
         "kis party ka paisa", "top overdue", "udhaar", "udhar",
+        "realized margin", "realised margin", "realized revenue", "realised revenue",
+        "sales invoice", "sales invoices", "invoice list", "all invoices", "show invoices",
     ]):
+        if not can_view_invoices:
+            return _invoice_permission_denied(question)
         parties = facts.overdue_parties()
         return DeterministicAnswer(
             _overdue_collections(facts, question),
@@ -1195,12 +1237,15 @@ def _dispatch(
                     "name": product.name,
                     "stock": b.quantity,
                     "available": b.quantity,
-                    "threshold": product.min_threshold,
+                    "threshold": 0,
                     "category": product.category,
                     "unit": product.unit,
                     "suggested_reorder_qty": 0,
-                    "days_of_cover": b.days_until_expiry(),
-                    "health": "at_risk",
+                    "days_of_cover": None,
+                    "expiry_days": b.days_until_expiry(),
+                    "batch_number": b.batch_number,
+                    "batch_qty": b.quantity,
+                    "health": "expiring",
                 }
             )
         return DeterministicAnswer(
@@ -1224,7 +1269,7 @@ def _dispatch(
         "capital tied", "worth right now", "how much is my stock",
         "how much is my inventory",
     ]):
-        return DeterministicAnswer(_valuation(facts))
+        return DeterministicAnswer(_valuation(facts, can_view_invoices=can_view_invoices))
 
     if _any(q, [
         "margin anomal", "bad margin", "negative margin", "zero cost",

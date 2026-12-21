@@ -22,10 +22,18 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 import units
+
+DEFAULT_TZ = ZoneInfo(os.environ.get("APP_TIMEZONE", "Asia/Kolkata"))
+
+
+def _local_date(dt: datetime, tz: ZoneInfo = DEFAULT_TZ) -> date:
+    aware = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    return aware.astimezone(tz).date()
 
 WINDOW_DAYS = int(os.environ.get("FACTS_WINDOW_DAYS", "90"))
 RECENT_DAYS = int(os.environ.get("FACTS_RECENT_DAYS", "30"))
@@ -97,16 +105,20 @@ def _to_dt(value: Any) -> Optional[datetime]:
 
 
 def _optional_cost(value: Any) -> Optional[float]:
-    """Historical unit cost. Missing stays None — never coerced to 0."""
-    if value is None or value is True or value is False:
+    """Historical unit cost. Missing or non-finite stays None — never coerced to 0."""
+    if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
         cost = float(value)
+        if not math.isfinite(cost):
+            return None
         return 0.0 if cost < 0 else cost
     if isinstance(value, str) and value.strip():
         try:
             cost = float(value.strip())
-        except ValueError:
+        except (ValueError, OverflowError):
+            return None
+        if not math.isfinite(cost):
             return None
         return 0.0 if cost < 0 else cost
     return None
@@ -124,23 +136,38 @@ def realized_margin_from_invoices(invoices: List[Dict[str, Any]]) -> Dict[str, A
     excluded = 0
     for doc in invoices:
         kind = _text(doc.get("invoiceType"), "sales")
-        status = _text(doc.get("status"), "sent")
-        if kind not in ("", "sales") or status in ("draft", "cancelled"):
+        status = _text(doc.get("status"), "sent").lower()
+        if kind not in ("", "sales") or status in ("draft", "cancelled", "refunded"):
             continue
-        for item in doc.get("items") or []:
-            if not isinstance(item, dict):
-                continue
+        raw_lines = [
+            item
+            for item in (doc.get("items") or [])
+            if isinstance(item, dict) and _int(item.get("quantity")) > 0
+        ]
+        if not raw_lines:
+            continue
+        line_nets = [
+            max(0.0, _num(item.get("unitPrice")))
+            * (1.0 - min(100.0, max(0.0, _num(item.get("discountPercent")))) / 100.0)
+            * _int(item.get("quantity"))
+            for item in raw_lines
+        ]
+        inv_net_total = sum(line_nets)
+        inv_discount = max(0.0, _num(doc.get("invoiceDiscount")))
+        # Allocate invoice-level discount proportionally across all lines so
+        # excluding legacy lines never dumps the whole discount onto known-cost lines.
+        scale = (
+            max(0.0, inv_net_total - inv_discount) / inv_net_total
+            if inv_discount > 0 and inv_net_total > 0
+            else 1.0
+        )
+        for item, line_net in zip(raw_lines, line_nets):
             qty = _int(item.get("quantity"))
-            if qty <= 0:
-                continue
             frozen = _optional_cost(item.get("unitCostAtSale"))
             if frozen is None:
                 excluded += 1
                 continue
-            unit_price = _num(item.get("unitPrice"))
-            discount = min(100.0, max(0.0, _num(item.get("discountPercent"))))
-            sell = unit_price * (1.0 - discount / 100.0) * qty
-            revenue += sell
+            revenue += line_net * scale
             cost += frozen * qty
             included += 1
     profit = revenue - cost
@@ -165,12 +192,14 @@ def _num(value: Any, default: float = 0.0) -> float:
     if isinstance(value, bool):
         return default
     if isinstance(value, (int, float)):
-        return float(value)
+        n = float(value)
+        return n if math.isfinite(n) else default
     if isinstance(value, str):
         try:
-            return float(value.strip())
-        except ValueError:
+            n = float(value.strip())
+        except (ValueError, OverflowError):
             return default
+        return n if math.isfinite(n) else default
     return default
 
 
@@ -348,11 +377,13 @@ class BatchFact:
     def is_active(self) -> bool:
         return (self.status or "active").lower() == "active"
 
-    def days_until_expiry(self, now: Optional[datetime] = None) -> Optional[int]:
+    def days_until_expiry(
+        self, now: Optional[datetime] = None, tz: ZoneInfo = DEFAULT_TZ
+    ) -> Optional[int]:
         if self.expiry_date is None:
             return None
         now = now or _now()
-        return (self.expiry_date.date() - now.date()).days
+        return (_local_date(self.expiry_date, tz) - _local_date(now, tz)).days
 
     def expires_within(self, days: int, now: Optional[datetime] = None) -> bool:
         remaining = self.days_until_expiry(now)
@@ -378,9 +409,9 @@ class BatchFact:
 
 
 def invoice_outstanding(raw: Dict[str, Any]) -> float:
-    """Match ``InvoiceModel.outstanding``: drafts and cancelled docs owe nothing."""
+    """Match ``InvoiceModel.outstanding``: drafts, cancelled and refunded owe nothing."""
     status = _text(raw.get("status"), "sent").lower()
-    if status in {"cancelled", "draft"}:
+    if status in {"cancelled", "draft", "refunded"}:
         return 0.0
     due = (
         _num(raw.get("grandTotal"))
@@ -416,15 +447,17 @@ class InvoiceFact:
     def is_open_receivable(self) -> bool:
         return (
             self.is_sales
-            and self.status not in {"cancelled", "draft"}
+            and self.status not in {"cancelled", "draft", "refunded"}
             and self.outstanding > 0.01
         )
 
-    def days_overdue(self, now: Optional[datetime] = None) -> int:
+    def days_overdue(
+        self, now: Optional[datetime] = None, tz: ZoneInfo = DEFAULT_TZ
+    ) -> int:
         if not self.is_open_receivable or self.due_date is None:
             return 0
         now = now or _now()
-        delta = (now.date() - self.due_date.date()).days
+        delta = (_local_date(now, tz) - _local_date(self.due_date, tz)).days
         return delta if delta > 0 else 0
 
     def is_overdue(self, now: Optional[datetime] = None) -> bool:
@@ -734,7 +767,7 @@ class InventoryFacts:
         shopkeeper asking about 30 or 60 days gets that window. Callers must
         still honour ``history_is_reliable`` before treating the list as fact.
         """
-        window = max(1, int(days))
+        window = min(max(1, int(days)), max(1, int(self.window_days)))
         found = []
         for p in self.products:
             if p.quantity <= 0:
@@ -772,13 +805,13 @@ class InventoryFacts:
         found.sort(key=lambda b: (b.expiry_date or now, b.product_name))
         return found
 
-    def summary(self) -> Dict[str, Any]:
+    def summary(self, *, include_invoices: bool = True) -> Dict[str, Any]:
         total_value = sum(p.stock_value for p in self.products)
         total_cost = sum(p.cost_value for p in self.products)
         held = sum(p.held_quantity for p in self.products)
         dead = self.dead_stock
         untracked = self.untracked
-        return {
+        out: Dict[str, Any] = {
             "total_products": len(self.products),
             "low_stock_count": len(self.low_stock),
             "out_of_stock_count": len(self.out_of_stock),
@@ -800,34 +833,41 @@ class InventoryFacts:
             "expiring_soon_count": len(self.expiring_soon()),
             "expired_batch_count": len(self.expired_batches()),
             "margin_anomaly_count": len(self.margin_anomalies),
-            "invoice_count": len(self.invoices),
-            "overdue_invoice_count": len(self.overdue_invoices()),
-            "overdue_party_count": len(self.overdue_parties()),
-            "total_overdue": self.total_overdue(),
             "low_margin_count": len(self.low_margin_products()),
             "missing_cost_count": len(self.missing_cost_products()),
-            **(self.sales_margin or realized_margin_from_invoices([])),
         }
+        if include_invoices:
+            out.update(
+                {
+                    "invoice_count": len(self.invoices),
+                    "overdue_invoice_count": len(self.overdue_invoices()),
+                    "overdue_party_count": len(self.overdue_parties()),
+                    "total_overdue": self.total_overdue(),
+                    **(self.sales_margin or realized_margin_from_invoices([])),
+                }
+            )
+        return out
 
-    def summary_line(self) -> str:
-        s = self.summary()
+    def summary_line(self, *, include_invoices: bool = True) -> str:
+        s = self.summary(include_invoices=include_invoices)
         line = (
             f"INVENTORY ({s['total_products']} SKUs): {s['low_stock_count']} low, "
             f"{s['out_of_stock_count']} out, {s['reorder_count']} below reorder point. "
             f"Retail value {s['total_inventory_value']:,.2f}, cost basis {s['total_cost_value']:,.2f}."
         )
-        if s.get("realized_margin_lines"):
-            line += (
-                f" Realized margin {s['realized_margin']:,.2f} "
-                f"({s['realized_margin_pct']}%) on {s['realized_margin_lines']} sale lines "
-                f"with cost frozen at sale."
-            )
-        excluded = int(s.get("realized_margin_excluded_legacy_lines") or 0)
-        if excluded:
-            line += (
-                f" {excluded} older sale lines have unknown historical cost and are "
-                f"excluded from realized margin (unknown is not zero)."
-            )
+        if include_invoices:
+            if s.get("realized_margin_lines"):
+                line += (
+                    f" Realized margin {s['realized_margin']:,.2f} "
+                    f"({s['realized_margin_pct']}%) on {s['realized_margin_lines']} sale lines "
+                    f"with cost frozen at sale."
+                )
+            excluded = int(s.get("realized_margin_excluded_legacy_lines") or 0)
+            if excluded:
+                line += (
+                    f" {excluded} older sale lines have unknown historical cost and are "
+                    f"excluded from realized margin (unknown is not zero)."
+                )
         if s["history_is_reliable"]:
             line += f" {s['dead_stock_count']} dead stock (no sales in {self.window_days}d)."
         else:
@@ -1282,7 +1322,6 @@ class FactStore:
                     warnings.append(f"invoice load failed: {exc}")
                 try:
                     customers_raw = f_customers.result()
-                    receivables_loaded = True
                 except Exception as exc:
                     warnings.append(f"customer load failed: {exc}")
 

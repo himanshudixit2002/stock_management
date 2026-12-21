@@ -481,5 +481,37 @@ void main() {
       final row = mapProductRow(['Soap', '20', '25'], columnMap);
       expect(row['sellingPrice'], 25);
     });
+
+    test('parses currency prefixes and Dr/Cr suffixes accurately', () {
+      expect(parseImportDouble('Rs. 500'), 500);
+      expect(parseImportDouble('Rs.500'), 500);
+      expect(parseImportDouble('Rs. 1,250.00'), 1250);
+      expect(parseImportDouble('1200.00 Cr.'), 1200);
+      expect(parseImportDouble('1200.00 Dr.'), 1200);
+      expect(parseImportInt('Rs. 1,250.00'), 1250);
+    });
+
+    test('does not map TallyPrime Opening Value to costPrice', () {
+      const headers = ['Stock Item Name', 'Opening Qty', 'Opening Value'];
+      final columnMap = columnMapForPreset(
+        preset: CompetitorImportPreset.tallyPrime,
+        headers: headers,
+      );
+      expect(columnMap.containsKey('costPrice'), isFalse);
+    });
+
+    test('splits multi-number cells and preserves international numbers', () {
+      const headers = ['Party Name', 'Phone'];
+      final columnMap = columnMapForPreset(
+        preset: CompetitorImportPreset.vyapar,
+        headers: headers,
+        kind: ImportSheetKind.parties,
+      );
+      final multi = mapPartyRow(['Asha', '9876543210 / 9123456789'], columnMap);
+      expect(multi['phone'], '9876543210');
+
+      final intl = mapPartyRow(['Global Co', '+1 415 555 2671'], columnMap);
+      expect(intl['phone'], '+14155552671');
+    });
   });
 }

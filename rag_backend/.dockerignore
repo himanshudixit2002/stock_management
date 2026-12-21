@@ -12,3 +12,5 @@ DEPLOY_INDIA.md
 *.db
 inventory_db.json
 *.bak
+*service-account*.json
+*-credentials*.json

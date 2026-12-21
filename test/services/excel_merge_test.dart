@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/services/excel_service.dart';
@@ -130,7 +132,12 @@ void main() {
       ],
       existingProducts: [
         existing(),
-        existing(id: 'p2', name: 'Gadget', quantity: 20, locations: {'Main': 20}),
+        existing(
+          id: 'p2',
+          name: 'Gadget',
+          quantity: 20,
+          locations: {'Main': 20},
+        ),
       ],
     );
 
@@ -144,9 +151,24 @@ void main() {
 
   test('a single row behaves exactly as before', () {
     final result = service.matchExistingProducts(
-      importedProducts: [row(quantity: 10, locations: {'Main': 10})],
+      importedProducts: [
+        row(quantity: 10, locations: {'Main': 10}),
+      ],
       existingProducts: [existing()],
     );
     expect(result.updates.single.merged.quantity, 110);
+  });
+
+  test('neutralizes leading formula triggers on exported strings', () {
+    expect(ExcelService.neutralizeFormula('=CMD()'), "'=CMD()");
+    expect(ExcelService.neutralizeFormula('+1+1'), "'+1+1");
+    expect(ExcelService.neutralizeFormula('-5'), "'-5");
+    expect(ExcelService.neutralizeFormula('@SUM(A1)'), "'@SUM(A1)");
+    expect(ExcelService.neutralizeFormula('Normal Text'), 'Normal Text');
+  });
+
+  test('rejects oversized CSV import bytes', () {
+    final huge = Uint8List(ExcelService.maxImportFileBytes + 1);
+    expect(() => service.readCsvTableBytes(huge), throwsException);
   });
 }

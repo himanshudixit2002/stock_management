@@ -1072,6 +1072,116 @@ await check('a company admin still cannot change plan while touching counts', as
   }));
 });
 
+console.log('\n--- SECURITY AUDIT REGRESSIONS ---');
+await check('a viewer cannot initialize or bump counts', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}});
+  await assertFails(updateDoc(doc(as('viewerA'),'companies/companyA'),{counts:{products:1}}));
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:10}});
+  return assertFails(updateDoc(doc(as('viewerA'),'companies/companyA'),{counts:{products:11}}));
+});
+await check('a member cannot seed an absent product counter to a huge number', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}});
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA'),{counts:{products:999999999}}));
+});
+await check('a member cannot bump a usage counter by more than one in a single write', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:10}});
+  await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA'),{counts:{products:12}}));
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA'),{counts:{products:500}}));
+});
+await check('a member without delete permission cannot decrement counts', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'companies/companyA/roles/adder'),{name:'Adder',permissions:{canAddProducts:true}});
+    await setDoc(doc(db,'users/adderA'),{uid:'adderA',email:'add@a.com',role:'staff',roleId:'adder',companyId:'companyA',permissions:{},companyMemberships:[{companyId:'companyA'}]});
+  });
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:10}});
+  await assertSucceeds(updateDoc(doc(as('adderA'),'companies/companyA'),{counts:{products:11}}));
+  return assertFails(updateDoc(doc(as('adderA'),'companies/companyA'),{counts:{products:10}}));
+});
+await check('cannot decrement a usage counter by more than one', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:10}});
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA'),{counts:{products:8}}));
+});
+await check('starter at the users cap blocks joining and admin member creation', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{users:3}});
+  await assertFails(setDoc(doc(as('joiner'),'companies/companyA/members/joiner'),{uid:'joiner',role:'staff',roleId:'staff',joinCode:'ABC123'}));
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/members/newStaff'),{uid:'newStaff',role:'staff',roleId:'staff'}));
+});
+await check('canManageUsers cannot escalate self or others to admin or owner', async () => {
+  await seedRemoval();
+  await assertFails(updateDoc(doc(as('userMgrA'),'users/userMgrA'),{role:'admin'}));
+  await assertFails(updateDoc(doc(as('userMgrA'),'users/userMgrA'),{roleId:'owner'}));
+  await assertFails(updateDoc(doc(as('userMgrA'),'users/userMgrA'),{permissions:{canManageRoles:true},permissionsCompanyId:'companyA'}));
+  await assertFails(updateDoc(doc(as('userMgrA'),'companies/companyA/members/userMgrA'),{role:'manager',roleId:'manager'}));
+  await assertFails(updateDoc(doc(as('userMgrA'),'users/staffA'),{role:'admin'}));
+  await assertFails(updateDoc(doc(as('userMgrA'),'users/staffA'),{role:'Admin'}));
+  await assertFails(updateDoc(doc(as('userMgrA'),'users/staffA'),{roleId:'owner'}));
+  await assertFails(updateDoc(doc(as('userMgrA'),'companies/companyA/members/staffA'),{role:'owner'}));
+  await assertFails(updateDoc(doc(as('userMgrA'),'companies/companyA/members/staffA'),{roleId:'ADMIN'}));
+  await assertFails(setDoc(doc(as('userMgrA'),'users/newAdm'),{uid:'newAdm',email:'na@a.com',role:'admin',roleId:'staff',companyId:'companyA',permissions:{},companyMemberships:[{companyId:'companyA'}]}));
+  await assertFails(setDoc(doc(as('userMgrA'),'companies/companyA/members/newAdm'),{uid:'newAdm',role:'staff',roleId:'admin'}));
+  await assertSucceeds(updateDoc(doc(as('userMgrA'),'companies/companyA/members/staffA'),{role:'manager',roleId:'manager'}));
+  return assertSucceeds(updateDoc(doc(as('userMgrA'),'users/staffA'),{role:'manager',roleId:'manager'}));
+});
+await check('issued invoice cannot revert to draft or change party name', async () => {
+  await seedLedger();
+  await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{status:'draft'}));
+  await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{customerName:'Other'}));
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{vendorName:'Other'}));
+});
+await check('issued invoice compliance fields are write-once', async () => {
+  await seedLedger();
+  await assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{
+    irn:'IRN-1', ackNumber:'ACK-1', signedQrCode:'QR-1',
+  }));
+  await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{signedQrCode:'QR-TAMPER'}));
+  await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{signedQrCode:''}));
+  await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{irn:'IRN-2'}));
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{ackNumber:'ACK-2'}));
+});
+await check('canRecordPayments-only user may record payment but not edit notes or compliance fields', async () => {
+  await seedLedger();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'companies/companyA/roles/cashier'),{name:'Cashier',permissions:{canViewInvoices:true, canRecordPayments:true}});
+    await setDoc(doc(db,'users/cashierA'),{uid:'cashierA',email:'cash@a.com',role:'staff',roleId:'cashier',companyId:'companyA',permissions:{},companyMemberships:[{companyId:'companyA'}]});
+  });
+  await assertSucceeds(updateDoc(doc(as('cashierA'),'companies/companyA/invoices/sent1'),{
+    payments:[{id:'p1', amount:50, method:'cash'}], amountPaid:50, amountDue:68, status:'partiallyPaid',
+  }));
+  await assertFails(updateDoc(doc(as('cashierA'),'companies/companyA/invoices/sent1'),{notes:'tampered'}));
+  return assertFails(updateDoc(doc(as('cashierA'),'companies/companyA/invoices/sent1'),{signedQrCode:'QR-FAKE'}));
+});
+await check('canCreateInvoices-only user may promote draft to sent but not revert sent to draft', async () => {
+  await seedLedger();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'companies/companyA/roles/creator'),{name:'Creator',permissions:{canViewInvoices:true, canCreateInvoices:true}});
+    await setDoc(doc(db,'users/creatorA'),{uid:'creatorA',email:'create@a.com',role:'staff',roleId:'creator',companyId:'companyA',permissions:{},companyMemberships:[{companyId:'companyA'}]});
+  });
+  await assertFails(updateDoc(doc(as('creatorA'),'companies/companyA/invoices/draft1'),{grandTotal:1}));
+  await assertSucceeds(updateDoc(doc(as('creatorA'),'companies/companyA/invoices/draft1'),{
+    status:'sent', stockDeducted:true, updatedAt:new Date(),
+  }));
+  await assertFails(updateDoc(doc(as('creatorA'),'companies/companyA/invoices/sent1'),{status:'draft'}));
+  return assertFails(updateDoc(doc(as('creatorA'),'companies/companyA/invoices/sent1'),{status:'cancelled'}));
+});
+await check('billingSequences rejects poisoned create and float or extra-key update', async () => {
+  await seedLedger();
+  await assertFails(setDoc(doc(as('billerA'),'companies/companyA/billingSequences/badNeg'),{nextInvoiceNumber:-1}));
+  await assertFails(setDoc(doc(as('billerA'),'companies/companyA/billingSequences/badZero'),{nextInvoiceNumber:0}));
+  await assertFails(setDoc(doc(as('billerA'),'companies/companyA/billingSequences/badFloat'),{nextInvoiceNumber:1.5}));
+  await assertFails(setDoc(doc(as('billerA'),'companies/companyA/billingSequences/badExtra'),{nextInvoiceNumber:1, junk:true}));
+  await assertFails(setDoc(doc(as('billerA'),'companies/companyA/billingSequences/bad$id'),{nextInvoiceNumber:1}));
+  await assertFails(updateDoc(doc(as('billerA'),'companies/companyA/billingSequences/default'),{nextInvoiceNumber:5.5}));
+  await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/billingSequences/default'),{nextInvoiceNumber:5.5}));
+  return assertFails(updateDoc(doc(as('billerA'),'companies/companyA/billingSequences/default'),{nextInvoiceNumber:6, junk:true}));
+});
+await check('suspended workspace rejects creating auditLogs and priceHistory', async () => {
+  await assertFails(setDoc(doc(as('staffS'),'companies/companyS/auditLogs/a1'),{userId:'staffS',action:'x'}));
+  return assertFails(setDoc(doc(as('staffS'),'companies/companyS/priceHistory/h1'),{changedBy:'staffS',oldPrice:1,newPrice:2}));
+});
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail===0?0:1);

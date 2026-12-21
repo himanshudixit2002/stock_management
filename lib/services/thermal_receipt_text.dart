@@ -59,6 +59,11 @@ class ThermalReceiptText {
     }
 
     lines.add(rule(w));
+    if (invoice.isCancelled) {
+      addCentered('*** CANCELLED ***');
+    } else if (invoice.isDraft) {
+      addCentered('*** DRAFT ***');
+    }
     addLeft('${invoice.typeLabel}: ${invoice.invoiceNumber}');
     addLeft('Date: ${_dateFmt.format(invoice.invoiceDate)}');
     if (invoice.partyName.trim().isNotEmpty) {
@@ -78,9 +83,21 @@ class ThermalReceiptText {
             ? 'Item'
             : item.productName.trim();
         addLeft(name);
+        if (item.hsnCode.trim().isNotEmpty) {
+          addLeft('  HSN: ${item.hsnCode.trim()}');
+        }
         final qty = _qty(item.quantity);
         final rate = _money(item.unitPrice);
-        addPair('  $qty x $rate', _money(item.lineTotal));
+        final adjustments = <String>[
+          if (item.discountPercent > 0) '-${_pct(item.discountPercent)}%',
+          if (item.taxRate > 0) '+${_pct(item.taxRate)}%',
+        ];
+        final note =
+            (item.lineTotal - item.lineSubtotal).abs() > 0.005 &&
+                adjustments.isNotEmpty
+            ? ' (${adjustments.join(', ')})'
+            : '';
+        addPair('  $qty x $rate$note', _money(item.lineTotal));
       }
     }
 
@@ -119,8 +136,7 @@ class ThermalReceiptText {
     }
     if (bs.enablePaymentTracking) {
       addPair('Paid', _money(invoice.amountPaid));
-      final due =
-          invoice.grandTotal - invoice.amountPaid - invoice.creditedAmount;
+      final due = invoice.outstanding;
       if (due > 0.01) {
         addPair('Due', _money(due));
       }
@@ -150,10 +166,9 @@ class ThermalReceiptText {
       }
       if (labels.isNotEmpty) return labels.join(', ');
     }
-    // Drafts report outstanding as zero, but a counter receipt still needs
-    // to say whether money was taken.
-    final due =
-        invoice.grandTotal - invoice.amountPaid - invoice.creditedAmount;
+    if (invoice.isCancelled) return 'Cancelled';
+    if (invoice.isDraft && invoice.amountPaid <= 0.005) return 'Draft';
+    final due = invoice.outstanding;
     if (invoice.amountPaid > 0.005 && due <= 0.01) {
       return 'Paid';
     }
@@ -211,6 +226,10 @@ class ThermalReceiptText {
   static String _money(double value) => _moneyFmt.format(value);
 
   static String _qty(int quantity) => quantity.toString();
+
+  static String _pct(double rate) => rate == rate.roundToDouble()
+      ? '${rate.round()}'
+      : rate.toStringAsFixed(1);
 
   static String _taxIdLabel(BillingSettings bs) {
     final label = bs.taxLabel.trim();

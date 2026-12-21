@@ -84,6 +84,18 @@ class PlanLimitError(Exception):
         super().__init__(self.message)
 
 
+class PlanLimitUnavailableError(Exception):
+    """Raised when plan usage cannot be read safely (fail closed)."""
+
+    def __init__(self, key: str, message: str = ""):
+        self.key = key
+        self.message = message or (
+            f"Could not verify {LABELS.get(key, key)} plan usage right now. "
+            "Please retry shortly."
+        )
+        super().__init__(self.message)
+
+
 def limit_reached_message(key: str, limit: int, plan_label: str) -> str:
     label = LABELS.get(key, key)
     return (
@@ -192,8 +204,8 @@ def collection_count(client, company_id: str, key: str) -> int:
         pass
     try:
         return sum(1 for _ in col.stream())
-    except Exception:
-        return 0
+    except Exception as exc:
+        raise PlanLimitUnavailableError(key) from exc
 
 
 def current_usage(client, company_id: str, company: Dict[str, Any], key: str) -> int:
@@ -248,18 +260,32 @@ def enforce_create(client, company_id: str, key: str, adding: int = 1) -> Dict[s
 
 
 def usage_write(company: Dict[str, Any], key: str, next_count: int) -> Dict[str, Any]:
-    """The company-doc patch that records usage after a successful create."""
-    counts = {}
-    raw = company.get("counts")
-    if isinstance(raw, dict):
-        counts.update(raw)
-    counts[key] = max(0, int(next_count))
-    return {"counts": counts}
+    """Dotted-path company-doc patch so sibling keys in ``counts`` are never clobbered."""
+    return {f"counts.{key}": max(0, int(next_count))}
+
+
+def usage_increment_patch(
+    company: Dict[str, Any], key: str, live_count: int, adding: int = 1
+) -> Dict[str, Any]:
+    """Atomic increment when stored counter is reliable, else dotted-path rebase."""
+    stored = stored_count(company, key)
+    if stored is not None and stored >= live_count:
+        try:
+            from firebase_admin import firestore
+
+            return {f"counts.{key}": firestore.Increment(adding)}
+        except Exception:
+            return {f"counts.{key}": stored + adding}
+    return {f"counts.{key}": max(live_count, stored or 0) + adding}
 
 
 def record_usage(client, company_id: str, key: str, next_count: int, company=None) -> None:
-    company = company if company is not None else read_company(client, company_id)
-    _company_ref(client, company_id).set(usage_write(company, key, next_count), merge=True)
+    ref = _company_ref(client, company_id)
+    patch = usage_write(company or {}, key, next_count)
+    try:
+        ref.update(patch)
+    except Exception:
+        ref.set({"counts": {key: max(0, int(next_count))}}, merge=True)
 
 
 def guard_create(client, company_id: str, key: str, adding: int = 1) -> Optional[str]:
@@ -267,5 +293,5 @@ def guard_create(client, company_id: str, key: str, adding: int = 1) -> Optional
     try:
         enforce_create(client, company_id, key, adding=adding)
         return None
-    except PlanLimitError as exc:
+    except (PlanLimitError, PlanLimitUnavailableError) as exc:
         return exc.message

@@ -159,6 +159,7 @@ void main() {
         expect(msg, contains('Asha'));
         expect(msg, contains('Blue Widget x2'));
         expect(msg, contains('upi://pay?'));
+        expect(msg, contains('UPI ID: demo@upi'));
         _expectFooterAfterBlankLine(msg, WhatsAppShareLanguage.english);
         expect(
           msg,
@@ -168,6 +169,28 @@ void main() {
         );
       },
     );
+
+    test('credit note message omits Amount Due and Due Date', () {
+      final now = DateTime(2026, 4, 1);
+      final cn = InvoiceModel(
+        id: 'cn-1',
+        invoiceType: InvoiceType.creditNote,
+        invoiceNumber: 'CN-0001',
+        customerId: 'c1',
+        customerName: 'Asha',
+        status: InvoiceStatus.sent,
+        grandTotal: 200,
+        amountDue: 0,
+        invoiceDate: now,
+        dueDate: now,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final msg = WhatsAppShare.buildInvoiceMessage(cn, bs);
+      expect(msg, isNot(contains('Amount Due:')));
+      expect(msg, isNot(contains('Due Date:')));
+      expect(msg, isNot(contains('upi://pay?')));
+    });
 
     test('Hinglish GST invoice uses the Hinglish referral footer', () {
       final msg = WhatsAppShare.buildInvoiceMessage(

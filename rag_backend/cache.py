@@ -96,9 +96,10 @@ class AnswerCache:
         company_id: str,
         fingerprint: str,
         business_type: str = "retail_store",
+        scope: str = "",
     ) -> str:
         raw = (
-            f"{self._cid(company_id)}|{business_type}|"
+            f"{self._cid(company_id)}|{business_type}|{scope}|"
             f"{normalize_question(question)}|{fingerprint}"
         )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -111,8 +112,10 @@ class AnswerCache:
         company_id: str,
         fingerprint: str,
         business_type: str = "retail_store",
+        scope: str = "",
     ) -> Optional[Dict[str, Any]]:
-        cache_key = self.key(question, company_id, fingerprint, business_type)
+        cache_key = self.key(question, company_id, fingerprint, business_type, scope)
+        cid = self._cid(company_id)
         now = time.time()
 
         with self._lock:
@@ -132,7 +135,7 @@ class AnswerCache:
                 ).fetchone()
             if row and (now - row[1]) < self.ttl:
                 payload = json.loads(row[0])
-                self._remember(cache_key, payload, row[1])
+                self._remember(cache_key, cid, payload, row[1])
                 self.hits += 1
                 return payload
         except Exception as exc:
@@ -148,6 +151,7 @@ class AnswerCache:
         fingerprint: str,
         payload: Dict[str, Any],
         business_type: str = "retail_store",
+        scope: str = "",
     ) -> None:
         intent = str(payload.get("intent", "")).upper()
         if intent in NON_CACHEABLE_INTENTS:
@@ -155,9 +159,10 @@ class AnswerCache:
         if not payload.get("answer"):
             return
 
-        cache_key = self.key(question, company_id, fingerprint, business_type)
+        cid = self._cid(company_id)
+        cache_key = self.key(question, cid, fingerprint, business_type, scope)
         created = time.time()
-        self._remember(cache_key, payload, created)
+        self._remember(cache_key, cid, payload, created)
         try:
             with sqlite3.connect(self.db_path) as conn:
                 conn.execute(
@@ -168,7 +173,7 @@ class AnswerCache:
                     """,
                     (
                         cache_key,
-                        self._cid(company_id),
+                        cid,
                         fingerprint,
                         normalize_question(question),
                         intent or None,
@@ -183,9 +188,15 @@ class AnswerCache:
         except Exception as exc:
             print(f"[AnswerCache] write failed: {exc}")
 
-    def _remember(self, cache_key: str, payload: Dict[str, Any], created_at: float) -> None:
+    def _remember(
+        self, cache_key: str, company_id: str, payload: Dict[str, Any], created_at: float
+    ) -> None:
         with self._lock:
-            self._memory[cache_key] = {"payload": payload, "created_at": created_at}
+            self._memory[cache_key] = {
+                "company_id": company_id,
+                "payload": payload,
+                "created_at": created_at,
+            }
             self._memory.move_to_end(cache_key)
             while len(self._memory) > MEMORY_ENTRIES:
                 self._memory.popitem(last=False)
@@ -194,7 +205,12 @@ class AnswerCache:
         """Scoped by default — a tenant-blind clear used to flush every company."""
         cid = self._cid(company_id) if company_id else None
         with self._lock:
-            self._memory.clear()
+            if cid:
+                stale = [k for k, v in self._memory.items() if v.get("company_id") == cid]
+                for k in stale:
+                    del self._memory[k]
+            else:
+                self._memory.clear()
         try:
             with sqlite3.connect(self.db_path) as conn:
                 if cid:
@@ -219,7 +235,7 @@ class AnswerCache:
             "memory_entries": len(self._memory),
             "persistent_entries": persistent,
             "ttl_seconds": self.ttl,
-            "keyed_on": "company_id + business_type + question + inventory_fingerprint",
+            "keyed_on": "company_id + business_type + permission_scope + question + inventory_fingerprint",
         }
 
 

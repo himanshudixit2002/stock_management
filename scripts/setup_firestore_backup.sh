@@ -207,7 +207,12 @@ FIRESTORE_AGENT="service-${PROJECT_NUMBER}@gcp-sa-firestore.iam.gserviceaccount.
 
 run gcloud storage buckets add-iam-policy-binding "gs://${BACKUP_BUCKET}" \
   --member="serviceAccount:${FIRESTORE_AGENT}" \
-  --role="roles/storage.admin" \
+  --role="roles/storage.objectCreator" \
+  --project="$PROJECT_ID"
+
+run gcloud storage buckets add-iam-policy-binding "gs://${BACKUP_BUCKET}" \
+  --member="serviceAccount:${FIRESTORE_AGENT}" \
+  --role="roles/storage.legacyBucketReader" \
   --project="$PROJECT_ID"
 
 if [ "$SKIP_SCHEDULER" -eq 0 ]; then
@@ -225,10 +230,7 @@ if [ "$SKIP_SCHEDULER" -eq 0 ]; then
     --role="roles/datastore.importExportAdmin" \
     --condition=None
 
-  run gcloud storage buckets add-iam-policy-binding "gs://${BACKUP_BUCKET}" \
-    --member="serviceAccount:${SCHEDULER_SA}" \
-    --role="roles/storage.admin" \
-    --project="$PROJECT_ID"
+  # The Firestore service agent writes to GCS; the scheduler SA only triggers :exportDocuments.
 
   # Parentheses in the default database id must be percent-encoded in the REST URL.
   ENCODED_DATABASE_ID=${DATABASE_ID//(/%28}

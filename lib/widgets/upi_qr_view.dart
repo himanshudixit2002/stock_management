@@ -13,9 +13,26 @@ class UpiQrView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    QrImage? image;
+    if (data.trim().isNotEmpty) {
+      try {
+        final qrCode = QrCode.fromData(
+          data: data,
+          errorCorrectLevel: QrErrorCorrectLevel.M,
+        );
+        image = QrImage(qrCode);
+      } on InputTooLongException {
+        image = null;
+      } catch (_) {
+        image = null;
+      }
+    }
+
     return Semantics(
-      label: 'UPI payment QR code',
-      image: true,
+      label: image == null
+          ? 'UPI payment QR unavailable'
+          : 'UPI payment QR code',
+      image: image != null,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -24,10 +41,21 @@ class UpiQrView extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: CustomPaint(
-            size: Size.square(size),
-            painter: _UpiQrPainter(data),
-          ),
+          child: image == null
+              ? SizedBox.square(
+                  dimension: size,
+                  child: const Center(
+                    child: Text(
+                      'QR unavailable for this payment link. Use the UPI ID below.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
+                    ),
+                  ),
+                )
+              : CustomPaint(
+                  size: Size.square(size),
+                  painter: _UpiQrPainter(image, data),
+                ),
         ),
       ),
     );
@@ -35,18 +63,13 @@ class UpiQrView extends StatelessWidget {
 }
 
 class _UpiQrPainter extends CustomPainter {
-  _UpiQrPainter(this.data);
+  _UpiQrPainter(this.image, this.data);
 
+  final QrImage image;
   final String data;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (data.trim().isEmpty) return;
-    final qrCode = QrCode.fromData(
-      data: data,
-      errorCorrectLevel: QrErrorCorrectLevel.M,
-    );
-    final image = QrImage(qrCode);
     final modules = image.moduleCount;
     if (modules <= 0) return;
 

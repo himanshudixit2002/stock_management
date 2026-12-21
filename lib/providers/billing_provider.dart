@@ -9,8 +9,7 @@ import '../utils/invoice_totals.dart';
 import '../utils/purchase_order_bill_sync.dart';
 import '../utils/sales_order_invoice_sync.dart';
 import '../services/database_service.dart';
-import '../services/unit_conversion_service.dart'
-    show UnitConversionException;
+import '../services/unit_conversion_service.dart' show UnitConversionException;
 
 class BillingProvider extends ChangeNotifier {
   final DatabaseService _databaseService = DatabaseService();
@@ -135,7 +134,7 @@ class BillingProvider extends ChangeNotifier {
   double get totalAccountsPayable => _invoices
       .where((i) => i.invoiceType == InvoiceType.purchase)
       .fold(0.0, (s, i) => s + i.outstanding);
-  
+
   // Keep legacy for compatibility if they are used elsewhere, but ideally remove them
   double get totalInvoiced => totalSalesInvoiced;
   double get totalReceived => totalSalesReceived;
@@ -173,13 +172,13 @@ class BillingProvider extends ChangeNotifier {
   /// Reads every sales document for the party — not just the unpaid ones — so a
   /// credit note raised against a settled invoice still reduces the balance.
   double customerOutstanding(String customerId) {
-    return invoicesForCustomer(customerId)
-        .fold(0.0, (s, i) => s + i.outstanding);
+    return invoicesForCustomer(
+      customerId,
+    ).fold(0.0, (s, i) => s + i.outstanding);
   }
 
   double vendorOutstanding(String vendorId) {
-    return invoicesForVendor(vendorId)
-        .fold(0.0, (s, i) => s + i.outstanding);
+    return invoicesForVendor(vendorId).fold(0.0, (s, i) => s + i.outstanding);
   }
 
   /// Every sales document for a customer, credit notes included.
@@ -192,8 +191,7 @@ class BillingProvider extends ChangeNotifier {
   List<InvoiceModel> statementDocumentsForCustomer(String customerId) =>
       _invoices
           .where(
-            (i) =>
-                i.customerId == customerId && (i.isSales || i.isCreditNote),
+            (i) => i.customerId == customerId && (i.isSales || i.isCreditNote),
           )
           .toList();
 
@@ -281,11 +279,27 @@ class BillingProvider extends ChangeNotifier {
         ? 'Main'
         : defaultLocation.trim();
     try {
-      var invoice = incoming;
-      final id = await _databaseService.addInvoice(invoice);
+      // Create as draft before moving stock so a failed stock leg never has to
+      // revert an issued invoice back to draft (which firestore.rules forbids).
+      final targetStatus = incoming.status;
+      final runStockAndSoSync =
+          incoming.invoiceType == InvoiceType.sales &&
+          targetStatus != InvoiceStatus.draft &&
+          incoming.items.isNotEmpty;
+      final runStockAndPoSync =
+          incoming.invoiceType == InvoiceType.purchase &&
+          targetStatus != InvoiceStatus.draft &&
+          incoming.items.isNotEmpty;
+      final createAsDraftFirst = runStockAndSoSync || runStockAndPoSync;
+      final toCreate = createAsDraftFirst
+          ? incoming.copyWith(status: InvoiceStatus.draft)
+          : incoming;
+
+      var invoice = toCreate;
+      final id = await _databaseService.addInvoice(toCreate);
       // addInvoice freezes cost onto the stored lines; re-read so the stock
       // ledger rows written below carry that same snapshot.
-      invoice = await _databaseService.getInvoiceById(id) ?? invoice;
+      invoice = await _databaseService.getInvoiceById(id) ?? toCreate;
 
       // C2: Link invoice to sales/purchase order
       if (invoice.linkedSalesOrderId.isNotEmpty) {
@@ -302,10 +316,8 @@ class BillingProvider extends ChangeNotifier {
       }
 
       final now = DateTime.now();
-      final runStockAndSoSync =
-          invoice.invoiceType == InvoiceType.sales &&
-          !invoice.isDraft &&
-          invoice.items.isNotEmpty;
+      var didMoveStock = false;
+      final appliedForRollback = <_AppliedDeduction>[];
 
       if (runStockAndSoSync) {
         var shouldDeductStock = false;
@@ -384,6 +396,8 @@ class BillingProvider extends ChangeNotifier {
               );
             }
             await _databaseService.setInvoiceStockDeducted(id, true);
+            didMoveStock = true;
+            appliedForRollback.addAll(applied);
 
             if (invoice.linkedSalesOrderId.isNotEmpty) {
               final so = await _databaseService.getSalesOrderById(
@@ -406,16 +420,19 @@ class BillingProvider extends ChangeNotifier {
               );
             }
           } catch (stockErr) {
-            // Put back whatever already left stock, and park the invoice as a
-            // draft so it is never presented as a completed sale that moved no
-            // goods. The user can fix the cause and re-issue it.
+            // Put back whatever already left stock; the doc was created as a
+            // draft so it stays parked without an illegal status revert.
             final undone = await _rollbackDeductions(
               applied,
               userId: userId,
               userName: userName,
               reason: 'Rolled back INV #${invoice.invoiceNumber}',
             );
-            await _parkInvoiceAsDraft(id, invoice);
+            if (didMoveStock) {
+              try {
+                await _databaseService.setInvoiceStockDeducted(id, false);
+              } catch (_) {}
+            }
             _errorMessage = undone
                 ? 'Could not deduct stock for this invoice, so it was saved as '
                       'a draft and no stock was moved: $stockErr'
@@ -427,11 +444,6 @@ class BillingProvider extends ChangeNotifier {
           }
         }
       }
-
-      final runStockAndPoSync =
-          invoice.invoiceType == InvoiceType.purchase &&
-          !invoice.isDraft &&
-          invoice.items.isNotEmpty;
 
       if (runStockAndPoSync) {
         var shouldAddStock = false;
@@ -474,6 +486,8 @@ class BillingProvider extends ChangeNotifier {
               );
             }
             await _databaseService.setInvoiceStockDeducted(id, true);
+            didMoveStock = true;
+            appliedForRollback.addAll(applied);
 
             if (invoice.linkedPurchaseOrderId.isNotEmpty) {
               final po = await _databaseService.getPurchaseOrderById(
@@ -496,7 +510,8 @@ class BillingProvider extends ChangeNotifier {
               );
             }
           } catch (stockErr) {
-            // A bill adds stock, so rolling back means taking it out again.
+            // A bill adds stock, so rolling back means taking it out again;
+            // the doc was created as a draft so it remains a draft.
             final undone = await _rollbackDeductions(
               applied,
               userId: userId,
@@ -504,7 +519,11 @@ class BillingProvider extends ChangeNotifier {
               reason: 'Rolled back BILL #${invoice.invoiceNumber}',
               inbound: true,
             );
-            await _parkInvoiceAsDraft(id, invoice);
+            if (didMoveStock) {
+              try {
+                await _databaseService.setInvoiceStockDeducted(id, false);
+              } catch (_) {}
+            }
             _errorMessage = undone
                 ? 'Could not receive stock for this bill, so it was saved as a '
                       'draft and no stock was moved: $stockErr'
@@ -514,6 +533,41 @@ class BillingProvider extends ChangeNotifier {
             notifyListeners();
             return null;
           }
+        }
+      }
+
+      if (createAsDraftFirst) {
+        try {
+          await _databaseService.promoteDraftInvoice(
+            id,
+            status: targetStatus,
+            stockDeducted: didMoveStock,
+          );
+        } catch (promoteErr) {
+          final isPurchase = invoice.invoiceType == InvoiceType.purchase;
+          final undone = appliedForRollback.isEmpty
+              ? true
+              : await _rollbackDeductions(
+                  appliedForRollback,
+                  userId: userId,
+                  userName: userName,
+                  reason:
+                      'Rolled back ${isPurchase ? 'BILL' : 'INV'} #${invoice.invoiceNumber}',
+                  inbound: isPurchase,
+                );
+          if (didMoveStock) {
+            try {
+              await _databaseService.setInvoiceStockDeducted(id, false);
+            } catch (_) {}
+          }
+          _errorMessage = undone
+              ? 'Could not finalize invoice status, so it was kept as a draft '
+                    'and no stock was moved: $promoteErr'
+              : 'Could not finalize invoice status ($promoteErr), and reversing '
+                    'stock movement also failed. Check stock levels for this '
+                    'invoice before re-issuing it.';
+          notifyListeners();
+          return null;
         }
       }
 
@@ -571,23 +625,6 @@ class BillingProvider extends ChangeNotifier {
       }
     }
     return allUndone;
-  }
-
-  /// Parks an invoice back as a draft after its stock leg failed, so it is
-  /// never left looking like a completed document that moved no goods.
-  Future<void> _parkInvoiceAsDraft(String id, InvoiceModel invoice) async {
-    try {
-      await _databaseService.updateInvoice(
-        invoice.copyWith(
-          id: id,
-          status: InvoiceStatus.draft,
-          stockDeducted: false,
-          updatedAt: DateTime.now(),
-        ),
-      );
-    } catch (_) {
-      // Best effort: the caller already surfaces the underlying stock error.
-    }
   }
 
   /// Raises a credit note against [sourceInvoiceId], reducing that invoice's
@@ -650,10 +687,9 @@ class BillingProvider extends ChangeNotifier {
     String userName = '',
     String defaultLocation = 'Main',
   }) async {
-    final inv =
-        await _databaseService.getInvoiceById(id) ?? getInvoiceById(id);
+    final inv = await _databaseService.getInvoiceById(id) ?? getInvoiceById(id);
     if (inv == null) return false;
-    
+
     // Check the money, not the status: a part-paid invoice that is past due
     // carries status `overdue`, so a status-based guard would let it through
     // and strand the cash (cancelled invoices are excluded from both
@@ -665,7 +701,7 @@ class BillingProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    
+
     // Its lines are in the units the products had when it was raised. Checked
     // before cancelling, because cancelling first left an invoice marked
     // cancelled whose stock could never be put back.
@@ -822,10 +858,7 @@ class BillingProvider extends ChangeNotifier {
   Future<bool> recordPayment(String invoiceId, PaymentRecord payment) async {
     _errorMessage = null;
     try {
-      await _databaseService.recordPaymentOnInvoice(
-        invoiceId,
-        payment,
-      );
+      await _databaseService.recordPaymentOnInvoice(invoiceId, payment);
       return true;
     } catch (e) {
       _errorMessage = friendlyError(e, fallback: 'Failed to record payment.');
@@ -900,12 +933,16 @@ class BillingProvider extends ChangeNotifier {
         )
         .toList();
     final totals = calculateInvoiceTotals(
-      lines: items.map((i) => InvoiceTotalsLineInput(
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        lineDiscountPercent: i.discountPercent,
-        lineTaxRate: i.taxRate,
-      )).toList(),
+      lines: items
+          .map(
+            (i) => InvoiceTotalsLineInput(
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              lineDiscountPercent: i.discountPercent,
+              lineTaxRate: i.taxRate,
+            ),
+          )
+          .toList(),
       invoiceDiscountPercent: 0,
       invoiceDiscountAmount: 0,
       taxEnabled: defaultTaxRate > 0 || items.any((i) => i.taxRate > 0),
@@ -960,12 +997,16 @@ class BillingProvider extends ChangeNotifier {
         )
         .toList();
     final totals = calculateInvoiceTotals(
-      lines: items.map((i) => InvoiceTotalsLineInput(
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        lineDiscountPercent: i.discountPercent,
-        lineTaxRate: i.taxRate,
-      )).toList(),
+      lines: items
+          .map(
+            (i) => InvoiceTotalsLineInput(
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              lineDiscountPercent: i.discountPercent,
+              lineTaxRate: i.taxRate,
+            ),
+          )
+          .toList(),
       invoiceDiscountPercent: 0,
       invoiceDiscountAmount: 0,
       taxEnabled: defaultTaxRate > 0 || items.any((i) => i.taxRate > 0),
@@ -1019,6 +1060,7 @@ class BillingProvider extends ChangeNotifier {
             discountPercent: item.discountPercent,
             taxRate: item.taxRate,
             location: item.location,
+            hsnCode: item.hsnCode,
           ),
       ],
       status: InvoiceStatus.draft,

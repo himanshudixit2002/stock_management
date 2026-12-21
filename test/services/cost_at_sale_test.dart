@@ -28,12 +28,7 @@ void main() {
 
     test('does not rewrite a cost that was already frozen', () {
       final item = CostAtSale.snapshotSOItem(
-        SOItem(
-          productId: 'p1',
-          quantity: 2,
-          unitPrice: 25,
-          unitCostAtSale: 11,
-        ),
+        SOItem(productId: 'p1', quantity: 2, unitPrice: 25, unitCostAtSale: 11),
         {'p1': _product(cost: 99)},
       );
       expect(item.unitCostAtSale, 11);
@@ -69,28 +64,31 @@ void main() {
       expect(preserved.single.unitCostAtSale, isNull);
     });
 
-    test('editing a line cannot replace the stored snapshot with live cost', () {
-      final preserved = CostAtSale.preserveInvoiceItems(
-        incoming: [
-          InvoiceItem(
-            productId: 'p1',
-            quantity: 2,
-            unitPrice: 25,
-            unitCostAtSale: 40,
-          ),
-        ],
-        existing: [
-          InvoiceItem(
-            productId: 'p1',
-            quantity: 1,
-            unitPrice: 25,
-            unitCostAtSale: 10,
-          ),
-        ],
-        products: {'p1': _product(cost: 40)},
-      );
-      expect(preserved.single.unitCostAtSale, 10);
-    });
+    test(
+      'editing a line cannot replace the stored snapshot with live cost',
+      () {
+        final preserved = CostAtSale.preserveInvoiceItems(
+          incoming: [
+            InvoiceItem(
+              productId: 'p1',
+              quantity: 2,
+              unitPrice: 25,
+              unitCostAtSale: 40,
+            ),
+          ],
+          existing: [
+            InvoiceItem(
+              productId: 'p1',
+              quantity: 1,
+              unitPrice: 25,
+              unitCostAtSale: 10,
+            ),
+          ],
+          products: {'p1': _product(cost: 40)},
+        );
+        expect(preserved.single.unitCostAtSale, 10);
+      },
+    );
 
     test('a new line added on edit snapshots the current cost', () {
       final preserved = CostAtSale.preserveSOItems(
@@ -123,6 +121,28 @@ void main() {
       final invoiceItems = CostAtSale.carrySOCostsOntoInvoice(
         invoiceItems: [
           InvoiceItem(productId: 'p1', quantity: 2, unitPrice: 25),
+        ],
+        orderItems: [
+          SOItem(
+            productId: 'p1',
+            quantity: 2,
+            unitPrice: 25,
+            unitCostAtSale: 9,
+          ),
+        ],
+      );
+      expect(invoiceItems.single.unitCostAtSale, 9);
+    });
+
+    test('invoice-from-SO keeps frozen SO cost over incoming live cost', () {
+      final invoiceItems = CostAtSale.carrySOCostsOntoInvoice(
+        invoiceItems: [
+          InvoiceItem(
+            productId: 'p1',
+            quantity: 2,
+            unitPrice: 25,
+            unitCostAtSale: 40,
+          ),
         ],
         orderItems: [
           SOItem(
@@ -181,44 +201,48 @@ void main() {
       expect(restored.unitCostAtSale, 9);
     });
 
-    test('cancellations keep the original frozen cost, including genuine zero', () {
-      final invoice = InvoiceModel(
-        id: 'inv1',
-        invoiceNumber: 'INV-1',
-        customerId: 'c1',
-        status: InvoiceStatus.sent,
-        items: [
-          InvoiceItem(
-            productId: 'p1',
-            quantity: 3,
-            unitPrice: 25,
-            unitCostAtSale: 0,
-          ),
-        ],
-        invoiceDate: DateTime(2026, 3, 1),
-        dueDate: DateTime(2026, 3, 8),
-        createdAt: DateTime(2026, 3, 1),
-        updatedAt: DateTime(2026, 3, 1),
-      );
-      expect(CostAtSale.costForProductOnInvoice(invoice, 'p1'), 0);
+    test(
+      'cancellations keep the original frozen cost, including genuine zero',
+      () {
+        final invoice = InvoiceModel(
+          id: 'inv1',
+          invoiceNumber: 'INV-1',
+          customerId: 'c1',
+          status: InvoiceStatus.sent,
+          items: [
+            InvoiceItem(
+              productId: 'p1',
+              quantity: 3,
+              unitPrice: 25,
+              unitCostAtSale: 0,
+            ),
+          ],
+          invoiceDate: DateTime(2026, 3, 1),
+          dueDate: DateTime(2026, 3, 8),
+          createdAt: DateTime(2026, 3, 1),
+          updatedAt: DateTime(2026, 3, 1),
+        );
+        expect(CostAtSale.costForProductOnInvoice(invoice, 'p1'), 0);
 
-      final reversal = StockTransactionModel(
-        id: 'c1',
-        productId: 'p1',
-        type: TransactionType.stockIn,
-        quantity: 3,
-        userId: 'u1',
-        date: DateTime(2026, 3, 5),
-        reason: 'Cancelled INV #INV-1',
-        unitCostAtSale: CostAtSale.costForProductOnInvoice(invoice, 'p1'),
-      );
-      expect(reversal.unitCostAtSale, 0);
-      expect(
-        CostAtSale.snapshotFromProduct(_product(cost: 40)),
-        40,
-        reason: 'a later live cost must not replace the cancelled line snapshot',
-      );
-    });
+        final reversal = StockTransactionModel(
+          id: 'c1',
+          productId: 'p1',
+          type: TransactionType.stockIn,
+          quantity: 3,
+          userId: 'u1',
+          date: DateTime(2026, 3, 5),
+          reason: 'Cancelled INV #INV-1',
+          unitCostAtSale: CostAtSale.costForProductOnInvoice(invoice, 'p1'),
+        );
+        expect(reversal.unitCostAtSale, 0);
+        expect(
+          CostAtSale.snapshotFromProduct(_product(cost: 40)),
+          40,
+          reason:
+              'a later live cost must not replace the cancelled line snapshot',
+        );
+      },
+    );
   });
 
   group('margin calculation', () {
@@ -237,11 +261,7 @@ void main() {
     test('excludes legacy null cost rows and includes genuine zero cost', () {
       final totals = CostAtSale.invoiceMargins([
         invoice([
-          InvoiceItem(
-            productId: 'legacy',
-            quantity: 2,
-            unitPrice: 50,
-          ),
+          InvoiceItem(productId: 'legacy', quantity: 2, unitPrice: 50),
           InvoiceItem(
             productId: 'freebie',
             quantity: 1,

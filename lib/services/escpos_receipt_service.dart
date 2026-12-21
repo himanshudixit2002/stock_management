@@ -36,14 +36,25 @@ class EscPosReceiptService {
     void text(String s) => out.add(latin1.encode('${_ascii(s)}\n'));
     void align(int mode) =>
         raw([0x1B, 0x61, mode]); // 0=left, 1=center, 2=right
+    void bold(bool on) => raw([0x1B, 0x45, on ? 0x01 : 0x00]);
 
     // Initialize printer (ESC @).
     raw([0x1B, 0x40]);
     align(0);
 
+    final businessHeader = bs.businessName.trim();
     for (final line in plain.split('\n')) {
       if (line.isEmpty) continue;
-      text(line);
+      final isHeader =
+          businessHeader.isNotEmpty && line.trim() == businessHeader;
+      final isTotal = line.startsWith('TOTAL ');
+      if (isHeader || isTotal) {
+        bold(true);
+        text(line);
+        bold(false);
+      } else {
+        text(line);
+      }
     }
 
     // Native ESC/POS QR code for UPI payment when applicable.

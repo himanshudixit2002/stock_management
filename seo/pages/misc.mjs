@@ -147,7 +147,10 @@ const pricing = {
   <p class="eyebrow">Pricing</p>
   <h1 style="max-width:18ch">${FREE ? `${['', 'One tier', 'Two tiers', 'Three tiers', 'Four tiers', 'Five tiers'][plans.length] || `${plans.length} tiers`}. All of them free right now.` : 'Plans and pricing'}</h1>
   <p class="hero__lead">${FREE
-    ? `The tiers carry list prices of ${RANGE}, and every one of them is currently set to ${rupees(0)} for the launch period — including ${plans.filter((p) => p.hasAi).map(shortLabel).slice(-1)[0]}, which includes the Nova AI assistant. No card, no trial clock, no feature that stops working on day fifteen.`
+    ? (() => {
+      const topAi = plans.filter((p) => p.hasAi).map(shortLabel).slice(-1)[0];
+      return `The tiers carry list prices of ${RANGE}, and every one of them is currently set to ${rupees(0)} for the launch period${topAi ? ` — including ${topAi}, which includes the Nova AI assistant` : ''}. No card, no trial clock, no feature that stops working on day fifteen.`;
+    })()
     : `Tiers run from ${RANGE}. Limits below are the live figures from our platform console, not a brochure.`}</p>
   ${promo ? `<div class="promo"><p class="promo__head">${esc(promo.headline)}</p><p class="promo__sub">${esc(promo.subtext)}</p></div>` : ''}
 `)}</section>

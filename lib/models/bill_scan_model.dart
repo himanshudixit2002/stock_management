@@ -4,6 +4,14 @@
 /// from an unreadable photo. Field names match the OpenAPI contract.
 library;
 
+import 'dart:math';
+
+String generateBillIdempotencyKey() {
+  final rng = Random.secure();
+  final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+  return 'bill_${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+}
+
 class BillCatalogItem {
   const BillCatalogItem({
     required this.productId,
@@ -44,24 +52,24 @@ class BillCandidate {
   final String location;
 
   factory BillCandidate.fromJson(Map<String, dynamic> json) => BillCandidate(
-        productId: '${json['product_id'] ?? ''}',
-        name: '${json['name'] ?? ''}',
-        barcode: '${json['barcode'] ?? ''}',
-        currentStock: (json['current_stock'] as num?)?.toInt() ?? 0,
-        unit: '${json['unit'] ?? 'pcs'}',
-        costPrice: (json['cost_price'] as num?)?.toDouble() ?? 0,
-        score: (json['score'] as num?)?.toDouble() ?? 0,
-        location: '${json['location'] ?? ''}',
-      );
+    productId: '${json['product_id'] ?? ''}',
+    name: '${json['name'] ?? ''}',
+    barcode: '${json['barcode'] ?? ''}',
+    currentStock: (json['current_stock'] as num?)?.toInt() ?? 0,
+    unit: '${json['unit'] ?? 'pcs'}',
+    costPrice: (json['cost_price'] as num?)?.toDouble() ?? 0,
+    score: (json['score'] as num?)?.toDouble() ?? 0,
+    location: '${json['location'] ?? ''}',
+  );
 
   BillCatalogItem toCatalogItem() => BillCatalogItem(
-        productId: productId,
-        name: name,
-        barcode: barcode,
-        currentStock: currentStock,
-        unit: unit,
-        costPrice: costPrice,
-      );
+    productId: productId,
+    name: name,
+    barcode: barcode,
+    currentStock: currentStock,
+    unit: unit,
+    costPrice: costPrice,
+  );
 }
 
 class BillNewItem {
@@ -78,11 +86,11 @@ class BillNewItem {
   double buyRate;
 
   factory BillNewItem.fromJson(Map<String, dynamic> json) => BillNewItem(
-        name: '${json['name'] ?? ''}',
-        qty: (json['qty'] as num?)?.toDouble() ?? 0,
-        unit: '${json['unit'] ?? 'pcs'}',
-        buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0,
-      );
+    name: '${json['name'] ?? ''}',
+    qty: (json['qty'] as num?)?.toDouble() ?? 0,
+    unit: '${json['unit'] ?? 'pcs'}',
+    buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0,
+  );
 }
 
 enum BillLineStatus { matched, ambiguous, unmatched }
@@ -166,15 +174,17 @@ class BillScanLine {
           .map((e) => BillCandidate.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
       newItem: json['new_item'] is Map
-          ? BillNewItem.fromJson(Map<String, dynamic>.from(json['new_item'] as Map))
+          ? BillNewItem.fromJson(
+              Map<String, dynamic>.from(json['new_item'] as Map),
+            )
           : (status == BillLineStatus.unmatched
-              ? BillNewItem(
-                  name: '${json['raw_name'] ?? ''}',
-                  qty: (json['qty'] as num?)?.toDouble() ?? 0,
-                  unit: '${json['unit'] ?? 'pcs'}',
-                  buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0,
-                )
-              : null),
+                ? BillNewItem(
+                    name: '${json['raw_name'] ?? ''}',
+                    qty: (json['qty'] as num?)?.toDouble() ?? 0,
+                    unit: '${json['unit'] ?? 'pcs'}',
+                    buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0,
+                  )
+                : null),
       beforeStock: (json['before_stock'] as num?)?.toInt(),
       afterStock: (json['after_stock'] as num?)?.toInt(),
       checked: json['checked'] != false,
@@ -197,26 +207,31 @@ class BillScanLine {
     matchedProduct = null;
     beforeStock = 0;
     afterStock = qty.round();
-    newItem ??= BillNewItem(name: rawName, qty: qty, unit: unit, buyRate: buyRate);
+    newItem ??= BillNewItem(
+      name: rawName,
+      qty: qty,
+      unit: unit,
+      buyRate: buyRate,
+    );
   }
 
   Map<String, dynamic> toCommitJson() => {
-        'line_id': lineId,
-        'checked': checked,
-        'status': status == BillLineStatus.matched
-            ? 'matched'
-            : status == BillLineStatus.ambiguous
-                ? 'ambiguous'
-                : 'unmatched',
-        'product_id': matchedProduct?.productId,
-        'barcode': matchedProduct?.barcode,
-        'create_new': createNew || status == BillLineStatus.unmatched,
-        'name': newItem?.name ?? matchedProduct?.name ?? rawName,
-        'raw_name': rawName,
-        'qty': qty,
-        'unit': newItem?.unit ?? unit,
-        'buy_rate': buyRate,
-      };
+    'line_id': lineId,
+    'checked': checked,
+    'status': status == BillLineStatus.matched
+        ? 'matched'
+        : status == BillLineStatus.ambiguous
+        ? 'ambiguous'
+        : 'unmatched',
+    'product_id': matchedProduct?.productId,
+    'barcode': matchedProduct?.barcode,
+    'create_new': createNew || status == BillLineStatus.unmatched,
+    'name': newItem?.name ?? matchedProduct?.name ?? rawName,
+    'raw_name': rawName,
+    'qty': qty,
+    'unit': newItem?.unit ?? unit,
+    'buy_rate': buyRate,
+  };
 }
 
 class BillScanResult {
@@ -227,7 +242,10 @@ class BillScanResult {
     required this.totalAmount,
     required this.lines,
     this.mimeType = '',
-  });
+    String? idempotencyKey,
+  }) : idempotencyKey = (idempotencyKey != null && idempotencyKey.isNotEmpty)
+           ? idempotencyKey
+           : generateBillIdempotencyKey();
 
   String supplierName;
   String billNumber;
@@ -235,20 +253,22 @@ class BillScanResult {
   double totalAmount;
   final List<BillScanLine> lines;
   final String mimeType;
+  final String idempotencyKey;
 
   int get lineCount => lines.length;
 
   factory BillScanResult.fromJson(Map<String, dynamic> json) => BillScanResult(
-        supplierName: '${json['supplier_name'] ?? ''}',
-        billNumber: '${json['bill_number'] ?? ''}',
-        billDate: '${json['bill_date'] ?? ''}',
-        totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0,
-        mimeType: '${json['mime_type'] ?? ''}',
-        lines: (json['lines'] as List? ?? [])
-            .whereType<Map>()
-            .map((e) => BillScanLine.fromJson(Map<String, dynamic>.from(e)))
-            .toList(),
-      );
+    supplierName: '${json['supplier_name'] ?? ''}',
+    billNumber: '${json['bill_number'] ?? ''}',
+    billDate: '${json['bill_date'] ?? ''}',
+    totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0,
+    mimeType: '${json['mime_type'] ?? ''}',
+    idempotencyKey: json['idempotency_key'] as String?,
+    lines: (json['lines'] as List? ?? [])
+        .whereType<Map>()
+        .map((e) => BillScanLine.fromJson(Map<String, dynamic>.from(e)))
+        .toList(),
+  );
 }
 
 class BillCommitResult {
@@ -257,10 +277,12 @@ class BillCommitResult {
     required this.added,
     this.message = '',
     this.error,
+    this.results = const [],
   });
 
   final bool success;
   final int added;
   final String message;
   final String? error;
+  final List<Map<String, dynamic>> results;
 }

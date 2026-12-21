@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import threading
 import time
@@ -83,6 +84,10 @@ def cost_usd(tier: str, input_tokens: int, output_tokens: int) -> float:
 # ---------------------------------------------------------------------------
 
 _SALT = os.environ.get("TELEMETRY_SALT", "inventory-agent")
+if "TELEMETRY_SALT" not in os.environ and os.environ.get("OFFLINE_MODE") != "1":
+    logging.getLogger(__name__).warning(
+        "[telemetry] TELEMETRY_SALT is unset; using default salt 'inventory-agent'."
+    )
 
 
 def tenant_digest(company_id: Optional[str]) -> str:

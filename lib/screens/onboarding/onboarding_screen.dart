@@ -8,6 +8,7 @@ import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/glass_panel.dart';
 
@@ -48,24 +49,58 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final settings = context.read<SettingsProvider>();
     final categories = context.read<CategoryProvider>();
     final user = context.read<AuthProvider>().currentUser;
+    final existingCategories = {
+      for (final c in categories.categories) c.name.trim().toLowerCase(),
+    };
+    final failures = <String>[];
 
-    await settings.setShopType(preset.id);
-    await settings.addLocation(preset.defaultLocation);
+    Future<void> runStep(String label, Future<bool> Function() step) async {
+      try {
+        if (!await step()) failures.add(label);
+      } catch (_) {
+        failures.add(label);
+      }
+    }
+
+    await runStep('shop type', () => settings.setShopType(preset.id));
+    await runStep(
+      'location',
+      () => settings.addLocation(preset.defaultLocation),
+    );
     for (final name in preset.categories) {
-      await categories.addCategory(
-        name,
-        userId: user?.uid ?? '',
-        userName: user?.name ?? '',
-      );
+      if (existingCategories.contains(name.trim().toLowerCase())) continue;
+      try {
+        final created = await categories.addCategory(
+          name,
+          userId: user?.uid ?? '',
+          userName: user?.name ?? '',
+        );
+        if (created == null) {
+          failures.add('category "$name"');
+        } else {
+          existingCategories.add(name.trim().toLowerCase());
+        }
+      } catch (_) {
+        failures.add('category "$name"');
+      }
     }
     for (final unit in preset.units) {
-      await settings.addUnit(unit);
+      await runStep('unit "$unit"', () => settings.addUnit(unit));
     }
     for (final size in preset.sizes) {
-      await settings.addSize(size);
+      await runStep('size "$size"', () => settings.addSize(size));
     }
 
     if (!mounted) return;
+    if (failures.isNotEmpty) {
+      setState(() => _seeding = false);
+      showErrorSnackBar(
+        context,
+        'Could not save some defaults (${failures.take(3).join(', ')}). '
+        'Please retry or skip for now.',
+      );
+      return;
+    }
     setState(() {
       _seeding = false;
       _showFirstItem = true;
@@ -126,9 +161,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 8),
           Text(
             'Pick your shop type',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
@@ -164,67 +199,84 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildFirstItemStep() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: _finish,
-              child: const Text('Skip for now'),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (constraints.maxHeight - 32).clamp(0, double.infinity),
           ),
-          const SizedBox(height: 12),
-          Icon(
-            Icons.inventory_2_rounded,
-            size: 48,
-            color: AppTheme.primary(context),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _finish,
+                      child: const Text('Skip for now'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Icon(
+                    Icons.inventory_2_rounded,
+                    size: 48,
+                    color: AppTheme.primary(context),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Add your first item',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _selected == null
+                        ? 'Scan a barcode, import a spreadsheet, or add one item by hand.'
+                        : '${_selected!.label} defaults are ready. Add the first item to start billing.',
+                    style: TextStyle(color: AppTheme.textSec(context)),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+                  _FirstItemAction(
+                    icon: Icons.qr_code_scanner_rounded,
+                    label: 'Scan Barcode',
+                    subtitle: 'Use the camera or type a code',
+                    onTap: _scanFirstItem,
+                  ),
+                  const SizedBox(height: 10),
+                  _FirstItemAction(
+                    icon: Icons.upload_file_outlined,
+                    label: 'Import Excel',
+                    subtitle: 'Bring in your existing item list',
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.excelImport),
+                  ),
+                  const SizedBox(height: 10),
+                  _FirstItemAction(
+                    icon: Icons.edit_outlined,
+                    label: 'Manual',
+                    subtitle: 'Type the item name, price, and stock',
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.addProduct),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 24),
+                child: ElevatedButton(
+                  onPressed: _finish,
+                  child: const Text('Go to Dashboard'),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            'Add your first item',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _selected == null
-                ? 'Scan a barcode, import a spreadsheet, or add one item by hand.'
-                : '${_selected!.label} defaults are ready. Add the first item to start billing.',
-            style: TextStyle(color: AppTheme.textSec(context)),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 24),
-          _FirstItemAction(
-            icon: Icons.qr_code_scanner_rounded,
-            label: 'Scan Barcode',
-            subtitle: 'Use the camera or type a code',
-            onTap: _scanFirstItem,
-          ),
-          const SizedBox(height: 10),
-          _FirstItemAction(
-            icon: Icons.upload_file_outlined,
-            label: 'Import Excel',
-            subtitle: 'Bring in your existing item list',
-            onTap: () => Navigator.pushNamed(context, AppRoutes.excelImport),
-          ),
-          const SizedBox(height: 10),
-          _FirstItemAction(
-            icon: Icons.edit_outlined,
-            label: 'Manual',
-            subtitle: 'Type the item name, price, and stock',
-            onTap: () => Navigator.pushNamed(context, AppRoutes.addProduct),
-          ),
-          const Spacer(),
-          ElevatedButton(
-            onPressed: _finish,
-            child: const Text('Go to Dashboard'),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -145,7 +145,9 @@ class WhatsAppShare {
     if (items.isNotEmpty) {
       buf.writeln(hinglish ? 'Items: $items' : 'Items: $items');
     }
-    if (invoice.outstanding > 0 && !invoice.isNonTaxDocument) {
+    if (invoice.outstanding > 0 &&
+        !invoice.isNonTaxDocument &&
+        !invoice.isCreditNote) {
       buf.writeln(
         hinglish
             ? 'Baaki: ${Money.withSymbol(sym, invoice.outstanding)}'
@@ -162,6 +164,7 @@ class WhatsAppShare {
       );
       if (upi.isNotEmpty) {
         buf.writeln(hinglish ? 'UPI se pay karein: $upi' : 'Pay via UPI: $upi');
+        buf.writeln('UPI ID: ${bs.upiId.trim()}');
       }
     }
     buf.writeln(

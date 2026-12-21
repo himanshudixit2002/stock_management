@@ -50,7 +50,9 @@ FastPosCheckoutPayload buildFastPosInvoice({
           lineDiscountPercent: billingSettings.enableDiscounts
               ? entry.discountPercent
               : 0,
-          lineTaxRate: billingSettings.enableTax ? billingSettings.defaultTaxRate : 0,
+          lineTaxRate: billingSettings.enableTax
+              ? billingSettings.defaultTaxRate
+              : 0,
         ),
       )
       .toList();
@@ -82,7 +84,9 @@ FastPosCheckoutPayload buildFastPosInvoice({
           discountPercent: billingSettings.enableDiscounts
               ? entry.discountPercent
               : 0,
-          taxRate: billingSettings.enableTax ? billingSettings.defaultTaxRate : 0,
+          taxRate: billingSettings.enableTax
+              ? billingSettings.defaultTaxRate
+              : 0,
           location: entry.location,
           hsnCode: entry.product.hsnCode,
           costPrice: entry.product.costPrice,
@@ -91,7 +95,9 @@ FastPosCheckoutPayload buildFastPosInvoice({
       )
       .toList();
 
-  final dueDate = now.add(Duration(days: billingSettings.defaultPaymentTermDays));
+  final dueDate = now.add(
+    Duration(days: billingSettings.defaultPaymentTermDays),
+  );
   final isPaid = mode == FastCheckoutMode.paidNow;
   final paidAmount = isPaid ? totals.grandTotal : 0.0;
   final dueAmount = isPaid ? 0.0 : totals.grandTotal;
@@ -133,6 +139,8 @@ FastPosCheckoutPayload buildFastPosInvoice({
       cgstTotal: gst.cgst,
       sgstTotal: gst.sgst,
       igstTotal: gst.igst,
+      taxEnabled: billingSettings.enableTax,
+      taxInclusive: billingSettings.taxInclusive,
       currencyCode: billingSettings.baseCurrencyCode,
       amountPaid: paidAmount,
       amountDue: dueAmount,

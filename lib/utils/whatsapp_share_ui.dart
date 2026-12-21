@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,12 +122,15 @@ String vendorPhoneForProduct(BuildContext context, ProductModel product) {
 
 Future<void> _runShare(
   BuildContext context,
-  Future<void> Function(WhatsAppShareLanguage language) action,
+  Future<bool> Function(WhatsAppShareLanguage language) action,
 ) async {
   final language = await chooseWhatsAppLanguage(context);
   if (language == null || !context.mounted) return;
   try {
-    await action(language);
+    final ok = await action(language);
+    if (!ok && context.mounted) {
+      showErrorSnackBar(context, 'Could not open WhatsApp share.');
+    }
   } catch (e) {
     if (context.mounted) {
       showErrorSnackBar(context, 'WhatsApp share failed: $e');
@@ -147,8 +151,11 @@ Future<void> shareInvoiceOnWhatsApp(
       bs,
       language: language,
     );
+    if (kIsWeb) {
+      return WhatsAppShare.shareText(phone: phone, message: message);
+    }
     final pdf = await BillingPdfService().generateInvoicePdf(invoice, bs);
-    await WhatsAppShare.shareDocument(
+    return WhatsAppShare.shareDocument(
       phone: phone,
       message: message,
       pdfBytes: pdf.bytes,
@@ -170,7 +177,7 @@ Future<void> sharePaymentNudgeOnWhatsApp(
       bs,
       language: language,
     );
-    await WhatsAppShare.shareText(phone: phone, message: message);
+    return WhatsAppShare.shareText(phone: phone, message: message);
   });
 }
 
@@ -198,7 +205,7 @@ Future<void> shareCustomerReminderOnWhatsApp(
                       '${bs.businessName.isNotEmpty ? bs.businessName : 'us'}!',
             language: language,
           );
-    await WhatsAppShare.shareText(phone: phone, message: message);
+    return WhatsAppShare.shareText(phone: phone, message: message);
   });
 }
 
@@ -214,8 +221,11 @@ Future<void> sharePurchaseOrderOnWhatsApp(
       bs,
       language: language,
     );
+    if (kIsWeb) {
+      return WhatsAppShare.shareText(phone: phone, message: message);
+    }
     final pdf = await BillingPdfService().generatePurchaseOrderPdf(order, bs);
-    await WhatsAppShare.shareDocument(
+    return WhatsAppShare.shareDocument(
       phone: phone,
       message: message,
       pdfBytes: pdf.bytes,
@@ -240,6 +250,6 @@ Future<void> shareLowStockNudgeOnWhatsApp(
       bs: bs,
       language: language,
     );
-    await WhatsAppShare.shareText(phone: resolvedPhone, message: message);
+    return WhatsAppShare.shareText(phone: resolvedPhone, message: message);
   });
 }

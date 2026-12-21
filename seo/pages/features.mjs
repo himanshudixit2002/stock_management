@@ -157,7 +157,7 @@ ${table(
     { q: 'Which barcode formats are supported?', a: 'The camera scanner reads the common one-dimensional retail formats such as EAN-13, EAN-8, UPC-A and Code 128, as well as QR codes. A keyboard-wedge scanner is format-agnostic: whatever it decodes, it types.' },
     { q: 'Can two products share a barcode?', a: 'They can, and sometimes they legitimately do — a repack, or two sizes sharing a case code. When a scan is ambiguous the app shows the matches and asks which one you mean rather than guessing.' },
     { q: 'Can I scan without an internet connection?', a: 'Scanning and lookup work against the locally cached catalogue, and writes are queued and synced when the connection returns. Long stretches fully offline are not the design target.' },
-    { q: 'Can I print barcode labels from SmartShelfKart?', a: 'There is no built-in label designer. Export the catalogue to Excel with the SKU or barcode column and feed that to your label printer software, which is where the label layout belongs anyway.' },
+    { q: 'Can I print barcode labels from SmartShelfKart?', a: 'Yes. The built-in barcode label printer generates printable PDF sheets for A4 label grids (12, 24 or 40 per sheet) and A4 shelf strips (8 per sheet) in Code 128, EAN-13 or QR formats straight from your catalogue. If you need custom thermal printer layouts, you can still export your products to Excel with SKU and barcode columns.' },
   ],
   links: [
     { href: '/features/low-stock-alerts-and-reorder-points', label: 'Low-stock alerts and reorder points' },

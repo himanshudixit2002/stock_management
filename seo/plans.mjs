@@ -114,11 +114,36 @@ async function getJson(url, ms = 12000) {
   }
 }
 
+function loadCachedPlans() {
+  const cached = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
+  // The getter is lost through JSON, so put it back.
+  cached.plans = cached.plans.map((p) => normalisePlan(p.id, {
+    label: p.label, description: p.description, nominalPrice: p.listPrice,
+    promotionalPrice: p.promoPrice, sortOrder: p.sortOrder, archived: p.archived,
+    lockedFeatures: p.locked, limits: p.rawLimits,
+  }));
+  return cached;
+}
+
 /**
  * @param {object[]} seedPlans compiled fallback, shaped like normalisePlan output
  * @returns {Promise<{plans:object[], promo:object|null, source:string, note:string}>}
  */
 export async function fetchPlanCatalog(seedPlans) {
+  const offline = process.env.PLANS_OFFLINE === '1';
+  const writeCache = process.env.PLANS_WRITE_CACHE === '1' || process.argv.includes('--write-cache');
+  if (offline) {
+    if (fs.existsSync(CACHE)) {
+      const cached = loadCachedPlans();
+      return { ...cached, source: 'cache-offline', note: `using cached plans from ${cached.fetchedAt} (PLANS_OFFLINE=1)` };
+    }
+    return {
+      plans: seedPlans,
+      promo: null,
+      source: 'seed',
+      note: 'PLANS_OFFLINE=1 and no cache — falling back to the compiled seeds, which may be stale',
+    };
+  }
   try {
     const [plansDoc, promoDoc] = await Promise.all([
       getJson(`${BASE}/plans?key=${API_KEY}`),
@@ -135,19 +160,15 @@ export async function fetchPlanCatalog(seedPlans) {
     const promo = promoDoc && promoDoc.fields ? normalisePromo(decodeFields(promoDoc.fields)) : null;
     const payload = { plans, promo, fetchedAt: new Date().toISOString() };
 
-    fs.mkdirSync(path.dirname(CACHE), { recursive: true });
-    fs.writeFileSync(CACHE, JSON.stringify(payload, null, 2) + '\n');
+    if (writeCache) {
+      fs.mkdirSync(path.dirname(CACHE), { recursive: true });
+      fs.writeFileSync(CACHE, JSON.stringify(payload, null, 2) + '\n');
+    }
 
     return { ...payload, source: 'firestore', note: `${plans.length} tiers live from the platform console` };
   } catch (err) {
     if (fs.existsSync(CACHE)) {
-      const cached = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
-      // The getter is lost through JSON, so put it back.
-      cached.plans = cached.plans.map((p) => normalisePlan(p.id, {
-        label: p.label, description: p.description, nominalPrice: p.listPrice,
-        promotionalPrice: p.promoPrice, sortOrder: p.sortOrder, archived: p.archived,
-        lockedFeatures: p.locked, limits: p.rawLimits,
-      }));
+      const cached = loadCachedPlans();
       return { ...cached, source: 'cache', note: `Firestore unreachable (${err.message}) — using the fetch cached ${cached.fetchedAt}` };
     }
     return {

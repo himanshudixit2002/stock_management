@@ -95,6 +95,15 @@ class ThermalReceiptPdf {
               ),
             pw.SizedBox(height: 4),
             pw.Divider(thickness: 0.6),
+            if (invoice.isCancelled || invoice.isDraft)
+              pw.Text(
+                invoice.isCancelled ? 'CANCELLED' : 'DRAFT',
+                style: pw.TextStyle(
+                  fontSize: bodySize,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+                textAlign: pw.TextAlign.center,
+              ),
             pw.Text(
               '${invoice.typeLabel}: ${invoice.invoiceNumber}',
               style: pw.TextStyle(
@@ -165,10 +174,10 @@ class ThermalReceiptPdf {
               ),
             if (bs.enablePaymentTracking) ...[
               _amountRow('Paid', _fmt(invoice.amountPaid, sym), bodySize),
-              if (_amountDue(invoice) > 0.01)
+              if (invoice.outstanding > 0.01)
                 _amountRow(
                   'Due',
-                  _fmt(_amountDue(invoice), sym),
+                  _fmt(invoice.outstanding, sym),
                   bodySize,
                   bold: true,
                 ),
@@ -236,6 +245,17 @@ class ThermalReceiptPdf {
     final name = item.productName.trim().isEmpty
         ? 'Item'
         : item.productName.trim();
+    final adjustments = <String>[
+      if (item.discountPercent > 0)
+        '-${item.discountPercent == item.discountPercent.roundToDouble() ? item.discountPercent.round() : item.discountPercent.toStringAsFixed(1)}%',
+      if (item.taxRate > 0)
+        '+${item.taxRate == item.taxRate.roundToDouble() ? item.taxRate.round() : item.taxRate.toStringAsFixed(1)}%',
+    ];
+    final meta =
+        (item.lineTotal - item.lineSubtotal).abs() > 0.005 &&
+            adjustments.isNotEmpty
+        ? ' (${adjustments.join(', ')})'
+        : '';
     return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 3),
       child: pw.Column(
@@ -248,12 +268,17 @@ class ThermalReceiptPdf {
               fontWeight: pw.FontWeight.bold,
             ),
           ),
+          if (item.hsnCode.trim().isNotEmpty)
+            pw.Text(
+              'HSN: ${item.hsnCode.trim()}',
+              style: pw.TextStyle(fontSize: smallSize),
+            ),
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               pw.Expanded(
                 child: pw.Text(
-                  '${item.quantity} x ${_fmt(item.unitPrice, sym)}',
+                  '${item.quantity} x ${_fmt(item.unitPrice, sym)}$meta',
                   style: pw.TextStyle(fontSize: smallSize),
                 ),
               ),
@@ -334,12 +359,6 @@ class ThermalReceiptPdf {
       return invoice.signedQrCode.trim();
     }
     return UpiPaymentHelper.payloadForInvoice(invoice: invoice, settings: bs);
-  }
-
-  static double _amountDue(InvoiceModel invoice) {
-    final due =
-        invoice.grandTotal - invoice.amountPaid - invoice.creditedAmount;
-    return due <= 0.01 ? 0 : due;
   }
 
   static String _fmt(double value, String symbol) =>

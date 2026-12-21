@@ -36,7 +36,7 @@ const hard = (m) => { fail.push(m); console.error('  x ' + m); };
    dynamic — a static one is hoisted above this and would capture the seeds. */
 const catalog = await fetchPlanCatalog(seedPlans);
 setPlanCatalog(catalog);
-if (catalog.source === 'firestore') {
+if (catalog.source === 'firestore' || catalog.source === 'cache-offline') {
   say(`plans    ${catalog.note}`);
 } else if (catalog.source === 'cache') {
   uhoh(`plans: ${catalog.note}`);
@@ -160,7 +160,8 @@ if (fs.existsSync(swPath)) {
   // Strip those entries so the worker's manifest is the app's assets and
   // nothing else, whether or not the tree was clean.
   const generated = new Set([
-    'robots.txt', 'sitemap.xml', '404.html',
+    'robots.txt', 'sitemap.xml', 'llms.txt', 'feed.xml', '404.html',
+    ...(site.indexNowKey ? [`${site.indexNowKey}.txt`] : []),
     ...pages.map((p) => p.file),
   ]);
   let pruned = 0;
@@ -291,6 +292,14 @@ const ABOUT = {
 for (const p of pages) {
   if (!p.image) p.image = `/static/og/${ogSlug(p.path)}.jpg`;
   if (!p.about && ABOUT[p.path]) p.about = ABOUT[p.path];
+  if (p.schema) {
+    const resolvedImg = site.origin + p.image;
+    p.schema = p.schema.map((n) =>
+      n['@type'] === 'Article' && n.image === site.origin + '/static/og/default.jpg'
+        ? { ...n, image: resolvedImg }
+        : n
+    );
+  }
 }
 
 const rendered = [];

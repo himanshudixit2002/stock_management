@@ -117,7 +117,33 @@ void main() {
       expect(parsed.queryParameters['cu'], 'INR');
       expect(parsed.queryParameters.containsKey('pn'), isFalse);
       expect(parsed.queryParameters.containsKey('tn'), isFalse);
-      expect(parsed.queryParameters.containsKey('am'), isFalse);
+      expect(parsed.queryParameters['am'], isNull);
+    });
+
+    test('rejects non-finite amounts and invalid currency codes', () {
+      final nanAmt = UpiPaymentHelper.buildPaymentUri(
+        vpa: 'shop@okaxis',
+        amount: double.nan,
+      );
+      expect(Uri.parse(nanAmt).queryParameters.containsKey('am'), isFalse);
+
+      final infAmt = UpiPaymentHelper.buildPaymentUri(
+        vpa: 'shop@okaxis',
+        amount: double.infinity,
+      );
+      expect(Uri.parse(infAmt).queryParameters.containsKey('am'), isFalse);
+
+      expect(
+        UpiPaymentHelper.buildPaymentUri(vpa: 'shop@okaxis', currency: '12'),
+        '',
+      );
+      expect(
+        UpiPaymentHelper.payloadForCustomerDue(
+          settings: const BillingSettings(upiId: 'shop@okaxis'),
+          amount: double.infinity,
+        ),
+        '',
+      );
     });
   });
 

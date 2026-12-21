@@ -40,15 +40,17 @@ class UpiPaymentHelper {
     final pa = normalizeVpa(vpa);
     if (!isValidVpa(pa)) return '';
 
+    final cu = currency.trim().isEmpty ? 'INR' : currency.trim().toUpperCase();
+    if (!RegExp(r'^[A-Z]{3}$').hasMatch(cu)) return '';
+
     final parts = <String>['pa=${Uri.encodeComponent(pa)}'];
     final pn = payeeName.trim();
     if (pn.isNotEmpty) {
       parts.add('pn=${Uri.encodeComponent(pn)}');
     }
-    if (amount > 0) {
+    if (amount.isFinite && amount > 0) {
       parts.add('am=${Uri.encodeComponent(amount.toStringAsFixed(2))}');
     }
-    final cu = currency.trim().isEmpty ? 'INR' : currency.trim().toUpperCase();
     parts.add('cu=${Uri.encodeComponent(cu)}');
     final tn = transactionNote.trim();
     if (tn.isNotEmpty) {
@@ -89,7 +91,9 @@ class UpiPaymentHelper {
     required double amount,
     String transactionNote = '',
   }) {
-    if (!isValidVpa(settings.upiId) || amount <= 0) return '';
+    if (!isValidVpa(settings.upiId) || !amount.isFinite || amount <= 0) {
+      return '';
+    }
     final payee = settings.businessName.trim().isNotEmpty
         ? settings.businessName.trim()
         : 'Store';

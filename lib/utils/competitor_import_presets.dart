@@ -362,30 +362,37 @@ String classifyPartyType({String rawType = '', String group = ''}) {
   return 'customer';
 }
 
+final _currencyOrDrCrPattern = RegExp(
+  r'\b(?:rs|inr|dr|cr)\.?(?=\s|\d|$)',
+  caseSensitive: false,
+);
+final _numericTokenPattern = RegExp(r'-?(?:\d+(?:\.\d+)?|\.\d+)');
+
+String _extractImportNumber(dynamic value) {
+  final stripped = value
+      .toString()
+      .trim()
+      .replaceAll(',', '')
+      .replaceAll(_currencyOrDrCrPattern, ' ');
+  return _numericTokenPattern.firstMatch(stripped)?.group(0) ?? '';
+}
+
 int parseImportInt(dynamic value) {
   if (value == null) return 0;
   if (value is int) return value;
   if (value is num) return value.toInt();
-  final cleaned = value
-      .toString()
-      .trim()
-      .replaceAll(',', '')
-      .replaceAll(RegExp(r'[^\d.\-]'), '');
-  if (cleaned.isEmpty) return 0;
-  return int.tryParse(cleaned.split('.').first) ?? 0;
+  final token = _extractImportNumber(value);
+  if (token.isEmpty) return 0;
+  return double.tryParse(token)?.toInt() ?? 0;
 }
 
 double parseImportDouble(dynamic value) {
   if (value == null) return 0;
   if (value is double) return value;
   if (value is num) return value.toDouble();
-  final cleaned = value
-      .toString()
-      .trim()
-      .replaceAll(',', '')
-      .replaceAll(RegExp(r'[^\d.\-]'), '');
-  if (cleaned.isEmpty || cleaned == '-' || cleaned == '.') return 0;
-  return double.tryParse(cleaned) ?? 0;
+  final token = _extractImportNumber(value);
+  if (token.isEmpty) return 0;
+  return double.tryParse(token) ?? 0;
 }
 
 bool _looksLikeHeaderRow(List<String> normalized) {
@@ -614,9 +621,42 @@ double _cellDouble(List<dynamic> row, int? index) {
 String _normalizePhone(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return '';
-  final digits = trimmed.replaceAll(RegExp(r'\D'), '');
-  if (digits.length >= 10) return digits.substring(digits.length - 10);
-  return digits.isEmpty ? trimmed : digits;
+  final parts = trimmed
+      .split(RegExp(r'[/,;]+'))
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '';
+
+  String chosen = parts.first;
+  for (final part in parts) {
+    if (part.replaceAll(RegExp(r'\D'), '').length >= 7) {
+      chosen = part;
+      break;
+    }
+  }
+
+  final hasPlus = chosen.startsWith('+');
+  var digits = chosen.replaceAll(RegExp(r'\D'), '');
+  if (digits.isEmpty) return chosen;
+
+  // Strip international dial prefix (00...) when present.
+  final hadIntlPrefix =
+      hasPlus || (digits.startsWith('00') && digits.length > 4);
+  if (!hasPlus && digits.startsWith('00') && digits.length > 4) {
+    digits = digits.substring(2);
+  }
+  // Indian numbers normalize to 10 digits (+91/0091/0 + 10 digits).
+  if (digits.length == 12 && digits.startsWith('91')) {
+    return digits.substring(2);
+  }
+  if (!hadIntlPrefix && digits.length == 11 && digits.startsWith('0')) {
+    return digits.substring(1);
+  }
+  if (digits.length > 10 && hadIntlPrefix) {
+    return '+$digits';
+  }
+  return digits;
 }
 
 const Map<String, List<String>> _genericProductAliases = {
@@ -727,7 +767,7 @@ const Map<String, List<String>> _tallyProductAliases = {
   'unit': ['base units', 'base unit'],
   'baseUnit': ['base units', 'base unit'],
   'quantity': ['opening qty', 'opening balance qty', 'opening stock'],
-  'costPrice': ['opening rate', 'opening value'],
+  'costPrice': ['opening rate'],
   'hsnCode': ['hsn sac', 'hsn'],
   'taxRate': ['gst rate', 'tax rate'],
 };

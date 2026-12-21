@@ -431,14 +431,15 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                 size: 20,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Linked Products (${linkedProducts.length})',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+              Expanded(
+                child: Text(
+                  'Linked Products (${linkedProducts.length})',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              const Spacer(),
               TextButton.icon(
                 onPressed: () =>
                     _showBulkAssignSheet(context, allProducts, vendor),
@@ -537,59 +538,80 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Icon(
-                Icons.receipt_long_rounded,
-                color: AppTheme.warningColor,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Purchase Order Draft (${poItems.length})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.receipt_long_rounded,
+                    color: AppTheme.warningColor,
+                    size: 20,
                   ),
-                ),
-              ),
-              if (poItems.isNotEmpty) ...[
-                TextButton.icon(
-                  onPressed: () {
-                    final products = allProducts
-                        .where(
-                          (p) =>
-                              p.preferredVendorId == vendor.id && p.needsReorder,
-                        )
-                        .toList();
-                    shareLowStockNudgeOnWhatsApp(
-                      context,
-                      products: products,
-                      phone: vendor.phone,
-                    );
-                  },
-                  icon: const Icon(Icons.chat_rounded, size: 16),
-                  label: const Text('WhatsApp', style: TextStyle(fontSize: 12)),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Purchase Order Draft (${poItems.length})',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: () => _exportPurchaseOrder(vendor, poItems),
-                  icon: const Icon(Icons.file_download_outlined, size: 16),
-                  label: const Text('Export', style: TextStyle(fontSize: 12)),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                ],
+              ),
+              if (poItems.isNotEmpty)
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () {
+                        final products = allProducts
+                            .where(
+                              (p) =>
+                                  p.preferredVendorId == vendor.id &&
+                                  p.needsReorder,
+                            )
+                            .toList();
+                        shareLowStockNudgeOnWhatsApp(
+                          context,
+                          products: products,
+                          phone: vendor.phone,
+                        );
+                      },
+                      icon: const Icon(Icons.chat_rounded, size: 16),
+                      label: const Text(
+                        'WhatsApp',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                      ),
                     ),
-                  ),
+                    TextButton.icon(
+                      onPressed: () => _exportPurchaseOrder(vendor, poItems),
+                      icon: const Icon(Icons.file_download_outlined, size: 16),
+                      label: const Text(
+                        'Export',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
             ],
           ),
           const SizedBox(height: 10),
@@ -1059,8 +1081,10 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                                   toAssign.isEmpty && toUnassign.isEmpty;
 
                               if (unchanged) return;
-                              final vendorProvider = parentCtx.read<VendorProvider>();
-                              final productProvider = parentCtx.read<ProductProvider>();
+                              final vendorProvider = parentCtx
+                                  .read<VendorProvider>();
+                              final productProvider = parentCtx
+                                  .read<ProductProvider>();
 
                               bool ok = true;
                               if (toAssign.isNotEmpty) {

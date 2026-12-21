@@ -14,6 +14,7 @@ class BillReviewScreen extends StatefulWidget {
     super.key,
     required this.scan,
     this.billBytes,
+    this.fallbackMimeType = '',
     this.catalog = const [],
     this.onCommit,
     this.onScanNext,
@@ -21,6 +22,7 @@ class BillReviewScreen extends StatefulWidget {
 
   final BillScanResult scan;
   final Uint8List? billBytes;
+  final String fallbackMimeType;
   final List<BillCatalogItem> catalog;
   final BillCommitFn? onCommit;
   final VoidCallback? onScanNext;
@@ -29,16 +31,49 @@ class BillReviewScreen extends StatefulWidget {
   State<BillReviewScreen> createState() => _BillReviewScreenState();
 }
 
+class _LineControllers {
+  _LineControllers(BillScanLine line)
+    : qty = TextEditingController(
+        text: line.qty == line.qty.roundToDouble()
+            ? '${line.qty.round()}'
+            : '${line.qty}',
+      ),
+      rate = TextEditingController(text: line.buyRate.toStringAsFixed(2)),
+      name = TextEditingController(text: line.newItem?.name ?? line.rawName),
+      unit = TextEditingController(text: line.newItem?.unit ?? line.unit);
+
+  final TextEditingController qty;
+  final TextEditingController rate;
+  final TextEditingController name;
+  final TextEditingController unit;
+
+  void dispose() {
+    qty.dispose();
+    rate.dispose();
+    name.dispose();
+    unit.dispose();
+  }
+}
+
+final _decimalFormatter = FilteringTextInputFormatter.allow(
+  RegExp(r'^\d*\.?\d*'),
+);
+
 class _BillReviewScreenState extends State<BillReviewScreen> {
   late final TextEditingController _supplier;
   late final TextEditingController _billNumber;
   late final TextEditingController _billDate;
   late final TextEditingController _total;
   late List<BillScanLine> _lines;
+  late List<_LineControllers> _lineCtrls;
   bool _committing = false;
   bool _locked = false;
   int _added = 0;
   String? _error;
+
+  String get _effectiveMimeType => widget.scan.mimeType.isNotEmpty
+      ? widget.scan.mimeType
+      : widget.fallbackMimeType;
 
   @override
   void initState() {
@@ -52,6 +87,7 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
           : widget.scan.totalAmount.toStringAsFixed(2),
     );
     _lines = widget.scan.lines;
+    _lineCtrls = [for (final line in _lines) _LineControllers(line)];
   }
 
   @override
@@ -60,6 +96,9 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
     _billNumber.dispose();
     _billDate.dispose();
     _total.dispose();
+    for (final c in _lineCtrls) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -67,8 +106,30 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
 
   int get _amberCount => _lines.where((l) => l.isAmbiguousUnresolved).length;
 
+  bool _isLineValid(int i) {
+    final q = double.tryParse(_lineCtrls[i].qty.text.trim());
+    final r = double.tryParse(_lineCtrls[i].rate.text.trim());
+    return q != null &&
+        q.isFinite &&
+        q > 0 &&
+        r != null &&
+        r.isFinite &&
+        r >= 0;
+  }
+
+  bool get _hasInvalidCheckedLine {
+    for (var i = 0; i < _lines.length; i++) {
+      if (_lines[i].checked && !_isLineValid(i)) return true;
+    }
+    return false;
+  }
+
   bool get _canCommit =>
-      !_locked && !_committing && _checkedCount > 0 && _amberCount == 0;
+      !_locked &&
+      !_committing &&
+      _checkedCount > 0 &&
+      _amberCount == 0 &&
+      !_hasInvalidCheckedLine;
 
   Future<void> _commit() async {
     if (!_canCommit) return;
@@ -84,6 +145,18 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
       final commit = widget.onCommit ?? BillScanService().commit;
       final result = await commit(widget.scan);
       if (!mounted) return;
+      if (!result.success) {
+        final msg = result.message.trim().isNotEmpty
+            ? result.message.trim()
+            : (result.error ?? '').trim().isNotEmpty
+            ? result.error!.trim()
+            : 'Could not add this bill to stock. Please try again.';
+        setState(() {
+          _committing = false;
+          _error = msg;
+        });
+        return;
+      }
       setState(() {
         _committing = false;
         _locked = true;
@@ -136,12 +209,21 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
                 child: Text('No bill image to inspect.'),
               )
             : InteractiveViewer(
-                child: widget.scan.mimeType == 'application/pdf'
+                child: _effectiveMimeType == 'application/pdf'
                     ? const Padding(
                         padding: EdgeInsets.all(24),
-                        child: Text('PDF bill attached. Line items were read from the file.'),
+                        child: Text(
+                          'PDF bill attached. Line items were read from the file.',
+                        ),
                       )
-                    : Image.memory(bytes, fit: BoxFit.contain),
+                    : Image.memory(
+                        bytes,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('Could not preview this bill image.'),
+                        ),
+                      ),
               ),
       ),
     );
@@ -172,19 +254,21 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
                   lineCount: _lines.length,
                   enabled: !_locked,
                   thumbnail: widget.billBytes,
-                  mimeType: widget.scan.mimeType,
+                  mimeType: _effectiveMimeType,
                   onZoom: _zoomBill,
                 ),
                 const SizedBox(height: 12),
-                for (final line in _lines) ...[
+                for (var i = 0; i < _lines.length; i++) ...[
                   _LineCard(
-                    line: line,
+                    line: _lines[i],
+                    controllers: _lineCtrls[i],
                     enabled: !_locked,
-                    onChanged: () => setState(() => _refreshAfter(line)),
-                    onPickCandidate: (c) => setState(() => line.applyMatch(c)),
-                    onSearch: () => _searchCatalog(line),
-                    onNewItem: () => setState(line.applyNewItem),
-                    onLinkExisting: () => _searchCatalog(line),
+                    onChanged: () => setState(() => _refreshAfter(_lines[i])),
+                    onPickCandidate: (c) =>
+                        setState(() => _lines[i].applyMatch(c)),
+                    onSearch: () => _searchCatalog(_lines[i]),
+                    onNewItem: () => setState(_lines[i].applyNewItem),
+                    onLinkExisting: () => _searchCatalog(_lines[i]),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -199,7 +283,8 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
                 if (_locked)
                   _SuccessBanner(
                     added: _added,
-                    onScanNext: widget.onScanNext ??
+                    onScanNext:
+                        widget.onScanNext ??
                         () => Navigator.of(context).pop('scan_next'),
                     onDone: () => Navigator.of(context).pop('done'),
                   ),
@@ -275,7 +360,14 @@ class _HeaderStrip extends StatelessWidget {
                             : Icons.receipt_long_rounded,
                         color: AppTheme.textTer(context),
                       )
-                    : Image.memory(thumbnail!, fit: BoxFit.cover),
+                    : Image.memory(
+                        thumbnail!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.broken_image_outlined,
+                          color: AppTheme.textTer(context),
+                        ),
+                      ),
               ),
             ),
           ),
@@ -318,13 +410,16 @@ class _HeaderStrip extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       '$lineCount lines',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                    const Spacer(),
                     SizedBox(
                       width: 120,
                       child: TextField(
@@ -333,6 +428,7 @@ class _HeaderStrip extends StatelessWidget {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
+                        inputFormatters: [_decimalFormatter],
                         decoration: const InputDecoration(
                           labelText: 'Total ₹',
                           isDense: true,
@@ -354,6 +450,7 @@ class _HeaderStrip extends StatelessWidget {
 class _LineCard extends StatelessWidget {
   const _LineCard({
     required this.line,
+    required this.controllers,
     required this.enabled,
     required this.onChanged,
     required this.onPickCandidate,
@@ -363,6 +460,7 @@ class _LineCard extends StatelessWidget {
   });
 
   final BillScanLine line;
+  final _LineControllers controllers;
   final bool enabled;
   final VoidCallback onChanged;
   final ValueChanged<BillCandidate> onPickCandidate;
@@ -410,7 +508,10 @@ class _LineCard extends StatelessWidget {
               Expanded(child: _StatusChip(status: line.status)),
               if (line.lowConfidenceQty || line.lowConfidenceRate)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     border: Border.all(color: AppTheme.warning(context)),
                     borderRadius: BorderRadius.circular(99),
@@ -428,9 +529,9 @@ class _LineCard extends StatelessWidget {
           ),
           Text(
             line.rawName,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppTheme.textTer(context),
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppTheme.textTer(context)),
           ),
           const SizedBox(height: 6),
           if (line.status == BillLineStatus.matched) _matchedBody(context),
@@ -442,22 +543,24 @@ class _LineCard extends StatelessWidget {
   }
 
   Widget _qtyRateRow(BuildContext context) {
+    final parsedQty = double.tryParse(controllers.qty.text.trim());
+    final qtyInvalid =
+        parsedQty == null || !parsedQty.isFinite || parsedQty <= 0;
+    final parsedRate = double.tryParse(controllers.rate.text.trim());
+    final rateInvalid =
+        parsedRate == null || !parsedRate.isFinite || parsedRate < 0;
     return Row(
       children: [
         Expanded(
           child: TextFormField(
-            key: ValueKey('${line.lineId}-qty-${line.qty}'),
-            initialValue: line.qty == line.qty.roundToDouble()
-                ? '${line.qty.round()}'
-                : '${line.qty}',
+            controller: controllers.qty,
             enabled: enabled,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-            ],
+            inputFormatters: [_decimalFormatter],
             decoration: InputDecoration(
               labelText: 'Qty',
               isDense: true,
+              errorText: qtyInvalid ? 'Enter > 0' : null,
               enabledBorder: line.lowConfidenceQty
                   ? OutlineInputBorder(
                       borderSide: BorderSide(color: AppTheme.warning(context)),
@@ -465,8 +568,11 @@ class _LineCard extends StatelessWidget {
                   : null,
             ),
             onChanged: (v) {
-              line.qty = double.tryParse(v) ?? line.qty;
-              if (line.newItem != null) line.newItem!.qty = line.qty;
+              final next = double.tryParse(v.trim());
+              if (next != null && next.isFinite) {
+                line.qty = next;
+                if (line.newItem != null) line.newItem!.qty = next;
+              }
               onChanged();
             },
           ),
@@ -474,14 +580,15 @@ class _LineCard extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: TextFormField(
-            key: ValueKey('${line.lineId}-rate-${line.buyRate}'),
-            initialValue: line.buyRate.toStringAsFixed(2),
+            controller: controllers.rate,
             enabled: enabled,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [_decimalFormatter],
             decoration: InputDecoration(
               labelText: 'Buy Rate (₹)',
               isDense: true,
               prefixText: '₹ ',
+              errorText: rateInvalid ? 'Invalid' : null,
               enabledBorder: line.lowConfidenceRate
                   ? OutlineInputBorder(
                       borderSide: BorderSide(color: AppTheme.warning(context)),
@@ -489,8 +596,11 @@ class _LineCard extends StatelessWidget {
                   : null,
             ),
             onChanged: (v) {
-              line.buyRate = double.tryParse(v) ?? line.buyRate;
-              if (line.newItem != null) line.newItem!.buyRate = line.buyRate;
+              final next = double.tryParse(v.trim());
+              if (next != null && next.isFinite) {
+                line.buyRate = next;
+                if (line.newItem != null) line.newItem!.buyRate = next;
+              }
               onChanged();
             },
           ),
@@ -559,7 +669,7 @@ class _LineCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TextFormField(
-          initialValue: item?.name ?? line.rawName,
+          controller: controllers.name,
           enabled: enabled && line.createNew,
           decoration: const InputDecoration(labelText: 'Name', isDense: true),
           onChanged: (v) {
@@ -571,7 +681,7 @@ class _LineCard extends StatelessWidget {
         _qtyRateRow(context),
         const SizedBox(height: 8),
         TextFormField(
-          initialValue: item?.unit ?? line.unit,
+          controller: controllers.unit,
           enabled: enabled,
           decoration: const InputDecoration(labelText: 'Unit', isDense: true),
           onChanged: (v) {
@@ -589,7 +699,6 @@ class _LineCard extends StatelessWidget {
               selected: !line.createNew,
               onSelected: enabled
                   ? (_) {
-                      line.createNew = false;
                       onLinkExisting();
                     }
                   : null,
@@ -667,11 +776,17 @@ class _CommitBar extends StatelessWidget {
               ? const SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
                 )
               : Text(label),
         ),
-        TextButton(onPressed: committing ? null : onCancel, child: const Text('Cancel')),
+        TextButton(
+          onPressed: committing ? null : onCancel,
+          child: const Text('Cancel'),
+        ),
       ],
     );
   }

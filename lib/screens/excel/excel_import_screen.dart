@@ -494,6 +494,8 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
       var createdCustomers = 0;
       var createdVendors = 0;
       var skipped = 0;
+      var failed = 0;
+      String? lastError;
       final now = DateTime.now();
 
       for (final row in _parsedData!) {
@@ -571,8 +573,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
             customerNames.add(key);
             createdCustomers++;
           }
-        } catch (_) {
-          skipped++;
+        } catch (e) {
+          failed++;
+          lastError = e.toString().replaceAll('Exception: ', '');
         }
       }
 
@@ -581,6 +584,13 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
 
       final total = createdCustomers + createdVendors;
       if (total == 0) {
+        if (failed > 0) {
+          throw Exception(
+            'Could not save $failed party row(s)'
+            '${lastError != null && lastError.isNotEmpty ? ': $lastError' : '.'}'
+            '${skipped > 0 ? ' ($skipped skipped as duplicates or incomplete.)' : ''}',
+          );
+        }
         throw Exception(
           skipped > 0
               ? 'No new parties were imported. $skipped row(s) were skipped as duplicates or incomplete.'
@@ -595,9 +605,10 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
         }
         if (createdVendors > 0) parts.add('$createdVendors supplier(s)');
         final skipNote = skipped > 0 ? ', $skipped skipped' : '';
+        final failNote = failed > 0 ? ', $failed failed' : '';
         showSuccessOverlay(
           context,
-          message: 'Import complete: ${parts.join(', ')}$skipNote',
+          message: 'Import complete: ${parts.join(', ')}$skipNote$failNote',
         );
       }
     } catch (e) {

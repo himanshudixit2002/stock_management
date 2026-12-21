@@ -38,10 +38,9 @@ _MODEL_ENV = {
 GCP_PROJECT = os.environ.get("GCP_PROJECT", "stockmanagement-27af8")
 GCP_LOCATION = os.environ.get("GCP_LOCATION", "asia-south1")
 
-# Offline / unreachable providers used to hang for the HTTP stack's default
-# (often 12–25s) before the deterministic fallback ran. Keep this well under
-# two seconds so a missing key or a dead endpoint fails fast.
-LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "1.5"))
+# Keep a generous default so live Gemini/Vertex calls can finish normally;
+# offline tests override LLM_TIMEOUT_SECONDS when asserting fast failure.
+LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "25.0"))
 
 _PLACEHOLDER_KEYS = {
     "MOCK_KEY_FOR_INIT",

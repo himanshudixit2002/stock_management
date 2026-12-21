@@ -110,6 +110,8 @@ public final class InvoiceProjector {
             return lines;
         }
         BigDecimal invoiceDiscountScale = invoiceDiscountScale(doc, items);
+        boolean taxEnabled = bool(doc.get("taxEnabled"), true);
+        boolean taxInclusive = bool(doc.get("taxInclusive"), false);
         int index = 0;
         for (Object element : items) {
             if (!(element instanceof Map<?, ?> map)) {
@@ -134,41 +136,54 @@ public final class InvoiceProjector {
 
             BigDecimal taxRate = Money.decimal(item.get("taxRate"), BigDecimal.ZERO);
             line.setTaxRate(taxRate);
+            BigDecimal effectiveTaxRate = taxRate.signum() < 0 ? BigDecimal.ZERO : taxRate;
 
             BigDecimal discountPercent =
                     Money.decimal(item.get("discountPercent"), BigDecimal.ZERO);
 
-            // Gross, then the line discount, then tax on what is left. This is
-            // the same order the client bills in; computing tax before the
-            // discount overstates it, which is the classic invoicing bug.
+            // Gross, then line discount, then proportional invoice discount,
+            // matching lib/utils/invoice_totals.dart.
             BigDecimal gross = quantity.multiply(BigDecimal.valueOf(unitPrice));
             BigDecimal discount = gross
                     .multiply(discountPercent)
                     .divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP);
             BigDecimal rawNet = gross.subtract(discount);
-            // Apply invoice-level discount proportionally so line net/tax totals
-            // match invoice_totals.dart and reconcile with header-level P&L.
-            BigDecimal net = rawNet.multiply(invoiceDiscountScale)
+            BigDecimal afterDiscount = rawNet.multiply(invoiceDiscountScale)
                     .setScale(0, java.math.RoundingMode.HALF_UP);
-            BigDecimal tax = net
-                    .multiply(taxRate)
-                    .divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP);
 
-            line.setDiscountMinor(gross.subtract(net).setScale(0, java.math.RoundingMode.HALF_UP).longValue());
+            BigDecimal tax;
+            BigDecimal lineTotal;
+            if (!taxEnabled || effectiveTaxRate.signum() <= 0) {
+                tax = BigDecimal.ZERO;
+                lineTotal = afterDiscount;
+            } else if (taxInclusive) {
+                BigDecimal divisor = BigDecimal.ONE.add(effectiveTaxRate.movePointLeft(2));
+                BigDecimal taxable =
+                        afterDiscount.divide(divisor, 0, java.math.RoundingMode.HALF_UP);
+                tax = afterDiscount.subtract(taxable);
+                lineTotal = afterDiscount;
+            } else {
+                tax = afterDiscount
+                        .multiply(effectiveTaxRate)
+                        .divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP);
+                lineTotal = afterDiscount.add(tax);
+            }
+
+            line.setDiscountMinor(
+                    gross.subtract(afterDiscount).setScale(0, java.math.RoundingMode.HALF_UP).longValue());
             line.setTaxMinor(tax.longValue());
-            line.setLineTotalMinor(net.add(tax).longValue());
+            line.setLineTotalMinor(lineTotal.longValue());
 
             // Prefer the cost frozen on the line at sale. Fall back to a
             // legacy costPrice field if one was stored, but never look up the
             // product's current cost — that would rewrite last March's margin
-            // every time someone edited a SKU today. Absent stays zero here
-            // because this column is non-null; the Flutter reports treat a
-            // missing unitCostAtSale as unknown rather than as ₹0.
+            // every time someone edited a SKU today. Keep absent as null so
+            // unknown cost is never conflated with a genuine ₹0 cost.
             Object frozen = item.get("unitCostAtSale");
             if (frozen == null) {
                 frozen = item.get("costPrice");
             }
-            line.setCostPriceMinor(Money.toMinor(frozen));
+            line.setCostPriceMinor(frozen == null ? null : Money.toMinor(frozen));
 
             lines.add(line);
         }
@@ -243,15 +258,15 @@ public final class InvoiceProjector {
             return BigDecimal.ZERO;
         }
         BigDecimal rate = BigDecimal.ZERO;
-        long largest = Long.MIN_VALUE;
+        BigDecimal largest = null;
         for (Object element : items) {
             if (!(element instanceof Map<?, ?> map)) {
                 continue;
             }
             Map<String, Object> item = (Map<String, Object>) map;
-            long value = Money.toMinor(item.get("unitPrice"))
-                    * Money.decimal(item.get("quantity"), BigDecimal.ZERO).longValue();
-            if (value > largest) {
+            BigDecimal value = BigDecimal.valueOf(Money.toMinor(item.get("unitPrice")))
+                    .multiply(Money.decimal(item.get("quantity"), BigDecimal.ZERO));
+            if (largest == null || value.compareTo(largest) > 0) {
                 largest = value;
                 rate = Money.decimal(item.get("taxRate"), BigDecimal.ZERO);
             }
@@ -299,6 +314,10 @@ public final class InvoiceProjector {
     }
 
     // ------------------------------------------------------------------
+
+    private static boolean bool(Object raw, boolean fallback) {
+        return raw instanceof Boolean b ? b : fallback;
+    }
 
     private static String text(Object raw) {
         return raw == null ? "" : String.valueOf(raw).trim();

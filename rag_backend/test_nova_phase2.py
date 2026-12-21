@@ -233,13 +233,26 @@ blocked_kind, blocked_text = suggestions.pick_nudge(
 )
 check("no nudge on a write preview", blocked_kind, None)
 
-print("\n== LLM timeout is short ==")
-check("timeout under two seconds", llm_factory.LLM_TIMEOUT_SECONDS < 2.0, True)
-started = time.perf_counter()
-# No provider in CI: get_llm returns quickly rather than hanging.
-llm_factory.get_llm(llm_factory.ROUTER)
-elapsed = time.perf_counter() - started
-check("provider lookup finishes quickly", elapsed < 2.0, True)
+print("\n== LLM timeout is configurable and defaults safely ==")
+import os
+check("default timeout is generous (>= 10s)", llm_factory.LLM_TIMEOUT_SECONDS >= 10.0, True)
+_prev_timeout_env = os.environ.get("LLM_TIMEOUT_SECONDS")
+_prev_timeout_val = llm_factory.LLM_TIMEOUT_SECONDS
+try:
+    os.environ["LLM_TIMEOUT_SECONDS"] = "1.5"
+    llm_factory.LLM_TIMEOUT_SECONDS = float(os.environ["LLM_TIMEOUT_SECONDS"])
+    check("timeout override under two seconds", llm_factory.LLM_TIMEOUT_SECONDS < 2.0, True)
+    started = time.perf_counter()
+    # No provider in CI: get_llm returns quickly rather than hanging.
+    llm_factory.get_llm(llm_factory.ROUTER)
+    elapsed = time.perf_counter() - started
+    check("provider lookup finishes quickly", elapsed < 2.0, True)
+finally:
+    llm_factory.LLM_TIMEOUT_SECONDS = _prev_timeout_val
+    if _prev_timeout_env is None:
+        os.environ.pop("LLM_TIMEOUT_SECONDS", None)
+    else:
+        os.environ["LLM_TIMEOUT_SECONDS"] = _prev_timeout_env
 
 print("\n== Memory resolve helper ==")
 session_memory.clear(CID, "helper")

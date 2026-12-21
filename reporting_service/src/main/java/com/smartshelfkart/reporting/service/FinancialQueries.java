@@ -232,6 +232,7 @@ public class FinancialQueries {
                    AND i.issued_on >= :fromDate
                    AND i.issued_on <= :toDate
                    AND i.status NOT IN ('void', 'draft')
+                   AND l.cost_price_minor IS NOT NULL
             ),
             opex AS (
                 SELECT COALESCE(SUM(e.amount_minor), 0) AS amount_minor

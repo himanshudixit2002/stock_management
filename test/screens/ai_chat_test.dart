@@ -790,6 +790,75 @@ void main() {
       expect(find.textContaining('15 → 35'), findsOneWidget);
     });
 
+    testWidgets('a failed confirm keeps the card enabled for retry', (
+      tester,
+    ) async {
+      var turns = 0;
+      await tester.pumpWidget(
+        _host(
+          askStream:
+              (
+                q, {
+                String context = '',
+                List<Map<String, String>> history = const [],
+              }) async* {
+                turns += 1;
+                if (turns == 1) {
+                  yield {
+                    'type': 'done',
+                    'response': RagResponse(
+                      'Confirm this change',
+                      null,
+                      responseKind: 'preview',
+                      pendingAction: const {
+                        'tool': 'update_stock',
+                        'product_name': 'Fresh Apples (kg)',
+                        'action_id': 'act-retry',
+                        'args': {'qty_change': 10},
+                        'preview': {'before': 15, 'after': 25, 'unit': 'kg'},
+                      },
+                    ),
+                  };
+                } else if (turns == 2) {
+                  yield {
+                    'type': 'done',
+                    'response': const RagResponse(
+                      'Network error.',
+                      null,
+                      failed: true,
+                    ),
+                  };
+                } else {
+                  yield {
+                    'type': 'done',
+                    'response': RagResponse(
+                      'Done.',
+                      null,
+                      responseKind: 'executed',
+                    ),
+                  };
+                }
+              },
+        ),
+      );
+      await _settle(tester);
+      await _ask(tester, 'add 10 units of Fresh Apples');
+      await _settle(tester);
+
+      await tester.tap(find.text('Confirm'));
+      await _settle(tester);
+
+      // Still active after failure so the user can retry.
+      expect(find.text('Confirm'), findsOneWidget);
+      expect(find.text('Confirmed'), findsNothing);
+
+      await tester.tap(find.text('Confirm'));
+      await _settle(tester);
+
+      expect(find.text('Confirmed'), findsOneWidget);
+      expect(turns, 3);
+    });
+
     testWidgets('stats card shows the real pending count', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

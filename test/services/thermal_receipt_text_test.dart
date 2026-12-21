@@ -26,6 +26,7 @@ void main() {
     bool interState = false,
     double grandTotal = 212.4,
     double amountPaid = 212.4,
+    InvoiceStatus status = InvoiceStatus.sent,
     List<PaymentRecord>? payments,
   }) {
     return InvoiceModel(
@@ -33,6 +34,7 @@ void main() {
       invoiceNumber: 'INV-2044',
       customerId: 'c1',
       customerName: customerName,
+      status: status,
       invoiceDate: date,
       dueDate: date,
       createdAt: date,
@@ -249,5 +251,41 @@ void main() {
       ),
       ThermalReceiptText.format(invoice, bs, columns: ThermalPaper.columns80mm),
     );
+  });
+
+  test('prints HSN, adjustment note, and cancelled/draft markers', () {
+    final cancelled = InvoiceModel(
+      id: 'inv-c',
+      invoiceNumber: 'INV-C1',
+      customerId: 'c1',
+      status: InvoiceStatus.cancelled,
+      invoiceDate: date,
+      dueDate: date,
+      createdAt: date,
+      updatedAt: date,
+      items: [
+        InvoiceItem(
+          productId: 'p1',
+          productName: 'Rice',
+          hsnCode: '1006',
+          quantity: 2,
+          unitPrice: 100,
+          discountPercent: 10,
+          taxRate: 5,
+        ),
+      ],
+      subtotal: 200,
+      grandTotal: 189,
+    );
+    final text = ThermalReceiptText.format(
+      cancelled,
+      bs,
+      columns: ThermalPaper.columns80mm,
+    );
+    expect(text, contains('HSN: 1006'));
+    expect(text, contains('-10%, +5%'));
+    expect(text, contains('CANCELLED'));
+    expect(text, isNot(contains('Unpaid')));
+    expect(text, isNot(contains('Due')));
   });
 }

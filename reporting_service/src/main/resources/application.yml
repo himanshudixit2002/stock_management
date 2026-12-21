@@ -42,9 +42,8 @@ management:
   endpoints:
     web:
       exposure:
-        # Prometheus is scraped from the same place the Python service is, so
-        # both land on one dashboard.
-        include: health,info,prometheus
+        # Prometheus stays disabled until METRICS_TOKEN scrape auth is wired.
+        include: health,info
   endpoint:
     health:
       probes:

@@ -55,11 +55,12 @@ class AiChatScreen extends StatefulWidget {
 }
 
 /// Signature of [RagApiService.askQuestionStream].
-typedef AskStream = Stream<Map<String, dynamic>> Function(
-  String question, {
-  String context,
-  List<Map<String, String>> history,
-});
+typedef AskStream =
+    Stream<Map<String, dynamic>> Function(
+      String question, {
+      String context,
+      List<Map<String, String>> history,
+    });
 
 class _AiChatScreenState extends State<AiChatScreen> {
   final List<ChatMessage> _messages = [];
@@ -77,6 +78,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
   final List<String> _statusSteps = [];
 
   String? _lastQuery;
+
+  /// Tracks resolved outcomes for confirm/cancel preview cards so failed
+  /// requests never lock a card as completed and retries stay possible.
+  final Map<String, bool> _resolvedDecisions = {};
 
   /// Whether the transcript is parked at the bottom.
   ///
@@ -157,7 +162,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
       final restored = <ChatMessage>[];
       for (final row in stored) {
         try {
-          restored.add(ChatMessage.fromJson(jsonDecode(row) as Map<String, dynamic>));
+          restored.add(
+            ChatMessage.fromJson(jsonDecode(row) as Map<String, dynamic>),
+          );
         } catch (_) {
           // Skip one unreadable record rather than losing the transcript.
         }
@@ -204,7 +211,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     // Drops the turn just added, and any failed turn — a failure is not part of
     // the conversation the model should reason over.
     final source = _messages
-        .take(_messages.length > 0 ? _messages.length - 1 : 0)
+        .take(_messages.isNotEmpty ? _messages.length - 1 : 0)
         .where((m) => !m.hasFailed);
 
     final recent = source.length > 12
@@ -233,11 +240,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
     }
   }
 
-  String? _liveActionId() {
+  (String messageId, String? actionId)? _livePreviewTarget() {
     for (var i = _messages.length - 1; i >= 0; i--) {
       final m = _messages[i];
       if (m.pendingAction != null && !m.isActionExecuted) {
-        return m.pendingAction!['action_id']?.toString();
+        return (m.id, m.pendingAction!['action_id']?.toString());
       }
     }
     return null;
@@ -262,27 +269,31 @@ class _AiChatScreenState extends State<AiChatScreen> {
       ..selection = TextSelection.collapsed(offset: draft.length);
   }
 
-  Future<void> _send(String text, {String? actionId}) async {
+  Future<void> _send(
+    String text, {
+    String? actionId,
+    String? previewMessageId,
+    bool? previewDecision,
+  }) async {
     final question = text.trim();
     if (question.isEmpty || _isGenerating) return;
 
     HapticFeedback.lightImpact();
     _controller.clear();
-    final confirmId = actionId ??
-        ((question.toLowerCase() == 'confirm' ||
-                question.toLowerCase() == 'yes' ||
-                question.toLowerCase() == 'cancel' ||
-                question.toLowerCase() == 'no')
-            ? _liveActionId()
-            : null);
+    final lower = question.toLowerCase();
+    final isConfirmWord = lower == 'confirm' || lower == 'yes';
+    final isCancelWord = lower == 'cancel' || lower == 'no';
+    final inferredTarget = (isConfirmWord || isCancelWord)
+        ? _livePreviewTarget()
+        : null;
+    final targetPreviewId = previewMessageId ?? inferredTarget?.$1;
+    final resolvedDecision =
+        previewDecision ??
+        (isConfirmWord ? true : (isCancelWord ? false : null));
+    final confirmId = actionId ?? inferredTarget?.$2;
+
     setState(() {
       _lastQuery = question;
-      if (question.toLowerCase() == 'confirm' ||
-          question.toLowerCase() == 'yes' ||
-          question.toLowerCase() == 'cancel' ||
-          question.toLowerCase() == 'no') {
-        _resolveOpenPreviews();
-      }
       _messages.add(ChatMessage(text: question, role: ChatRole.user));
       _isGenerating = true;
       _statusSteps.clear();
@@ -380,6 +391,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (index == -1) return;
 
       if (response != null) {
+        if (!response.failed &&
+            targetPreviewId != null &&
+            resolvedDecision != null) {
+          final previewIdx = _messages.indexWhere(
+            (m) => m.id == targetPreviewId,
+          );
+          if (previewIdx != -1) {
+            _messages[previewIdx] = _messages[previewIdx].copyWith(
+              isActionExecuted: true,
+            );
+            _resolvedDecisions[targetPreviewId] = resolvedDecision;
+          }
+        }
         if (response.pendingAction != null) {
           _resolveOpenPreviews();
         }
@@ -401,8 +425,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
           nudge: response.nudge,
         );
       } else if (sawDone && streamed.isNotEmpty) {
-        _messages[index] =
-            placeholder.copyWith(text: streamed, status: ChatStatus.complete);
+        _messages[index] = placeholder.copyWith(
+          text: streamed,
+          status: ChatStatus.complete,
+        );
       } else {
         // No answer arrived. Previously this became an ordinary assistant
         // sentence with no way to retry.
@@ -439,8 +465,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 text: 'Stopped.',
                 status: ChatStatus.complete,
               )
-            : _messages[index]
-                .copyWith(text: partial, status: ChatStatus.complete);
+            : _messages[index].copyWith(
+                text: partial,
+                status: ChatStatus.complete,
+              );
       }
       _isGenerating = false;
       _statusSteps.clear();
@@ -454,7 +482,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (query == null || _isGenerating) return;
     setState(() {
       // Drop the failed turn and the question, then ask it again.
-      if (_messages.isNotEmpty && !_messages.last.isUser) _messages.removeLast();
+      if (_messages.isNotEmpty && !_messages.last.isUser)
+        _messages.removeLast();
       if (_messages.isNotEmpty && _messages.last.isUser) _messages.removeLast();
     });
     await _send(query);
@@ -470,6 +499,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (!confirmed || !mounted) return;
     setState(() {
       _messages.clear();
+      _resolvedDecisions.clear();
       _lastQuery = null;
     });
     final key = _historyKey;
@@ -499,19 +529,29 @@ class _AiChatScreenState extends State<AiChatScreen> {
           ChatBulkConfirmCard(
             action: m.pendingAction!,
             enabled: !m.isActionExecuted,
+            busy: _isGenerating,
+            decision: _resolvedDecisions[m.id],
             onDecision: (confirmed) => _send(
               confirmed ? 'confirm' : 'cancel',
               actionId: m.pendingAction!['action_id']?.toString(),
+              previewMessageId: m.id,
+              previewDecision: confirmed,
             ),
           )
         else
           ChatConfirmCard(
             action: m.pendingAction!,
             enabled: !m.isActionExecuted,
-            onEdit: m.isActionExecuted ? null : () => _editPreview(m.pendingAction!),
+            busy: _isGenerating,
+            decision: _resolvedDecisions[m.id],
+            onEdit: (m.isActionExecuted || _isGenerating)
+                ? null
+                : () => _editPreview(m.pendingAction!),
             onDecision: (confirmed) => _send(
               confirmed ? 'confirm' : 'cancel',
               actionId: m.pendingAction!['action_id']?.toString(),
+              previewMessageId: m.id,
+              previewDecision: confirmed,
             ),
           ),
       if (m.clarificationOptions != null && m.clarificationOptions!.isNotEmpty)
@@ -607,8 +647,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             return ChatMessageView(
                               key: ValueKey(m.id),
                               message: m,
-                              streamingText:
-                                  m.isStreaming ? _streamingText : null,
+                              streamingText: m.isStreaming
+                                  ? _streamingText
+                                  : null,
                               trailing: _trailingFor(m),
                               onRetry: m.hasFailed && isLast ? _retry : null,
                             );
@@ -653,9 +694,7 @@ class _ScrollToBottomButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppTheme.surface(context),
-      shape: CircleBorder(
-        side: BorderSide(color: AppTheme.dividerC(context)),
-      ),
+      shape: CircleBorder(side: BorderSide(color: AppTheme.dividerC(context))),
       elevation: AppTheme.isDark(context) ? 0 : 2,
       child: InkWell(
         customBorder: const CircleBorder(),

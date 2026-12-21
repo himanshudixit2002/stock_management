@@ -206,6 +206,8 @@ class InvoiceModel {
   final double sgstTotal;
   final double igstTotal;
   final bool reverseCharge;
+  final bool taxEnabled;
+  final bool taxInclusive;
   // E-Invoice (IRP) and E-Way Bill fields
   final String irn;
   final String ackNumber;
@@ -277,6 +279,8 @@ class InvoiceModel {
     this.sgstTotal = 0,
     this.igstTotal = 0,
     this.reverseCharge = false,
+    this.taxEnabled = true,
+    this.taxInclusive = false,
     this.irn = '',
     this.ackNumber = '',
     this.ackDate = '',
@@ -316,7 +320,8 @@ class InvoiceModel {
   bool get isDebitNote => invoiceType == InvoiceType.debitNote;
   bool get isNonTaxDocument => isDeliveryChallan || isProforma;
   bool get isVendorSide => isPurchase || isDebitNote;
-  double get grandTotalInBaseCurrency => grandTotal * (exchangeRate <= 0 ? 1.0 : exchangeRate);
+  double get grandTotalInBaseCurrency =>
+      grandTotal * (exchangeRate <= 0 ? 1.0 : exchangeRate);
 
   String get typeLabel => switch (invoiceType) {
     InvoiceType.sales => 'Tax Invoice',
@@ -460,6 +465,8 @@ class InvoiceModel {
       sgstTotal: safeDouble(map['sgstTotal']),
       igstTotal: safeDouble(map['igstTotal']),
       reverseCharge: map['reverseCharge'] == true,
+      taxEnabled: safeBool(map['taxEnabled'], true),
+      taxInclusive: safeBool(map['taxInclusive']),
       irn: safeString(map['irn']),
       ackNumber: safeString(map['ackNumber']),
       ackDate: safeString(map['ackDate']),
@@ -510,7 +517,7 @@ class InvoiceModel {
     'taxLabel': taxLabel,
     'subtotal': subtotal,
     'totalDiscount': totalDiscount,
-      'invoiceDiscount': invoiceDiscount,
+    'invoiceDiscount': invoiceDiscount,
     'totalTax': totalTax,
     if (roundOff != 0) 'roundOff': roundOff,
     'grandTotal': grandTotal,
@@ -522,6 +529,8 @@ class InvoiceModel {
     if (sgstTotal > 0) 'sgstTotal': sgstTotal,
     if (igstTotal > 0) 'igstTotal': igstTotal,
     if (reverseCharge) 'reverseCharge': reverseCharge,
+    'taxEnabled': taxEnabled,
+    'taxInclusive': taxInclusive,
     if (irn.isNotEmpty) 'irn': irn,
     if (ackNumber.isNotEmpty) 'ackNumber': ackNumber,
     if (ackDate.isNotEmpty) 'ackDate': ackDate,
@@ -582,6 +591,8 @@ class InvoiceModel {
     double? sgstTotal,
     double? igstTotal,
     bool? reverseCharge,
+    bool? taxEnabled,
+    bool? taxInclusive,
     String? irn,
     String? ackNumber,
     String? ackDate,
@@ -641,6 +652,8 @@ class InvoiceModel {
       sgstTotal: sgstTotal ?? this.sgstTotal,
       igstTotal: igstTotal ?? this.igstTotal,
       reverseCharge: reverseCharge ?? this.reverseCharge,
+      taxEnabled: taxEnabled ?? this.taxEnabled,
+      taxInclusive: taxInclusive ?? this.taxInclusive,
       irn: irn ?? this.irn,
       ackNumber: ackNumber ?? this.ackNumber,
       ackDate: ackDate ?? this.ackDate,

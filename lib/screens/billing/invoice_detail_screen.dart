@@ -159,16 +159,18 @@ class InvoiceDetailScreen extends StatelessWidget {
             ],
           ),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.print_outlined),
-              tooltip: 'Print Invoice',
-              onPressed: () => _handleAction(context, 'print', invoice, bs),
-            ),
-            IconButton(
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              tooltip: 'Share PDF',
-              onPressed: () => _handleAction(context, 'share', invoice, bs),
-            ),
+            if (MediaQuery.sizeOf(context).width >= 380) ...[
+              IconButton(
+                icon: const Icon(Icons.print_outlined),
+                tooltip: 'Print Invoice',
+                onPressed: () => _handleAction(context, 'print', invoice, bs),
+              ),
+              IconButton(
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                tooltip: 'Share PDF',
+                onPressed: () => _handleAction(context, 'share', invoice, bs),
+              ),
+            ],
             IconButton(
               icon: const Icon(Icons.chat_rounded),
               tooltip: 'Share on WhatsApp',
@@ -934,13 +936,15 @@ class InvoiceDetailScreen extends StatelessWidget {
       borderRadius: 14,
       useContentVariant: true,
       padding: const EdgeInsets.all(14),
-      child: Row(
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(
-            child: Text(
-              'Payment still due. Send a WhatsApp reminder in one tap.',
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
+          Text(
+            'Payment still due. Send a WhatsApp reminder in one tap.',
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
           TextButton.icon(
             onPressed: () =>
@@ -1424,6 +1428,8 @@ class InvoiceDetailScreen extends StatelessWidget {
           sgstTotal: invoice.sgstTotal,
           igstTotal: invoice.igstTotal,
           reverseCharge: invoice.reverseCharge,
+          taxEnabled: invoice.taxEnabled,
+          taxInclusive: invoice.taxInclusive,
           currencyCode: invoice.currencyCode,
           exchangeRate: invoice.exchangeRate,
           status: InvoiceStatus.draft,
