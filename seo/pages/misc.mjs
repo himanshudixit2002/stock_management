@@ -104,7 +104,8 @@ const pricingFaqs = [
   },
   { q: 'Can I change tier later?', a: 'Yes. Changing tier does not migrate or delete data — it changes the limits and which features are unlocked.' },
   { q: 'Do I need a credit card to start?', a: 'No. Create a workspace with an email address and start using it.' },
-  { q: 'Can I export my data if I leave?', a: 'Yes. Export to Excel covers your catalogue and report data. We think software that traps your data is software you will come to resent, so this is not gated behind a tier.' },
+  { q: 'Can I export my data if I leave?', a: 'Yes. The catalogue and the full report export as .xlsx or .csv, and some other reports export as CSV. Tax Summary also exports GSTR-1 and GSTR-3B Excel workbooks and Tally XML. None of this is gated behind a tier.' },
+  { q: 'Do I pay for each phone or computer?', a: 'No. Web, Android and iOS open the same live workspace. Plans limit team members, products and monthly documents, not devices.' },
 ];
 
 
@@ -178,8 +179,9 @@ ${section({
       <div class="card"><h3>The full product</h3><p>Stock movements, purchase and sales orders, returns, GST billing, batch tracking, stock takes, warehouse zones, reports and the audit log — on every tier, subject only to the AI assistant note below.</p></div>
       <div class="card"><h3>Web, Android and iOS</h3><p>The same workspace on every platform, against one live database. Nothing is desktop-only.</p></div>
       <div class="card"><h3>Roles and permissions</h3><p>Invite staff and control exactly which screens they open and which actions they can take, on every tier.</p></div>
-      <div class="card"><h3>Excel import and export</h3><p>Bulk import, bulk update matched on SKU or barcode, and export whenever you want your data back. Never gated.</p></div>
-      <div class="card"><h3>Every report</h3><p>Profit and loss, ABC analysis, valuation, ageing, stock ledger, price history and the full transaction record.</p></div>
+      <div class="card"><h3>Excel import and export</h3><p>Bulk import from .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Bulk update from .xlsx, and catalogue export whenever you want your data back. Never gated.</p></div>
+      <div class="card"><h3>GST files and Tally XML</h3><p>GSTR-1 and GSTR-3B Excel workbooks, Tally XML vouchers, and e-invoice or e-way bill JSON. Filing on the government portals is still done by you or your CA.</p></div>
+      <div class="card"><h3>Every report</h3><p>Profit and loss, ABC analysis, valuation, party ageing, stock ledger, price history and the full transaction record.</p></div>
       <div class="card"><h3>Nova AI assistant</h3><p>Included on ${AI}. ${NO_AI} do not include it${FREE ? ` — and since every tier is currently ${rupees(0)}, that is a tier choice rather than a payment` : ''}.</p></div>
     </div>`,
   })}
@@ -195,6 +197,7 @@ ${section({
         ['Nova AI assistant', ...plans.map((p) => (p.hasAi ? '&#10003;' : '&mdash;'))],
         ['All other features', ...plans.map(() => '&#10003;')],
         ['Excel import &amp; export', ...plans.map(() => '&#10003;')],
+        ['GSTR and Tally export', ...plans.map(() => '&#10003;')],
         ['Roles &amp; permissions', ...plans.map(() => '&#10003;')],
       ]
     ),
@@ -329,12 +332,13 @@ Inventory system:  quantity = sum of all recorded movements</div>
   <li><b>Run both for two weeks</b> if it helps confidence, then stop. Running two systems indefinitely is worse than either alone.</li>
   <li><b>Keep the spreadsheet for analysis.</b> Export whenever you want to explore something. That is what it was always best at.</li>
   </ol>
-  <p><a href="/features">SmartShelfKart</a> imports from Excel, updates in bulk from Excel matched on SKU, and exports back to Excel — deliberately, because the goal is to replace the spreadsheet as a system of record, not to take your data hostage.</p>
+  <p><a href="/features">SmartShelfKart</a> imports from Excel, updates in bulk from an .xlsx catalogue, and exports back to Excel — deliberately, because the goal is to replace the spreadsheet as a system of record, not to take your data hostage.</p>
   </div>
   ${related('Keep reading', [
     { href: '/blog/inventory-management-for-small-business', label: 'Inventory management for a small business' },
     { href: '/blog/what-is-inventory-management', label: 'What is inventory management?' },
     { href: '/compare/free-inventory-management-software-india', label: 'What "free" inventory software really means' },
+    { href: '/compare/switch-from-billing-apps', label: 'Switching from a billing app' },
     { href: '/pricing', label: 'SmartShelfKart pricing' },
   ])}`,
     'wrap--narrow'
@@ -442,6 +446,7 @@ const freeIndia = {
   <li>SmartShelfKart is in the <b>third category</b> — launch pricing. ${plans.length} tiers exist with list prices of ${RANGE}, and ${FREE ? `all ${plans.length} are currently set to ${rupees(0)}` : 'current prices are on the pricing page'}.</li>
   <li>The tiers have <a href="/pricing">real limits</a> on users, products and monthly orders. They are published rather than discovered.</li>
   <li><b>Excel export is available on every tier and is not gated.</b> By question 1 above, that is the commitment that matters.</li>
+  <li>GSTR-1 and GSTR-3B Excel export, Tally XML, and e-invoice JSON are part of billing, not a paid add-on. The product still does not file the return on the GST portal.</li>
   <li>The <a href="/features/ai-inventory-assistant">Nova AI assistant</a> is on ${AI} only. Everything else is on every tier.</li>
   <li>Existing workspaces will be given notice before pricing changes.</li>
   </ul>
@@ -450,6 +455,7 @@ const freeIndia = {
   ${related('Keep reading', [
     { href: '/pricing', label: 'SmartShelfKart pricing and limits' },
     { href: '/compare/inventory-management-software-vs-excel', label: 'Inventory software vs. Excel' },
+    { href: '/compare/switch-from-billing-apps', label: 'Switching from a billing app' },
     { href: '/blog/inventory-management-for-small-business', label: 'Inventory management for a small business' },
     { href: '/features', label: 'The full feature list' },
   ])}`,
@@ -501,8 +507,8 @@ const about = {
   <h2>What it deliberately does not do</h2>
   <p>Being clear about this is more useful than a longer feature list:</p>
   <ul>
-  <li><b>It does not file GST returns on the portal.</b> Invoices carry GSTIN, per-line tax, HSN and the CGST/SGST or IGST split. Tax Summary can export GSTR-1 and GSTR-3B Excel workbooks and e-invoice JSON. You or your CA still upload and file.</li>
-  <li><b>It is not a full accounting package.</b> It handles invoices, payments and credit notes; it is not a general ledger.</li>
+  <li><b>It does not file GST returns on the portal.</b> Invoices carry GSTIN, per-line tax, HSN and the CGST/SGST or IGST split. Tax Summary can export GSTR-1 and GSTR-3B Excel workbooks and Tally XML. An invoice can export e-invoice JSON and e-way bill JSON. You or your CA still upload and file.</li>
+  <li><b>It is not a full accounting package.</b> It handles invoices, payments, credit notes, party statements and Tally voucher export; it is not a general ledger.</li>
   <li><b>It is not a warehouse management system.</b> There are zones and bins, but no wave picking, slotting optimisation or conveyor integration.</li>
   <li><b>It does not order from suppliers automatically.</b> It suggests quantities; a person sends the order.</li>
   <li><b>It is not designed for long periods fully offline.</b> It caches and syncs; it does not assume a disconnected warehouse.</li>
@@ -594,4 +600,112 @@ ${section({
   })}`,
 };
 
-export default [blogIndex, pricing, vsExcel, freeIndia, about, contact, notFound];
+/* ------------------------------------------------------------------ */
+/* /compare/switch-from-billing-apps                                   */
+/* ------------------------------------------------------------------ */
+
+const switchFaqs = [
+  { q: 'Can I import a Vyapar or myBillBook backup?', a: 'Not the proprietary backup file. Import from Excel can read an item or party list those apps export as .xlsx or .csv, and the same screen also reads TallyPrime and Khatabook lists. Columns can be remapped. Historical invoices are not imported. Opening balances on a party list are saved in the party notes.' },
+  { q: 'Is Excel export locked behind a paid plan?', a: 'No. Import, update and catalogue export are available on every current tier. The catalogue and the full report can leave as .xlsx or .csv.' },
+  { q: 'Do I pay extra for each device?', a: 'No. Web, Android and iOS share one live workspace. Plans limit team members, products and monthly documents, not phones or computers.' },
+  { q: 'Can my CA get GSTR or Tally files?', a: 'Yes. Tax Summary exports GSTR-1 and GSTR-3B Excel workbooks and a Tally XML voucher file. An invoice can export e-invoice JSON and e-way bill JSON. You or your CA still upload and file on the government portals.' },
+  { q: 'Will the renewal jump after the first year?', a: `Every tier is currently ${rupees(0)} during launch. The list prices — ${RANGE} — are published on the pricing page. Existing workspaces will be given notice before anything changes, and the catalogue remains exportable either way.` },
+];
+
+const switchApps = {
+  path: '/compare/switch-from-billing-apps',
+  file: 'compare/switch-from-billing-apps.html',
+  title: 'Switching From a Billing App — SmartShelfKart',
+  description:
+    'Leave a billing app with Excel item and party lists, GSTR and Tally files, party credit, and one live workspace on web, Android and iOS.',
+  trail: [
+    { href: '/', label: 'Home' },
+    { href: '/compare/switch-from-billing-apps', label: 'Switching apps' },
+  ],
+  priority: '0.8',
+  changefreq: 'monthly',
+  ogType: 'article',
+  published: '2026-12-21',
+  schema: [
+    articleLd({
+      path: '/compare/switch-from-billing-apps',
+      title: 'Switching from a billing app to SmartShelfKart',
+      description: 'What to check before leaving a billing or stock app, and what SmartShelfKart actually exports.',
+      published: '2026-12-21',
+    }),
+    faqLd(switchFaqs),
+  ],
+  body: `
+<section class="hero" style="padding-bottom:30px">${wrap(`
+  <p class="eyebrow">Switching</p>
+  <h1 style="max-width:22ch">Leaving a billing app without locking the books inside it</h1>
+  <p class="hero__lead">Indian shops often look at a new billing or stock app after a per-device fee, a renewal that costs more than the first year, or an export that only works once you pay. This page is about what to check, and what SmartShelfKart actually does.</p>
+`)}</section>
+
+<section class="sec sec--tight">${wrap(
+    `<p class="meta"><time datetime="2026-12-21">Published ${humanDate('2026-12-21')}</time></p>
+  ${toc([
+    { id: 'checks', label: 'What to check before you switch' },
+    { id: 'devices', label: 'One workspace, not a fee per device' },
+    { id: 'excel', label: 'Excel in, Excel out' },
+    { id: 'ca', label: 'Files for the CA' },
+    { id: 'credit', label: 'Credit, ageing and statements' },
+    { id: 'move', label: 'How a switch actually works' },
+  ])}
+  <div class="prose">
+  <h2 id="checks">What to check before you switch</h2>
+  <p>A billing app can raise a GST invoice and still leave you stuck. Before you move a shop off Vyapar, myBillBook, or a similar billing or stock app, ask four questions of the product you are leaving and of the one you are joining:</p>
+  <ol>
+  <li><b>Can I export the catalogue and the books without paying extra?</b> If export is a paid feature, the data is not really yours.</li>
+  <li><b>Does every extra phone or computer cost another licence?</b> A counter phone, an office browser and a second shop phone should be able to share one workspace.</li>
+  <li><b>Can the CA get GSTR workings or Tally vouchers?</b> A PDF invoice is not a quarter’s return.</li>
+  <li><b>Can I see who owes what, with a statement I can send?</b> Wholesale credit without ageing is a notebook argument.</li>
+  </ol>
+  <p>We cannot speak for another vendor’s current price list. Those terms change. What we can do is say, plainly, how SmartShelfKart answers the same four questions.</p>
+
+  <h2 id="devices">One workspace, not a fee per device</h2>
+  <p>SmartShelfKart runs in the browser at <a href="${site.appUrl}" data-app-link>smartshelfkart.com/app</a>, on Android from Google Play, and on iOS. All three open the same live workspace. A sale on the floor shows up in the office because it is one database, not a file copied between devices.</p>
+  <p>Plans limit <a href="/pricing">team members, products and monthly documents</a>. They do not charge per device. Roles decide which screens each person can open, and the audit log records who changed what.</p>
+
+  <h2 id="excel">Excel in, Excel out</h2>
+  <p>Import from Excel reads an <code>.xlsx</code> or <code>.csv</code> file. Besides the SmartShelfKart template, it can take an item or party export from Vyapar, myBillBook, TallyPrime or Khatabook, detect the format from the headers, and let you remap columns before anything is written. A product list creates catalogue items. A party list creates customers and suppliers; names that already exist are skipped. Opening balances from that party list are saved in the party notes.</p>
+  <p>Update from Excel starts by downloading the catalogue as <code>.xlsx</code>; you edit that file and upload it back. Export writes the catalogue as <code>.xlsx</code> or <code>.csv</code>, and the full report can leave the same way. Some other reports export as CSV.</p>
+  <p>None of those screens is locked behind a paid tier. Test export on day one: create a few products, export them, and open the file.</p>
+
+  <h2 id="ca">Files for the CA</h2>
+  <p>Invoices carry GSTIN, per-line tax, HSN when you have entered it, and a CGST/SGST or IGST split. Tax Summary then exports:</p>
+  <ul>
+  <li><b>GSTR-1</b> as an Excel workbook with B2B, B2C, credit/debit note and HSN summary sheets.</li>
+  <li><b>GSTR-3B</b> as an Excel summary of outward tax, eligible input tax, and net payable for the period.</li>
+  <li><b>Tally XML</b> for TallyPrime or Tally.ERP 9, covering sales, purchase, credit notes and debit notes. You import the file in Tally. There is no live Tally sync.</li>
+  </ul>
+  <p>From an invoice you can export e-invoice JSON (version 1.1) and e-way bill JSON. SmartShelfKart does not file GSTR-1 or GSTR-3B on the GST portal, and it does not generate an IRN on the IRP. You or your CA still upload and file.</p>
+
+  <h2 id="credit">Credit, ageing and statements</h2>
+  <p>Credit Control shows each customer against the limit and payment terms you set. A WhatsApp reminder can go out when money is due. Ageing keeps receivables and payables apart, in Not due, 1–30, 31–60, 61–90 and 90+ day buckets. Customer and vendor statements print as PDFs for a chosen period.</p>
+  <p>Credit Control is a workspace feature. A new shop can switch it on from Settings → Workspace features if it is not already on the Home grid.</p>
+
+  <h2 id="move">How a switch actually works</h2>
+  <ol>
+  <li><b>Export the item list</b>, and the party list if you need the customers and suppliers, from the old app as Excel or CSV. A Vyapar, myBillBook, TallyPrime or Khatabook export can be imported. A proprietary backup file cannot.</li>
+  <li><b>Clean the sheet</b> — one row per product or party, a barcode where you have one, no merged cells.</li>
+  <li><b>Import it</b> with Import from Excel, check the column mapping, then do one honest physical count as the opening stock. Opening balances on a party list are saved in the party notes.</li>
+  <li><b>Raise new bills here.</b> Historical invoices stay in the old app unless you keep that export yourself.</li>
+  <li><b>Keep exporting.</b> Catalogue Excel, GSTR workbooks and Tally XML are how the books leave with you.</li>
+  </ol>
+  <p>Every plan is currently <a href="/pricing">free during launch</a>. List prices are published, and existing workspaces will be given notice before anything changes.</p>
+  </div>
+  ${related('Keep reading', [
+    { href: '/features/gst-billing-and-invoicing', label: 'GST billing, GSTR and Tally export' },
+    { href: '/compare/inventory-management-software-vs-excel', label: 'Inventory software vs. Excel' },
+    { href: '/compare/free-inventory-management-software-india', label: 'What "free" inventory software really means' },
+    { href: '/pricing', label: 'SmartShelfKart pricing' },
+  ])}`,
+    'wrap--narrow'
+  )}</section>
+
+${section({ alt: true, title: 'Questions', body: faqBlock(switchFaqs) })}
+${cta()}`,
+};
+
+export default [blogIndex, pricing, vsExcel, freeIndia, switchApps, about, contact, notFound];

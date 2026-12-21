@@ -108,6 +108,7 @@ function footer() {
         ['/compare/smartshelfkart-vs-vyapar', 'vs. Vyapar'],
         ['/compare/smartshelfkart-vs-mybillbook', 'vs. myBillBook'],
         ['/compare/smartshelfkart-vs-khatabook', 'vs. Khatabook'],
+        ['/compare/switch-from-billing-apps', 'Switching from a billing app'],
       ])}
       ${col('Guides', [
         ['/blog', 'All guides'],

@@ -129,6 +129,7 @@ export const featureGroups = [
       ['Returns', 'Inward and outward returns that restore the right quantity.'],
       ['Customers', 'Ledger, contact history and statement per customer.'],
       ['Vendors', 'Supplier records tied to purchase history and pricing.'],
+      ['Vendor statements', 'A running account statement per supplier, as a PDF.'],
     ],
   },
   {
@@ -140,6 +141,9 @@ export const featureGroups = [
       ['Credit notes', 'Issue a credit that reconciles with the ledger.'],
       ['Customer statements', 'A running account statement per customer.'],
       ['Billing reports', 'Collected, outstanding and overdue at a glance.'],
+      ['Credit Control', 'Who owes what, against the limit and terms you set.'],
+      ['Party ageing', 'Receivables and payables in Not due, 1–30, 31–60, 61–90 and 90+ day buckets.'],
+      ['Tax Summary', 'Output and input tax by rate, with GSTR-1, GSTR-3B and Tally XML export.'],
     ],
   },
   {
@@ -165,7 +169,8 @@ export const featureGroups = [
       ['Profit & Loss', 'Margin by product, category and period.'],
       ['ABC Analysis', 'Which 20% of the catalogue carries the value.'],
       ['Inventory Valuation', 'What the shelf is worth, and how it moved.'],
-      ['Ageing', 'How long stock has been sitting, in buckets.'],
+      ['Party ageing', 'How overdue each customer and supplier balance is, in buckets.'],
+      ['Dead Stock', 'Which stock has stopped moving, and what it ties up.'],
       ['Stock Ledger', 'Every in and out for a product, in order.'],
       ['Price History', 'What you paid and charged, over time.'],
       ['Full History', 'The complete transaction record, filterable.'],
@@ -180,7 +185,7 @@ export const featureGroups = [
       ['Audit Log', 'Who changed what, when, and from where.'],
       ['Activity Timeline', 'A readable feed of everything that happened.'],
       ['Data Health', 'Finds duplicate, orphaned and impossible records.'],
-      ['Excel Import / Update / Export', 'Bulk load and bulk edit by spreadsheet.'],
+      ['Excel Import / Update / Export', 'Bulk load from .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Bulk edit from .xlsx, and export the catalogue back out. Not gated by plan.'],
     ],
   },
 ];
