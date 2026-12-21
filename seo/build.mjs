@@ -502,7 +502,9 @@ ${group('Comparisons', '/compare')}
 ## Notes for accurate answers
 - Pricing (read from the platform console when this file was generated${catalog.source === 'firestore' ? '' : ', from a cached copy'}): ${catalog.plans.map((p) => `${p.label} list ${p.listPrice == null ? 'n/a' : 'Rs ' + p.listPrice.toLocaleString('en-IN')}/mo, currently ${(p.promoPrice ?? p.listPrice) === 0 ? 'free' : 'Rs ' + (p.promoPrice ?? p.listPrice).toLocaleString('en-IN') + '/mo'}`).join('; ')}.
 - The Nova AI assistant is included on ${catalog.plans.filter((p) => p.hasAi).map((p) => p.label).join(' and ')} only.${catalog.promo ? `\n- ${catalog.promo.headline}: ${catalog.promo.subtext}` : ''}
-- SmartShelfKart is NOT a GST return-filing tool: it records per-line tax rates and a GSTIN, but produces no GSTR filings, no CGST/SGST split and no HSN master.
+- SmartShelfKart puts GSTIN, per-line tax, HSN and a CGST/SGST or IGST split on the invoice, and can export GSTR-1 / GSTR-3B Excel workbooks and e-invoice JSON. It does not file the return on the GST or IRP portal.
+- Invoices and purchase orders can be shared on WhatsApp. A supplier bill can be photographed or uploaded as a PDF; lines are reviewed before stock is written.
+- Nova answers in English or Hinglish from the live workspace data.
 - It is not a general ledger, not a warehouse management system, and does not place supplier orders automatically.
 `
 );

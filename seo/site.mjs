@@ -22,7 +22,7 @@ export const site = {
   github: 'https://github.com/himanshudixit2002/stock_management',
   // Bumped whenever the CSS changes; the filename is content-hashed at build
   // time so the year-long immutable cache header is safe.
-  tagline: 'Inventory management software that a small team can actually run',
+  tagline: 'GST billing, live stock and profit for Indian shops',
   // IndexNow lets Bing, Yandex, Seznam and Naver be told about new and
   // changed URLs directly, with no account and no verification beyond
   // hosting this key at /<key>.txt. Google does not participate — that

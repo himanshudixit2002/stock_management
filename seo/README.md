@@ -115,9 +115,9 @@ or promises the offer ends at the cap.
 - **Never claim a feature the app does not have.** `site.mjs` mirrors
   `feature_map.dart`, and the tiers come live from the console, for exactly
   this reason. The
-  GST pages say plainly what is *not* supported (no GSTR filing, no CGST/SGST
-  split, no HSN master) because discovering that in the last week of a quarter
-  is worse than reading it here.
+  GST pages say plainly what is *not* supported (the product does not file
+  the return on the GST or IRP portal) because discovering that in the last
+  week of a quarter is worse than reading it here.
 - **Never quote a price the product does not charge.** Every tier is at ₹0
   during launch; the list price is shown struck through.
 - Prices, limits and which tiers unlock the AI assistant are read from the

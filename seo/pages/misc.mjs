@@ -175,7 +175,7 @@ ${section({
     title: 'What every tier includes',
     lead: 'The limits differ. The product does not — core stock control is not held back to sell you an upgrade.',
     body: `<div class="grid">
-      <div class="card"><h3>All 43 features</h3><p>Stock movements, purchase and sales orders, returns, billing, batch tracking, stock takes, warehouse zones, reports and the audit log — on every tier, subject only to the AI assistant note below.</p></div>
+      <div class="card"><h3>The full product</h3><p>Stock movements, purchase and sales orders, returns, GST billing, batch tracking, stock takes, warehouse zones, reports and the audit log — on every tier, subject only to the AI assistant note below.</p></div>
       <div class="card"><h3>Web, Android and iOS</h3><p>The same workspace on every platform, against one live database. Nothing is desktop-only.</p></div>
       <div class="card"><h3>Roles and permissions</h3><p>Invite staff and control exactly which screens they open and which actions they can take, on every tier.</p></div>
       <div class="card"><h3>Excel import and export</h3><p>Bulk import, bulk update matched on SKU or barcode, and export whenever you want your data back. Never gated.</p></div>
@@ -501,7 +501,7 @@ const about = {
   <h2>What it deliberately does not do</h2>
   <p>Being clear about this is more useful than a longer feature list:</p>
   <ul>
-  <li><b>It is not a GST return-filing tool.</b> It records per-line tax, stores your GSTIN and reports tax collected by rate. It does not produce GSTR filings, e-invoices or an HSN master.</li>
+  <li><b>It does not file GST returns on the portal.</b> Invoices carry GSTIN, per-line tax, HSN and the CGST/SGST or IGST split. Tax Summary can export GSTR-1 and GSTR-3B Excel workbooks and e-invoice JSON. You or your CA still upload and file.</li>
   <li><b>It is not a full accounting package.</b> It handles invoices, payments and credit notes; it is not a general ledger.</li>
   <li><b>It is not a warehouse management system.</b> There are zones and bins, but no wave picking, slotting optimisation or conveyor integration.</li>
   <li><b>It does not order from suppliers automatically.</b> It suggests quantities; a person sends the order.</li>

@@ -57,12 +57,12 @@ function header(current) {
   return `<header class="site-head">
   <div class="wrap site-head__in">
     ${brandLink(32, true)}
-    <input type="checkbox" id="navtog" class="navtog" hidden>
+    <input type="checkbox" id="navtog" class="navtog" aria-label="Open menu">
     <nav class="site-nav" aria-label="Primary"><ul>${links}</ul></nav>
     <div class="site-head__act">
       ${themeToggle}
-      <a class="btn btn--sm" href="${site.appUrl}" data-app-link><span class="lbl-full">Open the app</span><span class="lbl-tight">Open app</span></a>
-      <label for="navtog" class="navbtn" aria-hidden="true"><span></span><span></span><span></span></label>
+      <a class="btn btn--sm" href="${site.appUrl}" data-app-link><span class="lbl-full">Start free</span><span class="lbl-tight">Start</span></a>
+      <label for="navtog" class="navbtn"><span></span><span></span><span></span></label>
     </div>
   </div>
 </header>`;
@@ -79,7 +79,7 @@ function footer() {
     <div class="site-foot__grid">
       <div class="site-foot__brand">
         ${brandLink(36)}
-        <p>Inventory, orders, billing and reports for small teams — on the web, Android and iOS, sharing one live database.</p>
+        <p>GST billing, live stock and profit for kirana, pharmacy, hardware and wholesale shops — on the web, Android and iOS.</p>
         <p class="site-foot__made">Built with Flutter and Firebase in India.</p>
         <div class="site-foot__links">
           <a href="${site.playStoreUrl}" rel="noopener">Google Play</a>
@@ -125,7 +125,7 @@ function footer() {
     </div>
     <div class="site-foot__bar">
       <p>&copy; ${new Date().getFullYear()} SmartShelfKart. All rights reserved.</p>
-      <p>Free on every plan tier during the launch period.</p>
+      <p>₹0 Founding User · Free Launch on every plan tier.</p>
     </div>
   </div>
 </footer>`;
@@ -151,7 +151,7 @@ export const organizationLd = {
   },
   image: { '@id': site.origin + '/#logo' },
   description:
-    'SmartShelfKart makes inventory management software for small and growing businesses, covering stock control, purchase and sales orders, billing and reporting on web, Android and iOS.',
+    'SmartShelfKart is GST billing and inventory software for Indian shops, covering stock, purchase and sales orders, WhatsApp invoice sharing, supplier-bill scan and reporting on web, Android and iOS.',
   sameAs: [site.playStoreUrl, site.github],
   contactPoint: [
     {
@@ -258,6 +258,11 @@ const themeScript = `<script>
       b.setAttribute('title',m);b.setAttribute('aria-label',m+'. Click to change.');});
   }
   apply(current());
+  document.addEventListener('keydown',function(e){
+    if(e.key!=='Enter')return;
+    var t=e.target;
+    if(t&&t.id==='navtog'){e.preventDefault();t.checked=!t.checked;}
+  });
   document.addEventListener('click',function(e){
     var b=e.target.closest && e.target.closest('[data-theme-toggle]');
     if(!b)return;
