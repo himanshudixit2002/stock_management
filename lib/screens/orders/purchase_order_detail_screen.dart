@@ -25,6 +25,7 @@ import '../../widgets/searchable_picker.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/whatsapp_share_ui.dart';
 
 class PurchaseOrderDetailScreen extends StatelessWidget {
   final String orderId;
@@ -76,6 +77,11 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
           title: 'PO-${order.id.substring(0, 6).toUpperCase()}',
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.chat_rounded),
+            tooltip: 'Share on WhatsApp',
+            onPressed: () => sharePurchaseOrderOnWhatsApp(context, order),
+          ),
           if (order.invoiceId.isEmpty &&
               context.watch<BillingSettingsProvider>().billingEnabled)
             IconButton(
@@ -443,11 +449,15 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
         order.status != POStatus.received &&
         order.status != POStatus.cancelled;
 
-    if (primaryAction == null && !showCancel) return const SizedBox.shrink();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        OutlinedButton.icon(
+          onPressed: () => sharePurchaseOrderOnWhatsApp(context, order),
+          icon: const Icon(Icons.chat_rounded),
+          label: const Text('Share on WhatsApp'),
+        ),
+        if (primaryAction != null || showCancel) const SizedBox(height: 12),
         ?primaryAction,
         if (primaryAction != null && showCancel) const SizedBox(height: 12),
         if (showCancel)

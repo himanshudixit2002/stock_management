@@ -25,6 +25,7 @@ import '../../utils/dialogs.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/whatsapp_share_ui.dart';
 // Vendor routes registered in app.dart onGenerateRoute
 
 class VendorDetailScreen extends StatefulWidget {
@@ -553,7 +554,30 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                   ),
                 ),
               ),
-              if (poItems.isNotEmpty)
+              if (poItems.isNotEmpty) ...[
+                TextButton.icon(
+                  onPressed: () {
+                    final products = allProducts
+                        .where(
+                          (p) =>
+                              p.preferredVendorId == vendor.id && p.needsReorder,
+                        )
+                        .toList();
+                    shareLowStockNudgeOnWhatsApp(
+                      context,
+                      products: products,
+                      phone: vendor.phone,
+                    );
+                  },
+                  icon: const Icon(Icons.chat_rounded, size: 16),
+                  label: const Text('WhatsApp', style: TextStyle(fontSize: 12)),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                  ),
+                ),
                 TextButton.icon(
                   onPressed: () => _exportPurchaseOrder(vendor, poItems),
                   icon: const Icon(Icons.file_download_outlined, size: 16),
@@ -565,6 +589,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 10),

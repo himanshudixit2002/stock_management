@@ -8,6 +8,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/notification_engine.dart';
 import '../../utils/notification_routing.dart';
 import '../../utils/responsive.dart';
+import '../../utils/whatsapp_share_ui.dart';
 import '../../providers/notification_provider.dart';
 import '../../models/app_notification_model.dart';
 import '../../models/batch_model.dart';
@@ -271,6 +272,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           canDelete: isAdmin,
           isOpening: _openingId == n.id,
           onTap: () => _handleTap(n, provider),
+          onShare: _canShare(n) ? () => _shareNudge(n) : null,
           onDelete: () async {
             HapticFeedback.mediumImpact();
             return provider.delete(n.id);
@@ -291,6 +293,60 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return index < 15 ? AnimatedListItem(index: index, child: row) : row;
       },
     );
+  }
+
+  bool _canShare(AppNotificationModel n) {
+    return n.type == AlertType.invoiceOverdue ||
+        n.type == AlertType.lowStock ||
+        n.type == AlertType.outOfStock;
+  }
+
+  Future<void> _shareNudge(AppNotificationModel n) async {
+    if (n.type == AlertType.invoiceOverdue) {
+      InvoiceModel? invoice;
+      try {
+        invoice = context.read<BillingProvider>().getInvoiceById(n.entityId);
+      } catch (_) {}
+      if (invoice == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Invoice is no longer available.')),
+        );
+        return;
+      }
+      await sharePaymentNudgeOnWhatsApp(context, invoice);
+      return;
+    }
+
+    final products = _products();
+    if (n.entityId.isNotEmpty) {
+      ProductModel? product;
+      for (final p in products) {
+        if (p.id == n.entityId) {
+          product = p;
+          break;
+        }
+      }
+      if (product == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Product is no longer available.')),
+        );
+        return;
+      }
+      await shareLowStockNudgeOnWhatsApp(context, products: [product]);
+      return;
+    }
+
+    final low = products.where((p) => p.needsReorder).toList();
+    if (low.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nothing is low on stock right now.')),
+      );
+      return;
+    }
+    await shareLowStockNudgeOnWhatsApp(context, products: low);
   }
 
   Future<void> _handleTap(
@@ -515,6 +571,7 @@ class _NotificationCard extends StatelessWidget {
   final bool canDelete;
   final bool isOpening;
   final VoidCallback onTap;
+  final VoidCallback? onShare;
   final Future<bool> Function() onDelete;
 
   const _NotificationCard({
@@ -526,6 +583,7 @@ class _NotificationCard extends StatelessWidget {
     required this.isOpening,
     required this.onTap,
     required this.onDelete,
+    this.onShare,
   });
 
   @override
@@ -658,6 +716,13 @@ class _NotificationCard extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (onShare != null)
+                          IconButton(
+                            tooltip: 'Share on WhatsApp',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.chat_rounded, size: 18),
+                            onPressed: onShare,
+                          ),
                         if (isOpening)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
