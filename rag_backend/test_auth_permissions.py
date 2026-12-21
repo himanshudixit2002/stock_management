@@ -194,3 +194,81 @@ def test_unknown_permissions_fail_closed():
 def test_every_write_tool_has_a_permission():
     # A new write tool with no mapping would silently need no permission.
     assert set(nodes.WRITE_TOOL_NAMES) == set(nodes.WRITE_TOOL_PERMISSIONS)
+
+
+def _http_as(monkeypatch, uid, memberships, grants_by_company):
+    """Call the API as a verified member whose grants we control.
+
+    OFFLINE_MODE is left off so Principal.has actually consults the grant map.
+    """
+    from fastapi.testclient import TestClient
+    import main
+
+    monkeypatch.setattr(auth, "_OFFLINE", False)
+    monkeypatch.setattr(auth, "_verify", lambda token: uid)
+    monkeypatch.setattr(
+        auth, "_is_member", lambda caller, cid: caller == uid and cid in memberships
+    )
+    monkeypatch.setattr(
+        auth,
+        "_permissions_for",
+        lambda caller, cid: dict(grants_by_company.get(cid) or {}),
+    )
+    auth._member_cache.clear()
+    auth._permission_cache.clear()
+    return TestClient(main.app, raise_server_exceptions=False)
+
+
+def test_viewer_cannot_run_mutating_swarm_endpoints(monkeypatch):
+    client = _http_as(
+        monkeypatch,
+        uid="viewer-1",
+        memberships={"tenant_a"},
+        grants_by_company={"tenant_a": {"canViewProducts": True}},
+    )
+    headers = {"x-company-id": "tenant_a", "Authorization": "Bearer t"}
+    assert client.post("/api/swarm/autopilot", headers=headers).status_code == 403
+    assert (
+        client.post(
+            "/api/swarm/trigger",
+            headers=headers,
+            json={"event_name": "LOW_STOCK_TRIGGER", "payload": {}},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/swarm/approve_po", headers=headers, json={"po_id": "PO-x"}
+        ).status_code
+        == 403
+    )
+
+
+def test_create_grant_cannot_approve_a_purchase_order(monkeypatch):
+    client = _http_as(
+        monkeypatch,
+        uid="buyer-1",
+        memberships={"tenant_a"},
+        grants_by_company={"tenant_a": {"canCreatePurchaseOrders": True}},
+    )
+    headers = {"x-company-id": "tenant_a", "Authorization": "Bearer t"}
+    denied = client.post(
+        "/api/swarm/approve_po", headers=headers, json={"po_id": "PO-x"}
+    )
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["permission"] == "canApprovePurchaseOrders"
+
+
+def test_regular_viewer_cannot_read_global_telemetry(monkeypatch):
+    from fastapi.testclient import TestClient
+    import main
+
+    monkeypatch.setattr(auth, "_OFFLINE", False)
+    monkeypatch.setattr(auth, "_verify", lambda token: "viewer-1")
+    monkeypatch.setattr(auth, "_is_member", lambda uid, cid: uid == "viewer-1" and cid == "tenant_a")
+    monkeypatch.setattr(auth, "_is_super_admin", lambda uid: False)
+    monkeypatch.setattr(auth, "_is_workspace_admin", lambda uid, cid: False)
+    client = TestClient(main.app, raise_server_exceptions=False)
+    headers = {"x-company-id": "tenant_a", "Authorization": "Bearer t"}
+    assert client.get("/api/cache/stats", headers=headers).status_code == 403
+    assert client.get("/api/observability/summary", headers=headers).status_code == 403

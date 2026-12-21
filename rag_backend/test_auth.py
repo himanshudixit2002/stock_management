@@ -84,6 +84,8 @@ WRITE_PATHS = {
     "/api/agent/visual_audit",
     "/api/agent/voice_command",
     "/api/swarm/approve_po",
+    "/api/swarm/trigger",
+    "/api/swarm/autopilot",
     "/api/bills/commit",
 }
 for r in main.app.routes:
@@ -147,6 +149,16 @@ try:
 
     r = client.get("/api/inventory", headers={"x-company-id": "acme", "Authorization": "Bearer t"})
     check("a member is allowed through", r.status_code == 200, r.status_code)
+
+    # Membership is not enough to run the swarm: the sweep creates purchase orders.
+    r = client.post("/api/swarm/autopilot", headers={"x-company-id": "acme", "Authorization": "Bearer t"})
+    check("tenant member without PO permission cannot run autopilot", r.status_code == 403, r.status_code)
+    r = client.post(
+        "/api/swarm/trigger",
+        headers={"x-company-id": "acme", "Authorization": "Bearer t"},
+        json={"event_name": "LOW_STOCK_TRIGGER", "payload": {}},
+    )
+    check("tenant member without PO permission cannot trigger the swarm", r.status_code == 403, r.status_code)
 
     # Global telemetry routes must not be readable by an ordinary tenant member.
     # Membership is stubbed true; admin role is not, so the gate fails closed.
