@@ -97,6 +97,40 @@ def _verify(token: str) -> str:
     return uid
 
 
+def _is_super_admin(uid: str) -> bool:
+    """Whether ``superAdmins/{uid}`` exists.
+
+    The document's contents are irrelevant — matching firestore.rules'
+    ``isSuperAdmin()``, existence is the grant. Fails closed when Firestore
+    cannot be reached.
+    """
+    if not uid:
+        return False
+    try:
+        from inventory_db import db_firestore
+    except Exception:
+        db_firestore = None
+    if db_firestore is None:
+        return False
+    try:
+        snap = db_firestore.collection("superAdmins").document(uid).get()
+    except Exception:
+        return False
+    return bool(getattr(snap, "exists", False))
+
+
+def _is_workspace_admin(uid: str, company_id: str) -> bool:
+    """Whether this member is an admin/owner of ``company_id``.
+
+    Role is read from ``companies/{cid}/members/{uid}``, never from the user's
+    active-workspace fields, so admin in A does not become admin in B.
+    """
+    member = _doc("companies", company_id, "members", uid)
+    if not member:
+        return False
+    return str(member.get("role") or "") in ("admin", "owner")
+
+
 def _is_member(uid: str, company_id: str) -> bool:
     """Whether `companies/{company_id}/members/{uid}` exists.
 
@@ -352,6 +386,58 @@ def rate_limit(company_id: str) -> None:
             },
         )
     window.append(now)
+
+
+async def require_admin_or_super_admin(
+    authorization: Optional[str] = Header(None),
+    x_company_id: Optional[str] = Header(None, alias="x-company-id"),
+) -> Principal:
+    """Gate for process-wide telemetry that spans every tenant.
+
+    Regular workspace members — including viewers — must not read global cache
+    counters, token usage, or USD cost. Access is limited to:
+
+      * a platform super-admin (``superAdmins/{uid}``), who may omit a workspace;
+      * an admin/owner of the workspace named in ``x-company-id``.
+
+    Named for what it proves so ``test_auth`` can recognise the route as
+    authenticated rather than open.
+    """
+    if _OFFLINE:
+        company_id = (x_company_id or "").strip() or "offline"
+        return Principal(uid="offline", company_id=company_id)
+
+    uid = _verify(_bearer(authorization))
+    if _is_super_admin(uid):
+        company_id = (x_company_id or "").strip() or "*"
+        return Principal(uid=uid, company_id=company_id)
+
+    company_id = (x_company_id or "").strip()
+    if not company_id or company_id == "default":
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "company_id_required",
+                "message": "No workspace was identified for this request.",
+            },
+        )
+    if not _is_member(uid, company_id):
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "not_a_member",
+                "message": "You do not have access to this workspace.",
+            },
+        )
+    if not _is_workspace_admin(uid, company_id):
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "admin_required",
+                "message": "Global telemetry is limited to workspace admins and platform super-admins.",
+            },
+        )
+    return Principal(uid=uid, company_id=company_id)
 
 
 async def verified_metrics_scrape(

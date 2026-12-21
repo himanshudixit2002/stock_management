@@ -37,20 +37,20 @@ def test_guardrails():
 
 def test_swarm_event_trigger():
     swarm = AutonomousSwarm()
-    res = swarm.process_event_trigger("LOW_STOCK_TRIGGER", {"barcode": "89010001"})
+    res = swarm.process_event_trigger("LOW_STOCK_TRIGGER", {"barcode": "89010001"}, company_id="default")
     assert "status" in res
     print(f"✓ Autonomous Swarm trigger output: {res['status']}")
 
 def test_swarm_query():
     swarm = AutonomousSwarm()
-    res = swarm.process_query("Show me low stock items")
+    res = swarm.process_query("Show me low stock items", company_id="default")
     assert res["type"] == "LOW_STOCK_ANALYSIS"
     assert "count" in res
 
     # These are sub-millisecond pandas queries over the fact snapshot. They used
     # to be cached behind a bag-of-words similarity check, which risked serving
     # one query's answer for another's to save work that was never expensive.
-    res2 = swarm.process_query("What is at risk right now?")
+    res2 = swarm.process_query("What is at risk right now?", company_id="default")
     assert res2["type"] == "RISK_ANALYSIS"
     print("✓ Swarm query engine returns the right analysis per query.")
 
