@@ -797,6 +797,16 @@ service cloud.firestore {
           (isAdmin() || hasPermission(companyId, 'canDeleteCustomers')));
       }
 
+      // Assistant session memory and pending previews are written only by the
+      // backend Admin SDK. Clients must never read another session's focus
+      // SKU or confirm someone else's parked write.
+      match /ai_sessions/{sessionId} {
+        allow read, write: if false;
+      }
+      match /ai_pending/{sessionId} {
+        allow read, write: if false;
+      }
+
       // Batches subcollection
       match /batches/{batchId} {
         allow read: if belongsToCompany(companyId);

@@ -24,6 +24,7 @@ import bulk
 import deterministic
 import main
 from facts import fact_store
+from memory import session_memory
 from pending import pending_actions
 
 ACME = "acme_co"
@@ -170,6 +171,39 @@ check("nothing was deducted", after.by_barcode("ACME-2").quantity, 900)
 mine = ask("confirm", "u_one", ACME)
 check("the original caller still can", mine["executed_actions"][0]["result"]["applied"], 2)
 pending_actions.clear(ACME, "uid:u_one")
+
+
+print("\n== Session memory is keyed by workspace, not by session name alone ==")
+# The same session id in two companies must not share focus. Otherwise
+# "order 20 more of that" in one workspace could preview the other tenant's SKU.
+testkit.seed(ACME_PRODUCTS, company_id=ACME)
+testkit.seed(RIVAL_PRODUCTS, company_id=RIVAL)
+main.answer_cache.clear(ACME)
+main.answer_cache.clear(RIVAL)
+session_memory.clear(ACME, "shared-session")
+session_memory.clear(RIVAL, "shared-session")
+pending_actions.clear(ACME, "shared-session")
+pending_actions.clear(RIVAL, "shared-session")
+
+ask("how many Acme Cannula 18G do i have", "u_acme", ACME, "shared-session")
+ask("how many Rival Espresso Beans do i have", "u_rival", RIVAL, "shared-session")
+acme_follow = ask("order 20 more of that", "u_acme", ACME, "shared-session")
+rival_follow = ask("order 20 more of that", "u_rival", RIVAL, "shared-session")
+
+check(
+    "acme's pronoun resolved to acme's sku",
+    (acme_follow.get("pending_action") or {}).get("barcode"),
+    "ACME-1",
+)
+check(
+    "rival's pronoun resolved to rival's sku",
+    (rival_follow.get("pending_action") or {}).get("barcode"),
+    "RIVAL-1",
+)
+excludes("acme preview never names the rival product", acme_follow["answer"], "Espresso")
+excludes("rival preview never names the acme product", rival_follow["answer"], "Cannula")
+pending_actions.clear(ACME, "shared-session")
+pending_actions.clear(RIVAL, "shared-session")
 
 
 print("\n== The fact layer itself keeps the two apart ==")

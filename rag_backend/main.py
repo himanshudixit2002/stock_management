@@ -40,7 +40,8 @@ from cache import answer_cache
 from facts import fact_store
 from graph import rag_pipeline
 from inventory_db import db_instance
-from pending import is_cancellation, is_confirmation
+from memory import has_pronoun, observe_turn, session_memory
+from pending import is_cancellation, is_confirmation, is_preview_edit
 from resolver import ProductResolver
 
 app = FastAPI(
@@ -110,6 +111,9 @@ class QueryRequest(BaseModel):
     company_id: Optional[str] = "default"
     business_type: Optional[str] = "retail_store"
     session_id: Optional[str] = None
+    # Optional confirm token. Older clients omit it; a mismatch is refused
+    # without executing, so a stale card cannot apply a newer preview.
+    action_id: Optional[str] = None
 
 
 class QueryResponse(BaseModel):
@@ -158,6 +162,7 @@ def _inputs(
         "company_id": company_id,
         "business_type": request.business_type or "retail_store",
         "session_id": _sid(request, principal),
+        "confirm_action_id": (request.action_id or "").strip() or None,
         # Carried into the graph so the write choke point can refuse a change
         # the caller is not entitled to make. Reads are unaffected.
         "permissions": permissions,
@@ -196,7 +201,42 @@ _UNCACHEABLE_KINDS = {"preview", "bulk_preview", "clarification"}
 
 def _bypass_cache(question: str) -> bool:
     q = (question or "").strip().lower()
-    return is_confirmation(q) or is_cancellation(q)
+    # Pronoun follow-ups and preview edits depend on this session's memory,
+    # so a cached answer from another conversation would be the wrong SKU.
+    return (
+        is_confirmation(q)
+        or is_cancellation(q)
+        or is_preview_edit(q)
+        or has_pronoun(q)
+    )
+
+
+def _remember_cached(
+    request: QueryRequest,
+    principal: "auth.Principal",
+    facts: Any,
+    cached: Dict[str, Any],
+) -> None:
+    """Keep session memory in step even when the answer came from cache."""
+    try:
+        sid = _sid(request, principal)
+        memory = session_memory.get(principal.company_id, sid)
+        observe_turn(
+            memory,
+            {
+                "intent": cached.get("intent"),
+                "response_kind": cached.get("response_kind"),
+                "items": cached.get("items"),
+                "generation": cached.get("answer") or cached.get("generation"),
+                "pending_action": cached.get("pending_action"),
+                "executed_actions": cached.get("executed_actions") or [],
+            },
+            request.question,
+            facts,
+        )
+        session_memory.put(memory)
+    except Exception as exc:
+        print(f"[memory] could not record cached turn: {exc}")
 
 
 def _cacheable(state: Dict[str, Any]) -> bool:
@@ -247,6 +287,7 @@ async def chat_endpoint(
             span.set("agent.answered_by", "cache")
             telemetry.metrics.increment("agent.cache_hits")
             cached = _ensure_suggestions(dict(cached), facts, request.question)
+            _remember_cached(request, principal, facts, cached)
             return QueryResponse(
                 answer=cached.get("answer") or cached.get("generation") or "",
                 intent=cached.get("intent", "KNOWLEDGE"),
@@ -344,6 +385,7 @@ async def stream_chat_endpoint(
         )
         if cached:
             cached = _ensure_suggestions(dict(cached), facts, request.question)
+            _remember_cached(request, principal, facts, cached)
             answer = cached.get("answer") or cached.get("generation") or ""
             yield _sse({"type": "status", "message": "Answering from cache"})
             yield _sse({"type": "delta", "content": _display_text(answer)})

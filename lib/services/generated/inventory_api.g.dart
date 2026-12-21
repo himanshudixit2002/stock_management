@@ -205,6 +205,7 @@ class ProductIngestRequest {
 
 /// `QueryRequest` from the API contract.
 class QueryRequest {
+  final String? actionId;
   final String businessType;
   final String companyId;
   final String? context;
@@ -213,6 +214,7 @@ class QueryRequest {
   final String? sessionId;
 
   const QueryRequest({
+    this.actionId,
     this.businessType = "retail_store",
     this.companyId = "default",
     this.context,
@@ -222,6 +224,7 @@ class QueryRequest {
   });
 
   factory QueryRequest.fromJson(Map<String, dynamic> json) => QueryRequest(
+        actionId: json['action_id'] as String?,
         businessType: json['business_type'] as String? ?? "retail_store",
         companyId: json['company_id'] as String? ?? "default",
         context: json['context'] as String?,
@@ -231,6 +234,7 @@ class QueryRequest {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+        'action_id': actionId,
         'business_type': businessType,
         'company_id': companyId,
         'context': context,
@@ -242,6 +246,7 @@ class QueryRequest {
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
   static const List<String> wireKeys = <String>[
+    'action_id',
     'business_type',
     'company_id',
     'context',
