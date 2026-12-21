@@ -53,6 +53,9 @@ MIN_HISTORY_COVERAGE = float(os.environ.get("MIN_HISTORY_COVERAGE", "0.05"))
 _OUT_TYPES = {"stock_out", "damage"}
 _IN_TYPES = {"stock_in"}
 MAX_INVOICES = int(os.environ.get("FACTS_MAX_INVOICES", "5000"))
+MAX_CUSTOMERS = int(os.environ.get("FACTS_MAX_CUSTOMERS", "5000"))
+LOW_MARGIN_PCT = float(os.environ.get("FACTS_LOW_MARGIN_PCT", "20"))
+DEAD_STOCK_DEFAULT_DAYS = int(os.environ.get("FACTS_DEAD_STOCK_DAYS", "90"))
 
 
 def _now() -> datetime:
@@ -374,6 +377,110 @@ class BatchFact:
         }
 
 
+def invoice_outstanding(raw: Dict[str, Any]) -> float:
+    """Match ``InvoiceModel.outstanding``: drafts and cancelled docs owe nothing."""
+    status = _text(raw.get("status"), "sent").lower()
+    if status in {"cancelled", "draft"}:
+        return 0.0
+    due = (
+        _num(raw.get("grandTotal"))
+        - _num(raw.get("amountPaid"))
+        - _num(raw.get("creditedAmount"))
+    )
+    return 0.0 if due <= 0.01 else round(due, 2)
+
+
+@dataclass
+class InvoiceFact:
+    """One invoice row from ``companies/{cid}/invoices``."""
+
+    id: str
+    invoice_number: str
+    invoice_type: str
+    status: str
+    customer_id: str
+    customer_name: str
+    grand_total: float = 0.0
+    amount_paid: float = 0.0
+    credited_amount: float = 0.0
+    outstanding: float = 0.0
+    due_date: Optional[datetime] = None
+    invoice_date: Optional[datetime] = None
+
+    @property
+    def is_sales(self) -> bool:
+        kind = (self.invoice_type or "sales").strip()
+        return kind in {"", "sales"}
+
+    @property
+    def is_open_receivable(self) -> bool:
+        return (
+            self.is_sales
+            and self.status not in {"cancelled", "draft"}
+            and self.outstanding > 0.01
+        )
+
+    def days_overdue(self, now: Optional[datetime] = None) -> int:
+        if not self.is_open_receivable or self.due_date is None:
+            return 0
+        now = now or _now()
+        delta = (now.date() - self.due_date.date()).days
+        return delta if delta > 0 else 0
+
+    def is_overdue(self, now: Optional[datetime] = None) -> bool:
+        return self.days_overdue(now) > 0
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "invoice_number": self.invoice_number,
+            "invoice_type": self.invoice_type,
+            "status": self.status,
+            "customer_id": self.customer_id,
+            "customer_name": self.customer_name,
+            "grand_total": self.grand_total,
+            "amount_paid": self.amount_paid,
+            "credited_amount": self.credited_amount,
+            "outstanding": self.outstanding,
+            "due_date": self.due_date.isoformat() if self.due_date else None,
+        }
+
+
+def derive_invoice_fact(
+    raw: Dict[str, Any], customers: Optional[Dict[str, str]] = None
+) -> InvoiceFact:
+    customer_id = _text(raw.get("customerId") or raw.get("customer_id"))
+    customer_name = _text(raw.get("customerName") or raw.get("customer_name"))
+    if not customer_name and customers:
+        customer_name = customers.get(customer_id, "")
+    return InvoiceFact(
+        id=_text(raw.get("id")),
+        invoice_number=_text(raw.get("invoiceNumber") or raw.get("invoice_number")),
+        invoice_type=_text(raw.get("invoiceType") or raw.get("invoice_type"), "sales"),
+        status=_text(raw.get("status"), "sent").lower(),
+        customer_id=customer_id,
+        customer_name=customer_name or customer_id or "Unknown party",
+        grand_total=round(_num(raw.get("grandTotal")), 2),
+        amount_paid=round(_num(raw.get("amountPaid")), 2),
+        credited_amount=round(_num(raw.get("creditedAmount")), 2),
+        outstanding=invoice_outstanding(raw),
+        due_date=_to_dt(raw.get("dueDate") or raw.get("due_date")),
+        invoice_date=_to_dt(raw.get("invoiceDate") or raw.get("invoice_date")),
+    )
+
+
+@dataclass
+class OverdueParty:
+    """One customer with at least one overdue sales invoice."""
+
+    customer_id: str
+    customer_name: str
+    overdue_amount: float
+    invoice_count: int
+    oldest_days: int
+    invoices: List[InvoiceFact] = field(default_factory=list)
+
+
 def derive_batch_fact(raw: Dict[str, Any]) -> BatchFact:
     status = _text(raw.get("status"), "active").lower()
     if status not in {"active", "expired", "recalled"}:
@@ -398,9 +505,12 @@ class InventoryFacts:
     window_days: int
     products: List[ProductFact] = field(default_factory=list)
     batches: List[BatchFact] = field(default_factory=list)
+    invoices: List[InvoiceFact] = field(default_factory=list)
+    customers: List[Dict[str, str]] = field(default_factory=list)
     source: str = "firestore"
     warnings: List[str] = field(default_factory=list)
     fingerprint: str = ""
+    receivables_loaded: bool = False
 
     # The company's own vocabulary. Creating a product means choosing from
     # these, not inventing a category or a shelf name that no screen will
@@ -464,6 +574,11 @@ class InventoryFacts:
             expiry = b.expiry_date.isoformat() if b.expiry_date else ""
             digest.update(
                 f"{b.id}:{b.batch_number}:{expiry}:{b.quantity}:{b.status}|".encode()
+            )
+        for inv in sorted(self.invoices, key=lambda x: x.id or x.invoice_number):
+            due = inv.due_date.isoformat() if inv.due_date else ""
+            digest.update(
+                f"{inv.id}:{inv.status}:{inv.outstanding}:{due}:{inv.customer_id}|".encode()
             )
         return digest.hexdigest()[:16]
 
@@ -576,6 +691,76 @@ class InventoryFacts:
         found.sort(key=lambda b: (b.expiry_date or now, b.product_name, b.batch_number))
         return found
 
+    @property
+    def has_receivables_data(self) -> bool:
+        """True when this workspace has invoice rows to read."""
+        return bool(self.invoices)
+
+    def overdue_invoices(self, now: Optional[datetime] = None) -> List[InvoiceFact]:
+        now = now or _now()
+        found = [inv for inv in self.invoices if inv.is_overdue(now)]
+        found.sort(key=lambda inv: (-inv.outstanding, -inv.days_overdue(now), inv.customer_name))
+        return found
+
+    def overdue_parties(self, now: Optional[datetime] = None) -> List[OverdueParty]:
+        now = now or _now()
+        grouped: Dict[str, List[InvoiceFact]] = {}
+        for inv in self.overdue_invoices(now):
+            key = inv.customer_id or inv.customer_name
+            grouped.setdefault(key, []).append(inv)
+        parties: List[OverdueParty] = []
+        for key, rows in grouped.items():
+            rows.sort(key=lambda inv: inv.due_date or now)
+            parties.append(
+                OverdueParty(
+                    customer_id=rows[0].customer_id or key,
+                    customer_name=rows[0].customer_name,
+                    overdue_amount=round(sum(inv.outstanding for inv in rows), 2),
+                    invoice_count=len(rows),
+                    oldest_days=max(inv.days_overdue(now) for inv in rows),
+                    invoices=rows,
+                )
+            )
+        parties.sort(key=lambda p: (-p.overdue_amount, -p.oldest_days, p.customer_name))
+        return parties
+
+    def total_overdue(self, now: Optional[datetime] = None) -> float:
+        return round(sum(inv.outstanding for inv in self.overdue_invoices(now)), 2)
+
+    def dead_stock_in_window(self, days: int) -> List[ProductFact]:
+        """Products with stock that have not sold in ``days``.
+
+        Uses last recorded sale rather than the 90-day health flag, so a
+        shopkeeper asking about 30 or 60 days gets that window. Callers must
+        still honour ``history_is_reliable`` before treating the list as fact.
+        """
+        window = max(1, int(days))
+        found = []
+        for p in self.products:
+            if p.quantity <= 0:
+                continue
+            idle = p.days_since_last_sale
+            if idle is None or idle >= window:
+                found.append(p)
+        found.sort(key=lambda p: -p.cost_value)
+        return found
+
+    def low_margin_products(self, max_pct: float = LOW_MARGIN_PCT) -> List[ProductFact]:
+        found = []
+        for p in self.products:
+            if p.cost_price <= 0 or p.selling_price <= 0:
+                continue
+            if p.selling_price <= p.cost_price:
+                continue
+            pct = (p.unit_margin / p.selling_price) * 100.0
+            if pct < max_pct:
+                found.append(p)
+        found.sort(key=lambda p: (p.unit_margin / p.selling_price, p.name.lower()))
+        return found
+
+    def missing_cost_products(self) -> List[ProductFact]:
+        return [p for p in self.products if p.cost_price <= 0]
+
     def expired_batches(self, now: Optional[datetime] = None) -> List[BatchFact]:
         now = now or _now()
         found = [
@@ -615,6 +800,12 @@ class InventoryFacts:
             "expiring_soon_count": len(self.expiring_soon()),
             "expired_batch_count": len(self.expired_batches()),
             "margin_anomaly_count": len(self.margin_anomalies),
+            "invoice_count": len(self.invoices),
+            "overdue_invoice_count": len(self.overdue_invoices()),
+            "overdue_party_count": len(self.overdue_parties()),
+            "total_overdue": self.total_overdue(),
+            "low_margin_count": len(self.low_margin_products()),
+            "missing_cost_count": len(self.missing_cost_products()),
             **(self.sales_margin or realized_margin_from_invoices([])),
         }
 
@@ -860,6 +1051,40 @@ def _load_transactions(
     return grouped
 
 
+def _load_customers(client, company_id: str) -> List[Dict[str, Any]]:
+    docs = (
+        client.collection("companies")
+        .document(company_id)
+        .collection("customers")
+        .limit(MAX_CUSTOMERS)
+        .stream()
+    )
+    out = []
+    for doc in docs:
+        data = doc.to_dict() or {}
+        data["id"] = doc.id
+        out.append(data)
+    return out
+
+
+def _group_transactions(
+    rows: List[Dict[str, Any]], since: datetime
+) -> Dict[str, List[Tuple[datetime, str, int]]]:
+    grouped: Dict[str, List[Tuple[datetime, str, int]]] = {}
+    for data in rows:
+        pid = _text(data.get("productId") or data.get("product_id"))
+        if not pid:
+            continue
+        when = _to_dt(data.get("date"))
+        if when is None or when < since:
+            continue
+        qty = abs(_int(data.get("quantity")))
+        if qty == 0:
+            continue
+        grouped.setdefault(pid, []).append((when, _text(data.get("type")), qty))
+    return grouped
+
+
 def _load_sales_invoices(client, company_id: str) -> List[Dict[str, Any]]:
     docs = (
         client.collection("companies")
@@ -1010,12 +1235,14 @@ class FactStore:
         configured_locations: List[str] = []
         raw_batches: List[Dict[str, Any]] = []
         invoices: List[Dict[str, Any]] = []
+        customers_raw: List[Dict[str, Any]] = []
+        receivables_loaded = False
 
         offline = os.environ.get("OFFLINE_MODE") == "1"
 
         if client is not None and not offline:
             since = now - timedelta(days=self.window_days)
-            with ThreadPoolExecutor(max_workers=7) as pool:
+            with ThreadPoolExecutor(max_workers=8) as pool:
                 f_products = pool.submit(_load_products, client, company_id)
                 f_tx = pool.submit(_load_transactions, client, company_id, since)
                 f_vendors = pool.submit(_load_vendors, client, company_id)
@@ -1023,6 +1250,7 @@ class FactStore:
                 f_locs = pool.submit(_load_locations, client, company_id)
                 f_batches = pool.submit(_load_batches, client, company_id)
                 f_invoices = pool.submit(_load_sales_invoices, client, company_id)
+                f_customers = pool.submit(_load_customers, client, company_id)
                 try:
                     raw_products = f_products.result()
                 except Exception as exc:
@@ -1049,8 +1277,14 @@ class FactStore:
                     warnings.append(f"batch load failed: {exc}")
                 try:
                     invoices = f_invoices.result()
+                    receivables_loaded = True
                 except Exception as exc:
                     warnings.append(f"invoice load failed: {exc}")
+                try:
+                    customers_raw = f_customers.result()
+                    receivables_loaded = True
+                except Exception as exc:
+                    warnings.append(f"customer load failed: {exc}")
 
         # The local JSON store is a development convenience only. Silently
         # falling back to it in production is what let one tenant be shown
@@ -1060,6 +1294,13 @@ class FactStore:
         if offline or client is None:
             raw_products = self._local_products(company_id)
             raw_batches = self._local_batches(company_id)
+            invoices = self._local_invoices(company_id)
+            customers_raw = self._local_customers(company_id)
+            tx = _group_transactions(
+                self._local_transactions(company_id),
+                now - timedelta(days=self.window_days),
+            )
+            receivables_loaded = True
             source = "local" if raw_products else "empty"
             if client is None and not offline:
                 warnings.append(
@@ -1074,6 +1315,17 @@ class FactStore:
             for raw in raw_products
         ]
         batches = [derive_batch_fact(raw) for raw in raw_batches]
+        customer_names = {
+            _text(c.get("id")): _text(c.get("name"))
+            for c in customers_raw
+            if _text(c.get("id"))
+        }
+        invoice_facts = [derive_invoice_fact(raw, customer_names) for raw in invoices]
+        customers = [
+            {"id": _text(c.get("id")), "name": _text(c.get("name"))}
+            for c in customers_raw
+            if _text(c.get("id")) or _text(c.get("name"))
+        ]
 
         facts = InventoryFacts(
             company_id=company_id,
@@ -1082,11 +1334,14 @@ class FactStore:
             window_days=self.window_days,
             products=products,
             batches=batches,
+            invoices=invoice_facts,
+            customers=customers,
             source=source,
             warnings=warnings,
             categories=categories,
             configured_locations=configured_locations,
             sales_margin=realized_margin_from_invoices(invoices),
+            receivables_loaded=receivables_loaded,
         )
         for warning in warnings:
             print(f"[FactStore:{company_id}] {warning}")
@@ -1131,6 +1386,39 @@ class FactStore:
         except Exception:
             return []
         getter = getattr(db_instance, "get_batches", None)
+        if not callable(getter):
+            return []
+        return list(getter(company_id=company_id) or [])
+
+    @staticmethod
+    def _local_invoices(company_id: str) -> List[Dict[str, Any]]:
+        try:
+            from inventory_db import db_instance
+        except Exception:
+            return []
+        getter = getattr(db_instance, "get_invoices", None)
+        if not callable(getter):
+            return []
+        return list(getter(company_id=company_id) or [])
+
+    @staticmethod
+    def _local_customers(company_id: str) -> List[Dict[str, Any]]:
+        try:
+            from inventory_db import db_instance
+        except Exception:
+            return []
+        getter = getattr(db_instance, "get_customers", None)
+        if not callable(getter):
+            return []
+        return list(getter(company_id=company_id) or [])
+
+    @staticmethod
+    def _local_transactions(company_id: str) -> List[Dict[str, Any]]:
+        try:
+            from inventory_db import db_instance
+        except Exception:
+            return []
+        getter = getattr(db_instance, "get_transactions", None)
         if not callable(getter):
             return []
         return list(getter(company_id=company_id) or [])

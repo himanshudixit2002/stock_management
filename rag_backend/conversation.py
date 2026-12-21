@@ -24,6 +24,7 @@ Three rules here:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 
@@ -47,6 +48,21 @@ def _norm(text: str) -> str:
 
 def _has(q: str, phrases: Sequence[str]) -> bool:
     return any(p in q for p in phrases)
+
+
+def _has_thanks_or_bye(q: str, phrases: Sequence[str]) -> bool:
+    """Short tokens like ``ty`` must be whole words.
+
+    Substring matching treated *kis party ka paisa baki hai?* as thanks,
+    because ``ty`` sits inside ``party``.
+    """
+    for phrase in phrases:
+        if len(phrase) <= 3:
+            if re.search(rf"\b{re.escape(phrase)}\b", q):
+                return True
+        elif phrase in q:
+            return True
+    return False
 
 
 GREETING_EXACT = {
@@ -346,6 +362,9 @@ def _capabilities(
         "| **Order what's needed** | *Order what each low stock item needs* |",
         "| **See what's at risk** | *What runs out first?* |",
         "| **Find trapped cash** | *What isn't selling?* |",
+        "| **Collect overdue payments** | *Which customers have overdue payments today?* |",
+        "| **Catch expiring batches** | *What stock is expiring in the next 30 days?* |",
+        "| **Spot margin killers** | *Show low-margin items* |",
         "| **Audit the whole shop** | *Run an inventory audit* |",
         "| **Explain your setup** | *How is my inventory configured?* |",
     ]
@@ -625,9 +644,9 @@ def reply(
     # Thanks and goodbyes are short by nature; a long message that merely
     # contains "thanks" is usually a real question with manners attached.
     if len(q.split()) <= 6:
-        if _has(q, THANKS_PHRASES):
+        if _has_thanks_or_bye(q, THANKS_PHRASES):
             return Reply(_thanks(facts, history))
-        if _has(q, BYE_PHRASES):
+        if _has_thanks_or_bye(q, BYE_PHRASES):
             return Reply(_goodbye(facts, history))
 
     if q in CONFUSED_EXACT or _has(q, CONFUSED_PHRASES):

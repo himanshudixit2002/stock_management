@@ -32,10 +32,20 @@ def _seed(catalog_name: str):
     from facts import fact_store
     from inventory_db import db_instance
 
-    db_instance.replace_user_inventory(
-        catalogs.catalog(catalog_name), company_id=EVAL_COMPANY
+    products = catalogs.catalog(catalog_name)
+    if products:
+        db_instance.replace_user_inventory(products, company_id=EVAL_COMPANY)
+    else:
+        company = db_instance._get_company(EVAL_COMPANY)
+        company["products"] = {}
+        db_instance._save()
+    extras = catalogs.fixtures(catalog_name)
+    db_instance.replace_batches(extras.get("batches") or [], company_id=EVAL_COMPANY)
+    db_instance.replace_invoices(extras.get("invoices") or [], company_id=EVAL_COMPANY)
+    db_instance.replace_customers(extras.get("customers") or [], company_id=EVAL_COMPANY)
+    db_instance.replace_transactions(
+        extras.get("transactions") or [], company_id=EVAL_COMPANY
     )
-    db_instance.replace_batches([], company_id=EVAL_COMPANY)
     fact_store.bump(EVAL_COMPANY)
     return fact_store.get(EVAL_COMPANY, force=True)
 
