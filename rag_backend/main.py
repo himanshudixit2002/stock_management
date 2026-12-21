@@ -959,7 +959,7 @@ def run_swarm_autopilot(company_id: str = Depends(auth.verified_company_id_rate_
     return {
         "status": "success",
         "sweep_results": swarm_instance.run_full_autopilot_sweep(company_id=company_id),
-        "pending_pos": swarm_instance.pending_pos_for(company_id),
+        "pending_pos": swarm_instance.get_pending_pos(company_id),
     }
 
 
@@ -967,8 +967,8 @@ def run_swarm_autopilot(company_id: str = Depends(auth.verified_company_id_rate_
 def get_swarm_logs(company_id: str = Depends(auth.verified_company_id)):
     return {
         "status": "success",
-        "episodic_memory": list(swarm_instance.episodic_memory_for(company_id)),
-        "pending_pos": swarm_instance.pending_pos_for(company_id),
+        "episodic_memory": swarm_instance.get_logs(company_id),
+        "pending_pos": swarm_instance.get_pending_pos(company_id),
     }
 
 
@@ -979,7 +979,13 @@ def approve_pending_po_endpoint(
     # to raise one. It was previously open to any member of the workspace.
     company_id: str = Depends(auth.require_permission("canCreatePurchaseOrders")),
 ):
-    return swarm_instance.approve_pending_po(request.po_id, company_id=company_id)
+    result = swarm_instance.approve_pending_po(request.po_id, company_id=company_id)
+    # A PO owned by another tenant is reported as missing. Returning 404 (and
+    # the same body as a genuinely unknown id) keeps the other workspace's
+    # queue invisible and unmodified.
+    if result.get("code") == "not_found":
+        raise HTTPException(status_code=404, detail=result)
+    return result
 
 
 @app.post("/api/swarm/query")
@@ -1026,8 +1032,9 @@ def clear_cache(company_id: str = Depends(auth.verified_company_id)):
 
 
 @app.get("/api/cache/stats")
-def get_cache_stats(_: None = Depends(auth.verified_metrics_scrape)):
-    # Process-wide counters across every tenant, so gate on METRICS_TOKEN like /metrics.
+def get_cache_stats(_: auth.Principal = Depends(auth.require_admin_or_super_admin)):
+    # Process-wide counters across every tenant. Regular members, including
+    # viewers, must not read them; workspace admins and platform super-admins may.
     return {
         "status": "success",
         "answer_cache": answer_cache.stats(),
@@ -1066,9 +1073,9 @@ async def metrics_endpoint(_: None = Depends(auth.verified_metrics_scrape)):
 
 @app.get("/api/observability/summary")
 async def observability_summary(
-    _: None = Depends(auth.verified_metrics_scrape),
+    _: auth.Principal = Depends(auth.require_admin_or_super_admin),
 ):
-    """The same process-wide counters as JSON, gated on ``METRICS_TOKEN``."""
+    """The same process-wide counters as JSON, for admins and super-admins."""
     snapshot = telemetry.metrics.snapshot()
     counters = snapshot["counters"]
     turns = counters.get("agent.turns", 0)
