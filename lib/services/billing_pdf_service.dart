@@ -6,6 +6,8 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../models/invoice_model.dart';
 import '../models/billing_settings_model.dart';
+import '../models/purchase_order_model.dart';
+import '../utils/whatsapp_share.dart';
 import 'excel_service.dart';
 import 'file_helper.dart' as file_helper;
 import '../utils/currency.dart';
@@ -1238,6 +1240,145 @@ class BillingPdfService {
       'vendor_statement_${vendorName.replaceAll(' ', '_')}_$timestamp.pdf',
       bytes,
     );
+  }
+
+  // ==================== PURCHASE ORDER PDF ====================
+
+  Future<ExportResult> generatePurchaseOrderPdf(
+    PurchaseOrderModel order,
+    BillingSettings bs,
+  ) async {
+    final sym = Money.symbolOrFallback(bs.currencySymbol);
+    final font = await _loadFont();
+    final theme = pw.ThemeData.withFont(base: font, bold: font);
+    final pdf = pw.Document(theme: theme);
+    final number = WhatsAppShare.purchaseOrderNumber(order);
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(40),
+        build: (context) => [
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    if (bs.businessName.isNotEmpty)
+                      pw.Text(
+                        bs.businessName,
+                        style: pw.TextStyle(
+                          fontSize: 18,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    if (bs.businessAddress.isNotEmpty)
+                      pw.Text(
+                        bs.businessAddress,
+                        style: const pw.TextStyle(
+                          fontSize: 9,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    if (bs.businessPhone.isNotEmpty)
+                      pw.Text(
+                        'Phone: ${bs.businessPhone}',
+                        style: const pw.TextStyle(
+                          fontSize: 9,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    if (bs.taxId.isNotEmpty)
+                      pw.Text(
+                        '${bs.taxLabel} ID: ${bs.taxId}',
+                        style: pw.TextStyle(
+                          fontSize: 9,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text(
+                    'PURCHASE ORDER',
+                    style: pw.TextStyle(
+                      fontSize: 18,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text(number, style: const pw.TextStyle(fontSize: 11)),
+                  pw.Text(
+                    'Date: ${_dateFormat.format(order.createdAt)}',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                  pw.Text(
+                    'Expected: ${_dateFormat.format(order.expectedDate)}',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 16),
+          pw.Text(
+            'Supplier: ${order.vendorName.isNotEmpty ? order.vendorName : '—'}',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+          ),
+          pw.SizedBox(height: 12),
+          pw.TableHelper.fromTextArray(
+            headers: const ['Item', 'Qty', 'Rate', 'Amount'],
+            data: [
+              for (final item in order.items)
+                [
+                  item.productName.isNotEmpty
+                      ? item.productName
+                      : item.productId,
+                  '${item.quantity}',
+                  _fmt(item.unitPrice, sym),
+                  _fmt(item.quantity * item.unitPrice, sym),
+                ],
+            ],
+            headerStyle: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              fontSize: 9,
+            ),
+            cellStyle: const pw.TextStyle(fontSize: 9),
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
+            cellAlignments: {
+              1: pw.Alignment.centerRight,
+              2: pw.Alignment.centerRight,
+              3: pw.Alignment.centerRight,
+            },
+          ),
+          pw.SizedBox(height: 12),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              'Total: ${_fmt(order.totalAmount, sym)}',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12),
+            ),
+          ),
+          if (order.notes.trim().isNotEmpty) ...[
+            pw.SizedBox(height: 16),
+            pw.Text(
+              'Notes:',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(order.notes, style: const pw.TextStyle(fontSize: 9)),
+          ],
+        ],
+      ),
+    );
+
+    final bytes = await pdf.save();
+    final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    return ExportResult('purchase_order_${number}_$timestamp.pdf', bytes);
   }
 
   // ==================== PRINT / SHARE ====================
