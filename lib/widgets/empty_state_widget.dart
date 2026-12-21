@@ -6,6 +6,7 @@ import 'package:lottie/lottie.dart' deferred as lottie;
 import '../config/motion.dart';
 import '../config/theme.dart';
 import 'animations.dart';
+import 'neumorphic.dart';
 
 /// Renders themed illustration compositions for specific icon contexts.
 class _IllustratedIcon extends StatelessWidget {
@@ -166,8 +167,8 @@ class EmptyStateWidget extends StatelessWidget {
             ),
             if (subtitle != null) ...[
               const SizedBox(height: 12),
-              FadeSlideIn(
-                delay: const Duration(milliseconds: 180),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 380),
                 child: Text(
                   subtitle!,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -211,16 +212,13 @@ class EmptyStateWidget extends StatelessWidget {
   }
 
   Widget _buildVisual(BuildContext context) {
-    final illustration = Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.primaryColor.withValues(alpha: 0.08),
-        shape: BoxShape.circle,
-      ),
+    final illustration = NeumorphicEmblem(
+      outerSize: 120,
+      innerSize: 80,
       child: _IllustratedIcon(
         icon: icon,
-        size: 56,
-        color: AppTheme.emptyIcon(context),
+        size: 40,
+        color: AppTheme.textTer(context),
       ),
     );
 

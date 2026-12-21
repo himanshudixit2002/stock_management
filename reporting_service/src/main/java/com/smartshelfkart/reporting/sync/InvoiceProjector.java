@@ -8,6 +8,7 @@ import com.smartshelfkart.reporting.domain.PurchaseBill;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Date;
@@ -25,6 +26,9 @@ public final class InvoiceProjector {
 
     private InvoiceProjector() {
     }
+
+    /** Business calendar day zone; matches ReportController and defaults to IST. */
+    public static final ZoneId DEFAULT_BUSINESS_ZONE = ZoneId.of("Asia/Kolkata");
 
     public record Projected(
             List<Invoice> invoices,
@@ -46,24 +50,32 @@ public final class InvoiceProjector {
             if (id.isEmpty()) {
                 continue;
             }
-            if (InvoiceStatuses.isSalesInvoice(doc.get("invoiceType"))) {
-                invoices.add(toInvoice(companyId, id, doc, syncedAt));
+            String docType = InvoiceStatuses.normaliseType(doc.get("invoiceType"));
+            if ("non_tax".equals(docType)) {
+                // Delivery challans and proforma invoices carry no tax or revenue.
+                continue;
+            }
+            if ("sales".equals(docType) || "credit_note".equals(docType)) {
+                invoices.add(toInvoice(companyId, id, docType, doc, syncedAt));
                 lines.addAll(toLines(companyId, id, doc));
-                payments.addAll(toPayments(companyId, id, doc, syncedAt));
+                if ("sales".equals(docType)) {
+                    payments.addAll(toPayments(companyId, id, doc, syncedAt));
+                }
             } else {
-                bills.add(toBill(companyId, id, doc, syncedAt));
+                bills.add(toBill(companyId, id, docType, doc, syncedAt));
             }
         }
         return new Projected(invoices, lines, payments, bills);
     }
 
     private static Invoice toInvoice(
-            String companyId, String id, Map<String, Object> doc, Instant syncedAt) {
+            String companyId, String id, String docType, Map<String, Object> doc, Instant syncedAt) {
 
         Invoice invoice = new Invoice();
         invoice.setCompanyId(companyId);
         invoice.setId(id);
         invoice.setInvoiceNumber(text(doc.get("invoiceNumber")));
+        invoice.setInvoiceType(docType);
         invoice.setCustomerId(blankToNull(text(doc.get("customerId"))));
         invoice.setCustomerName(text(doc.get("customerName")));
         invoice.setIssuedOn(date(doc.get("invoiceDate"), LocalDate.EPOCH));
@@ -97,6 +109,7 @@ public final class InvoiceProjector {
         if (!(raw instanceof List<?> items)) {
             return lines;
         }
+        BigDecimal invoiceDiscountScale = invoiceDiscountScale(doc, items);
         int index = 0;
         for (Object element : items) {
             if (!(element instanceof Map<?, ?> map)) {
@@ -132,12 +145,16 @@ public final class InvoiceProjector {
             BigDecimal discount = gross
                     .multiply(discountPercent)
                     .divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP);
-            BigDecimal net = gross.subtract(discount);
+            BigDecimal rawNet = gross.subtract(discount);
+            // Apply invoice-level discount proportionally so line net/tax totals
+            // match invoice_totals.dart and reconcile with header-level P&L.
+            BigDecimal net = rawNet.multiply(invoiceDiscountScale)
+                    .setScale(0, java.math.RoundingMode.HALF_UP);
             BigDecimal tax = net
                     .multiply(taxRate)
                     .divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP);
 
-            line.setDiscountMinor(discount.longValue());
+            line.setDiscountMinor(gross.subtract(net).setScale(0, java.math.RoundingMode.HALF_UP).longValue());
             line.setTaxMinor(tax.longValue());
             line.setLineTotalMinor(net.add(tax).longValue());
 
@@ -186,11 +203,12 @@ public final class InvoiceProjector {
     }
 
     private static PurchaseBill toBill(
-            String companyId, String id, Map<String, Object> doc, Instant syncedAt) {
+            String companyId, String id, String billType, Map<String, Object> doc, Instant syncedAt) {
 
         PurchaseBill bill = new PurchaseBill();
         bill.setCompanyId(companyId);
         bill.setId(id);
+        bill.setBillType(billType);
         bill.setVendorId(blankToNull(text(doc.get("vendorId"))));
         bill.setVendorName(text(doc.get("vendorName")));
         bill.setBilledOn(date(doc.get("invoiceDate"), LocalDate.EPOCH));
@@ -300,9 +318,38 @@ public final class InvoiceProjector {
      * ISO string depending on how the document was written. All four appear in
      * real data, so all four are handled rather than assuming the tidy one.
      */
+    private static BigDecimal invoiceDiscountScale(Map<String, Object> doc, List<?> items) {
+        long subtotal = Money.toMinor(doc.get("subtotal"));
+        long totalDiscount = Money.toMinor(doc.get("totalDiscount"));
+        if (subtotal <= 0 || totalDiscount <= 0) {
+            return BigDecimal.ONE;
+        }
+        BigDecimal preInvoiceTaxable = BigDecimal.ZERO;
+        for (Object element : items) {
+            if (!(element instanceof Map<?, ?> map)) {
+                continue;
+            }
+            BigDecimal qty = Money.decimal(map.get("quantity"), BigDecimal.ZERO);
+            long unitPrice = Money.toMinor(map.get("unitPrice"));
+            BigDecimal discPct = Money.decimal(map.get("discountPercent"), BigDecimal.ZERO);
+            BigDecimal gross = qty.multiply(BigDecimal.valueOf(unitPrice));
+            BigDecimal lineDisc = gross.multiply(discPct)
+                    .divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP);
+            preInvoiceTaxable = preInvoiceTaxable.add(gross.subtract(lineDisc));
+        }
+        if (preInvoiceTaxable.signum() <= 0) {
+            return BigDecimal.ONE;
+        }
+        BigDecimal taxable = BigDecimal.valueOf(Math.max(0L, subtotal - totalDiscount));
+        if (taxable.compareTo(preInvoiceTaxable) >= 0) {
+            return BigDecimal.ONE;
+        }
+        return taxable.divide(preInvoiceTaxable, 10, java.math.RoundingMode.HALF_UP);
+    }
+
     private static LocalDate nullableDate(Object raw) {
         Instant instant = instant(raw);
-        return instant == null ? null : instant.atZone(ZoneOffset.UTC).toLocalDate();
+        return instant == null ? null : instant.atZone(DEFAULT_BUSINESS_ZONE).toLocalDate();
     }
 
     private static Instant instant(Object raw) {

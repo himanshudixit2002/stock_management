@@ -78,9 +78,9 @@ class StockBarChart extends StatelessWidget {
                       return Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
-                          label.length > 8
-                              ? '${label.substring(0, 7)}...'
-                              : label,
+                          label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             color: AppTheme.textSec(context),
@@ -96,7 +96,9 @@ class StockBarChart extends StatelessWidget {
                     showTitles: true,
                     reservedSize: 45,
                     getTitlesWidget: (value, meta) {
-                      if (value == 0) return const SizedBox.shrink();
+                      if (value == 0 || value == meta.max) {
+                        return const SizedBox.shrink();
+                      }
                       String label;
                       if (isCurrency) {
                         if (value >= 100000) {
@@ -139,7 +141,7 @@ class StockBarChart extends StatelessWidget {
                   barRods: [
                     BarChartRodData(
                       toY: entries[i].value,
-                      color: barColor,
+                      color: AppTheme.adaptiveAccent(context, barColor),
                       width: entries.length > 8 ? 12 : 20,
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(4),

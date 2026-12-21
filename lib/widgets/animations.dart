@@ -53,7 +53,7 @@ class ScaleFadeIn extends StatelessWidget {
     required this.child,
     this.duration,
     this.delay,
-    this.beginScale = 0.92,
+    this.beginScale = 0.96,
   });
 
   @override
@@ -64,7 +64,7 @@ class ScaleFadeIn extends StatelessWidget {
           begin: Offset(beginScale, beginScale),
           end: const Offset(1, 1),
           duration: dur,
-          curve: Curves.easeOutBack,
+          curve: Curves.easeOutQuart,
         );
   }
 }
@@ -102,18 +102,22 @@ class CountUpText extends StatelessWidget {
           overflow: overflow,
         );
     if (reduceMotion(context) || value == 0) return textOf(value);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: value.toDouble()),
-      duration: duration ?? kCountUpDuration,
-      curve: Curves.easeOutCubic,
-      builder: (context, v, _) => textOf(v),
+    return RepaintBoundary(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: value.toDouble()),
+        duration: duration ?? kCountUpDuration,
+        curve: Curves.easeOutQuart,
+        builder: (context, v, _) => textOf(v),
+      ),
     );
   }
 }
 
-/// A scaffold-friendly background whose gradient alignment drifts slowly for a
-/// subtle "alive" feel. Honors reduce-motion (renders a static gradient).
-class AnimatedGradientBackground extends StatefulWidget {
+/// A scaffold-friendly static gradient background.
+///
+/// Previously animated gradient alignment every frame across `AppScreenScaffold`
+/// and every stock/excel screen, burning full-viewport GPU fillrate while idle.
+class AnimatedGradientBackground extends StatelessWidget {
   final Widget child;
   final List<Color> colors;
   final Duration period;
@@ -126,75 +130,16 @@ class AnimatedGradientBackground extends StatefulWidget {
   });
 
   @override
-  State<AnimatedGradientBackground> createState() =>
-      _AnimatedGradientBackgroundState();
-}
-
-class _AnimatedGradientBackgroundState extends State<AnimatedGradientBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: widget.period);
-
-  @override
-  void initState() {
-    super.initState();
-    // Only animate when motion is allowed; started in didChangeDependencies.
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!reduceMotion(context) && !_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (reduceMotion(context)) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: widget.colors,
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: colors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-        child: widget.child,
-      );
-    }
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final t = Curves.easeInOut.transform(_controller.value);
-        final begin = Alignment.lerp(
-          Alignment.topLeft,
-          Alignment.topRight,
-          t,
-        )!;
-        final end = Alignment.lerp(
-          Alignment.bottomRight,
-          Alignment.bottomLeft,
-          t,
-        )!;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: widget.colors,
-              begin: begin,
-              end: end,
-            ),
-          ),
-          child: child,
-        );
-      },
-      child: widget.child,
+      ),
+      child: child,
     );
   }
 }
@@ -288,6 +233,10 @@ class ShimmerButton extends StatefulWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+
+  /// When true, renders [icon] after [label] (natural for directional arrows
+  /// like "Get Started Free ->" and "Sign In ->").
+  final bool trailingIcon;
   final bool fullWidth;
   final double height;
 
@@ -296,8 +245,9 @@ class ShimmerButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.trailingIcon = false,
     this.fullWidth = true,
-    this.height = 52,
+    this.height = 50,
   });
 
   @override
@@ -310,41 +260,90 @@ class _ShimmerButtonState extends State<ShimmerButton> {
   @override
   Widget build(BuildContext context) {
     final reduce = reduceMotion(context);
+    final isDark = AppTheme.isDark(context);
 
-    final child = widget.icon != null
-        ? ElevatedButton.icon(
-            onPressed: widget.onPressed,
-            icon: Icon(widget.icon, size: 20),
-            label: Text(widget.label),
-            style: ElevatedButton.styleFrom(
-              minimumSize: Size(widget.fullWidth ? double.infinity : 0, widget.height),
-            ),
+    final labelContent = widget.icon != null
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: widget.trailingIcon
+                ? [
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(widget.icon, size: 19),
+                  ]
+                : [
+                    Icon(widget.icon, size: 19),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
           )
-        : ElevatedButton(
-            onPressed: widget.onPressed,
-            style: ElevatedButton.styleFrom(
-              minimumSize: Size(widget.fullWidth ? double.infinity : 0, widget.height),
-            ),
-            child: Text(widget.label),
-          );
+        : Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis);
 
-    final button = SizedBox(
-      width: widget.fullWidth ? double.infinity : null,
-      height: widget.height,
-      child: child,
+    final child = ElevatedButton(
+      onPressed: widget.onPressed,
+      style: ElevatedButton.styleFrom(
+        minimumSize: Size(widget.fullWidth ? double.infinity : 0, widget.height),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+        disabledBackgroundColor: isDark
+            ? const Color(0xFF1F2B38)
+            : const Color(0xFFD5DDE7),
+        disabledForegroundColor: isDark
+            ? const Color(0xFF94A3B8)
+            : const Color(0xFF526071),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: AppTheme.fontFamily,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.1,
+        ),
+      ),
+      child: labelContent,
+    );
+
+    final button = ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: widget.height,
+        minWidth: widget.fullWidth ? double.infinity : 0,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+          boxShadow: widget.onPressed != null
+              ? AppTheme.coloredShadow(
+                  isDark ? const Color(0xFF0E7490) : AppTheme.primary(context),
+                )
+              : const [],
+        ),
+        child: child,
+      ),
     );
 
     if (!kIsWeb || reduce || widget.onPressed == null) {
       return button;
     }
 
-    // Sweep a soft highlight across the button while hovered (web only).
     final sweep = _hovered
         ? button
-              .animate(onPlay: (c) => c.repeat())
+              .animate()
               .shimmer(
-                duration: const Duration(milliseconds: 1400),
-                color: Colors.white.withValues(alpha: 0.35),
+                duration: const Duration(milliseconds: 520),
+                color: Colors.white.withValues(alpha: 0.22),
               )
         : button;
 
@@ -381,12 +380,12 @@ class SectionHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 4,
+            width: 5,
             height: subtitle != null ? 34 : 18,
             margin: const EdgeInsets.only(top: 2, right: 10),
             decoration: BoxDecoration(
-              gradient: AppTheme.primaryGrad(context),
-              borderRadius: BorderRadius.circular(4),
+              color: AppTheme.coralGlow(context),
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
             ),
           ),
           Expanded(
@@ -440,15 +439,16 @@ class AnimatedIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final adapted = AppTheme.adaptiveAccent(context, color);
     return ScaleFadeIn(
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
+          color: AppTheme.tint(context, adapted),
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, color: color, size: size * 0.5),
+        child: Icon(icon, color: adapted, size: size * 0.5),
       ),
     );
   }
@@ -476,7 +476,10 @@ class _PulsingDotState extends State<PulsingDot>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!reduceMotion(context) && !_controller.isAnimating) {
+    if (reduceMotion(context)) {
+      _controller.stop();
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
       _controller.repeat(reverse: true);
     }
   }
@@ -487,47 +490,56 @@ class _PulsingDotState extends State<PulsingDot>
     super.dispose();
   }
 
-  Widget _dot() => Container(
+  Widget _dot(Color color) => Container(
     width: widget.size,
     height: widget.size,
-    decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
   );
 
   @override
   Widget build(BuildContext context) {
-    if (reduceMotion(context)) return _dot();
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final t = Curves.easeInOut.transform(_controller.value);
-        return SizedBox(
-          width: widget.size * 2,
-          height: widget.size * 2,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Opacity(
-                opacity: (1 - t) * 0.4,
-                child: Container(
-                  width: widget.size + widget.size * t,
-                  height: widget.size + widget.size * t,
-                  decoration: BoxDecoration(
-                    color: widget.color,
-                    shape: BoxShape.circle,
+    final color = AppTheme.adaptiveAccent(context, widget.color);
+    if (reduceMotion(context)) {
+      return SizedBox(
+        width: widget.size * 2,
+        height: widget.size * 2,
+        child: Center(child: _dot(color)),
+      );
+    }
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          final t = Curves.easeInOut.transform(_controller.value);
+          return SizedBox(
+            width: widget.size * 2,
+            height: widget.size * 2,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Opacity(
+                  opacity: (1 - t) * 0.4,
+                  child: Container(
+                    width: widget.size + widget.size * t,
+                    height: widget.size + widget.size * t,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                 ),
-              ),
-              child!,
-            ],
-          ),
-        );
-      },
-      child: _dot(),
+                child!,
+              ],
+            ),
+          );
+        },
+        child: _dot(color),
+      ),
     );
   }
 }
 
-/// A consistent bottom-sheet content wrapper: rounds the top corners (20px),
+/// A consistent bottom-sheet content wrapper: rounds the top corners (28px),
 /// paints a themed surface + grab handle, and slides up with the spring curve
 /// ([kSpringCurve]). Honors reduce-motion (renders in place). This is a content
 /// wrapper only — it does not change how the sheet itself is presented.
@@ -547,10 +559,20 @@ class SlideUpSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final surface = Container(
       decoration: BoxDecoration(
         color: AppTheme.surface(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusXL),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.16),
+            blurRadius: 24,
+            offset: const Offset(0, -6),
+          ),
+        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

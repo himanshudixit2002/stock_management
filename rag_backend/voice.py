@@ -1,9 +1,24 @@
-import re
-from typing import Dict, Any
+from typing import Any, Dict, Optional
 
 from facts import fact_store
-from resolver import resolve_product
+from resolver import _is_quantity, resolve_product, tokenize
 import writes
+
+_ACTION_WORDS = {
+    "deduct", "remove", "damaged", "sold", "subtract", "minus", "reduce",
+    "add", "received", "restock", "increment", "plus",
+    "audit", "count", "physical",
+}
+
+
+def _extract_qty(text_lower: str) -> Optional[int]:
+    """Return the first numeric token marked as a quantity, ignoring barcodes/sizes."""
+    tokens = tokenize(text_lower)
+    for i, tok in enumerate(tokens):
+        if tok.isdigit() and (_is_quantity(tokens, i) or (i > 0 and tokens[i - 1] in _ACTION_WORDS)):
+            return int(tok)
+    return None
+
 
 def process_voice_command(speech_text: str, company_id: str) -> Dict[str, Any]:
     """
@@ -11,14 +26,29 @@ def process_voice_command(speech_text: str, company_id: str) -> Dict[str, Any]:
     and executes atomic stock mutations with audio confirmation feedback.
     """
     speech_text_lower = speech_text.lower()
-    
-    # Extract numerical quantity using regex
-    qty_matches = re.findall(r'\b\d+\b', speech_text_lower)
-    qty = int(qty_matches[0]) if qty_matches else 1
+    tokens = set(tokenize(speech_text_lower))
 
-    is_deduct = any(w in speech_text_lower for w in ["deduct", "remove", "damaged", "sold", "subtract", "minus", "reduce"])
-    is_add = any(w in speech_text_lower for w in ["add", "received", "restock", "increment", "plus"])
-    is_audit = any(w in speech_text_lower for w in ["audit", "count", "physical"])
+    is_deduct = bool(tokens & {"deduct", "remove", "damaged", "sold", "subtract", "minus", "reduce"})
+    is_add = bool(tokens & {"add", "received", "restock", "increment", "plus"})
+    is_audit = bool(tokens & {"audit", "count", "physical"})
+
+    if not (is_audit or is_deduct or is_add):
+        return {
+            "status": "error",
+            "audio_response_text": (
+                "I didn't hear an action. Say add, deduct, or audit followed by "
+                "the quantity and product name."
+            ),
+            "execution_result": None,
+        }
+
+    qty = _extract_qty(speech_text_lower)
+    if qty is None or (not is_audit and qty <= 0):
+        return {
+            "status": "error",
+            "audio_response_text": "Please include the quantity to change.",
+            "execution_result": None,
+        }
 
     # Load facts and resolve product
     facts = fact_store.get(company_id)
@@ -71,7 +101,7 @@ def process_voice_command(speech_text: str, company_id: str) -> Dict[str, Any]:
             "audio_response_text": audio_text,
             "execution_result": res
         }
-    elif (is_add or not is_deduct) and target_prod:
+    elif is_add and target_prod:
         res = writes.update_stock(target_prod, qty, f"Voice AI Addition: {speech_text}", company_id=company_id)
         if res.get("success", False):
             new_stk = res.get("new_stock", 0)

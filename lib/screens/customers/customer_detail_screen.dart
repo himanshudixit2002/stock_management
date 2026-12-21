@@ -22,6 +22,8 @@ import '../../config/routes.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/gst_helpers.dart';
+import '../../utils/whatsapp_share.dart';
 
 class CustomerDetailScreen extends StatelessWidget {
   final String customerId;
@@ -30,10 +32,10 @@ class CustomerDetailScreen extends StatelessWidget {
 
   Color _statusColor(BuildContext context, SOStatus status) => switch (status) {
     SOStatus.draft => Theme.of(context).colorScheme.outline,
-    SOStatus.confirmed => AppTheme.primaryColor,
-    SOStatus.dispatched => AppTheme.indigoColor,
-    SOStatus.delivered => AppTheme.successColor,
-    SOStatus.cancelled => AppTheme.dangerColor,
+    SOStatus.confirmed => AppTheme.primary(context),
+    SOStatus.dispatched => AppTheme.indigo(context),
+    SOStatus.delivered => AppTheme.success(context),
+    SOStatus.cancelled => AppTheme.danger(context),
   };
 
   @override
@@ -214,6 +216,73 @@ class CustomerDetailScreen extends StatelessWidget {
                                   context,
                                   Icons.location_on_rounded,
                                   customer.address,
+                                ),
+                              if (customer.gstin.isNotEmpty)
+                                _contactRow(
+                                  context,
+                                  Icons.badge_rounded,
+                                  'GSTIN: ${customer.gstin}'
+                                  '${customer.state.isNotEmpty ? ' (${GstHelpers.stateLabel(customer.state)})' : ''}',
+                                )
+                              else if (customer.state.isNotEmpty)
+                                _contactRow(
+                                  context,
+                                  Icons.map_rounded,
+                                  GstHelpers.stateLabel(customer.state),
+                                ),
+                              if (customer.phone.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {
+                                        final invoices = context
+                                            .read<BillingProvider>()
+                                            .invoices
+                                            .where(
+                                              (i) =>
+                                                  i.customerId == customer.id &&
+                                                  !i.isVendorSide &&
+                                                  !i.isCreditNote &&
+                                                  !i.isNonTaxDocument &&
+                                                  i.outstanding > 0,
+                                            )
+                                            .toList();
+                                        final due = invoices.fold(
+                                          0.0,
+                                          (s, i) => s + i.outstanding,
+                                        );
+                                        final overdue = invoices
+                                            .where((i) => i.overdueDays > 0)
+                                            .length;
+                                        final bs = context
+                                            .read<BillingSettingsProvider>()
+                                            .settings;
+                                        final msg = due > 0
+                                            ? WhatsAppShare.buildCustomerReminderMessage(
+                                                customerName: customer.name,
+                                                totalDue: due,
+                                                overdueCount: overdue,
+                                                bs: bs,
+                                              )
+                                            : 'Hi ${customer.name}, thank you for your business with '
+                                                  '${bs.businessName.isNotEmpty ? bs.businessName : 'us'}!';
+                                        WhatsAppShare.open(
+                                          phone: customer.phone,
+                                          message: msg,
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.chat_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text('WhatsApp'),
+                                      style: OutlinedButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               if (customer.notes.isNotEmpty) ...[
                                 const SizedBox(height: 8),
@@ -600,8 +669,6 @@ class CustomerDetailScreen extends StatelessWidget {
                     style: TextStyle(fontSize: 12),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    foregroundColor: Colors.white,
                     visualDensity: VisualDensity.compact,
                   ),
                 ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/motion.dart';
 import '../config/theme.dart';
 import '../models/promo_config_model.dart';
 import '../providers/promo_provider.dart';
@@ -37,12 +38,19 @@ class _PromoBannerState extends State<PromoBanner> {
   @override
   Widget build(BuildContext context) {
     final promo = context.watch<PromoProvider>().visibleConfig;
-    if (promo == null) return const SizedBox.shrink();
+    final reduced = reduceMotion(context);
 
-    return FadeSlideIn(
-      child: widget.compact
-          ? _CompactBanner(promo: promo)
-          : _FullBanner(promo: promo),
+    return AnimatedSize(
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: promo == null
+          ? const SizedBox.shrink()
+          : FadeSlideIn(
+              child: widget.compact
+                  ? _CompactBanner(promo: promo)
+                  : _FullBanner(promo: promo),
+            ),
     );
   }
 }
@@ -64,13 +72,7 @@ class _FullBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTheme.radiusLG),
         boxShadow: AppTheme.isDark(context)
             ? const []
-            : [
-                BoxShadow(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.28),
-                  blurRadius: 14,
-                  offset: const Offset(0, 5),
-                ),
-              ],
+            : AppTheme.coloredShadow(AppTheme.primary(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,11 +124,11 @@ class _FullBanner extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
               child: TweenAnimationBuilder<double>(
-                // Fills on arrival: a static bar reads as a decoration, a
-                // filling one reads as a cohort actually running out.
                 tween: Tween(begin: 0, end: progress),
-                duration: const Duration(milliseconds: 900),
-                curve: Curves.easeOutCubic,
+                duration: reduceMotion(context)
+                    ? Duration.zero
+                    : kCountUpDuration,
+                curve: Curves.easeOutQuart,
                 builder: (_, value, _) => LinearProgressIndicator(
                   value: value,
                   minHeight: 7,
@@ -161,33 +163,38 @@ class _CompactBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The theme-aware primary, not the constant: the light indigo is too dark
-    // to read as an accent on a near-black surface.
-    final accent = AppTheme.primary(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppTheme.tint(context, accent),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        border: Border.all(color: accent.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.auto_awesome_rounded, size: 18, color: accent),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              promo.activeHeadline,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: accent,
+    final accent = AppTheme.primaryText(context);
+    final isDark = AppTheme.isDark(context);
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppTheme.primaryTint(context),
+          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+          border: Border.all(
+            color: accent.withValues(alpha: isDark ? 0.32 : 0.22),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.auto_awesome_rounded, size: 15, color: accent),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                promo.activeHeadline,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                  color: accent,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

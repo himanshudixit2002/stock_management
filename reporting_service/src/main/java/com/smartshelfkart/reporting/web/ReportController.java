@@ -3,6 +3,7 @@ package com.smartshelfkart.reporting.web;
 import com.smartshelfkart.reporting.security.CallerPrincipal;
 import com.smartshelfkart.reporting.service.FinancialQueries;
 import com.smartshelfkart.reporting.service.Reports;
+import com.smartshelfkart.reporting.sync.InvoiceProjector;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -67,7 +68,9 @@ public class ReportController {
             @AuthenticationPrincipal CallerPrincipal caller,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf) {
-        return queries.aging(caller.companyId(), asOf == null ? LocalDate.now() : asOf);
+        return queries.aging(
+                caller.companyId(),
+                asOf == null ? LocalDate.now(InvoiceProjector.DEFAULT_BUSINESS_ZONE) : asOf);
     }
 
     /**

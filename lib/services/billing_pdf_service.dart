@@ -9,6 +9,7 @@ import '../models/billing_settings_model.dart';
 import 'excel_service.dart';
 import 'file_helper.dart' as file_helper;
 import '../utils/currency.dart';
+import '../utils/gst_helpers.dart';
 
 class BillingPdfService {
   static final _dateFormat = DateFormat('dd MMM yyyy');
@@ -52,9 +53,20 @@ class BillingPdfService {
           _buildItemsTable(invoice, bs, sym),
           pw.SizedBox(height: 12),
           _buildTotals(invoice, bs, sym),
+          if (_hasComplianceDetails(invoice)) ...[
+            pw.SizedBox(height: 12),
+            _buildComplianceBox(invoice),
+          ],
           if (invoice.payments.isNotEmpty) ...[
             pw.SizedBox(height: 16),
             _buildPaymentHistory(invoice, sym),
+          ],
+          if (_shouldShowBankOrQr(invoice, bs)) ...[
+            pw.SizedBox(height: 16),
+            _buildBankQrAndSignatory(invoice, bs),
+          ] else ...[
+            pw.SizedBox(height: 20),
+            _buildSignatoryOnly(bs),
           ],
           if (invoice.notes.isNotEmpty) ...[
             pw.SizedBox(height: 16),
@@ -126,6 +138,14 @@ class BillingPdfService {
                     fontWeight: pw.FontWeight.bold,
                   ),
                 ),
+              if (bs.businessState.isNotEmpty)
+                pw.Text(
+                  'State: ${GstHelpers.stateLabel(bs.businessState)}',
+                  style: const pw.TextStyle(
+                    fontSize: 9,
+                    color: PdfColors.grey700,
+                  ),
+                ),
             ],
           ),
         ),
@@ -133,9 +153,9 @@ class BillingPdfService {
           crossAxisAlignment: pw.CrossAxisAlignment.end,
           children: [
             pw.Text(
-              invoice.isPurchase ? 'PURCHASE BILL' : 'INVOICE',
+              invoice.typeLabel.toUpperCase(),
               style: pw.TextStyle(
-                fontSize: 22,
+                fontSize: 20,
                 fontWeight: pw.FontWeight.bold,
                 color: PdfColors.teal,
               ),
@@ -188,11 +208,12 @@ class BillingPdfService {
   }
 
   pw.Widget _buildCustomerBlock(InvoiceModel invoice) {
-    final isPurchase = invoice.isPurchase;
-    final partyLabel = isPurchase ? 'Bill From:' : 'Bill To:';
-    final partyName = isPurchase ? invoice.vendorName : invoice.customerName;
-    final phone = isPurchase ? '' : invoice.customerPhone;
-    final address = isPurchase ? '' : invoice.customerAddress;
+    final isVendorSide = invoice.isVendorSide;
+    final partyLabel = isVendorSide ? 'Bill From:' : 'Bill To:';
+    final partyName = invoice.partyName;
+    final phone = isVendorSide ? '' : invoice.customerPhone;
+    final address = isVendorSide ? '' : invoice.customerAddress;
+    final gstin = invoice.partyGstin;
 
     return pw.Container(
       padding: const pw.EdgeInsets.all(12),
@@ -220,6 +241,22 @@ class BillingPdfService {
             pw.Text(phone, style: const pw.TextStyle(fontSize: 9)),
           if (address.isNotEmpty)
             pw.Text(address, style: const pw.TextStyle(fontSize: 9)),
+          if (gstin.isNotEmpty)
+            pw.Text(
+              'GSTIN: $gstin',
+              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+            ),
+          if (invoice.placeOfSupply.isNotEmpty)
+            pw.Text(
+              'Place of Supply: ${GstHelpers.stateLabel(invoice.placeOfSupply)}'
+              '${invoice.reverseCharge ? '  |  Reverse Charge: Yes' : ''}',
+              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+            )
+          else if (invoice.reverseCharge)
+            pw.Text(
+              'Reverse Charge: Yes',
+              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+            ),
         ],
       ),
     );
@@ -230,7 +267,10 @@ class BillingPdfService {
     BillingSettings bs,
     String sym,
   ) {
-    final headers = ['#', 'Item', 'Qty', 'Price'];
+    final hasHsn = invoice.items.any((item) => item.hsnCode.trim().isNotEmpty);
+    final headers = ['#', 'Item'];
+    if (hasHsn) headers.add('HSN');
+    headers.addAll(['Qty', 'Price']);
     if (bs.enableDiscounts) headers.add('Disc%');
     if (bs.enableTax) headers.add('${bs.taxLabel}%');
     // "Amount", not "Total", and it carries the pre-tax line value. The column
@@ -244,12 +284,9 @@ class BillingPdfService {
     final data = <List<String>>[];
     for (var i = 0; i < invoice.items.length; i++) {
       final item = invoice.items[i];
-      final row = [
-        '${i + 1}',
-        item.productName,
-        '${item.quantity} ${item.unit}',
-        _fmt(item.unitPrice, sym),
-      ];
+      final row = ['${i + 1}', item.productName];
+      if (hasHsn) row.add(item.hsnCode.isNotEmpty ? item.hsnCode : '-');
+      row.addAll(['${item.quantity} ${item.unit}', _fmt(item.unitPrice, sym)]);
       if (bs.enableDiscounts) {
         row.add(item.discountPercent > 0 ? '${item.discountPercent}%' : '-');
       }
@@ -297,7 +334,20 @@ class BillingPdfService {
       }
     }
     if (bs.enableTax && invoice.totalTax > 0) {
-      rows.add(_totalRow(bs.taxLabel, _fmt(invoice.totalTax, sym)));
+      if (invoice.igstTotal > 0) {
+        rows.add(_totalRow('IGST', _fmt(invoice.igstTotal, sym)));
+      } else if (invoice.cgstTotal > 0 || invoice.sgstTotal > 0) {
+        rows.add(_totalRow('CGST', _fmt(invoice.cgstTotal, sym)));
+        rows.add(_totalRow('SGST', _fmt(invoice.sgstTotal, sym)));
+      } else {
+        rows.add(_totalRow(bs.taxLabel, _fmt(invoice.totalTax, sym)));
+      }
+    }
+    if (invoice.roundOff.abs() >= 0.005) {
+      final sign = invoice.roundOff > 0 ? '+' : '-';
+      rows.add(
+        _totalRow('Round Off', '$sign ${_fmt(invoice.roundOff.abs(), sym)}'),
+      );
     }
     rows.add(pw.Divider(thickness: 0.5));
     rows.add(
@@ -308,14 +358,27 @@ class BillingPdfService {
         size: 12,
       ),
     );
-    if (bs.enablePaymentTracking) {
+    if (invoice.currencyCode.isNotEmpty &&
+        invoice.currencyCode != bs.baseCurrencyCode &&
+        invoice.exchangeRate > 0 &&
+        invoice.exchangeRate != 1.0) {
+      rows.add(
+        _totalRow(
+          'Rate (${invoice.currencyCode} -> ${bs.baseCurrencyCode})',
+          invoice.exchangeRate.toStringAsFixed(4),
+          size: 8.5,
+          color: PdfColors.grey700,
+        ),
+      );
+    }
+    if (bs.enablePaymentTracking && !invoice.isNonTaxDocument) {
       rows.add(_totalRow('Amount Paid', _fmt(invoice.amountPaid, sym)));
       rows.add(
         _totalRow(
           'Amount Due',
-          _fmt(invoice.amountDue, sym),
+          _fmt(invoice.outstanding, sym),
           bold: true,
-          color: invoice.amountDue > 0 ? PdfColors.red700 : PdfColors.green700,
+          color: invoice.outstanding > 0 ? PdfColors.red700 : PdfColors.green700,
         ),
       );
     }
@@ -406,6 +469,184 @@ class BillingPdfService {
     );
   }
 
+  bool _hasComplianceDetails(InvoiceModel invoice) =>
+      invoice.irn.isNotEmpty ||
+      invoice.ackNumber.isNotEmpty ||
+      invoice.eWayBillNumber.isNotEmpty ||
+      invoice.vehicleNumber.isNotEmpty ||
+      invoice.transporterName.isNotEmpty;
+
+  pw.Widget _buildComplianceBox(InvoiceModel invoice) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(8),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfColors.grey300, width: 0.5),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            'GST Compliance / Dispatch Details',
+            style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 3),
+          if (invoice.irn.isNotEmpty)
+            pw.Text('IRN: ${invoice.irn}', style: const pw.TextStyle(fontSize: 7.5)),
+          if (invoice.ackNumber.isNotEmpty)
+            pw.Text(
+              'Ack No: ${invoice.ackNumber}'
+              '${invoice.ackDate.isNotEmpty ? '  |  Ack Date: ${invoice.ackDate}' : ''}',
+              style: const pw.TextStyle(fontSize: 7.5),
+            ),
+          if (invoice.eWayBillNumber.isNotEmpty)
+            pw.Text(
+              'E-Way Bill: ${invoice.eWayBillNumber}'
+              '${invoice.eWayBillDate.isNotEmpty ? '  |  Date: ${invoice.eWayBillDate}' : ''}',
+              style: const pw.TextStyle(fontSize: 7.5),
+            ),
+          if (invoice.vehicleNumber.isNotEmpty ||
+              invoice.transporterName.isNotEmpty)
+            pw.Text(
+              [
+                if (invoice.transporterName.isNotEmpty)
+                  'Transporter: ${invoice.transporterName}',
+                if (invoice.vehicleNumber.isNotEmpty)
+                  'Vehicle: ${invoice.vehicleNumber}',
+                if (invoice.distanceKm > 0) 'Distance: ${invoice.distanceKm} km',
+              ].join('  |  '),
+              style: const pw.TextStyle(fontSize: 7.5),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _qrDataFor(InvoiceModel invoice, BillingSettings bs) {
+    if (invoice.signedQrCode.trim().isNotEmpty) {
+      return invoice.signedQrCode.trim();
+    }
+    if (bs.upiId.trim().isNotEmpty &&
+        invoice.outstanding > 0 &&
+        !invoice.isVendorSide &&
+        !invoice.isCreditNote &&
+        !invoice.isNonTaxDocument) {
+      return GstHelpers.buildUpiPaymentUri(
+        upiId: bs.upiId,
+        payeeName: bs.businessName.isNotEmpty ? bs.businessName : 'Store',
+        amount: invoice.outstanding,
+        transactionNote: invoice.invoiceNumber,
+      );
+    }
+    return '';
+  }
+
+  bool _hasBankDetails(BillingSettings bs) =>
+      bs.bankName.isNotEmpty ||
+      bs.bankAccountNumber.isNotEmpty ||
+      bs.bankIfsc.isNotEmpty ||
+      bs.upiId.isNotEmpty;
+
+  bool _shouldShowBankOrQr(InvoiceModel invoice, BillingSettings bs) =>
+      _hasBankDetails(bs) || _qrDataFor(invoice, bs).isNotEmpty;
+
+  pw.Widget _buildSignatoryOnly(BillingSettings bs) => pw.Align(
+    alignment: pw.Alignment.centerRight,
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.center,
+      children: [
+        pw.Text(
+          'For ${bs.businessName.isNotEmpty ? bs.businessName : ''}',
+          style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+        ),
+        pw.SizedBox(height: 28),
+        pw.Container(width: 120, height: 0.5, color: PdfColors.grey500),
+        pw.SizedBox(height: 3),
+        pw.Text(
+          bs.signatoryLabel.isNotEmpty
+              ? bs.signatoryLabel
+              : 'Authorized Signatory',
+          style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+        ),
+      ],
+    ),
+  );
+
+  pw.Widget _buildBankQrAndSignatory(InvoiceModel invoice, BillingSettings bs) {
+    final qrData = _qrDataFor(invoice, bs);
+    final qrLabel = invoice.signedQrCode.trim().isNotEmpty
+        ? 'E-Invoice QR'
+        : 'Scan to Pay (UPI)';
+
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.end,
+      children: [
+        if (qrData.isNotEmpty) ...[
+          pw.Column(
+            children: [
+              pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: qrData,
+                width: 68,
+                height: 68,
+              ),
+              pw.SizedBox(height: 3),
+              pw.Text(
+                qrLabel,
+                style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
+              ),
+            ],
+          ),
+          pw.SizedBox(width: 16),
+        ],
+        pw.Expanded(
+          child: _hasBankDetails(bs)
+              ? pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'Bank / Payment Details',
+                      style: pw.TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    if (bs.bankAccountHolder.isNotEmpty)
+                      pw.Text(
+                        'A/C Holder: ${bs.bankAccountHolder}',
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
+                    if (bs.bankName.isNotEmpty)
+                      pw.Text(
+                        'Bank: ${bs.bankName}',
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
+                    if (bs.bankAccountNumber.isNotEmpty)
+                      pw.Text(
+                        'A/C No: ${bs.bankAccountNumber}',
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
+                    if (bs.bankIfsc.isNotEmpty)
+                      pw.Text(
+                        'IFSC: ${bs.bankIfsc}',
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
+                    if (bs.upiId.isNotEmpty)
+                      pw.Text(
+                        'UPI: ${bs.upiId}',
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
+                  ],
+                )
+              : pw.SizedBox.shrink(),
+        ),
+        pw.SizedBox(width: 12),
+        _buildSignatoryOnly(bs),
+      ],
+    );
+  }
+
   pw.Widget _buildFooter(BillingSettings bs, pw.Context context) {
     return pw.Column(
       children: [
@@ -430,13 +671,15 @@ class BillingPdfService {
 
   Future<ExportResult> generateReceiptPdf(
     InvoiceModel invoice,
-    BillingSettings bs,
-  ) async {
+    BillingSettings bs, {
+    double widthMm = 80.0,
+  }) async {
     final sym = Money.symbolOrFallback(bs.currencySymbol);
     final font = await _loadFont();
     final theme = pw.ThemeData.withFont(base: font, bold: font);
     final pdf = pw.Document(theme: theme);
-    const receiptWidth = 80.0 * PdfPageFormat.mm;
+    final receiptWidth = widthMm * PdfPageFormat.mm;
+    final qrData = _qrDataFor(invoice, bs);
 
     pdf.addPage(
       pw.Page(
@@ -473,7 +716,7 @@ class BillingPdfService {
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
                 pw.Text(
-                  '${invoice.isPurchase ? "Bill" : "Invoice"}: ${invoice.invoiceNumber}',
+                  '${invoice.typeLabel}: ${invoice.invoiceNumber}',
                   style: pw.TextStyle(
                     fontSize: 8,
                     fontWeight: pw.FontWeight.bold,
@@ -489,7 +732,7 @@ class BillingPdfService {
             pw.Align(
               alignment: pw.Alignment.centerLeft,
               child: pw.Text(
-                '${invoice.isPurchase ? "Vendor" : "Customer"}: ${invoice.partyName}',
+                '${invoice.isVendorSide ? "Vendor" : "Customer"}: ${invoice.partyName}',
                 style: const pw.TextStyle(fontSize: 8),
               ),
             ),
@@ -566,12 +809,56 @@ class BillingPdfService {
                 ),
               ],
             if (invoice.totalTax > 0)
+              if (invoice.igstTotal > 0)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text('IGST', style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text(
+                      _fmt(invoice.igstTotal, sym),
+                      style: const pw.TextStyle(fontSize: 8),
+                    ),
+                  ],
+                )
+              else if (invoice.cgstTotal > 0 || invoice.sgstTotal > 0) ...[
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text('CGST', style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text(
+                      _fmt(invoice.cgstTotal, sym),
+                      style: const pw.TextStyle(fontSize: 8),
+                    ),
+                  ],
+                ),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text('SGST', style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text(
+                      _fmt(invoice.sgstTotal, sym),
+                      style: const pw.TextStyle(fontSize: 8),
+                    ),
+                  ],
+                ),
+              ] else
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(bs.taxLabel, style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text(
+                      _fmt(invoice.totalTax, sym),
+                      style: const pw.TextStyle(fontSize: 8),
+                    ),
+                  ],
+                ),
+            if (invoice.roundOff.abs() >= 0.005)
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text(bs.taxLabel, style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('Round Off', style: const pw.TextStyle(fontSize: 8)),
                   pw.Text(
-                    _fmt(invoice.totalTax, sym),
+                    '${invoice.roundOff > 0 ? '+' : '-'} ${_fmt(invoice.roundOff.abs(), sym)}',
                     style: const pw.TextStyle(fontSize: 8),
                   ),
                 ],
@@ -627,6 +914,22 @@ class BillingPdfService {
               ],
             ),
             pw.SizedBox(height: 6),
+            if (qrData.isNotEmpty) ...[
+              pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: qrData,
+                width: 60,
+                height: 60,
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                invoice.signedQrCode.trim().isNotEmpty
+                    ? 'E-Invoice QR'
+                    : 'Scan to Pay (UPI)',
+                style: const pw.TextStyle(fontSize: 6.5),
+              ),
+              pw.SizedBox(height: 4),
+            ],
             pw.Divider(thickness: 0.5),
             if (bs.invoiceFooter.isNotEmpty)
               pw.Padding(
@@ -951,8 +1254,12 @@ class BillingPdfService {
     await file_helper.saveAndShareFile(result.fileName, result.bytes);
   }
 
-  Future<void> printReceipt(InvoiceModel invoice, BillingSettings bs) async {
-    final result = await generateReceiptPdf(invoice, bs);
+  Future<void> printReceipt(
+    InvoiceModel invoice,
+    BillingSettings bs, {
+    double widthMm = 80.0,
+  }) async {
+    final result = await generateReceiptPdf(invoice, bs, widthMm: widthMm);
     await Printing.layoutPdf(
       onLayout: (_) async => Uint8List.fromList(result.bytes),
     );

@@ -47,6 +47,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   bool _submitted = false;
   final _nameController = TextEditingController();
   final _barcodeController = TextEditingController();
+  final _hsnController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _lowStockController = TextEditingController();
   final _costPriceController = TextEditingController();
@@ -81,6 +82,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           : p.preferredVendorId;
       return _nameController.text.trim() != p.name ||
           _barcodeController.text.trim() != p.barcode ||
+          _hsnController.text.trim() != p.hsnCode ||
           _descriptionController.text.trim() != p.description ||
           _selectedCategoryId != (p.categoryId.isEmpty ? null : p.categoryId) ||
           _selectedCompany != (p.company.isEmpty ? null : p.company) ||
@@ -96,6 +98,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     }
     return _nameController.text.trim().isNotEmpty ||
         _barcodeController.text.trim().isNotEmpty ||
+        _hsnController.text.trim().isNotEmpty ||
         _descriptionController.text.trim().isNotEmpty ||
         _selectedCategoryId != null ||
         _selectedCompany != null ||
@@ -161,6 +164,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       final p = widget.product!;
       _nameController.text = p.name;
       _barcodeController.text = isEditing ? p.barcode : '';
+      _hsnController.text = p.hsnCode;
       _descriptionController.text = p.description;
       _lowStockController.text = p.lowStockThreshold.toString();
       _selectedCategoryId = p.categoryId.isEmpty ? null : p.categoryId;
@@ -190,6 +194,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   void dispose() {
     _nameController.dispose();
     _barcodeController.dispose();
+    _hsnController.dispose();
     _descriptionController.dispose();
     _lowStockController.dispose();
     _costPriceController.dispose();
@@ -501,6 +506,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       lastVendorName: isEditing ? widget.product!.lastVendorName : '',
       vendorPrices: isEditing ? widget.product!.vendorPrices : const {},
       barcode: _barcodeController.text.trim(),
+      hsnCode: _hsnController.text.trim(),
+      itemGroupId: isEditing ? widget.product!.itemGroupId : '',
+      variantAttributes: isEditing
+          ? widget.product!.variantAttributes
+          : const {},
       customConversion: ruleFits
           ? !_useRule
           : widget.product?.customConversion ?? false,
@@ -981,6 +991,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                     ),
                                   ),
                                 ),
+                              ),
+
+                              CustomTextField(
+                                controller: _hsnController,
+                                label: 'HSN / SAC Code (optional)',
+                                hint: 'e.g., 8471',
+                                prefixIcon: Icons.receipt_long_rounded,
                               ),
 
                               CustomTextField(

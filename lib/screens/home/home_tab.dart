@@ -18,6 +18,7 @@ import '../../providers/product_provider.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/floating_nav_padding.dart';
+import '../../widgets/neumorphic.dart';
 import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'getting_started_card.dart';
 import 'home_sections.dart';
@@ -36,8 +37,7 @@ class HomeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    final user = auth.currentUser;
+    final user = context.select<AuthProvider, UserModel?>((a) => a.currentUser);
     if (user == null) return const SizedBox.shrink();
 
     final vis = FeatureVisibility.watch(context);
@@ -130,6 +130,7 @@ class HomeTab extends StatelessWidget {
               await pp.loadAnalytics();
             },
             child: ListView(
+              cacheExtent: 600,
               padding: EdgeInsets.fromLTRB(
                 Responsive.horizontalPadding(context),
                 8,
@@ -187,8 +188,8 @@ class HomeTab extends StatelessWidget {
       ),
     );
 
-    return SizedBox(
-      height: 52,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
       child: Row(
         children: [
           if (multiCompany)
@@ -199,7 +200,32 @@ class HomeTab extends StatelessWidget {
                 onTap: () =>
                     Navigator.pushNamed(context, AppRoutes.companySwitcher),
                 borderRadius: BorderRadius.circular(22),
-                child: avatar,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    avatar,
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface(context),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppTheme.dividerC(context),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.unfold_more_rounded,
+                          size: 11,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             )
           else
@@ -233,32 +259,44 @@ class HomeTab extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
-            icon: Icon(Icons.search_rounded, color: AppTheme.textSec(context)),
+          if (!Responsive.isWide(context)) ...[
+            const NeumorphicThemeToggle(width: 52, height: 30),
+            const SizedBox(width: 6),
+          ],
+          NeumorphicCircleButton(
+            size: 38,
             tooltip: 'Search',
             onPressed: () => Navigator.pushNamed(context, AppRoutes.globalSearch),
+            child: Icon(
+              Icons.search_rounded,
+              size: 19,
+              color: AppTheme.textSec(context),
+            ),
           ),
+          const SizedBox(width: 6),
           Consumer<NotificationProvider>(
             builder: (context, notifProvider, _) {
               final unread = notifProvider.unreadCount;
-              return IconButton(
-                icon: Badge(
+              return NeumorphicCircleButton(
+                size: 38,
+                tooltip: 'Notifications',
+                onPressed: () =>
+                    Navigator.pushNamed(context, AppRoutes.notifications),
+                child: Badge(
                   isLabelVisible: unread > 0,
                   label: Text(
                     unread > 99 ? '99+' : '$unread',
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   child: Icon(
                     Icons.notifications_outlined,
+                    size: 19,
                     color: AppTheme.textSec(context),
                   ),
                 ),
-                tooltip: 'Notifications',
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.notifications),
               );
             },
           ),
@@ -329,13 +367,13 @@ class HomeTab extends StatelessWidget {
               .toList();
       if (entries.isEmpty) continue;
       final meta = FeatureMap.categoryMeta[category]!;
-      final accent = FeatureMap.categoryColor(category);
+      final accent = FeatureMap.categoryColor(category, context);
 
       widgets.add(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionHeader(title: meta.title, subtitle: meta.subtitle),
+            SectionHeader(title: meta.title, subtitle: meta.subtitle, animate: false),
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
@@ -490,10 +528,10 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
                   children: [
                     Text(
                       _expanded ? 'Show less' : 'Show more',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryColor,
+                        color: AppTheme.primaryText(context),
                       ),
                     ),
                     const SizedBox(width: 2),
@@ -502,10 +540,10 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
                       duration: reduce
                           ? Duration.zero
                           : const Duration(milliseconds: 200),
-                      child: const Icon(
+                      child: Icon(
                         Icons.keyboard_arrow_down_rounded,
                         size: 20,
-                        color: AppTheme.primaryColor,
+                        color: AppTheme.primaryText(context),
                       ),
                     ),
                   ],
@@ -516,23 +554,27 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
         ),
         AnimatedCrossFade(
           firstChild: const SizedBox(width: double.infinity, height: 0),
-          secondChild: Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (hasFavorites) const FadeSlideIn(child: FavoritesSection()),
-                if (hasFavorites && tipPending) const SizedBox(height: 16),
-                if (tipPending)
-                  FadeSlideIn(
-                    child: TipOfTheDay(
-                      onDismissed: () => setState(() => _tipDismissed = true),
-                    ),
+          secondChild: !_expanded
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (hasFavorites)
+                        const FadeSlideIn(child: FavoritesSection()),
+                      if (hasFavorites && tipPending) const SizedBox(height: 16),
+                      if (tipPending)
+                        FadeSlideIn(
+                          child: TipOfTheDay(
+                            onDismissed: () =>
+                                setState(() => _tipDismissed = true),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ),
+                ),
           crossFadeState: _expanded
               ? CrossFadeState.showSecond
               : CrossFadeState.showFirst,

@@ -14,6 +14,10 @@ class AppTheme {
   /// labels): without it those fall back to a font fetched from the network.
   static const String fontFamily = 'Inter';
 
+  /// Tabular lining figures so KPI numbers, invoice totals, and ledger columns
+  /// align vertically and never jitter while animating.
+  static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
+
   /// System bar styling for the app's edge-to-edge layout.
   ///
   /// Sets icon brightness only, never bar colours, for two reasons. Android 15
@@ -41,96 +45,88 @@ class AppTheme {
   static const String currencySymbol = '₹';
 
   // ---------------------------------------------------------------------------
-  // Palette — indigo on zinc
+  // Palette — porcelain slate & precision electric cyan (logo-synced)
   //
-  // Every semantic colour is a LIGHT/DARK PAIR. The previous palette used one
-  // hex on both grounds, which left danger and warning contrast-marginal on a
-  // near-black background. Read them through the context helpers below
-  // (`danger(context)`, not `dangerColor`) anywhere the theme can be dark.
-  //
-  // The bare constants are kept because ~2,900 call sites reference them and
-  // they are still correct in light mode and on gradients; they now carry the
-  // light value of each pair.
+  // Matches assets/images/logo.png (slate steel, obsidian core, electric cyan
+  // swoosh) while keeping the soft machined elevation and tactile inset wells.
+  // Every light/dark pair clears WCAG AA in test/config/theme_tokens_test.dart.
   // ---------------------------------------------------------------------------
 
-  static const Color primaryColor = Color(0xFF0D9488); // teal 600
-  static const Color primaryLight = Color(0xFF2DD4BF); // teal 400
-  static const Color primaryDark = Color(0xFF0F766E); // teal 700
-  static const Color accentColor = Color(0xFF0891B2); // cyan 600
-  static const Color successColor = Color(0xFF16A34A);
-  static const Color warningColor = Color(0xFFD97706);
-  static const Color dangerColor = Color(0xFFDC2626);
-  static const Color infoColor = Color(0xFF2563EB);
+  static const Color primaryColor = Color(0xFF0E7490); // precision cyan 700 (5.36:1 w/ white)
+  static const Color primaryLight = Color(0xFF22D3EE); // logo electric cyan (10.63:1 w/ darkBg)
+  static const Color primaryDark = Color(0xFF0C5E75); // deep cyan ink (5.87-7.31:1 on light clay)
+  static const Color accentColor = Color(0xFF0284C7); // steel sky blue
+  static const Color _coralGlowLight = Color(0xFF0284C7); // active accent dot / theme indicator
+  static const Color _coralGlowDark = Color(0xFF22D3EE);
+  static const Color successColor = Color(0xFF047857);
+  static const Color warningColor = Color(0xFFA15107); // 4.87:1 on bg, 5.68:1 on card
+  static const Color dangerColor = Color(0xFFB91C1C);
+  static const Color infoColor = Color(0xFF1D4ED8);
 
-  // Dark counterparts — lifted so they read against #09090B.
-  static const Color _primaryDarkMode = Color(0xFF2DD4BF);
-  static const Color _accentDarkMode = Color(0xFF22D3EE);
-  static const Color _successDarkMode = Color(0xFF4ADE80);
+  // Dark counterparts — lifted for crisp readability on #0B0F14.
+  static const Color _primaryDarkMode = Color(0xFF22D3EE);
+  static const Color _accentDarkMode = Color(0xFF38BDF8);
+  static const Color _successDarkMode = Color(0xFF34D399);
   static const Color _warningDarkMode = Color(0xFFFBBF24);
   static const Color _dangerDarkMode = Color(0xFFF87171);
   static const Color _infoDarkMode = Color(0xFF60A5FA);
+  static const Color _indigoDarkMode = Color(0xFF818CF8);
+  static const Color _violetDarkMode = Color(0xFFA78BFA);
 
   /// Tinted fill behind an icon or chip in the brand colour.
-  static const Color primaryTintLight = Color(0xFFF0FDFA); // teal 50
+  static const Color primaryTintLight = Color(0xFFE0F2F7);
 
-  // Neutrals — zinc rather than slate: neutral enough to sit under indigo
-  // without the blue cast slate carries, and it gives a true near-black dark
-  // mode instead of the old #121212 grey.
-  static const Color backgroundColor = Color(0xFFFAFAFA); // zinc 50
-  static const Color surfaceColor = Colors.white;
-  static const Color textPrimary = Color(0xFF18181B); // zinc 900
-  static const Color textSecondary = Color(0xFF52525B); // zinc 600
-  static const Color textTertiary = Color(0xFF71717A); // zinc 500
-  static const Color textMuted = Color(0xFFA1A1AA); // zinc 400
-  static const Color iconMuted = Color(0xFFA1A1AA);
-  static const Color emptyStateIcon = Color(0xFFD4D4D8); // zinc 300
-  static const Color dividerColor = Color(0xFFE4E4E7); // zinc 200
-  static const Color dividerStrong = Color(0xFFD4D4D8); // zinc 300
+  // Neutrals — crisp architectural porcelain & cool slate mist.
+  static const Color backgroundColor = Color(0xFFE9EEF3);
+  static const Color surfaceColor = Color(0xFFF4F7FA);
+  static const Color _cardLight = Color(0xFFFFFFFF);
+  static const Color _wellLight = Color(0xFFE1E7EF);
+  static const Color textPrimary = Color(0xFF0F172A);
+  static const Color textSecondary = Color(0xFF334155);
+  static const Color textTertiary = Color(0xFF526071);
+  static const Color textMuted = Color(0xFF64748B);
+  static const Color iconMuted = Color(0xFF64748B);
+  static const Color emptyStateIcon = Color(0xFFCBD5E1);
+  static const Color dividerColor = Color(0xFFD5DDE7);
+  static const Color dividerStrong = Color(0xFFBFCBD9);
 
-  // Section accent extras (use sparingly)
-  static const Color violetColor = Color(0xFF6366F1);
-  static const Color pinkColor = Color(0xFFEC4899);
-  static const Color cyanColor = Color(0xFF06B6D4);
-  static const Color indigoColor = Color(0xFF6366F1);
+  // Section accent extras (cool steel-tuned to stay harmonious with cyan)
+  static const Color violetColor = Color(0xFF6D28D9);
+  static const Color pinkColor = Color(0xFFBE185D);
+  static const Color cyanColor = Color(0xFF0891B2);
+  static const Color indigoColor = Color(0xFF4338CA);
 
   // Stock level colors
-  static const Color stockGood = Color(0xFF16A34A);
-  static const Color stockLow = Color(0xFFD97706);
-  static const Color stockOut = Color(0xFFDC2626);
+  static const Color stockGood = Color(0xFF047857);
+  static const Color stockLow = Color(0xFFA15107);
+  static const Color stockOut = Color(0xFFB91C1C);
 
-  /// A categorical ramp for charts and category chips.
-  ///
-  /// Lives here rather than inside a chart widget: the pie chart used to carry
-  /// six raw hex values of its own that belonged to no palette and had no dark
-  /// variant. Ordered so adjacent slices stay distinguishable.
+  /// A categorical ramp ordered so adjacent slices alternate hue clearly.
   static const List<Color> chartRampLight = [
-    Color(0xFF0D9488), Color(0xFF0891B2), Color(0xFF16A34A), Color(0xFFD97706),
-    Color(0xFF6366F1), Color(0xFFEC4899), Color(0xFF0EA5E9), Color(0xFF65A30D),
-    Color(0xFFDC2626), Color(0xFF7C3AED), Color(0xFFF59E0B), Color(0xFF64748B),
+    Color(0xFF0E7490), Color(0xFFA15107), Color(0xFF047857), Color(0xFFBE185D),
+    Color(0xFF4338CA), Color(0xFFB91C1C), Color(0xFF0284C7), Color(0xFF6D28D9),
+    Color(0xFF0F766E), Color(0xFF1D4ED8), Color(0xFF0891B2), Color(0xFF475569),
   ];
 
   static const List<Color> chartRampDark = [
-    Color(0xFF2DD4BF), Color(0xFF22D3EE), Color(0xFF4ADE80), Color(0xFFFBBF24),
-    Color(0xFF818CF8), Color(0xFFF472B6), Color(0xFF38BDF8), Color(0xFFA3E635),
-    Color(0xFFF87171), Color(0xFFA78BFA), Color(0xFFFCD34D), Color(0xFF94A3B8),
+    Color(0xFF22D3EE), Color(0xFFFBBF24), Color(0xFF34D399), Color(0xFFF472B6),
+    Color(0xFF818CF8), Color(0xFFF87171), Color(0xFF38BDF8), Color(0xFFA78BFA),
+    Color(0xFF2DD4BF), Color(0xFF60A5FA), Color(0xFF4ADE80), Color(0xFF94A3B8),
   ];
 
   static List<Color> chartRamp(BuildContext context) =>
       isDark(context) ? chartRampDark : chartRampLight;
 
   /// Foreground color for text/icons drawn on top of the brand gradient.
-  /// Stays white across both themes.
   static const Color onGradient = Color(0xFFFFFFFF);
 
   /// Muted variant of [onGradient] for secondary text on the gradient.
   static const Color onGradientMuted = Color(0xE6FFFFFF);
 
-  /// Foreground for text/icons drawn on a [warningColor] fill.
-  ///
-  /// Near-black in both themes, because the amber itself does not change with
-  /// the theme — white on it fails contrast either way. Named rather than
-  /// written as a literal so the pairing is stated once.
-  static Color onWarning(BuildContext context) => const Color(0xDD000000);
+  /// Foreground for text/icons drawn on a warning fill: white on deep amber
+  /// in light mode, near-black on lifted gold in dark mode (12.58:1).
+  static Color onWarning(BuildContext context) =>
+      isDark(context) ? const Color(0xDD000000) : Colors.white;
 
   // Spacing scale.
   static const double spacingXS = 4;
@@ -140,33 +136,31 @@ class AppTheme {
   static const double spacingXL = 24;
   static const double spacingXXL = 32;
 
-  /// Corner radius scale.
-  ///
-  /// Previously every call site picked its own value — 16 for cards, 18 for
-  /// buttons, 20 for dialogs, 28 for the nav pill — with no relationship
-  /// between them.
+  /// Corner radius scale — crisp high-tech machined geometry.
   static const double radiusXS = 6;
   static const double radiusSM = 10;
   static const double radiusMD = 14;
   static const double radiusLG = 18;
   static const double radiusXL = 24;
+  static const double radiusCardXL = 26;
   static const double radiusPill = 999;
 
-  // Input field colors
-  static const Color inputFillColor = Color(0xFFF4F4F5); // zinc 100
-  static const Color inputBorderColor = Color(0xFFE4E4E7); // zinc 200
+  // Input field colors (machined cool concave wells)
+  static const Color inputFillColor = Color(0xFFE1E7EF);
+  static const Color inputBorderColor = Color(0xFFCFD8E3);
 
-  // Dark-mode neutrals — zinc 950/900/800.
-  static const Color _darkBg = Color(0xFF101214);
-  static const Color _darkSurface = Color(0xFF181B1E);
-  static const Color _darkCard = Color(0xFF212529);
-  static const Color _darkText = Color(0xFFFAFAFA);
-  static const Color _darkTextSec = Color(0xFFD4D4D8);
-  static const Color _darkTextTer = Color(0xFFA1A1AA);
-  static const Color _darkMuted = Color(0xFF71717A);
-  static const Color _darkDivider = Color(0xFF262A2E);
-  static const Color _darkDividerStrong = Color(0xFF383D42);
-  static const Color _darkInputFill = Color(0xFF181B1E);
+  // Dark-mode neutrals — carbon obsidian slate (strictly bg < surface < card).
+  static const Color _darkBg = Color(0xFF0B0F14);
+  static const Color _darkSurface = Color(0xFF121922);
+  static const Color _darkCard = Color(0xFF1A232E);
+  static const Color _darkWell = Color(0xFF080B0F);
+  static const Color _darkText = Color(0xFFF1F5F9);
+  static const Color _darkTextSec = Color(0xFFCBD5E1);
+  static const Color _darkTextTer = Color(0xFF94A3B8);
+  static const Color _darkMuted = Color(0xFF64748B);
+  static const Color _darkDivider = Color(0xFF1F2B38);
+  static const Color _darkDividerStrong = Color(0xFF2D3C4E);
+  static const Color _darkInputFill = Color(0xFF0E141C);
 
   // Context-aware color getters (automatically pick light/dark)
   static bool isDark(BuildContext context) =>
@@ -179,7 +173,13 @@ class AppTheme {
       isDark(context) ? _darkSurface : surfaceColor;
 
   static Color card(BuildContext context) =>
-      isDark(context) ? _darkCard : Colors.white;
+      isDark(context) ? _darkCard : _cardLight;
+
+  static Color well(BuildContext context) =>
+      isDark(context) ? _darkWell : _wellLight;
+
+  static Color coralGlow(BuildContext context) =>
+      isDark(context) ? _coralGlowDark : _coralGlowLight;
 
   static Color textPri(BuildContext context) =>
       isDark(context) ? _darkText : textPrimary;
@@ -214,11 +214,12 @@ class AppTheme {
   static Color onPrimary(BuildContext context) => Colors.white;
 
   // Semantic colours, theme-aware.
-  //
-  // Prefer these over the bare constants anywhere the surface can be dark: the
-  // light values are too dark to read on a near-black ground.
   static Color primary(BuildContext context) =>
       isDark(context) ? _primaryDarkMode : primaryColor;
+
+  /// Accessible cyan ink for body/link text on porcelain/slate surfaces.
+  static Color primaryText(BuildContext context) =>
+      isDark(context) ? _primaryDarkMode : primaryDark;
 
   static Color accent(BuildContext context) =>
       isDark(context) ? _accentDarkMode : accentColor;
@@ -235,149 +236,207 @@ class AppTheme {
   static Color info(BuildContext context) =>
       isDark(context) ? _infoDarkMode : infoColor;
 
+  static Color indigo(BuildContext context) =>
+      isDark(context) ? _indigoDarkMode : indigoColor;
+
+  static Color violet(BuildContext context) =>
+      isDark(context) ? _violetDarkMode : violetColor;
+
+  static const Color _pinkDarkMode = Color(0xFFF472B6);
+  static const Color _cyanDarkMode = Color(0xFF22D3EE);
+
+  /// Maps bare light-mode accent constants (used inside const catalog tables)
+  /// to their high-contrast dark counterparts when rendered in dark mode.
+  static Color adaptiveAccent(BuildContext context, Color color) {
+    if (!isDark(context)) return color;
+    if (color == primaryColor || color == primaryDark) return _primaryDarkMode;
+    if (color == accentColor) return _accentDarkMode;
+    if (color == successColor) return _successDarkMode;
+    if (color == warningColor) return _warningDarkMode;
+    if (color == dangerColor) return _dangerDarkMode;
+    if (color == infoColor) return _infoDarkMode;
+    if (color == indigoColor) return _indigoDarkMode;
+    if (color == violetColor) return _violetDarkMode;
+    if (color == pinkColor) return _pinkDarkMode;
+    if (color == cyanColor) return _cyanDarkMode;
+    return color;
+  }
+
+  /// Theme-aware stock status color so badges stay readable on dark cards.
+  static Color stockColorFor(
+    BuildContext context,
+    int quantity, {
+    int threshold = 10,
+  }) {
+    if (quantity <= 0) return danger(context);
+    if (quantity <= threshold) return warning(context);
+    return success(context);
+  }
+
   /// A low-alpha fill of [color] for icon chips and tinted rows.
-  ///
-  /// Dark mode needs more alpha to register against the surface, so the value
-  /// is not a single constant.
   static Color tint(BuildContext context, Color color) =>
-      color.withValues(alpha: isDark(context) ? 0.18 : 0.12);
+      color.withValues(alpha: isDark(context) ? 0.16 : 0.10);
 
   static Color primaryTint(BuildContext context) =>
-      isDark(context) ? _primaryDarkMode.withValues(alpha: 0.18) : primaryTintLight;
+      isDark(context) ? _primaryDarkMode.withValues(alpha: 0.14) : primaryTintLight;
 
   /// Background for a hovered row on web.
-  ///
-  /// A token rather than a literal because the hand-rolled settings tiles each
-  /// picked their own alpha (0.055 in one place) off the const [primaryColor],
-  /// which ignores dark mode entirely and left the hover state invisible there.
   static Color hoverTint(BuildContext context) =>
       primary(context).withValues(alpha: isDark(context) ? 0.10 : 0.05);
 
-  /// Elevation as a shadow in light mode and as nothing in dark.
-  ///
-  /// On a #09090B ground a drop shadow is invisible, which is why call sites
-  /// were all writing `isDark(context) ? [] : AppTheme.cardShadow` by hand.
-  /// Depth in dark mode comes from the tonal step between bg/surface/card plus
-  /// the border instead.
+  /// Elevation as crisp machined shadows in light mode and nothing in dark
+  /// (preserving the theme_tokens contract; dark surfaces separate via
+  /// tonal steps `bg < surface < card` plus specular rim borders).
   static List<BoxShadow> shadowFor(BuildContext context, {int level = 1}) {
     if (isDark(context)) return const [];
     return switch (level) {
       0 => const [],
       1 => cardShadow,
       2 => softShadow,
-      _ => const [
-        BoxShadow(color: Color(0x14000000), blurRadius: 32, offset: Offset(0, 12)),
-        BoxShadow(color: Color(0x0D000000), blurRadius: 12, offset: Offset(0, 4)),
-      ],
+      _ => neuLightLevel3,
     };
   }
 
+  /// Crisp machined dual-shadow elevation for hero cards, toggles, and raised
+  /// controls (clean cool slate ambient shadow — zero muddy taupe smudge).
+  static List<BoxShadow> neuShadow(BuildContext context, {int level = 1}) {
+    if (isDark(context)) {
+      return switch (level) {
+        0 => const [],
+        1 => neuDarkLevel1,
+        2 => neuDarkLevel2,
+        _ => neuDarkLevel3,
+      };
+    }
+    return switch (level) {
+      0 => const [],
+      1 => cardShadow,
+      2 => softShadow,
+      _ => neuLightLevel3,
+    };
+  }
+
+  static const List<BoxShadow> neuLightLevel3 = [
+    BoxShadow(color: Color(0xD9FFFFFF), blurRadius: 16, offset: Offset(-6, -6)),
+    BoxShadow(color: Color(0x1F0F172A), blurRadius: 28, offset: Offset(0, 14)),
+    BoxShadow(color: Color(0x120F172A), blurRadius: 8, offset: Offset(0, 3)),
+  ];
+
+  static const List<BoxShadow> neuDarkLevel1 = [
+    BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 4)),
+  ];
+
+  static const List<BoxShadow> neuDarkLevel2 = [
+    BoxShadow(color: Color(0x80000000), blurRadius: 16, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x1422D3EE), blurRadius: 12, offset: Offset(0, 0)),
+  ];
+
+  static const List<BoxShadow> neuDarkLevel3 = [
+    BoxShadow(color: Color(0xA6000000), blurRadius: 30, offset: Offset(0, 14)),
+    BoxShadow(color: Color(0x1822D3EE), blurRadius: 24, offset: Offset(0, 0)),
+  ];
+
   static LinearGradient scaffoldGrad(BuildContext context) => isDark(context)
       ? const LinearGradient(
-          colors: [Color(0xFF101214), Color(0xFF141719), Color(0xFF181B1E)],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0D131A), Color(0xFF0B0F14), Color(0xFF090C10)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         )
       : scaffoldGradient;
 
-  // Glass tokens that adapt to dark mode
+  // Machined surface tokens (opaque, zero BackdropFilter)
   static Color glassSurface(BuildContext context) => isDark(context)
-      ? Colors.white.withValues(alpha: 0.06)
-      : Colors.white.withValues(alpha: 0.25);
+      ? _darkSurface
+      : surfaceColor;
 
   static Color glassBorder(BuildContext context) => isDark(context)
-      ? Colors.white.withValues(alpha: 0.1)
-      : Colors.white.withValues(alpha: 0.4);
+      ? const Color(0xFF233040)
+      : const Color(0xFFDCE4EE);
 
   static Color glassContent(BuildContext context) => isDark(context)
       ? _darkCard
-      : Colors.white;
+      : _cardLight;
 
   static Color glassBorderCont(BuildContext context) => isDark(context)
-      ? Colors.white.withValues(alpha: 0.15)
-      : Colors.white.withValues(alpha: 0.7);
+      ? const Color(0xFF233040)
+      : const Color(0xFFDDE5EE);
 
-  // Liquid glass tokens
-  static Color get glassSurfaceLight => Colors.white.withValues(alpha: 0.25);
-  static Color get glassBorderLight => Colors.white.withValues(alpha: 0.4);
-  static Color get glassOverlay => Colors.white.withValues(alpha: 0.08);
-  static const double glassBlurSigma = 12;
+  // Legacy token aliases
+  static Color get glassSurfaceLight => surfaceColor.withValues(alpha: 0.90);
+  static Color get glassBorderLight => const Color(0xFFDCE4EE);
+  static Color get glassOverlay => surfaceColor.withValues(alpha: 0.65);
+  static const double glassBlurSigma = 0;
 
-  // Content-safe glass (higher opacity for text readability - WCAG)
-  static Color get glassSurfaceContent => Colors.white.withValues(alpha: 0.82);
-  static Color get glassBorderContent => Colors.white.withValues(alpha: 0.7);
-  static Color get glassInputBackground => Colors.white.withValues(alpha: 0.35);
-  static Color get glassOverlaySubtle => Colors.white.withValues(alpha: 0.12);
+  // Content-safe surface tokens
+  static Color get glassSurfaceContent => _cardLight;
+  static Color get glassBorderContent => const Color(0xFFDDE5EE);
+  static Color get glassInputBackground => _wellLight;
+  static Color get glassOverlaySubtle => surfaceColor.withValues(alpha: 0.5);
 
-  // Gradients.
-  //
-  // The bare constants carry the light-mode values. Prefer the `*Grad(context)`
-  // helpers below on any surface that can be dark — the light gradients are far
-  // too heavy against a near-black ground.
+  // Gradients — deep carbon obsidian & electric cyan precision.
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF0D9488), Color(0xFF0891B2)],
+    colors: [Color(0xFF0C5E75), Color(0xFF0E7490)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient successGradient = LinearGradient(
-    colors: [Color(0xFF15803D), Color(0xFF16A34A)],
+    colors: [Color(0xFF04684B), Color(0xFF047857)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient dangerGradient = LinearGradient(
-    colors: [Color(0xFFB91C1C), Color(0xFFDC2626)],
+    colors: [Color(0xFF991B1B), Color(0xFFB91C1C)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient indigoGradient = LinearGradient(
-    colors: [Color(0xFF0D9488), Color(0xFF2DD4BF)],
+    colors: [Color(0xFF3730A3), Color(0xFF4338CA)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient warmGradient = LinearGradient(
-    colors: [Color(0xFFEA580C), Color(0xFFF97316)],
+    colors: [Color(0xFF0C5E75), Color(0xFF0284C7)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient warningGradient = LinearGradient(
-    colors: [Color(0xFFD97706), Color(0xFFFBBF24)],
+    colors: [Color(0xFF92400E), Color(0xFFB45309)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF0891B2)],
+    colors: [Color(0xFF0F172A), Color(0xFF0C5E75), Color(0xFF0E7490)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient scaffoldGradient = LinearGradient(
-    colors: [Color(0xFFFAFAFA), Color(0xFFF6F6F7), Color(0xFFFFFFFF)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
+    colors: [Color(0xFFEEF2F6), Color(0xFFE9EEF3), Color(0xFFE3E9F0)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
   );
 
-  // Dark counterparts, dimmer and lower-contrast so a gradient panel reads as a
-  // surface rather than a light source.
+  // Dark counterparts — deep ocean-carbon tones so white ink stays strong.
   static const LinearGradient _primaryGradientDark = LinearGradient(
-    colors: [Color(0xFF115E59), Color(0xFF155E75)],
+    colors: [Color(0xFF0B4A5E), Color(0xFF0E7490)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient _heroGradientDark = LinearGradient(
-    colors: [Color(0xFF134E4A), Color(0xFF115E59), Color(0xFF155E75)],
+    colors: [Color(0xFF0B121B), Color(0xFF0E3B4C), Color(0xFF0E7490)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient _successGradientDark = LinearGradient(
-    colors: [Color(0xFF14532D), Color(0xFF166534)],
+    colors: [Color(0xFF064E3B), Color(0xFF047857)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -409,97 +468,102 @@ class AppTheme {
   static LinearGradient warningGrad(BuildContext context) =>
       isDark(context) ? _warningGradientDark : warningGradient;
 
-  // Shadow helpers (neutral, no color tint)
+  // Shadow helpers — crisp cool slate lift, never muddy halos.
   static List<BoxShadow> get cardShadow => const [
-    BoxShadow(color: Color(0x0A000000), blurRadius: 10, offset: Offset(0, 3)),
-    BoxShadow(color: Color(0x08000000), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0xCCFFFFFF), blurRadius: 8, offset: Offset(-2, -2)),
+    BoxShadow(color: Color(0x140F172A), blurRadius: 10, offset: Offset(0, 4)),
+    BoxShadow(color: Color(0x0A0F172A), blurRadius: 2, offset: Offset(0, 1)),
   ];
 
-  static List<BoxShadow> get softShadow => [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: 0.04),
-      blurRadius: 12,
-      offset: const Offset(0, 2),
-    ),
-    BoxShadow(
-      color: Colors.black.withValues(alpha: 0.07),
-      blurRadius: 24,
-      offset: const Offset(0, 8),
-    ),
+  static List<BoxShadow> get softShadow => const [
+    BoxShadow(color: Color(0xD9FFFFFF), blurRadius: 12, offset: Offset(-4, -4)),
+    BoxShadow(color: Color(0x1A0F172A), blurRadius: 18, offset: Offset(0, 8)),
   ];
 
   static List<BoxShadow> coloredShadow(Color color) => [
     BoxShadow(
       color: color.withValues(alpha: 0.28),
-      blurRadius: 18,
+      blurRadius: 16,
       offset: const Offset(0, 6),
+    ),
+    BoxShadow(
+      color: color.withValues(alpha: 0.10),
+      blurRadius: 4,
+      offset: const Offset(0, 1),
     ),
   ];
 
-  // Decoration helpers (rounded corners 16px)
+  // Decoration helpers (rounded machined porcelain/slate cards)
   static BoxDecoration get cardDecoration => BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(16),
+    color: surfaceColor,
+    borderRadius: BorderRadius.circular(radiusLG),
     boxShadow: cardShadow,
   );
 
   static BoxDecoration cardDeco(BuildContext context) => BoxDecoration(
     color: card(context),
-    borderRadius: BorderRadius.circular(16),
-    border: Border.all(color: dividerC(context)),
+    borderRadius: BorderRadius.circular(radiusLG),
+    boxShadow: shadowFor(context, level: 1),
+    border: isDark(context)
+        ? Border.all(color: Colors.white.withValues(alpha: 0.06))
+        : null,
   );
 
   static BoxDecoration get elevatedCardDecoration => BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(16),
+    color: surfaceColor,
+    borderRadius: BorderRadius.circular(radiusLG),
     boxShadow: softShadow,
   );
 
   static BoxDecoration elevatedCardDeco(BuildContext context) => BoxDecoration(
     color: card(context),
-    borderRadius: BorderRadius.circular(16),
-    boxShadow: isDark(context) ? [] : softShadow,
-    border: isDark(context) ? Border.all(color: dividerC(context)) : null,
+    borderRadius: BorderRadius.circular(radiusLG),
+    boxShadow: shadowFor(context, level: 2),
+    border: isDark(context)
+        ? Border.all(color: Colors.white.withValues(alpha: 0.06))
+        : null,
   );
 
   static BoxDecoration glassDecoration({
-    double borderRadius = 16,
+    double borderRadius = 20,
     Border? border,
   }) => BoxDecoration(
-    color: glassOverlay,
+    color: surfaceColor,
     borderRadius: BorderRadius.circular(borderRadius),
     border: border ?? Border.all(color: glassBorderLight, width: 1),
+    boxShadow: cardShadow,
   );
 
   static BoxDecoration glassDeco(
     BuildContext context, {
-    double borderRadius = 16,
+    double borderRadius = 20,
     Border? border,
   }) => BoxDecoration(
-    color: isDark(context)
-        ? Colors.white.withValues(alpha: 0.04)
-        : glassOverlay,
+    color: surface(context),
     borderRadius: BorderRadius.circular(borderRadius),
     border: border ?? Border.all(color: glassBorder(context), width: 1),
+    boxShadow: shadowFor(context, level: 1),
   );
 
   static BoxDecoration glassContentDecoration({
-    double borderRadius = 16,
+    double borderRadius = 20,
     Border? border,
   }) => BoxDecoration(
-    color: glassSurfaceContent,
+    color: surfaceColor,
     borderRadius: BorderRadius.circular(borderRadius),
     border: border ?? Border.all(color: glassBorderContent, width: 1),
+    boxShadow: cardShadow,
   );
 
   static BoxDecoration glassContentDeco(
     BuildContext context, {
-    double borderRadius = 16,
+    double borderRadius = 20,
     Border? border,
   }) => BoxDecoration(
     color: glassContent(context),
     borderRadius: BorderRadius.circular(borderRadius),
     border: border ?? Border.all(color: glassBorderCont(context), width: 1),
+    boxShadow: shadowFor(context, level: 1),
   );
 
   static Color getStockColor(int quantity, {int threshold = 10}) {
@@ -593,19 +657,19 @@ class AppTheme {
       splashFactory: InkSparkle.splashFactory,
 
       appBarTheme: AppBarTheme(
-        backgroundColor: surfaceColor,
+        backgroundColor: backgroundColor,
         foregroundColor: textPrimary,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
+        scrolledUnderElevation: 0,
         centerTitle: false,
         surfaceTintColor: Colors.transparent,
-        shadowColor: Colors.black.withValues(alpha: 0.08),
+        shadowColor: Colors.transparent,
         titleTextStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: textPrimary,
-          letterSpacing: -0.3,
+          letterSpacing: -0.4,
         ),
         iconTheme: const IconThemeData(color: textPrimary, size: 22),
       ),
@@ -664,14 +728,14 @@ class AppTheme {
 
       tooltipTheme: TooltipThemeData(
         waitDuration: const Duration(milliseconds: 500),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFF27272A),
-          borderRadius: BorderRadius.circular(radiusXS),
+          color: textPrimary,
+          borderRadius: BorderRadius.circular(radiusSM),
         ),
         textStyle: const TextStyle(
           fontFamily: _fontFamily,
-          color: Color(0xFFFAFAFA),
+          color: surfaceColor,
           fontSize: 12,
           fontWeight: FontWeight.w500,
         ),
@@ -705,40 +769,56 @@ class AppTheme {
       ),
 
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? Colors.white
-              : textTertiary,
-        ),
-        trackColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return textMuted;
+          return Colors.white;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return dividerColor;
+          return states.contains(WidgetState.selected)
               ? primaryColor
-              : dividerColor,
-        ),
-        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+              : _wellLight;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.transparent;
+          return states.contains(WidgetState.disabled)
+              ? dividerColor
+              : textMuted;
+        }),
       ),
 
       checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return states.contains(WidgetState.selected)
+                ? dividerStrong
+                : Colors.transparent;
+          }
+          return states.contains(WidgetState.selected)
               ? primaryColor
-              : Colors.transparent,
+              : Colors.transparent;
+        }),
+        checkColor: WidgetStateProperty.all(Colors.white),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? dividerStrong
+                : textMuted,
+            width: 1.5,
+          ),
         ),
-        checkColor: WidgetStateProperty.all(
-          Colors.white,
-        ),
-        side: BorderSide(color: dividerColor, width: 1.5),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(5),
         ),
       ),
 
       radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return dividerStrong;
+          return states.contains(WidgetState.selected)
               ? primaryColor
-              : textTertiary,
-        ),
+              : textMuted;
+        }),
       ),
 
       tabBarTheme: TabBarThemeData(
@@ -781,12 +861,12 @@ class AppTheme {
       ),
 
       popupMenuTheme: PopupMenuThemeData(
-        color: Colors.white,
+        color: _cardLight,
         surfaceTintColor: Colors.transparent,
-        elevation: 8,
+        elevation: 6,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMD),
-          side: BorderSide(color: dividerColor),
+          side: const BorderSide(color: dividerColor),
         ),
         textStyle: TextStyle(fontFamily: _fontFamily, fontSize: 14, color: textPrimary),
       ),
@@ -803,7 +883,7 @@ class AppTheme {
       badgeTheme: BadgeThemeData(
         backgroundColor: dangerColor,
         textColor: Colors.white,
-        textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 10, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 11, fontWeight: FontWeight.w700),
       ),
 
       navigationRailTheme: NavigationRailThemeData(
@@ -836,28 +916,29 @@ class AppTheme {
           minimumSize: const Size(double.infinity, 52),
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(radiusMD),
           ),
           elevation: 0,
           textStyle: const TextStyle(
             fontFamily: _fontFamily,
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
+            letterSpacing: 0.2,
           ),
         ),
       ),
 
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: primaryColor,
-          minimumSize: const Size(double.infinity, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          foregroundColor: textPrimary,
+          backgroundColor: _cardLight,
+          minimumSize: const Size(double.infinity, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(radiusMD),
           ),
-          side: const BorderSide(color: primaryColor, width: 1.5),
-          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 16, fontWeight: FontWeight.w600),
+          side: const BorderSide(color: dividerStrong, width: 1.2),
+          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
 
@@ -866,36 +947,40 @@ class AppTheme {
         fillColor: inputFillColor,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 20,
-          vertical: 18,
+          vertical: 17,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(radiusMD),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: inputBorderColor, width: 1),
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: dividerColor, width: 1),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: dividerColor, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: primaryColor, width: 2),
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: primaryColor, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: dangerColor),
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: dangerColor, width: 1.2),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: dangerColor, width: 2),
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: dangerColor, width: 1.8),
         ),
-        labelStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 15, color: textTertiary),
-        hintStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14, color: textMuted),
+        labelStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14.5, color: textTertiary),
+        hintStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14, color: textTertiary),
         prefixIconColor: textTertiary,
       ),
 
       cardTheme: CardThemeData(
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLG)),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         color: surfaceColor,
         surfaceTintColor: Colors.transparent,
@@ -905,11 +990,11 @@ class AppTheme {
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLG)),
       ),
 
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: surfaceColor,
         selectedItemColor: primaryColor,
         unselectedItemColor: textTertiary,
         selectedLabelStyle: TextStyle(
@@ -929,23 +1014,33 @@ class AppTheme {
       ),
 
       dialogTheme: DialogThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: _cardLight,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXL)),
         titleTextStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 20,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: textPrimary,
         ),
       ),
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: textPrimary,
+        contentTextStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          color: surfaceColor,
+          fontSize: 14,
+        ),
+        actionTextColor: _primaryDarkMode,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMD)),
       ),
 
       chipTheme: ChipThemeData(
-        backgroundColor: const Color(0xFFF0F4F8),
-        selectedColor: primaryColor,
+        backgroundColor: _wellLight,
+        selectedColor: primaryColor.withValues(alpha: 0.14),
+        checkmarkColor: primaryDark,
         labelStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 13,
@@ -955,12 +1050,12 @@ class AppTheme {
         secondaryLabelStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 12,
-          fontWeight: FontWeight.w400,
-          color: textTertiary,
+          fontWeight: FontWeight.w600,
+          color: primaryDark,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        side: const BorderSide(color: dividerStrong, width: 1),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusPill)),
+        side: const BorderSide(color: dividerColor, width: 1),
       ),
 
       dividerTheme: const DividerThemeData(
@@ -1007,8 +1102,8 @@ class AppTheme {
     const darkTextTer = _darkTextTer;
     const darkTextSecondary = _darkTextTer;
     const darkDivider = _darkDivider;
+    const darkDividerStrong = _darkDividerStrong;
     const darkInputFill = _darkInputFill;
-    const darkInputBorder = _darkDividerStrong;
     const darkHintText = _darkTextTer;
 
     return ThemeData(
@@ -1018,27 +1113,27 @@ class AppTheme {
         seedColor: primaryColor,
         brightness: Brightness.dark,
         primary: primaryLight,
-        secondary: accentColor,
+        secondary: _accentDarkMode,
         surface: darkSurface,
-        error: dangerColor,
+        error: _dangerDarkMode,
       ),
       scaffoldBackgroundColor: darkBg,
       splashFactory: InkSparkle.splashFactory,
 
       appBarTheme: AppBarTheme(
-        backgroundColor: darkSurface,
+        backgroundColor: darkBg,
         foregroundColor: darkText,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
+        scrolledUnderElevation: 0,
         centerTitle: false,
         surfaceTintColor: Colors.transparent,
-        shadowColor: Colors.black.withValues(alpha: 0.3),
+        shadowColor: Colors.transparent,
         titleTextStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: darkText,
-          letterSpacing: -0.3,
+          letterSpacing: -0.4,
         ),
         iconTheme: const IconThemeData(color: darkText, size: 22),
       ),
@@ -1075,7 +1170,7 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: primaryLight,
-          foregroundColor: const Color(0xFF101214),
+          foregroundColor: darkBg,
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           shape: RoundedRectangleBorder(
@@ -1097,14 +1192,15 @@ class AppTheme {
 
       tooltipTheme: TooltipThemeData(
         waitDuration: const Duration(milliseconds: 500),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFF3F3F46),
-          borderRadius: BorderRadius.circular(radiusXS),
+          color: darkCard,
+          borderRadius: BorderRadius.circular(radiusSM),
+          border: Border.all(color: darkDividerStrong),
         ),
         textStyle: const TextStyle(
           fontFamily: _fontFamily,
-          color: Color(0xFFFAFAFA),
+          color: darkText,
           fontSize: 12,
           fontWeight: FontWeight.w500,
         ),
@@ -1137,40 +1233,56 @@ class AppTheme {
       ),
 
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? Colors.white
-              : darkTextTer,
-        ),
-        trackColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return darkTextTer;
+          return states.contains(WidgetState.selected) ? _darkBg : darkTextSec;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return darkDivider;
+          return states.contains(WidgetState.selected)
               ? primaryLight
-              : darkDivider,
-        ),
-        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+              : _darkWell;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.transparent;
+          return states.contains(WidgetState.disabled)
+              ? darkDivider
+              : darkDividerStrong;
+        }),
       ),
 
       checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return states.contains(WidgetState.selected)
+                ? darkDividerStrong
+                : Colors.transparent;
+          }
+          return states.contains(WidgetState.selected)
               ? primaryLight
-              : Colors.transparent,
+              : Colors.transparent;
+        }),
+        checkColor: WidgetStateProperty.all(darkBg),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? darkDivider
+                : darkTextTer,
+            width: 1.5,
+          ),
         ),
-        checkColor: WidgetStateProperty.all(
-          const Color(0xFF101214),
-        ),
-        side: BorderSide(color: darkDivider, width: 1.5),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(5),
         ),
       ),
 
       radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return darkDividerStrong;
+          return states.contains(WidgetState.selected)
               ? primaryLight
-              : darkTextTer,
-        ),
+              : darkTextTer;
+        }),
       ),
 
       tabBarTheme: TabBarThemeData(
@@ -1204,7 +1316,7 @@ class AppTheme {
           selectedBackgroundColor: primaryLight.withValues(alpha: 0.14),
           selectedForegroundColor: primaryLight,
           foregroundColor: darkTextTer,
-          side: BorderSide(color: darkDivider),
+          side: BorderSide(color: darkDividerStrong),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSM),
           ),
@@ -1218,7 +1330,7 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMD),
-          side: BorderSide(color: darkDivider),
+          side: BorderSide(color: darkDividerStrong),
         ),
         textStyle: TextStyle(fontFamily: _fontFamily, fontSize: 14, color: darkText),
       ),
@@ -1233,9 +1345,9 @@ class AppTheme {
       ),
 
       badgeTheme: BadgeThemeData(
-        backgroundColor: const Color(0xFFF87171),
-        textColor: const Color(0xFF101214),
-        textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 10, fontWeight: FontWeight.w700),
+        backgroundColor: _dangerDarkMode,
+        textColor: darkBg,
+        textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 11, fontWeight: FontWeight.w700),
       ),
 
       navigationRailTheme: NavigationRailThemeData(
@@ -1264,34 +1376,33 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primaryLight,
-          // Dark ink, like the dark FilledButton: white on #2DD4BF is about
-          // 1.9:1, unreadable for every primary button and ShimmerButton.
-          foregroundColor: _darkBg,
+          foregroundColor: darkBg,
           minimumSize: const Size(double.infinity, 52),
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(radiusMD),
           ),
           elevation: 0,
           textStyle: const TextStyle(
             fontFamily: _fontFamily,
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
+            letterSpacing: 0.2,
           ),
         ),
       ),
 
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: primaryLight,
-          minimumSize: const Size(double.infinity, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          foregroundColor: darkText,
+          backgroundColor: darkCard,
+          minimumSize: const Size(double.infinity, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(radiusMD),
           ),
-          side: const BorderSide(color: primaryLight, width: 1.5),
-          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 16, fontWeight: FontWeight.w600),
+          side: const BorderSide(color: darkDividerStrong, width: 1.2),
+          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
 
@@ -1300,36 +1411,40 @@ class AppTheme {
         fillColor: darkInputFill,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 20,
-          vertical: 18,
+          vertical: 17,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(radiusMD),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: darkInputBorder, width: 1),
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: darkDividerStrong, width: 1),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: darkDivider, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: primaryLight, width: 2),
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: primaryLight, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: dangerColor),
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: _dangerDarkMode, width: 1.2),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: dangerColor, width: 2),
+          borderRadius: BorderRadius.circular(radiusMD),
+          borderSide: const BorderSide(color: _dangerDarkMode, width: 1.8),
         ),
-        labelStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 15, color: darkTextSecondary),
+        labelStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14.5, color: darkTextSecondary),
         hintStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14, color: darkHintText),
         prefixIconColor: darkTextSecondary,
       ),
 
       cardTheme: CardThemeData(
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLG)),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         color: darkCard,
         surfaceTintColor: Colors.transparent,
@@ -1337,9 +1452,9 @@ class AppTheme {
 
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: primaryLight,
-        foregroundColor: _darkBg,
+        foregroundColor: darkBg,
         elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLG)),
       ),
 
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -1363,24 +1478,39 @@ class AppTheme {
       ),
 
       dialogTheme: DialogThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusXL),
+          side: const BorderSide(color: darkDividerStrong),
+        ),
         backgroundColor: darkCard,
+        surfaceTintColor: Colors.transparent,
         titleTextStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 20,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: darkText,
         ),
       ),
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: darkCard,
+        contentTextStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          color: darkText,
+          fontSize: 14,
+        ),
+        actionTextColor: primaryLight,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusMD),
+          side: const BorderSide(color: darkDividerStrong),
+        ),
       ),
 
       chipTheme: ChipThemeData(
-        backgroundColor: darkCard,
-        selectedColor: primaryLight.withValues(alpha: 0.28),
+        backgroundColor: _darkWell,
+        selectedColor: primaryLight.withValues(alpha: 0.24),
+        checkmarkColor: primaryLight,
         labelStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 13,
@@ -1389,13 +1519,13 @@ class AppTheme {
         ),
         secondaryLabelStyle: const TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 12,
-          fontWeight: FontWeight.w400,
-          color: darkTextSecondary,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: primaryLight,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        side: const BorderSide(color: darkDivider, width: 1),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusPill)),
+        side: const BorderSide(color: darkDividerStrong, width: 1),
       ),
 
       dividerTheme: const DividerThemeData(

@@ -2,7 +2,7 @@
 set -e
 
 PROJECT_ID="stockmanagement-27af8"
-cd /Users/himanshudixit/Developer/Products/stock_management
+cd "$(dirname "$0")"
 
 echo "=== 3. Building Flutter Web App ==="
 # `flutter build web` never prunes: deferred-import chunks from earlier builds
@@ -24,11 +24,6 @@ node seo/build.mjs
 
 echo "=== 4. Deploying Firebase Hosting ==="
 firebase deploy --only hosting --project $PROJECT_ID || npx --yes firebase-tools deploy --only hosting --project $PROJECT_ID
-
-echo "=== 5. Committing and Pushing to Git ==="
-git add .
-git commit -m "Enhance RAG backend pipeline and Flutter UI" || echo "No changes to commit"
-git push
 
 echo "=== Deployment Complete ==="
 echo

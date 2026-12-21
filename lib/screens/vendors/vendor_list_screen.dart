@@ -248,8 +248,6 @@ class _VendorListScreenState extends State<VendorListScreen> {
                           Navigator.pop(ctx);
                         },
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.primaryColor,
-                          foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -482,8 +480,6 @@ class _VendorListScreenState extends State<VendorListScreen> {
               tooltip: 'Add Vendor',
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add Vendor'),
-              backgroundColor: AppTheme.primaryColor,
-              foregroundColor: AppTheme.surface(context),
             ),
           ],
         ],

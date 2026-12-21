@@ -3685,6 +3685,24 @@ class DatabaseService {
     });
   }
 
+  /// Allocates the next number from a named counter key in `billingSequences/default`.
+  Future<String> getNextTypedDocumentNumber(String counterKey, String prefix) async {
+    final seqRef = _billingSequencesDoc;
+    return _firestore.runTransaction((txn) async {
+      final seqSnap = await txn.get(seqRef);
+      var next = 1;
+      if (seqSnap.exists && seqSnap.data() != null) {
+        next = (seqSnap.data()![counterKey] as num?)?.toInt() ?? 1;
+      }
+      final formatted = BillingSettings.documentNumber(prefix, next);
+      txn.set(seqRef, {
+        counterKey: next + 1,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return formatted;
+    });
+  }
+
   /// Issues a credit note against [sourceInvoiceId] and reduces that invoice's
   /// outstanding balance, in one transaction.
   ///

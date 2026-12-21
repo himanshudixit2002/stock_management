@@ -1,4 +1,3 @@
-// ignore_for_file: use_build_context_synchronously
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -25,8 +24,7 @@ class StockTakeCountScreen extends StatefulWidget {
   State<StockTakeCountScreen> createState() => _StockTakeCountScreenState();
 }
 
-class _StockTakeCountScreenState extends State<StockTakeCountScreen>
-    with SingleTickerProviderStateMixin {
+class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
   late List<StockTakeItem> _items;
   late List<TextEditingController> _controllers;
 
@@ -34,7 +32,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
   /// know the pack.
   late Map<String, ProductModel> _productsById;
   bool _isSubmitting = false;
-  late AnimationController _pulseController;
+  bool _isSaving = false;
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -50,15 +48,10 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
         text: item.countedQty > 0 ? item.countedQty.toString() : '',
       );
     }).toList();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
   }
 
   @override
   void dispose() {
-    _pulseController.dispose();
     _scrollController.dispose();
     for (final c in _controllers) {
       c.dispose();
@@ -105,35 +98,42 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
   }
 
   Future<void> _saveDraft() async {
-    final updatedItems = <StockTakeItem>[];
-    for (int i = 0; i < _items.length; i++) {
-      final counted = int.tryParse(_controllers[i].text) ?? 0;
-      updatedItems.add(
-        _items[i].copyWith(
-          countedQty: counted,
-          variance: counted - _items[i].expectedQty,
-        ),
+    if (_isSaving || _isSubmitting) return;
+    setState(() => _isSaving = true);
+    try {
+      final updatedItems = <StockTakeItem>[];
+      for (int i = 0; i < _items.length; i++) {
+        final counted = int.tryParse(_controllers[i].text) ?? 0;
+        updatedItems.add(
+          _items[i].copyWith(
+            countedQty: counted,
+            variance: counted - _items[i].expectedQty,
+          ),
+        );
+      }
+
+      final updated = widget.stockTake.copyWith(
+        items: updatedItems,
+        status: StockTakeStatus.inProgress,
       );
-    }
 
-    final updated = widget.stockTake.copyWith(
-      items: updatedItems,
-      status: StockTakeStatus.inProgress,
-    );
+      final success = await context.read<StockTakeProvider>().updateStockTake(
+        updated,
+      );
 
-    final success = await context.read<StockTakeProvider>().updateStockTake(
-      updated,
-    );
-
-    if (!context.mounted) return;
-    if (success) {
-      showSuccessSnackBar(context, 'Draft saved');
-    } else {
-      showErrorSnackBar(context, 'Failed to save draft');
+      if (!mounted) return;
+      if (success) {
+        showSuccessSnackBar(context, 'Draft saved');
+      } else {
+        showErrorSnackBar(context, 'Failed to save draft');
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting || _isSaving) return;
     final uncounted = _items.length - _countedItems;
     if (uncounted > 0) {
       final proceed = await showConfirmDialog(
@@ -147,45 +147,47 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
         iconColor: AppTheme.warningColor,
         confirmColor: AppTheme.primaryColor,
       );
-      if (!proceed) return;
+      if (!proceed || !mounted) return;
     }
 
     setState(() => _isSubmitting = true);
+    try {
+      final updatedItems = <StockTakeItem>[];
+      for (int i = 0; i < _items.length; i++) {
+        final counted = int.tryParse(_controllers[i].text) ?? 0;
+        updatedItems.add(
+          _items[i].copyWith(
+            countedQty: counted,
+            variance: counted - _items[i].expectedQty,
+          ),
+        );
+      }
 
-    final updatedItems = <StockTakeItem>[];
-    for (int i = 0; i < _items.length; i++) {
-      final counted = int.tryParse(_controllers[i].text) ?? 0;
-      updatedItems.add(
-        _items[i].copyWith(
-          countedQty: counted,
-          variance: counted - _items[i].expectedQty,
-        ),
+      final updated = widget.stockTake.copyWith(items: updatedItems);
+      final auth = context.read<AuthProvider>();
+      final user = auth.currentUser;
+
+      final success = await context.read<StockTakeProvider>().completeStockTake(
+        stockTake: updated,
+        userId: user?.uid ?? '',
+        userName: user?.name ?? '',
       );
-    }
 
-    final updated = widget.stockTake.copyWith(items: updatedItems);
-    final auth = context.read<AuthProvider>();
-    final user = auth.currentUser;
-
-    final success = await context.read<StockTakeProvider>().completeStockTake(
-      stockTake: updated,
-      userId: user?.uid ?? '',
-      userName: user?.name ?? '',
-    );
-
-    if (!context.mounted) return;
-    setState(() => _isSubmitting = false);
-    if (success) {
-      showSuccessOverlay(
-        context,
-        message: 'Stock take completed and adjustments recorded',
-      );
-    } else {
-      showErrorSnackBar(
-        context,
-        context.read<StockTakeProvider>().errorMessage ??
-            'Failed to complete stock take',
-      );
+      if (!mounted) return;
+      if (success) {
+        showSuccessOverlay(
+          context,
+          message: 'Stock take completed and adjustments recorded',
+        );
+      } else {
+        showErrorSnackBar(
+          context,
+          context.read<StockTakeProvider>().errorMessage ??
+              'Failed to complete stock take',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -322,35 +324,17 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
 
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: AnimatedBuilder(
-                            animation: _pulseController,
-                            builder: (context, child) {
-                              return AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                decoration: isNextUncounted
-                                    ? BoxDecoration(
-                                        borderRadius: BorderRadius.circular(14),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: AppTheme.primaryColor
-                                                .withValues(
-                                                  alpha:
-                                                      0.15 +
-                                                      (_pulseController.value *
-                                                          0.2),
-                                                ),
-                                            blurRadius:
-                                                12 +
-                                                (_pulseController.value * 8),
-                                            spreadRadius:
-                                                _pulseController.value * 2,
-                                          ),
-                                        ],
-                                      )
-                                    : null,
-                                child: child,
-                              );
-                            },
+                          child: Container(
+                            decoration: isNextUncounted
+                                ? BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: AppTheme.primary(context)
+                                          .withValues(alpha: 0.55),
+                                      width: 1.5,
+                                    ),
+                                  )
+                                : null,
                             child: GlassCard(
                               child: Padding(
                                 padding: const EdgeInsets.all(16),

@@ -26,7 +26,7 @@ class AppBarTitleRow extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, color: color, size: 20),
+        Icon(icon, color: AppTheme.adaptiveAccent(context, color), size: 20),
         const SizedBox(width: 8),
         if (subtitle == null)
           Flexible(

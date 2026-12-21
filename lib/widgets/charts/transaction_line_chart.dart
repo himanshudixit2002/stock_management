@@ -48,10 +48,22 @@ class TransactionLineChart extends StatelessWidget {
       return const ChartEmptyState(message: 'No transaction data available');
     }
 
-    final allKeys = dataByDay.keys.toList()..sort();
-    final keys = allKeys.length > days
-        ? allKeys.sublist(allKeys.length - days)
-        : allKeys;
+    final List<String> keys;
+    if (granularity == 'daily') {
+      // Build the contiguous calendar window ending today so quiet days plot
+      // as 0 instead of pulling sparse older dates across months into "7D".
+      final today = DateUtils.dateOnly(DateTime.now());
+      final fmt = DateFormat('yyyy-MM-dd');
+      keys = [
+        for (int offset = days - 1; offset >= 0; offset--)
+          fmt.format(today.subtract(Duration(days: offset))),
+      ];
+    } else {
+      final allKeys = dataByDay.keys.toList()..sort();
+      keys = allKeys.length > days
+          ? allKeys.sublist(allKeys.length - days)
+          : allKeys;
+    }
 
     final stockInSpots = <FlSpot>[];
     final stockOutSpots = <FlSpot>[];
@@ -60,7 +72,7 @@ class TransactionLineChart extends StatelessWidget {
     double maxY = 0;
 
     for (int i = 0; i < keys.length; i++) {
-      final day = dataByDay[keys[i]]!;
+      final day = dataByDay[keys[i]] ?? const <TransactionType, int>{};
       final inVal = (day[TransactionType.stockIn] ?? 0).toDouble();
       final outVal = (day[TransactionType.stockOut] ?? 0).toDouble();
       final dmgVal = (day[TransactionType.damage] ?? 0).toDouble();
@@ -105,13 +117,18 @@ class TransactionLineChart extends StatelessWidget {
                       sideTitles: SideTitles(
                         showTitles: true,
                         reservedSize: 40,
-                        getTitlesWidget: (value, meta) => Text(
-                          value.toInt().toString(),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
+                        getTitlesWidget: (value, meta) {
+                          if (value == meta.max) {
+                            return const SizedBox.shrink();
+                          }
+                          return Text(
+                            value.toInt().toString(),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.textSec(context),
+                            ),
+                          );
+                        },
                       ),
                     ),
                     bottomTitles: AxisTitles(
@@ -124,7 +141,12 @@ class TransactionLineChart extends StatelessWidget {
                           if (idx < 0 || idx >= keys.length) {
                             return const SizedBox.shrink();
                           }
-                          if (keys.length > 10 && idx % 2 != 0) {
+                          final step = keys.length > 7
+                              ? (keys.length / 6).ceil()
+                              : 1;
+                          if (step > 1 &&
+                              idx % step != 0 &&
+                              idx != keys.length - 1) {
                             return const SizedBox.shrink();
                           }
                           return Padding(
@@ -153,31 +175,37 @@ class TransactionLineChart extends StatelessWidget {
                   minY: 0,
                   maxY: maxY * 1.15,
                   lineBarsData: [
-                    _lineData(stockInSpots, AppTheme.successColor),
-                    _lineData(stockOutSpots, AppTheme.primaryColor),
-                    _lineData(damageSpots, AppTheme.dangerColor),
+                    _lineData(stockInSpots, AppTheme.success(context), AppTheme.card(context)),
+                    _lineData(stockOutSpots, AppTheme.primary(context), AppTheme.card(context)),
+                    _lineData(damageSpots, AppTheme.danger(context), AppTheme.card(context)),
                   ],
                   lineTouchData: LineTouchData(
-                    touchTooltipData: LineTouchTooltipData(
-                      getTooltipItems: (touchedSpots) {
-                        return touchedSpots.map((spot) {
-                          final colors = [
-                            AppTheme.successColor,
-                            AppTheme.primaryColor,
-                            AppTheme.dangerColor,
-                          ];
-                          final labels = ['In', 'Out', 'Dmg'];
-                          return LineTooltipItem(
-                            '${labels[spot.barIndex]}: ${spot.y.toInt()}',
-                            TextStyle(
-                              color: colors[spot.barIndex],
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          );
-                        }).toList();
-                      },
-                    ),
+                    touchTooltipData: () {
+                      final tooltipBg = AppTheme.card(context);
+                      final colors = [
+                        AppTheme.success(context),
+                        AppTheme.primaryText(context),
+                        AppTheme.danger(context),
+                      ];
+                      final border = AppTheme.dividerStrongC(context);
+                      return LineTouchTooltipData(
+                        getTooltipColor: (_) => tooltipBg,
+                        tooltipBorder: BorderSide(color: border),
+                        getTooltipItems: (touchedSpots) {
+                          return touchedSpots.map((spot) {
+                            final labels = ['In', 'Out', 'Dmg'];
+                            return LineTooltipItem(
+                              '${labels[spot.barIndex]}: ${spot.y.toInt()}',
+                              TextStyle(
+                                color: colors[spot.barIndex],
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            );
+                          }).toList();
+                        },
+                      );
+                    }(),
                   ),
                 ),
               ),
@@ -186,11 +214,11 @@ class TransactionLineChart extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _legend(context, AppTheme.successColor, 'Stock In'),
+                _legend(context, AppTheme.success(context), 'Stock In'),
                 const SizedBox(width: 16),
-                _legend(context, AppTheme.primaryColor, 'Stock Out'),
+                _legend(context, AppTheme.primary(context), 'Stock Out'),
                 const SizedBox(width: 16),
-                _legend(context, AppTheme.dangerColor, 'Damage'),
+                _legend(context, AppTheme.danger(context), 'Damage'),
               ],
             ),
           ],
@@ -200,7 +228,11 @@ class TransactionLineChart extends StatelessWidget {
     );
   }
 
-  LineChartBarData _lineData(List<FlSpot> spots, Color color) {
+  LineChartBarData _lineData(
+    List<FlSpot> spots,
+    Color color,
+    Color dotStroke,
+  ) {
     return LineChartBarData(
       spots: spots,
       isCurved: true,
@@ -213,7 +245,7 @@ class TransactionLineChart extends StatelessWidget {
           radius: 3,
           color: color,
           strokeWidth: 1.5,
-          strokeColor: Colors.white,
+          strokeColor: dotStroke,
         ),
       ),
       belowBarData: BarAreaData(

@@ -6,7 +6,6 @@ import '../config/permissions.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/favorites_provider.dart';
-import '../config/motion.dart';
 import '../config/routes.dart';
 import '../config/theme.dart';
 import 'animations.dart';
@@ -48,12 +47,7 @@ class ProductCard extends StatefulWidget {
 }
 
 class _ProductCardState extends State<ProductCard> {
-  double _scale = 1.0;
   Offset? _longPressPosition;
-
-  void _onTapDown(_) => setState(() => _scale = 0.97);
-  void _onTapUp(_) => setState(() => _scale = 1.0);
-  void _onTapCancel() => setState(() => _scale = 1.0);
 
   bool _can(String permission) =>
       context.read<AuthProvider>().currentUser?.hasPermission(permission) ??
@@ -152,7 +146,8 @@ class _ProductCardState extends State<ProductCard> {
   Widget build(BuildContext context) {
     final product = widget.product;
     final isGrid = widget.useGridPadding;
-    final stockColor = AppTheme.getStockColor(
+    final stockColor = AppTheme.stockColorFor(
+      context,
       product.quantity,
       threshold: product.lowStockThreshold,
     );
@@ -186,18 +181,26 @@ class _ProductCardState extends State<ProductCard> {
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 20),
         decoration: BoxDecoration(
-          color: AppTheme.successColor,
-          borderRadius: BorderRadius.circular(16),
+          color: AppTheme.success(context),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
         ),
-        child: const Row(
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Icon(Icons.add_circle_rounded, color: Colors.white, size: 24),
-            SizedBox(width: 8),
+            Icon(
+              Icons.add_circle_rounded,
+              color: AppTheme.isDark(context)
+                  ? AppTheme.bg(context)
+                  : Colors.white,
+              size: 24,
+            ),
+            const SizedBox(width: 8),
             Text(
               'Stock In',
               style: TextStyle(
-                color: Colors.white,
+                color: AppTheme.isDark(context)
+                    ? AppTheme.bg(context)
+                    : Colors.white,
                 fontWeight: FontWeight.w600,
                 fontSize: 16,
               ),
@@ -209,22 +212,30 @@ class _ProductCardState extends State<ProductCard> {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         decoration: BoxDecoration(
-          color: AppTheme.primaryColor,
-          borderRadius: BorderRadius.circular(16),
+          color: AppTheme.primary(context),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
         ),
-        child: const Row(
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
             Text(
               'Stock Out',
               style: TextStyle(
-                color: Colors.white,
+                color: AppTheme.isDark(context)
+                    ? AppTheme.bg(context)
+                    : Colors.white,
                 fontWeight: FontWeight.w600,
                 fontSize: 16,
               ),
             ),
-            SizedBox(width: 8),
-            Icon(Icons.remove_circle_rounded, color: Colors.white, size: 24),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.remove_circle_rounded,
+              color: AppTheme.isDark(context)
+                  ? AppTheme.bg(context)
+                  : Colors.white,
+              size: 24,
+            ),
           ],
         ),
       ),
@@ -242,44 +253,36 @@ class _ProductCardState extends State<ProductCard> {
             ? EdgeInsets.zero
             : const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         child: GestureDetector(
-          onTapDown: widget.onTap != null ? _onTapDown : null,
-          onTapUp: widget.onTap != null ? _onTapUp : null,
-          onTapCancel: widget.onTap != null ? _onTapCancel : null,
           onLongPressDown: widget.stockShortcuts
               ? (details) => _longPressPosition = details.globalPosition
               : null,
           onLongPress: widget.stockShortcuts ? _onLongPress : null,
-          child: AnimatedScale(
-            scale: _scale,
-            duration: kPressDuration,
-            curve: kPressCurve,
-            child: GlassCard(
-              onTap: widget.onTap,
-              borderRadius: 16,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isGrid ? 8 : 10,
-                        vertical: isGrid ? 6 : 8,
-                      ),
-                      child: isGrid
-                          ? _buildGridContent(product, stockColor, stockLabel)
-                          : _buildListContent(product, stockColor, stockLabel),
+          child: GlassCard(
+            onTap: widget.onTap,
+            borderRadius: AppTheme.radiusLG,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isGrid ? 8 : 10,
+                      vertical: isGrid ? 6 : 8,
+                    ),
+                    child: isGrid
+                        ? _buildGridContent(product, stockColor, stockLabel)
+                        : _buildListContent(product, stockColor, stockLabel),
+                  ),
+                ),
+                if (widget.onTap != null)
+                  Padding(
+                    padding: EdgeInsets.only(right: isGrid ? 6 : 8),
+                    child: Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: AppTheme.iconMute(context),
+                      size: isGrid ? 12 : 16,
                     ),
                   ),
-                  if (widget.onTap != null)
-                    Padding(
-                      padding: EdgeInsets.only(right: isGrid ? 6 : 8),
-                      child: Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        color: AppTheme.iconMute(context),
-                        size: isGrid ? 12 : 16,
-                      ),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
         ),
@@ -347,6 +350,7 @@ class _ProductCardState extends State<ProductCard> {
                       color: stockColor,
                       fontWeight: FontWeight.w700,
                       fontSize: 12,
+                      fontFeatures: AppTheme.tabular,
                     ),
                   ),
                 ),
@@ -414,15 +418,6 @@ class _ProductCardState extends State<ProductCard> {
               ),
             ),
             const SizedBox(width: 6),
-            Container(
-              width: 6,
-              height: 6,
-              margin: const EdgeInsets.only(right: 4),
-              decoration: BoxDecoration(
-                color: stockColor,
-                shape: BoxShape.circle,
-              ),
-            ),
             Hero(
               tag: 'product_qty_${product.id}',
               child: Material(
@@ -436,13 +431,12 @@ class _ProductCardState extends State<ProductCard> {
         Row(
           children: [
             if (product.categoryName.isNotEmpty) ...[
-              _dot(),
               Icon(
                 Icons.category_outlined,
                 size: 11,
                 color: AppTheme.textTer(context),
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 3),
               Flexible(
                 child: Text(
                   product.categoryName,
@@ -456,7 +450,7 @@ class _ProductCardState extends State<ProductCard> {
               ),
             ],
             if (product.company.isNotEmpty || product.size.isNotEmpty) ...[
-              _dot(),
+              if (product.categoryName.isNotEmpty) _dot(),
               Flexible(
                 child: Text(
                   [
@@ -482,10 +476,11 @@ class _ProductCardState extends State<ProductCard> {
                 TextSpan(
                   text:
                       Money.of(context, product.sellingPrice),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.successColor,
+                    color: AppTheme.success(context),
+                    fontFeatures: AppTheme.tabular,
                   ),
                 ),
               );
@@ -509,10 +504,10 @@ class _ProductCardState extends State<ProductCard> {
                 parts.add(
                   TextSpan(
                     text: vendorName,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: AppTheme.indigoColor,
+                      color: AppTheme.indigo(context),
                     ),
                   ),
                 );
@@ -532,10 +527,10 @@ class _ProductCardState extends State<ProductCard> {
         if (product.locationQuantities.isNotEmpty) ...[
           const SizedBox(height: 4),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: AppTheme.inputFill(context),
-              borderRadius: BorderRadius.circular(6),
+              color: AppTheme.well(context),
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -573,16 +568,16 @@ class _ProductCardState extends State<ProductCard> {
                 _MiniActionButton(
                   icon: Icons.add_rounded,
                   label: 'In',
-                  color: AppTheme.successColor,
+                  color: AppTheme.success(context),
                   onTap: widget.onStockIn!,
                 ),
               if (widget.onStockIn != null && widget.onStockOut != null)
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
               if (widget.onStockOut != null)
                 _MiniActionButton(
                   icon: Icons.remove_rounded,
                   label: 'Out',
-                  color: AppTheme.dangerColor,
+                  color: AppTheme.danger(context),
                   onTap: widget.onStockOut!,
                 ),
             ],
@@ -624,22 +619,25 @@ class _MiniActionButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               Icon(icon, size: 14, color: color),
               const SizedBox(width: 3),
               Text(
                 label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: color,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

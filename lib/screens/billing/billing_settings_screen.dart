@@ -13,6 +13,7 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
+import '../../utils/gst_helpers.dart';
 
 class BillingSettingsScreen extends StatefulWidget {
   const BillingSettingsScreen({super.key, this.focusId});
@@ -41,10 +42,25 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
   late TextEditingController _nextNumCtrl;
   late TextEditingController _purchasePrefixCtrl;
   late TextEditingController _nextPurchaseNumCtrl;
+  late TextEditingController _challanPrefixCtrl;
+  late TextEditingController _nextChallanNumCtrl;
+  late TextEditingController _proformaPrefixCtrl;
+  late TextEditingController _nextProformaNumCtrl;
+  late TextEditingController _debitNotePrefixCtrl;
+  late TextEditingController _nextDebitNoteNumCtrl;
   late TextEditingController _footerCtrl;
   late TextEditingController _currencyCtrl;
+  late TextEditingController _baseCurrencyCodeCtrl;
   late TextEditingController _defaultNotesCtrl;
+  late TextEditingController _upiIdCtrl;
+  late TextEditingController _bankNameCtrl;
+  late TextEditingController _bankAccountHolderCtrl;
+  late TextEditingController _bankAccountNumberCtrl;
+  late TextEditingController _bankIfscCtrl;
+  late TextEditingController _signatoryLabelCtrl;
+  late String _businessState;
   late bool _taxInclusive;
+  late bool _enableRoundOff;
   late int _paymentTermDays;
   late bool _enableTax;
   late bool _enableDiscounts;
@@ -68,10 +84,25 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     _nextNumCtrl = TextEditingController();
     _purchasePrefixCtrl = TextEditingController();
     _nextPurchaseNumCtrl = TextEditingController();
+    _challanPrefixCtrl = TextEditingController();
+    _nextChallanNumCtrl = TextEditingController();
+    _proformaPrefixCtrl = TextEditingController();
+    _nextProformaNumCtrl = TextEditingController();
+    _debitNotePrefixCtrl = TextEditingController();
+    _nextDebitNoteNumCtrl = TextEditingController();
     _footerCtrl = TextEditingController();
     _currencyCtrl = TextEditingController();
+    _baseCurrencyCodeCtrl = TextEditingController();
     _defaultNotesCtrl = TextEditingController();
+    _upiIdCtrl = TextEditingController();
+    _bankNameCtrl = TextEditingController();
+    _bankAccountHolderCtrl = TextEditingController();
+    _bankAccountNumberCtrl = TextEditingController();
+    _bankIfscCtrl = TextEditingController();
+    _signatoryLabelCtrl = TextEditingController();
+    _businessState = '';
     _taxInclusive = false;
+    _enableRoundOff = false;
     _paymentTermDays = 0;
     _enableTax = true;
     _enableDiscounts = true;
@@ -97,10 +128,25 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     _nextNumCtrl.text = bs.nextInvoiceNumber.toString();
     _purchasePrefixCtrl.text = bs.purchasePrefix;
     _nextPurchaseNumCtrl.text = bs.nextPurchaseNumber.toString();
+    _challanPrefixCtrl.text = bs.challanPrefix;
+    _nextChallanNumCtrl.text = bs.nextChallanNumber.toString();
+    _proformaPrefixCtrl.text = bs.proformaPrefix;
+    _nextProformaNumCtrl.text = bs.nextProformaNumber.toString();
+    _debitNotePrefixCtrl.text = bs.debitNotePrefix;
+    _nextDebitNoteNumCtrl.text = bs.nextDebitNoteNumber.toString();
     _footerCtrl.text = bs.invoiceFooter;
     _currencyCtrl.text = bs.currencySymbol;
+    _baseCurrencyCodeCtrl.text = bs.baseCurrencyCode;
     _defaultNotesCtrl.text = bs.defaultNotes;
+    _upiIdCtrl.text = bs.upiId;
+    _bankNameCtrl.text = bs.bankName;
+    _bankAccountHolderCtrl.text = bs.bankAccountHolder;
+    _bankAccountNumberCtrl.text = bs.bankAccountNumber;
+    _bankIfscCtrl.text = bs.bankIfsc;
+    _signatoryLabelCtrl.text = bs.signatoryLabel;
+    _businessState = GstHelpers.stateCodeOf(bs.businessState);
     _taxInclusive = bs.taxInclusive;
+    _enableRoundOff = bs.enableRoundOff;
     _paymentTermDays = bs.defaultPaymentTermDays;
     _enableTax = bs.enableTax;
     _enableDiscounts = bs.enableDiscounts;
@@ -113,21 +159,21 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
 
   Future<void> _save() async {
     setState(() => _isSaving = true);
+    final current = context.read<BillingSettingsProvider>().settings;
     final updated = BillingSettings(
-      billingEnabled: context
-          .read<BillingSettingsProvider>()
-          .settings
-          .billingEnabled,
+      billingEnabled: current.billingEnabled,
       businessName: _businessNameCtrl.text.trim(),
       businessAddress: _businessAddressCtrl.text.trim(),
       businessPhone: _businessPhoneCtrl.text.trim(),
       businessEmail: _businessEmailCtrl.text.trim(),
-      taxId: _taxIdCtrl.text.trim(),
+      taxId: _taxIdCtrl.text.trim().toUpperCase(),
+      businessState: _businessState,
       taxLabel: _taxLabelCtrl.text.trim().isEmpty
           ? 'GST'
           : _taxLabelCtrl.text.trim(),
       defaultTaxRate: double.tryParse(_taxRateCtrl.text) ?? 0,
       taxInclusive: _taxInclusive,
+      enableRoundOff: _enableRoundOff,
       invoicePrefix: _prefixCtrl.text.trim().isEmpty
           ? 'INV'
           : _prefixCtrl.text.trim(),
@@ -135,6 +181,9 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
       defaultPaymentTermDays: _paymentTermDays,
       invoiceFooter: _footerCtrl.text.trim(),
       currencySymbol: Money.symbolOrFallback(_currencyCtrl.text),
+      baseCurrencyCode: _baseCurrencyCodeCtrl.text.trim().isEmpty
+          ? 'INR'
+          : _baseCurrencyCodeCtrl.text.trim().toUpperCase(),
       enableTax: _enableTax,
       enableDiscounts: _enableDiscounts,
       enablePaymentTracking: _enablePaymentTracking,
@@ -142,7 +191,28 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
           ? 'BILL'
           : _purchasePrefixCtrl.text.trim(),
       nextPurchaseNumber: int.tryParse(_nextPurchaseNumCtrl.text) ?? 1,
+      challanPrefix: _challanPrefixCtrl.text.trim().isEmpty
+          ? 'DC'
+          : _challanPrefixCtrl.text.trim(),
+      nextChallanNumber: int.tryParse(_nextChallanNumCtrl.text) ?? 1,
+      proformaPrefix: _proformaPrefixCtrl.text.trim().isEmpty
+          ? 'PI'
+          : _proformaPrefixCtrl.text.trim(),
+      nextProformaNumber: int.tryParse(_nextProformaNumCtrl.text) ?? 1,
+      debitNotePrefix: _debitNotePrefixCtrl.text.trim().isEmpty
+          ? 'DN'
+          : _debitNotePrefixCtrl.text.trim(),
+      nextDebitNoteNumber: int.tryParse(_nextDebitNoteNumCtrl.text) ?? 1,
       defaultNotes: _defaultNotesCtrl.text.trim(),
+      upiId: _upiIdCtrl.text.trim(),
+      bankName: _bankNameCtrl.text.trim(),
+      bankAccountHolder: _bankAccountHolderCtrl.text.trim(),
+      bankAccountNumber: _bankAccountNumberCtrl.text.trim(),
+      bankIfsc: _bankIfscCtrl.text.trim().toUpperCase(),
+      signatoryLabel: _signatoryLabelCtrl.text.trim().isEmpty
+          ? 'Authorized Signatory'
+          : _signatoryLabelCtrl.text.trim(),
+      accountOpeningBalances: current.accountOpeningBalances,
       autoCreateSalesOrderForStandaloneSales: _autoCreateSoForStandaloneSales,
       autoCreatePurchaseOrderForStandaloneBills:
           _autoCreatePoForStandaloneBills,
@@ -172,9 +242,22 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     _nextNumCtrl.dispose();
     _purchasePrefixCtrl.dispose();
     _nextPurchaseNumCtrl.dispose();
+    _challanPrefixCtrl.dispose();
+    _nextChallanNumCtrl.dispose();
+    _proformaPrefixCtrl.dispose();
+    _nextProformaNumCtrl.dispose();
+    _debitNotePrefixCtrl.dispose();
+    _nextDebitNoteNumCtrl.dispose();
     _footerCtrl.dispose();
     _currencyCtrl.dispose();
+    _baseCurrencyCodeCtrl.dispose();
     _defaultNotesCtrl.dispose();
+    _upiIdCtrl.dispose();
+    _bankNameCtrl.dispose();
+    _bankAccountHolderCtrl.dispose();
+    _bankAccountNumberCtrl.dispose();
+    _bankIfscCtrl.dispose();
+    _signatoryLabelCtrl.dispose();
     super.dispose();
   }
 
@@ -279,6 +362,38 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         ],
                       ),
                       _field(_taxIdCtrl, 'Tax ID / GSTIN', Icons.badge_rounded),
+                      DropdownButtonFormField<String>(
+                        initialValue:
+                            GstHelpers.stateCodes.containsKey(_businessState)
+                            ? _businessState
+                            : '',
+                        decoration: InputDecoration(
+                          labelText: 'Business State (for CGST/SGST vs IGST)',
+                          prefixIcon: const Icon(Icons.map_rounded, size: 18),
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('Infer from GSTIN / Not set'),
+                          ),
+                          for (final entry in GstHelpers.stateCodes.entries)
+                            DropdownMenuItem(
+                              value: entry.key,
+                              child: Text('${entry.key} - ${entry.value}'),
+                            ),
+                        ],
+                        onChanged: canEdit
+                            ? (v) => setState(() => _businessState = v ?? '')
+                            : null,
+                      ),
                     ], anchor: 'billing.business'),
                     const SizedBox(height: 16),
                     _section('Tax Configuration', AppTheme.warningColor, [
@@ -310,6 +425,22 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         ),
                         value: _taxInclusive,
                         onChanged: canEdit ? (v) => setState(() => _taxInclusive = v) : null,
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      SwitchListTile(
+                        title: const Text(
+                          'Round Off Grand Total',
+                          style: TextStyle(fontSize: 14),
+                        ),
+                        subtitle: const Text(
+                          'Round invoice totals to the nearest whole unit',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        value: _enableRoundOff,
+                        onChanged: canEdit
+                            ? (v) => setState(() => _enableRoundOff = v)
+                            : null,
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                       ),
@@ -385,6 +516,97 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                             keyboard: TextInputType.number,
                           ),
                         ],
+                      ),
+                      ResponsiveFormRow(
+                        children: [
+                          _field(
+                            _challanPrefixCtrl,
+                            'Challan Prefix (e.g. DC)',
+                            Icons.local_shipping_outlined,
+                          ),
+                          _field(
+                            _nextChallanNumCtrl,
+                            'Next Challan Number',
+                            Icons.numbers_rounded,
+                            keyboard: TextInputType.number,
+                          ),
+                        ],
+                      ),
+                      ResponsiveFormRow(
+                        children: [
+                          _field(
+                            _proformaPrefixCtrl,
+                            'Proforma Prefix (e.g. PI)',
+                            Icons.description_outlined,
+                          ),
+                          _field(
+                            _nextProformaNumCtrl,
+                            'Next Proforma Number',
+                            Icons.numbers_rounded,
+                            keyboard: TextInputType.number,
+                          ),
+                        ],
+                      ),
+                      ResponsiveFormRow(
+                        children: [
+                          _field(
+                            _debitNotePrefixCtrl,
+                            'Debit Note Prefix (e.g. DN)',
+                            Icons.note_alt_outlined,
+                          ),
+                          _field(
+                            _nextDebitNoteNumCtrl,
+                            'Next Debit Note Number',
+                            Icons.numbers_rounded,
+                            keyboard: TextInputType.number,
+                          ),
+                        ],
+                      ),
+                      _field(
+                        _baseCurrencyCodeCtrl,
+                        'Base Currency Code (e.g. INR)',
+                        Icons.currency_exchange_rounded,
+                      ),
+                    ]),
+                    const SizedBox(height: 16),
+                    _section('Bank, UPI & Signatory (PDF / Receipts)', AppTheme.infoColor, [
+                      _field(
+                        _upiIdCtrl,
+                        'UPI ID (for payment QR codes)',
+                        Icons.qr_code_rounded,
+                      ),
+                      ResponsiveFormRow(
+                        children: [
+                          _field(
+                            _bankNameCtrl,
+                            'Bank Name',
+                            Icons.account_balance_rounded,
+                          ),
+                          _field(
+                            _bankAccountHolderCtrl,
+                            'Account Holder',
+                            Icons.person_outline_rounded,
+                          ),
+                        ],
+                      ),
+                      ResponsiveFormRow(
+                        children: [
+                          _field(
+                            _bankAccountNumberCtrl,
+                            'Account Number',
+                            Icons.numbers_rounded,
+                          ),
+                          _field(
+                            _bankIfscCtrl,
+                            'IFSC Code',
+                            Icons.code_rounded,
+                          ),
+                        ],
+                      ),
+                      _field(
+                        _signatoryLabelCtrl,
+                        'Signatory Label',
+                        Icons.draw_rounded,
                       ),
                     ]),
                     const SizedBox(height: 16),

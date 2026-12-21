@@ -30,6 +30,7 @@ import '../widgets/offline_banner.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../widgets/branded_splash.dart';
 import '../widgets/floating_nav_padding.dart';
+import '../widgets/neumorphic.dart';
 import '../models/company_plan_model.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -62,28 +63,32 @@ class HomeScreenState extends State<HomeScreen>
   // the tab list/indices.
   final Set<FloatingNavTabKind> _mountedTabs = {FloatingNavTabKind.home};
 
+  // Cached once so HomeScreen rebuilds never pass a new Future to
+  // DeferredScreenLoader (which would flash the skeleton and remount Settings).
+  late final Future<void> _settingsLoad = settings_screen.loadLibrary();
+
   // Drives a gentle fade + rise when switching tabs. The IndexedStack keeps its
   // identity (so each tab's state/scroll position is preserved) while this
   // controller animates only the opacity/offset for a soft, cloudy settle.
   late final AnimationController _tabController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 320),
+    duration: const Duration(milliseconds: 240),
   );
   late final Animation<double> _tabFade = CurvedAnimation(
     parent: _tabController,
-    curve: Curves.easeOut,
+    curve: Curves.easeOutCubic,
   );
   late final Animation<Offset> _tabSlide = Tween<Offset>(
-    begin: const Offset(0, 0.02),
+    begin: const Offset(0, 0.012),
     end: Offset.zero,
-  ).animate(CurvedAnimation(parent: _tabController, curve: Curves.easeOutCubic));
+  ).animate(CurvedAnimation(parent: _tabController, curve: Curves.easeOutQuart));
 
   void _playTabTransition() {
     if (reduceMotion(context)) {
       _tabController.value = 1.0;
       return;
     }
-    _tabController.forward(from: 0.55);
+    _tabController.forward(from: 0.25);
   }
 
   Widget _tabTransition(Widget child) => FadeTransition(
@@ -165,7 +170,7 @@ class HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
-    _tabController.forward();
+    _tabController.value = 1.0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadAnalyticsIfNeeded(0);
       _checkFeatureTour();
@@ -220,7 +225,7 @@ class HomeScreenState extends State<HomeScreen>
                   ...entry.value.map(
                     (feature) => _QuickActionTile(
                       feature: feature,
-                      color: FeatureMap.categoryColor(feature.category),
+                      color: FeatureMap.categoryColor(feature.category, ctx),
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.pushNamed(context, feature.route);
@@ -458,7 +463,7 @@ class HomeScreenState extends State<HomeScreen>
       // sessions never open it. The tab already mounts lazily on first visit,
       // so the loader is only ever seen once, on that first tap.
       (_) => DeferredScreenLoader(
-        future: settings_screen.loadLibrary(),
+        future: _settingsLoad,
         builder: (_) => settings_screen.SettingsScreen(isTab: true),
       ),
     ),
@@ -514,14 +519,14 @@ class HomeScreenState extends State<HomeScreen>
           if (outOfStock > 0) {
             return Badge(
               label: Text(outOfStock > 99 ? '99+' : '$outOfStock'),
-              backgroundColor: AppTheme.dangerColor,
+              backgroundColor: AppTheme.danger(context),
               child: Icon(icon),
             );
           }
           if (lowStock > 0) {
             return Badge(
               label: Text(lowStock > 99 ? '99+' : '$lowStock'),
-              backgroundColor: AppTheme.warningColor,
+              backgroundColor: AppTheme.warning(context),
               child: Icon(icon),
             );
           }
@@ -529,7 +534,7 @@ class HomeScreenState extends State<HomeScreen>
         case FloatingNavTabKind.reports:
           return Badge(
             isLabelVisible: todayTxns > 0,
-            backgroundColor: AppTheme.infoColor,
+            backgroundColor: AppTheme.info(context),
             child: Icon(icon),
           );
         case FloatingNavTabKind.home:
@@ -541,11 +546,14 @@ class HomeScreenState extends State<HomeScreen>
 
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.glassContent(context),
+        color: AppTheme.surface(context),
         border: Border(
-          right: BorderSide(color: AppTheme.glassBorderCont(context), width: 1),
+          right: BorderSide(
+            color: AppTheme.glassBorder(context),
+            width: 1,
+          ),
         ),
-        boxShadow: AppTheme.isDark(context) ? null : AppTheme.softShadow,
+        boxShadow: AppTheme.shadowFor(context, level: 1),
       ),
       child: NavigationRail(
         selectedIndex: safeIndex,
@@ -553,25 +561,25 @@ class HomeScreenState extends State<HomeScreen>
         labelType: NavigationRailLabelType.all,
         minWidth: 80,
         backgroundColor: Colors.transparent,
-        indicatorColor: AppTheme.primaryColor.withValues(alpha: 0.12),
+        indicatorColor: AppTheme.primary(context).withValues(alpha: 0.14),
         indicatorShape: const StadiumBorder(),
-        selectedIconTheme: const IconThemeData(
-          color: AppTheme.primaryColor,
+        selectedIconTheme: IconThemeData(
+          color: AppTheme.primary(context),
           size: 26,
         ),
         unselectedIconTheme: IconThemeData(
           color: AppTheme.iconMute(context),
           size: 24,
         ),
-        selectedLabelTextStyle: const TextStyle(
+        selectedLabelTextStyle: TextStyle(
           fontFamily: AppTheme.fontFamily,
-          color: AppTheme.primaryColor,
+          color: AppTheme.primary(context),
           fontWeight: FontWeight.w700,
           fontSize: 13,
         ),
         unselectedLabelTextStyle: TextStyle(
           fontFamily: AppTheme.fontFamily,
-          color: AppTheme.iconMute(context),
+          color: AppTheme.textTer(context),
           fontSize: 12,
         ),
         leading: Padding(
@@ -579,13 +587,13 @@ class HomeScreenState extends State<HomeScreen>
           child: Column(
             children: [
               const BrandLogo(size: 38),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Container(
-                width: 32,
-                height: 2,
+                width: 28,
+                height: 3,
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(1),
+                  color: AppTheme.coralGlow(context).withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                 ),
               ),
             ],
@@ -596,14 +604,21 @@ class HomeScreenState extends State<HomeScreen>
         // or a short window overflowed it.
         scrollable: true,
         trailingAtBottom: true,
-        trailing: quickActions.isNotEmpty
-            ? Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 24),
-                child: _RailQuickActionsButton(
+        trailing: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const NeumorphicThemeToggle(width: 54, height: 30),
+              if (quickActions.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _RailQuickActionsButton(
                   onTap: () => _openQuickActionsSheet(quickActions),
                 ),
-              )
-            : null,
+              ],
+            ],
+          ),
+        ),
         destinations: tabs
             .map(
               (t) => NavigationRailDestination(
@@ -624,52 +639,69 @@ class HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildAskAIFab(BuildContext context, {required bool isWide}) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: AppTheme.primaryGrad(context),
-        shape: isWide ? BoxShape.rectangle : BoxShape.circle,
-        borderRadius: isWide ? BorderRadius.circular(24) : null,
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryColor.withValues(alpha: 0.35),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          )
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: isWide ? BorderRadius.circular(24) : BorderRadius.circular(30),
-        child: InkWell(
-          borderRadius: isWide ? BorderRadius.circular(24) : BorderRadius.circular(30),
-          onTap: () {
-            HapticFeedback.lightImpact();
-            openAskAi(context);
-          },
-          child: Padding(
-            padding: isWide ? const EdgeInsets.symmetric(horizontal: 20, vertical: 14) : const EdgeInsets.all(16),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.auto_awesome_rounded, color: AppTheme.onPrimary(context), size: 24),
-                if (isWide) ...[
-                  const SizedBox(width: 10),
-                  Text(
-                    'Ask AI',
-                    style: TextStyle(
+    final borderRadius = BorderRadius.circular(isWide ? 22 : 24);
+    final fab = Semantics(
+      button: true,
+      label: 'Ask AI',
+      child: Tooltip(
+        message: 'Ask AI',
+        excludeFromSemantics: true,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: AppTheme.primaryGrad(context),
+            shape: isWide ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: isWide ? borderRadius : null,
+            boxShadow: AppTheme.coloredShadow(AppTheme.primary(context)),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: borderRadius,
+            child: InkWell(
+              borderRadius: borderRadius,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                openAskAi(context);
+              },
+              child: Padding(
+                padding: isWide
+                    ? const EdgeInsets.symmetric(horizontal: 15, vertical: 10)
+                    : const EdgeInsets.all(12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
                       color: AppTheme.onPrimary(context),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                      letterSpacing: 0.3,
+                      size: isWide ? 19 : 21,
                     ),
-                  ),
-                ]
-              ],
+                    if (isWide) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        'Ask AI',
+                        style: TextStyle(
+                          color: AppTheme.onPrimary(context),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
-    ).animate().scale(delay: 500.ms, duration: 500.ms, curve: Curves.easeOutBack);
+    );
+    if (reduceMotion(context)) return fab;
+    return fab.animate().scale(
+      begin: const Offset(0.92, 0.92),
+      end: const Offset(1, 1),
+      delay: 80.ms,
+      duration: 200.ms,
+      curve: Curves.easeOutQuart,
+    );
   }
 }
 
@@ -726,13 +758,7 @@ class _RailQuickActionsButton extends StatelessWidget {
                 decoration: BoxDecoration(
                   gradient: AppTheme.primaryGrad(context),
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryColor.withValues(alpha: 0.35),
-                      blurRadius: 14,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  boxShadow: AppTheme.coloredShadow(AppTheme.primary(context)),
                 ),
                 child: Icon(
                   Icons.add_rounded,
@@ -773,11 +799,14 @@ class _QuickActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       onTap: onTap,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      ),
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(10),
+          color: AppTheme.tint(context, color),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
         ),
         child: Icon(feature.icon, color: color, size: 22),
       ),

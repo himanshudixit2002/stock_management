@@ -63,8 +63,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             builder: (context, lowStockCount, _) => IconButton(
               icon: Badge(
                 isLabelVisible: lowStockCount > 0,
-                backgroundColor: AppTheme.dangerColor,
-                textColor: Colors.white,
+                backgroundColor: AppTheme.danger(context),
+                textColor: AppTheme.isDark(context)
+                    ? AppTheme.bg(context)
+                    : Colors.white,
                 label: Text(lowStockCount > 99 ? '99+' : '$lowStockCount'),
                 child: const Icon(Icons.warning_amber_rounded),
               ),
@@ -79,7 +81,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: RefreshIndicator(
-          color: AppTheme.primaryColor,
+          color: AppTheme.primary(context),
           onRefresh: () async {
             final companyId = context.read<ProductProvider>().companyId;
             context.read<ProductProvider>().initialize(companyId: companyId);
@@ -127,18 +129,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     ? Icons.wb_sunny_outlined
                                     : Icons.nights_stay_rounded);
 
-                            return Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(18),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppTheme.primaryColor.withValues(alpha: 0.08),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: GlassPanel(
+                            return GlassPanel(
                                 padding: const EdgeInsets.all(16),
                                 borderRadius: 18,
                                 useContentVariant: true,
@@ -150,13 +141,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       decoration: BoxDecoration(
                                         gradient: AppTheme.heroGrad(context),
                                         borderRadius: BorderRadius.circular(14),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: AppTheme.primaryColor.withValues(alpha: 0.3),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 2),
-                                          ),
-                                        ],
                                       ),
                                       child: Icon(
                                         timeIcon,
@@ -199,8 +183,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     ),
                                   ],
                                 ),
-                              ),
-                            );
+                              );
                           },
                         ),
                       ),
@@ -401,11 +384,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 return const SizedBox.shrink();
                               }
 
-                              // Three on a phone, like Home's quick actions:
-                              // two made seven half-screen-wide cards.
+                              // Keep up to 7 actions on one balanced desktop row
+                              // (avoids a 6+1 orphan); 3-up on phones like Home.
                               final crossAxisCount =
                                   Responsive.isDesktop(context)
-                                  ? 6
+                                  ? (actions.length <= 7 ? actions.length : 6)
                                   : (Responsive.isMobile(context) ? 3 : 4);
                               const spacing = 10.0;
                               final itemWidth =
@@ -521,7 +504,7 @@ class _StatsRow extends StatelessWidget {
               title: 'Products',
               value: '${stats.total}',
               icon: Icons.inventory_2_rounded,
-              color: AppTheme.primaryColor,
+              color: AppTheme.primary(context),
             ),
           ),
           const SizedBox(width: 8),
@@ -530,7 +513,7 @@ class _StatsRow extends StatelessWidget {
               title: 'Low Stock',
               value: '${stats.low}',
               icon: Icons.warning_amber_rounded,
-              color: AppTheme.warningColor,
+              color: AppTheme.warning(context),
               onTap: () => _showLowStockSheet(context),
             ),
           ),
@@ -540,7 +523,7 @@ class _StatsRow extends StatelessWidget {
               title: 'Out of Stock',
               value: '${stats.oos}',
               icon: Icons.error_rounded,
-              color: AppTheme.dangerColor,
+              color: AppTheme.danger(context),
             ),
           ),
         ],
@@ -586,14 +569,14 @@ class _StatsRow extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: AppTheme.warningColor.withValues(
-                              alpha: 0.15,
-                            ),
+                            color: AppTheme.warning(
+                              context,
+                            ).withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.warning_amber_rounded,
-                            color: AppTheme.warningColor,
+                            color: AppTheme.warning(context),
                             size: 22,
                           ),
                         ),
@@ -625,13 +608,12 @@ class _StatsRow extends StatelessWidget {
                             itemCount: lowStock.length,
                             itemBuilder: (ctx3, index) {
                               final product = lowStock[index];
-                              final stockColor = AppTheme.getStockColor(
+                              final stockColor = AppTheme.stockColorFor(
+                                ctx3,
                                 product.quantity,
                                 threshold: product.lowStockThreshold,
                               );
-                              return FadeSlideIn(
-                                index: index,
-                                child: ListTile(
+                              return ListTile(
                                 contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                   vertical: 4,
@@ -673,7 +655,6 @@ class _StatsRow extends StatelessWidget {
                                     color: stockColor,
                                   ),
                                 ),
-                              ),
                               );
                             },
                           ),
@@ -704,10 +685,10 @@ class _TodaySummary extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: AppTheme.primaryColor.withValues(alpha: 0.06),
+            color: AppTheme.primaryTint(context),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: AppTheme.primaryColor.withValues(alpha: 0.15),
+              color: AppTheme.primary(context).withValues(alpha: 0.2),
             ),
           ),
           child: Row(
@@ -715,12 +696,12 @@ class _TodaySummary extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.12),
+                  color: AppTheme.primary(context).withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.today_rounded,
-                  color: AppTheme.primaryColor,
+                  color: AppTheme.primary(context),
                   size: 18,
                 ),
               ),
@@ -739,22 +720,22 @@ class _TodaySummary extends StatelessWidget {
                     if (inQty > 0)
                       _TodayChip(
                         label: '+$inQty in',
-                        color: AppTheme.successColor,
+                        color: AppTheme.success(context),
                       ),
                     if (outQty > 0)
                       _TodayChip(
                         label: '-$outQty out',
-                        color: AppTheme.primaryColor,
+                        color: AppTheme.primary(context),
                       ),
                     if (xfrQty > 0)
                       _TodayChip(
                         label: '$xfrQty xfr',
-                        color: AppTheme.indigoColor,
+                        color: AppTheme.indigo(context),
                       ),
                     if (dmgQty > 0)
                       _TodayChip(
                         label: '$dmgQty dmg',
-                        color: AppTheme.dangerColor,
+                        color: AppTheme.danger(context),
                       ),
                   ],
                 ),
@@ -936,6 +917,7 @@ class _QuickActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppTheme.adaptiveAccent(context, color);
     return Material(
       color: AppTheme.surface(context),
       borderRadius: BorderRadius.circular(16),
@@ -946,10 +928,10 @@ class _QuickActionCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: 0.16)),
+            border: Border.all(color: accent.withValues(alpha: 0.18)),
             boxShadow: [
               BoxShadow(
-                color: color.withValues(alpha: 0.05),
+                color: accent.withValues(alpha: 0.05),
                 blurRadius: 8,
                 offset: const Offset(0, 3),
               ),
@@ -962,17 +944,17 @@ class _QuickActionCard extends StatelessWidget {
                 height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
+                  color: AppTheme.tint(context, accent),
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
-                      color: color.withValues(alpha: 0.1),
+                      color: accent.withValues(alpha: 0.1),
                       blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),
                   ],
                 ),
-                child: Icon(icon, color: color, size: 20),
+                child: Icon(icon, color: accent, size: 20),
               ),
               const SizedBox(height: 8),
               Text(
@@ -1018,35 +1000,35 @@ class _ActivityTile extends StatelessWidget {
 
     switch (transaction.type) {
       case TransactionType.stockIn:
-        typeColor = AppTheme.successColor;
+        typeColor = AppTheme.success(context);
         typeIcon = Icons.add_circle_rounded;
         break;
       case TransactionType.stockOut:
-        typeColor = AppTheme.primaryColor;
+        typeColor = AppTheme.primary(context);
         typeIcon = Icons.remove_circle_rounded;
         break;
       case TransactionType.damage:
-        typeColor = AppTheme.dangerColor;
+        typeColor = AppTheme.danger(context);
         typeIcon = Icons.report_problem_rounded;
         break;
       case TransactionType.transfer:
-        typeColor = AppTheme.indigoColor;
+        typeColor = AppTheme.indigo(context);
         typeIcon = Icons.swap_horiz_rounded;
         break;
       case TransactionType.adjustment:
-        typeColor = AppTheme.warningColor;
+        typeColor = AppTheme.warning(context);
         typeIcon = Icons.tune_rounded;
         break;
       case TransactionType.hold:
-        typeColor = AppTheme.warningColor;
+        typeColor = AppTheme.warning(context);
         typeIcon = Icons.pause_circle_rounded;
         break;
       case TransactionType.holdRelease:
-        typeColor = AppTheme.successColor;
+        typeColor = AppTheme.success(context);
         typeIcon = Icons.play_circle_rounded;
         break;
       case TransactionType.unitConversion:
-        typeColor = AppTheme.violetColor;
+        typeColor = AppTheme.violet(context);
         typeIcon = Icons.autorenew_rounded;
         break;
     }
@@ -1171,10 +1153,10 @@ class _ChartsSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(
+            Icon(
               Icons.insights_rounded,
               size: 20,
-              color: AppTheme.primaryColor,
+              color: AppTheme.primary(context),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -1190,13 +1172,16 @@ class _ChartsSection extends StatelessWidget {
           spacing: 8,
           children: [7, 30, 90].map((d) {
             final selected = chartDays == d;
+            final isDark = AppTheme.isDark(context);
             return ChoiceChip(
               label: Text('${d}d'),
               selected: selected,
               onSelected: (_) => onDaysChanged(d),
-              selectedColor: AppTheme.primaryColor,
+              selectedColor: AppTheme.primary(context),
               labelStyle: TextStyle(
-                color: selected ? AppTheme.onPrimary(context) : AppTheme.textSec(context),
+                color: selected
+                    ? (isDark ? AppTheme.bg(context) : Colors.white)
+                    : AppTheme.textSec(context),
                 fontWeight: FontWeight.w600,
                 fontSize: 12,
               ),
@@ -1341,22 +1326,25 @@ class _VendorToggleChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final indigo = AppTheme.indigo(context);
+    final selectedFg = AppTheme.isDark(context)
+        ? AppTheme.bg(context)
+        : Colors.white;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
             color: isSelected
-                ? AppTheme.indigoColor
-                : AppTheme.indigoColor.withValues(alpha: 0.08),
+                ? indigo
+                : indigo.withValues(alpha: AppTheme.isDark(context) ? 0.16 : 0.08),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: isSelected
-                  ? AppTheme.indigoColor
-                  : AppTheme.indigoColor.withValues(alpha: 0.2),
+              color: isSelected ? indigo : indigo.withValues(alpha: 0.25),
             ),
           ),
           child: Row(
@@ -1365,9 +1353,7 @@ class _VendorToggleChip extends StatelessWidget {
               Icon(
                 Icons.local_shipping_rounded,
                 size: 14,
-                color: isSelected
-                    ? AppTheme.surface(context)
-                    : AppTheme.indigoColor,
+                color: isSelected ? selectedFg : indigo,
               ),
               const SizedBox(width: 6),
               Text(
@@ -1375,9 +1361,7 @@ class _VendorToggleChip extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: isSelected
-                      ? AppTheme.surface(context)
-                      : AppTheme.indigoColor,
+                  color: isSelected ? selectedFg : indigo,
                 ),
               ),
             ],

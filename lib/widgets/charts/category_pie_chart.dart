@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
 import '../animations.dart';
 import '../chart_empty_state.dart';
 import '../../config/theme.dart';
@@ -116,7 +117,7 @@ class _CategoryPieChartState extends State<CategoryPieChart> {
                 final entry = entries[i];
                 final valStr = widget.isCurrency
                     ? Money.of(context, entry.value, decimals: 0)
-                    : entry.value.toStringAsFixed(0);
+                    : NumberFormat.decimalPattern().format(entry.value.round());
                 return GestureDetector(
                   onTap: widget.onSliceTap != null
                       ? () => widget.onSliceTap!(entry.key, entry.value)

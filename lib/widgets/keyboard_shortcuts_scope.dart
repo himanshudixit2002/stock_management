@@ -53,6 +53,9 @@ class _KeyboardShortcutsScopeState extends State<KeyboardShortcutsScope> {
 
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      return false;
+    }
     if (_isEditing) return false;
     final char = event.character;
     if (char == '?') {
@@ -129,7 +132,7 @@ class _ShortcutsDialog extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.keyboard_rounded,
-                    color: AppTheme.primaryColor,
+                    color: AppTheme.primary(context),
                     size: 22,
                   ),
                   const SizedBox(width: 10),
@@ -155,18 +158,20 @@ class _ShortcutsDialog extends StatelessWidget {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppTheme.primaryColor.withValues(alpha: 0.10),
+                          color: AppTheme.primaryTint(context),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: AppTheme.primaryColor.withValues(alpha: 0.20),
+                            color: AppTheme.primary(
+                              context,
+                            ).withValues(alpha: 0.25),
                           ),
                         ),
                         child: Text(
                           keys,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.primaryColor,
+                            color: AppTheme.primaryText(context),
                           ),
                         ),
                       ),

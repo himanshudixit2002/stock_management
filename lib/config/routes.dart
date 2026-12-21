@@ -146,6 +146,8 @@ class AppRoutes {
   // Reports added alongside the existing set
   static const String taxSummary = '/reports/tax';
   static const String deadStock = '/reports/dead-stock';
+  static const String dayBook = '/reports/day-book';
+  static const String variantGenerator = '/products/variants';
 
   // Billing schedules
   static const String recurringInvoices = '/billing/recurring';

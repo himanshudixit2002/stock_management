@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 import '../providers/connectivity_provider.dart';
+import '../services/offline_queue_service.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
 import 'animations.dart';
@@ -30,13 +31,24 @@ class OfflineBanner extends StatelessWidget {
             Icon(Icons.cloud_off_rounded, size: 16, color: fg),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                'You are offline — some features may be unavailable',
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
+              child: FutureBuilder<List<QueuedMutation>>(
+                future: isOffline
+                    ? OfflineQueueService().loadAll()
+                    : Future.value(const []),
+                builder: (context, snap) {
+                  final queued = snap.data?.length ?? 0;
+                  final label = queued > 0
+                      ? 'You are offline — $queued queued change${queued == 1 ? '' : 's'} waiting to sync'
+                      : 'You are offline — some features may be unavailable';
+                  return Text(
+                    label,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  );
+                },
               ),
             ),
           ],

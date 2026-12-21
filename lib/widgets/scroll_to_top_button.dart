@@ -79,7 +79,7 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
               )
             : null,
         backgroundColor: AppTheme.surface(context),
-        foregroundColor: AppTheme.primaryColor,
+        foregroundColor: AppTheme.primary(context),
         child: const Icon(Icons.arrow_upward_rounded),
       ),
     );

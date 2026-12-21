@@ -52,8 +52,12 @@ public class FinancialQueries {
 
     private static final String OUTPUT_TAX_BY_RATE = """
             SELECT l.tax_rate                        AS rate,
-                   SUM(l.line_total_minor - l.tax_minor) AS taxable_minor,
-                   SUM(l.tax_minor)                  AS tax_minor,
+                   SUM(CASE WHEN i.invoice_type = 'credit_note'
+                            THEN -(l.line_total_minor - l.tax_minor)
+                            ELSE  (l.line_total_minor - l.tax_minor) END) AS taxable_minor,
+                   SUM(CASE WHEN i.invoice_type = 'credit_note'
+                            THEN -l.tax_minor
+                            ELSE  l.tax_minor END)   AS tax_minor,
                    COUNT(DISTINCT l.invoice_id)      AS documents
               FROM invoice_lines l
               JOIN invoices i
@@ -62,15 +66,15 @@ public class FinancialQueries {
              WHERE l.company_id = :companyId
                AND i.issued_on >= :fromDate
                AND i.issued_on <= :toDate
-               AND i.status <> 'void'
+               AND i.status NOT IN ('void', 'draft')
              GROUP BY l.tax_rate
              ORDER BY l.tax_rate
             """;
 
     private static final String INPUT_TAX_BY_RATE = """
             SELECT b.tax_rate            AS rate,
-                   SUM(b.taxable_minor)  AS taxable_minor,
-                   SUM(b.tax_minor)      AS tax_minor,
+                   SUM(CASE WHEN b.bill_type = 'debit_note' THEN -b.taxable_minor ELSE b.taxable_minor END) AS taxable_minor,
+                   SUM(CASE WHEN b.bill_type = 'debit_note' THEN -b.tax_minor ELSE b.tax_minor END)         AS tax_minor,
                    COUNT(*)              AS documents
               FROM purchase_bills b
              WHERE b.company_id = :companyId
@@ -143,7 +147,8 @@ public class FinancialQueries {
                            i.total_minor - i.paid_minor      AS outstanding_minor
                       FROM invoices i
                      WHERE i.company_id = :companyId
-                       AND i.status <> 'void'
+                       AND i.invoice_type = 'sales'
+                       AND i.status NOT IN ('void', 'draft')
                        AND i.total_minor > i.paid_minor
                    ) aged
              GROUP BY bucket
@@ -205,15 +210,19 @@ public class FinancialQueries {
      */
     private static final String PROFIT_AND_LOSS = """
             WITH revenue AS (
-                SELECT COALESCE(SUM(i.total_minor - i.tax_minor), 0) AS amount_minor
+                SELECT COALESCE(SUM(CASE WHEN i.invoice_type = 'credit_note'
+                                         THEN -(i.total_minor - i.tax_minor)
+                                         ELSE  (i.total_minor - i.tax_minor) END), 0) AS amount_minor
                   FROM invoices i
                  WHERE i.company_id = :companyId
                    AND i.issued_on >= :fromDate
                    AND i.issued_on <= :toDate
-                   AND i.status <> 'void'
+                   AND i.status NOT IN ('void', 'draft')
             ),
             cogs AS (
-                SELECT COALESCE(SUM(CAST(l.quantity * l.cost_price_minor AS BIGINT)), 0)
+                SELECT COALESCE(SUM(CAST(CASE WHEN i.invoice_type = 'credit_note'
+                                              THEN -(l.quantity * l.cost_price_minor)
+                                              ELSE  (l.quantity * l.cost_price_minor) END AS BIGINT)), 0)
                            AS amount_minor
                   FROM invoice_lines l
                   JOIN invoices i
@@ -222,7 +231,7 @@ public class FinancialQueries {
                  WHERE l.company_id = :companyId
                    AND i.issued_on >= :fromDate
                    AND i.issued_on <= :toDate
-                   AND i.status <> 'void'
+                   AND i.status NOT IN ('void', 'draft')
             ),
             opex AS (
                 SELECT COALESCE(SUM(e.amount_minor), 0) AS amount_minor
@@ -283,16 +292,19 @@ public class FinancialQueries {
                    MIN(i.due_on)                          AS oldest_due_on
               FROM invoices i
              WHERE i.company_id = :companyId
-               AND i.status <> 'void'
+               AND i.invoice_type = 'sales'
+               AND i.status NOT IN ('void', 'draft')
                AND i.total_minor > i.paid_minor
              GROUP BY i.customer_id
              ORDER BY SUM(i.total_minor - i.paid_minor) DESC
+             LIMIT :limit
             """;
 
     public List<Reports.CustomerBalance> customerBalances(String companyId, int limit) {
-        MapSqlParameterSource params =
-                new MapSqlParameterSource().addValue("companyId", companyId);
-        List<Reports.CustomerBalance> all = jdbc.query(CUSTOMER_BALANCES, params, (rs, i) -> {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("companyId", companyId)
+                .addValue("limit", limit);
+        return jdbc.query(CUSTOMER_BALANCES, params, (rs, i) -> {
             java.sql.Date oldest = rs.getDate("oldest_due_on");
             return new Reports.CustomerBalance(
                     rs.getString("customer_id"),
@@ -303,6 +315,5 @@ public class FinancialQueries {
                     rs.getLong("outstanding_minor"),
                     oldest == null ? null : oldest.toLocalDate());
         });
-        return all.size() > limit ? all.subList(0, limit) : all;
     }
 }

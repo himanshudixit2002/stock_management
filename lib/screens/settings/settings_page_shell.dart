@@ -85,7 +85,9 @@ class SettingsNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = color ?? AppTheme.info(context);
+    final accent = color == null
+        ? AppTheme.info(context)
+        : AppTheme.adaptiveAccent(context, color!);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
       child: Container(

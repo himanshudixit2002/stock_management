@@ -176,6 +176,10 @@ class AnswerCache:
                         created,
                     ),
                 )
+                conn.execute(
+                    "DELETE FROM answers WHERE created_at < ?",
+                    (created - self.ttl,),
+                )
         except Exception as exc:
             print(f"[AnswerCache] write failed: {exc}")
 

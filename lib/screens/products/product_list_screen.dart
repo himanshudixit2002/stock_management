@@ -13,6 +13,7 @@ import '../../widgets/provider_error_banner.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/floating_nav_padding.dart';
+import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -37,6 +38,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
   bool _showScrollTop = false;
   final _searchDebounce = Debouncer();
   Timer? _loadingTimer;
+  bool _loadingTimerStarted = false;
   bool _loadingTooLong = false;
   bool _isDebouncing = false;
   ProductProvider? _productProvider;
@@ -45,7 +47,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    _searchFocusNode.addListener(() => setState(() {}));
+    _searchFocusNode.addListener(_onSearchFocusChanged);
+  }
+
+  void _onSearchFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onScroll() {
@@ -65,8 +71,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
   }
 
   void _startLoadingTimer() {
-    _loadingTimer?.cancel();
-    _loadingTooLong = false;
+    if (_loadingTimerStarted) return;
+    _loadingTimerStarted = true;
     _loadingTimer = Timer(const Duration(seconds: 12), () {
       if (mounted) setState(() => _loadingTooLong = true);
     });
@@ -74,6 +80,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   void _cancelLoadingTimer() {
     _loadingTimer?.cancel();
+    _loadingTimerStarted = false;
     if (_loadingTooLong) {
       _loadingTooLong = false;
     }
@@ -106,7 +113,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
           Icon(
             Icons.tune_rounded,
             color: isActive
-                ? AppTheme.surface(context)
+                ? (AppTheme.isDark(context)
+                      ? AppTheme.bg(context)
+                      : Colors.white)
                 : AppTheme.textSec(context),
             size: 22,
           ),
@@ -117,8 +126,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
               child: Container(
                 width: 16,
                 height: 16,
-                decoration: const BoxDecoration(
-                  color: AppTheme.accentColor,
+                decoration: BoxDecoration(
+                  color: AppTheme.accent(context),
                   shape: BoxShape.circle,
                 ),
                 child: Center(
@@ -129,7 +138,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
                     '${productProvider.activeFilterCount}',
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
-                      color: AppTheme.surface(context),
+                      color: AppTheme.isDark(context)
+                          ? const Color(0xFF101214)
+                          : Colors.white,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                     ),
@@ -144,6 +155,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   @override
   void dispose() {
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
     _searchController.dispose();
     _scrollController.dispose();
     _searchFocusNode.dispose();
@@ -156,9 +168,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
   Widget build(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
     _productProvider = productProvider;
-    final user = context.watch<AuthProvider>().currentUser;
-    final canManageProducts =
-        user?.hasPermission(AppPermissions.addProducts) ?? false;
+    final canManageProducts = context.select<AuthProvider, bool>(
+      (a) => a.currentUser?.hasPermission(AppPermissions.addProducts) ?? false,
+    );
     final isMobile = Responsive.isMobile(context);
     // Through FeatureVisibility so the workspace switches apply too: Label
     // Printing stayed in this strip with the barcode switch off.
@@ -205,7 +217,13 @@ class _ProductListScreenState extends State<ProductListScreen> {
                             gradient: AppTheme.primaryGrad(context),
                             borderRadius: BorderRadius.circular(12),
                             boxShadow: [
-                              BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.3), blurRadius: 6, offset: const Offset(0, 2))
+                              BoxShadow(
+                                color: AppTheme.primary(
+                                  context,
+                                ).withValues(alpha: 0.28),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              )
                             ]
                           ),
                           child: IconButton(
@@ -252,7 +270,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                                     Icon(
                                       entry.icon,
                                       size: 18,
-                                      color: AppTheme.primaryColor,
+                                      color: AppTheme.primary(context),
                                     ),
                                     const SizedBox(width: 10),
                                     Text(entry.label),
@@ -315,11 +333,23 @@ class _ProductListScreenState extends State<ProductListScreen> {
                   ),
                   if (!isMobile && _showFilters)
                     SliverToBoxAdapter(child: const _FilterSection()),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: AppTheme.dividerC(context),
+                      ),
+                    ),
+                  ),
                 ];
               },
               body: RefreshIndicator(
-                color: AppTheme.primaryColor,
+                color: AppTheme.primary(context),
                 onRefresh: () async {
+                  _searchDebounce.cancel();
+                  _isDebouncing = false;
                   await productProvider.refreshProducts();
                   if (mounted) {
                     _searchController.clear();
@@ -518,7 +548,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                     curve: Curves.easeOutCubic,
                   ),
                   backgroundColor: AppTheme.surface(context),
-                  foregroundColor: AppTheme.primaryColor,
+                  foregroundColor: AppTheme.primary(context),
                   child: const Icon(Icons.arrow_upward_rounded),
                 ),
               ),
@@ -549,14 +579,14 @@ class _ProductListScreenState extends State<ProductListScreen> {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isFocused
-                  ? AppTheme.primaryColor.withValues(alpha: 0.5)
+                  ? AppTheme.primary(context).withValues(alpha: 0.5)
                   : AppTheme.inputBorder(context),
               width: isFocused ? 1.5 : 1,
             ),
             boxShadow: isFocused
                 ? [
                     BoxShadow(
-                      color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                      color: AppTheme.primary(context).withValues(alpha: 0.12),
                       blurRadius: 8,
                       spreadRadius: 1,
                     ),
@@ -567,20 +597,24 @@ class _ProductListScreenState extends State<ProductListScreen> {
             controller: _searchController,
             focusNode: _searchFocusNode,
             decoration: InputDecoration(
-              hintText:
-                  'Search name, barcode, vendor, location… (typos OK). '
-                  'Try stock:low  cat:snacks',
+              hintText: Responsive.isMobile(context)
+                  ? 'Search products…'
+                  : 'Search name, barcode, vendor, location… (typos OK). '
+                        'Try stock:low  cat:snacks',
               hintStyle: TextStyle(
                 color: AppTheme.textTer(context),
                 fontSize: 14,
               ),
               filled: false,
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
               prefixIcon: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 150),
                 child: isSearchActive
-                    ? const SizedBox(
-                        key: ValueKey('searching'),
+                    ? SizedBox(
+                        key: const ValueKey('searching'),
                         width: 48,
                         height: 48,
                         child: Center(
@@ -589,7 +623,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: AppTheme.primaryColor,
+                              color: AppTheme.primary(context),
                             ),
                           ),
                         ),
@@ -598,7 +632,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                         Icons.search_rounded,
                         key: ValueKey(isFocused),
                         color: isFocused
-                            ? AppTheme.primaryColor
+                            ? AppTheme.primary(context)
                             : AppTheme.textTer(context),
                       ),
               ),
@@ -613,13 +647,13 @@ class _ProductListScreenState extends State<ProductListScreen> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                        color: AppTheme.primaryTint(context),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         '$resultCount',
-                        style: const TextStyle(
-                          color: AppTheme.primaryColor,
+                        style: TextStyle(
+                          color: AppTheme.primaryText(context),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -659,10 +693,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
           child: isSearchActive
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(1),
-                  child: const LinearProgressIndicator(
+                  child: LinearProgressIndicator(
                     minHeight: 2,
-                    color: AppTheme.primaryColor,
-                    backgroundColor: Color(0x1A007AFF),
+                    color: AppTheme.primary(context),
+                    backgroundColor: AppTheme.primaryTint(context),
                   ),
                 )
               : const SizedBox.shrink(),
@@ -683,7 +717,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
     if (isActive) {
       return Material(
-        color: AppTheme.primaryColor,
+        color: AppTheme.primary(context),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: onTap,
@@ -703,7 +737,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     );
   }
 
-  static const _animateFirstN = 15;
+  static const _animateFirstN = AnimatedListItem.maxAnimatedIndex + 1;
 
   Widget _buildProductList(
     BuildContext context,
@@ -771,8 +805,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
       return GridView.builder(
         controller: _scrollController,
         physics: Responsive.scrollPhysics(context),
+        cacheExtent: 600,
         addAutomaticKeepAlives: false,
-        padding: EdgeInsets.fromLTRB(hPad, 4, hPad, floatingNavContentInset(context)),
+        padding: EdgeInsets.fromLTRB(hPad, 10, hPad, floatingNavContentInset(context)),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: gridColumns,
           crossAxisSpacing: 10,
@@ -791,8 +826,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
     return ListView.builder(
       controller: _scrollController,
       physics: Responsive.scrollPhysics(context),
+      cacheExtent: 600,
       addAutomaticKeepAlives: false,
-      padding: EdgeInsets.only(top: 4, bottom: floatingNavContentInset(context)),
+      padding: EdgeInsets.only(top: 10, bottom: floatingNavContentInset(context)),
       itemCount: itemCount,
       itemBuilder: (context, index) {
         final loadMore = buildLoadMore(index);
@@ -815,7 +851,7 @@ class _PrimaryFilterChips extends StatelessWidget {
     final categoryProvider = context.watch<CategoryProvider>();
     final isWide = Responsive.isWide(context);
 
-    final children = <Widget>[
+    final categoryChips = <Widget>[
       _FilterChipItem(
         label: 'All categories',
         isSelected: productProvider.selectedCategoryId == null,
@@ -832,6 +868,9 @@ class _PrimaryFilterChips extends StatelessWidget {
           ),
         );
       }),
+    ];
+
+    final statusChips = <Widget>[
       _FilterChipItem(
         label: 'All status',
         isSelected: productProvider.selectedStockStatus == null,
@@ -843,7 +882,7 @@ class _PrimaryFilterChips extends StatelessWidget {
         onTap: () => productProvider.filterByStockStatus(
           productProvider.selectedStockStatus == 'in_stock' ? null : 'in_stock',
         ),
-        dotColor: AppTheme.stockGood,
+        dotColor: AppTheme.success(context),
       ),
       _FilterChipItem(
         label: 'Low Stock',
@@ -853,7 +892,7 @@ class _PrimaryFilterChips extends StatelessWidget {
               ? null
               : 'low_stock',
         ),
-        dotColor: AppTheme.stockLow,
+        dotColor: AppTheme.warning(context),
       ),
       _FilterChipItem(
         label: 'Out of Stock',
@@ -863,7 +902,7 @@ class _PrimaryFilterChips extends StatelessWidget {
               ? null
               : 'out_of_stock',
         ),
-        dotColor: AppTheme.stockOut,
+        dotColor: AppTheme.danger(context),
       ),
     ];
 
@@ -875,12 +914,19 @@ class _PrimaryFilterChips extends StatelessWidget {
         4,
       ),
       child: isWide
-          ? Wrap(spacing: 6, runSpacing: 6, children: children)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(spacing: 6, runSpacing: 6, children: categoryChips),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: statusChips),
+              ],
+            )
           : SizedBox(
-              height: 38,
+              height: MediaQuery.textScalerOf(context).scale(13) * 1.3 + 22,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                children: children,
+                children: [...categoryChips, ...statusChips],
               ),
             ),
     );
@@ -955,7 +1001,7 @@ class _ActiveFilterChips extends StatelessWidget {
         4,
       ),
       child: SizedBox(
-        height: 36,
+        height: MediaQuery.textScalerOf(context).scale(12) * 1.3 + 20,
         child: Row(
           children: [
             Expanded(
@@ -986,14 +1032,14 @@ class _ActiveFilterChips extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppTheme.dangerColor.withValues(alpha: 0.08),
+                  color: AppTheme.danger(context).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Text(
+                child: Text(
                   'Clear',
                   style: TextStyle(
                     fontSize: 12,
-                    color: AppTheme.dangerColor,
+                    color: AppTheme.danger(context),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1026,21 +1072,23 @@ class _ActiveFilterTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppTheme.primaryColor.withValues(alpha: 0.1),
+        color: AppTheme.primaryTint(context),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.2)),
+        border: Border.all(
+          color: AppTheme.primary(context).withValues(alpha: 0.25),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(data.icon, size: 14, color: AppTheme.primaryColor),
+          Icon(data.icon, size: 14, color: AppTheme.primary(context)),
           const SizedBox(width: 4),
           Text(
             data.label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppTheme.primaryColor,
+              color: AppTheme.primaryText(context),
             ),
           ),
           const SizedBox(width: 4),
@@ -1049,7 +1097,7 @@ class _ActiveFilterTag extends StatelessWidget {
             child: Icon(
               Icons.close_rounded,
               size: 14,
-              color: AppTheme.primaryColor.withValues(alpha: 0.6),
+              color: AppTheme.primary(context).withValues(alpha: 0.75),
             ),
           ),
         ],
@@ -1093,9 +1141,9 @@ class _FilterBottomSheet extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.tune_rounded,
-                      color: AppTheme.primaryColor,
+                      color: AppTheme.primary(context),
                       size: 22,
                     ),
                     const SizedBox(width: 8),
@@ -1113,10 +1161,10 @@ class _FilterBottomSheet extends StatelessWidget {
                         onReset();
                         Navigator.pop(context);
                       },
-                      child: const Text(
+                      child: Text(
                         'Reset All',
                         style: TextStyle(
-                          color: AppTheme.dangerColor,
+                          color: AppTheme.danger(context),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1432,7 +1480,7 @@ class _FilterChipGroup extends StatelessWidget {
     }
 
     return SizedBox(
-      height: 42,
+      height: MediaQuery.textScalerOf(context).scale(13) * 1.3 + 26,
       child: ShaderMask(
         shaderCallback: (bounds) => LinearGradient(
           begin: Alignment.centerLeft,
@@ -1504,80 +1552,91 @@ class _FilterChipItemState extends State<_FilterChipItem> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final selectedFg = isDark ? AppTheme.bg(context) : Colors.white;
+    final primary = AppTheme.primary(context);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) {
-          setState(() => _pressed = false);
-          widget.onTap();
-        },
-        onTapCancel: () => setState(() => _pressed = false),
-        child: AnimatedScale(
-          scale: _pressed ? 0.93 : 1.0,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOutCubic,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+      child: Semantics(
+        button: true,
+        selected: widget.isSelected,
+        label: widget.label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: _pressed && !reduceMotion(context) ? 0.93 : 1.0,
+            duration: reduceMotion(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 120),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(
-              color: widget.isSelected
-                  ? AppTheme.primaryColor
-                  : AppTheme.inputFill(context),
-              borderRadius: BorderRadius.circular(10),
-              border: widget.isSelected
-                  ? null
-                  : Border.all(color: AppTheme.inputBorder(context)),
-              boxShadow: widget.isSelected
-                  ? [
-                      BoxShadow(
-                        color: AppTheme.primaryColor.withValues(alpha: 0.25),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
+            child: AnimatedContainer(
+              duration: reduceMotion(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: widget.isSelected
+                    ? primary
+                    : AppTheme.inputFill(context),
+                borderRadius: BorderRadius.circular(10),
+                border: widget.isSelected
+                    ? null
+                    : Border.all(color: AppTheme.inputBorder(context)),
+                boxShadow: widget.isSelected
+                    ? [
+                        BoxShadow(
+                          color: primary.withValues(alpha: 0.25),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.dotColor != null && !widget.isSelected) ...[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: widget.dotColor,
+                        shape: BoxShape.circle,
                       ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.dotColor != null && !widget.isSelected) ...[
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: widget.dotColor,
-                      shape: BoxShape.circle,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  if (widget.icon != null && !widget.isSelected) ...[
+                    Icon(widget.icon, size: 14, color: AppTheme.textSec(context)),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    widget.label,
+                    style: TextStyle(
+                      color: widget.isSelected
+                          ? selectedFg
+                          : AppTheme.textPri(context),
+                      fontWeight: widget.isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      fontSize: 13,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  if (widget.isSelected) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.check_rounded,
+                      size: 14,
+                      color: selectedFg.withValues(alpha: 0.9),
+                    ),
+                  ],
                 ],
-                if (widget.icon != null && !widget.isSelected) ...[
-                  Icon(widget.icon, size: 14, color: AppTheme.textSec(context)),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    color: widget.isSelected
-                        ? AppTheme.surface(context)
-                        : AppTheme.textPri(context),
-                    fontWeight: widget.isSelected
-                        ? FontWeight.w600
-                        : FontWeight.w500,
-                    fontSize: 13,
-                  ),
-                ),
-                if (widget.isSelected) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.check_rounded,
-                    size: 14,
-                    color: AppTheme.surface(context).withValues(alpha: 0.8),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),

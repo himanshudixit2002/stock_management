@@ -35,6 +35,9 @@ public class PurchaseBill {
     @Column(name = "vendor_name", length = 256)
     private String vendorName;
 
+    @Column(name = "bill_type", nullable = false, length = 24)
+    private String billType = "purchase";
+
     @Column(name = "billed_on", nullable = false)
     private LocalDate billedOn;
 

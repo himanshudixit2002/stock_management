@@ -39,10 +39,26 @@ public final class InvoiceStatuses {
         };
     }
 
-    public static boolean isSalesInvoice(Object invoiceType) {
+    /** Normalises Firestore invoiceType into sales | purchase | credit_note | debit_note | non_tax. */
+    public static String normaliseType(Object invoiceType) {
         String value = invoiceType == null
                 ? "sales"
-                : String.valueOf(invoiceType).toLowerCase(Locale.ROOT);
-        return !value.contains("purchase");
+                : String.valueOf(invoiceType).toLowerCase(Locale.ROOT).trim();
+        int dot = value.lastIndexOf('.');
+        if (dot >= 0) {
+            value = value.substring(dot + 1);
+        }
+        return switch (value) {
+            case "purchase" -> "purchase";
+            case "creditnote", "credit_note" -> "credit_note";
+            case "debitnote", "debit_note" -> "debit_note";
+            case "deliverychallan", "delivery_challan", "proforma" -> "non_tax";
+            default -> "sales";
+        };
+    }
+
+    public static boolean isSalesInvoice(Object invoiceType) {
+        String type = normaliseType(invoiceType);
+        return "sales".equals(type) || "credit_note".equals(type);
     }
 }

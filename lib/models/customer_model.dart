@@ -8,6 +8,8 @@ class CustomerModel {
   final String phone;
   final String address;
   final String company;
+  final String gstin;
+  final String state;
   final String notes;
   final int totalOrders;
   final double totalSpent;
@@ -39,6 +41,8 @@ class CustomerModel {
     this.phone = '',
     this.address = '',
     this.company = '',
+    this.gstin = '',
+    this.state = '',
     this.notes = '',
     this.totalOrders = 0,
     this.totalSpent = 0,
@@ -63,6 +67,8 @@ class CustomerModel {
       phone: safeString(map['phone']),
       address: safeString(map['address']),
       company: safeString(map['company']),
+      gstin: safeString(map['gstin']),
+      state: safeString(map['state']),
       notes: safeString(map['notes']),
       totalOrders: safeInt(map['totalOrders']),
       totalSpent: safeDouble(map['totalSpent']),
@@ -83,6 +89,8 @@ class CustomerModel {
     'phone': phone,
     'address': address,
     'company': company,
+    'gstin': gstin,
+    'state': state,
     'notes': notes,
     'totalOrders': totalOrders,
     'totalSpent': totalSpent,
@@ -103,6 +111,8 @@ class CustomerModel {
     String? phone,
     String? address,
     String? company,
+    String? gstin,
+    String? state,
     String? notes,
     int? totalOrders,
     double? totalSpent,
@@ -122,6 +132,8 @@ class CustomerModel {
       phone: phone ?? this.phone,
       address: address ?? this.address,
       company: company ?? this.company,
+      gstin: gstin ?? this.gstin,
+      state: state ?? this.state,
       notes: notes ?? this.notes,
       totalOrders: totalOrders ?? this.totalOrders,
       totalSpent: totalSpent ?? this.totalSpent,

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
@@ -28,9 +29,37 @@ class FeatureVisibility {
   final FeatureGateState gates;
   final CompanyPlan? plan;
 
-  /// Rebuilds the caller when any of the inputs change.
-  factory FeatureVisibility.watch(BuildContext context) =>
-      _fromProviders(context, listen: true);
+  /// Rebuilds the caller only when permissions, gates, or plan actually change.
+  factory FeatureVisibility.watch(BuildContext context) {
+    final permKey = context.select<AuthProvider, _PermissionsKey>(
+      (a) => _PermissionsKey(
+        a.currentUser?.effectivePermissions ?? UserModel.defaultPermissions,
+      ),
+    );
+    final settingsKey = context.select<SettingsProvider, _SettingsGateKey>(
+      (s) => _SettingsGateKey(
+        barcode: s.barcodeEnabled,
+        vendors: s.vendorsEnabled,
+        pricing: s.pricingEnabled,
+        hiddenFeatures: s.hiddenFeatures,
+        plan: s.plan,
+      ),
+    );
+    final billing = context.select<BillingSettingsProvider, bool>(
+      (b) => b.billingEnabled,
+    );
+    return FeatureVisibility(
+      permissions: permKey.permissions,
+      gates: FeatureGateState(
+        billing: billing,
+        barcode: settingsKey.barcode,
+        vendors: settingsKey.vendors,
+        pricing: settingsKey.pricing,
+        hiddenFeatures: settingsKey.hiddenFeatures,
+      ),
+      plan: settingsKey.plan,
+    );
+  }
 
   /// A one-off read, for callbacks and other non-build code.
   factory FeatureVisibility.read(BuildContext context) =>
@@ -118,5 +147,52 @@ class FeatureVisibility {
     pricingEnabled: gates.pricing,
     plan: plan,
     hiddenFeatures: gates.hiddenFeatures,
+  );
+}
+
+class _PermissionsKey {
+  const _PermissionsKey(this.permissions);
+  final Map<String, bool> permissions;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PermissionsKey && mapEquals(permissions, other.permissions);
+
+  @override
+  int get hashCode => Object.hashAllUnordered(
+    permissions.entries.map((e) => Object.hash(e.key, e.value)),
+  );
+}
+
+class _SettingsGateKey {
+  const _SettingsGateKey({
+    required this.barcode,
+    required this.vendors,
+    required this.pricing,
+    required this.hiddenFeatures,
+    required this.plan,
+  });
+  final bool barcode;
+  final bool vendors;
+  final bool pricing;
+  final Set<String> hiddenFeatures;
+  final CompanyPlan? plan;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SettingsGateKey &&
+      barcode == other.barcode &&
+      vendors == other.vendors &&
+      pricing == other.pricing &&
+      plan == other.plan &&
+      setEquals(hiddenFeatures, other.hiddenFeatures);
+
+  @override
+  int get hashCode => Object.hash(
+    barcode,
+    vendors,
+    pricing,
+    plan,
+    Object.hashAllUnordered(hiddenFeatures),
   );
 }

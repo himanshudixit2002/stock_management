@@ -294,10 +294,10 @@ class ServiceJobCard extends StatelessWidget {
                     child: Text(
                       ServiceJobModel.warrantyLabelOf(job.warrantyState),
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: job.isUnderWarranty
-                            ? AppTheme.successColor
+                            ? AppTheme.success(context)
                             : AppTheme.textSec(context),
                       ),
                     ),

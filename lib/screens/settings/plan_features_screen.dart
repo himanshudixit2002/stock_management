@@ -376,7 +376,7 @@ class _CategoryBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = FeatureMap.categoryMeta[category];
-    final color = FeatureMap.categoryColor(category);
+    final color = FeatureMap.categoryColor(category, context);
     final usable = entries
         .where((e) => resolveFeatureAccess(e, permissions, gates, plan: plan) == FeatureAccess.available)
         .length;

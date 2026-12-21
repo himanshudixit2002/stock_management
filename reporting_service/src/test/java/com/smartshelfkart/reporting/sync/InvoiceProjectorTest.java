@@ -156,6 +156,35 @@ class InvoiceProjectorTest {
                     .extracting(line -> line.getTaxRate().intValue())
                     .containsExactly(5, 18);
         }
+
+        @Test
+        @DisplayName("invoice-level discount scales line net and tax proportionally")
+        void invoiceLevelDiscountScalesLines() {
+            // 1 x 1000.00, 10% invoice-level discount -> taxable 900.00, 18% tax -> 162.00.
+            InvoiceProjector.Projected projected = InvoiceProjector.project(
+                    COMPANY,
+                    List.of(doc("id", "inv1", "invoiceDate", "2026-03-01",
+                            "subtotal", 1000.00, "totalDiscount", 100.00,
+                            "items", List.of(item(1, 1000.00, 18, 0)))),
+                    SYNCED);
+
+            InvoiceLine line = projected.lines().get(0);
+            assertThat(line.getDiscountMinor()).isEqualTo(10_000L);
+            assertThat(line.getTaxMinor()).isEqualTo(16_200L);
+            assertThat(line.getLineTotalMinor()).isEqualTo(106_200L);
+        }
+
+        @Test
+        @DisplayName("timestamps convert using the business timezone instead of UTC")
+        void lateNightIstTimestampUsesNextDay() {
+            // 2026-03-01T19:00:00Z is 2026-03-02 00:30 IST.
+            Invoice invoice = InvoiceProjector.project(
+                    COMPANY,
+                    List.of(doc("id", "inv1", "invoiceDate", "2026-03-01T19:00:00Z")),
+                    SYNCED).invoices().get(0);
+
+            assertThat(invoice.getIssuedOn()).isEqualTo(LocalDate.of(2026, 3, 2));
+        }
     }
 
     @Nested
@@ -249,6 +278,36 @@ class InvoiceProjectorTest {
                 assertThat(payment.getInvoiceId()).isEqualTo("inv1");
                 assertThat(payment.getAmountMinor()).isEqualTo(50_000L);
                 assertThat(payment.getReceivedOn()).isEqualTo(LocalDate.of(2026, 3, 5));
+            });
+        }
+
+        @Test
+        @DisplayName("credit notes, debit notes, and non-tax docs project into the right tables")
+        void extendedDocumentTypes() {
+            InvoiceProjector.Projected projected = InvoiceProjector.project(
+                    COMPANY,
+                    List.of(
+                            doc("id", "cn1", "invoiceType", "creditNote",
+                                    "invoiceDate", "2026-03-01", "grandTotal", 118.0,
+                                    "totalTax", 18.0,
+                                    "payments", List.of(doc("id", "skip", "amount", 118.0, "date", "2026-03-01"))),
+                            doc("id", "dn1", "invoiceType", "debitNote",
+                                    "invoiceDate", "2026-03-02", "grandTotal", 59.0,
+                                    "totalTax", 9.0),
+                            doc("id", "dc1", "invoiceType", "deliveryChallan",
+                                    "invoiceDate", "2026-03-03", "grandTotal", 500.0),
+                            doc("id", "pi1", "invoiceType", "proforma",
+                                    "invoiceDate", "2026-03-04", "grandTotal", 900.0)),
+                    SYNCED);
+
+            assertThat(projected.invoices()).singleElement().satisfies(inv -> {
+                assertThat(inv.getId()).isEqualTo("cn1");
+                assertThat(inv.getInvoiceType()).isEqualTo("credit_note");
+            });
+            assertThat(projected.payments()).isEmpty();
+            assertThat(projected.bills()).singleElement().satisfies(bill -> {
+                assertThat(bill.getId()).isEqualTo("dn1");
+                assertThat(bill.getBillType()).isEqualTo("debit_note");
             });
         }
     }

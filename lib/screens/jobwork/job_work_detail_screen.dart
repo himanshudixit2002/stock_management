@@ -432,7 +432,7 @@ class _Stat extends StatelessWidget {
         if (caption != null)
           Text(
             caption!,
-            style: TextStyle(fontSize: 10, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 11, color: AppTheme.textSec(context)),
           ),
       ],
     );

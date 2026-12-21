@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../config/motion.dart';
@@ -12,9 +14,13 @@ class AnimatedListItem extends StatefulWidget {
     super.key,
     required this.index,
     required this.child,
-    this.duration = const Duration(milliseconds: 350),
-    this.staggerDelay = const Duration(milliseconds: 50),
+    this.duration = const Duration(milliseconds: 220),
+    this.staggerDelay = kStaggerInterval,
   });
+
+  /// Skip animation overhead for items likely below the initial fold so deep
+  /// scrolls never allocate controllers/timers or flash blank gaps.
+  static const int maxAnimatedIndex = 7;
 
   @override
   State<AnimatedListItem> createState() => _AnimatedListItemState();
@@ -22,50 +28,65 @@ class AnimatedListItem extends StatefulWidget {
 
 class _AnimatedListItemState extends State<AnimatedListItem>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _opacity;
-  late final Animation<Offset> _slide;
+  AnimationController? _controller;
+  Animation<double>? _opacity;
+  Animation<Offset>? _slide;
+  Timer? _delayTimer;
+  bool _initialized = false;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    if (widget.index > AnimatedListItem.maxAnimatedIndex ||
+        reduceMotion(context)) {
+      return;
+    }
 
-    _opacity = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-
-    // The first few items get a slightly springy overshoot (easeOutBack) for a
-    // more playful reveal; deeper items use standard easing to stay calm.
-    final slideCurve = widget.index < 5
-        ? Curves.easeOutBack
-        : Curves.easeOutCubic;
+    final controller = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+    );
+    final curved = CurvedAnimation(
+      parent: controller,
+      curve: Curves.easeOutCubic,
+    );
+    _controller = controller;
+    _opacity = curved;
     _slide = Tween<Offset>(
-      begin: const Offset(0, 0.15),
+      begin: const Offset(0, 0.04),
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: slideCurve));
+    ).animate(curved);
 
     final delay = widget.staggerDelay * widget.index;
-    // Cap the max delay so deep items don't wait too long
-    final cappedDelay = delay > const Duration(milliseconds: 400)
-        ? const Duration(milliseconds: 400)
-        : delay;
-
-    Future.delayed(cappedDelay, () {
-      if (mounted) _controller.forward();
-    });
+    final cappedDelay = delay > kStaggerMaxDelay ? kStaggerMaxDelay : delay;
+    if (cappedDelay == Duration.zero) {
+      controller.forward();
+    } else {
+      _delayTimer = Timer(cappedDelay, () {
+        if (mounted) controller.forward();
+      });
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _delayTimer?.cancel();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (reduceMotion(context)) return widget.child;
+    final opacity = _opacity;
+    final slide = _slide;
+    if (opacity == null || slide == null || reduceMotion(context)) {
+      return widget.child;
+    }
     return FadeTransition(
-      opacity: _opacity,
-      child: SlideTransition(position: _slide, child: widget.child),
+      opacity: opacity,
+      child: SlideTransition(position: slide, child: widget.child),
     );
   }
 }

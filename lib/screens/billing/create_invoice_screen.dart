@@ -22,6 +22,7 @@ import '../../providers/vendor_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/gst_helpers.dart';
 import '../../utils/invoice_totals.dart';
 import '../../utils/responsive.dart';
 import '../../utils/unit_conversion.dart';
@@ -34,6 +35,8 @@ import '../../utils/currency.dart';
 class _LineItem {
   String? productId;
   String productName = '';
+  String hsnCode = '';
+  double costPrice = 0;
   String unit = 'box';
   String baseUnit = 'pcs';
   String packUnit = 'box';
@@ -92,8 +95,14 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   String _selectedCustomerName = '';
   String _selectedCustomerPhone = '';
   String _selectedCustomerAddress = '';
+  String _selectedCustomerGstin = '';
+  String _selectedCustomerState = '';
   String? _selectedVendorId;
   String _selectedVendorName = '';
+  String _selectedVendorGstin = '';
+  String _selectedVendorState = '';
+  String _placeOfSupply = '';
+  bool _reverseCharge = false;
   DateTime _invoiceDate = DateTime.now();
   DateTime _dueDate = DateTime.now();
   final _notesCtrl = TextEditingController();
@@ -107,14 +116,22 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   /// the user has actually tried to submit.
   bool _submitted = false;
 
+  bool get _isVendorDoc =>
+      _invoiceType == InvoiceType.purchase ||
+      _invoiceType == InvoiceType.debitNote;
+
+  bool get _isNonTaxDoc =>
+      _invoiceType == InvoiceType.deliveryChallan ||
+      _invoiceType == InvoiceType.proforma;
+
   /// Why the party section is invalid, or null.
   String? get _partyError {
     if (!_submitted) return null;
-    if (_invoiceType == InvoiceType.sales && _selectedCustomerId == null) {
-      return 'Choose the customer this invoice is for';
+    if (!_isVendorDoc && _selectedCustomerId == null) {
+      return 'Choose the customer this document is for';
     }
-    if (_invoiceType == InvoiceType.purchase && _selectedVendorId == null) {
-      return 'Choose the vendor this bill is from';
+    if (_isVendorDoc && _selectedVendorId == null) {
+      return 'Choose the vendor this document is for';
     }
     return null;
   }
@@ -157,6 +174,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       invoiceDiscountAmount: double.tryParse(_discountAmtCtrl.text) ?? 0,
       taxEnabled: bs.enableTax,
       discountEnabled: bs.enableDiscounts,
+      taxInclusive: bs.taxInclusive,
+      enableRoundOff: bs.enableRoundOff,
     );
   }
 
@@ -211,7 +230,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         ..unit = product.hasPackUnit ? product.packUnit : product.baseUnit
         ..packUnit = product.hasPackUnit ? product.packUnit : product.baseUnit
         ..baseUnit = product.baseUnit
-        ..unitsPerPack = product.unitsPerPack;
+        ..unitsPerPack = product.unitsPerPack
+        ..hsnCode = product.hsnCode
+        ..costPrice = product.costPrice;
     }
     if (li.unitsPerPack > 1) {
       final split = splitBaseQuantity(
@@ -239,6 +260,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       _selectedCustomerName = so.customerName;
       _selectedCustomerPhone = customer?.phone ?? '';
       _selectedCustomerAddress = customer?.address ?? '';
+      _selectedCustomerGstin = customer?.gstin ?? '';
+      _selectedCustomerState = customer?.state ?? '';
+      _placeOfSupply = GstHelpers.stateCodeOf(
+        _selectedCustomerState.isNotEmpty
+            ? _selectedCustomerState
+            : _selectedCustomerGstin,
+      );
       _items.clear();
       final bs = context.read<BillingSettingsProvider>().settings;
       for (final soItem in so.items) {
@@ -306,13 +334,6 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     });
   }
 
-  double get _subtotal => _totals.subtotal;
-
-  double get _totalDiscount => _totals.totalDiscount;
-  double get _invoiceDiscount => _totals.invoiceDiscount;
-
-  double get _totalTax => _totals.totalTax;
-
   double get _grandTotal => _totals.grandTotal;
 
   Future<void> _save({required bool asDraft}) async {
@@ -337,9 +358,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     final user = context.read<AuthProvider>().currentUser!;
     final now = DateTime.now();
 
-    final prefix = _invoiceType == InvoiceType.purchase
-        ? bs.purchasePrefix
-        : bs.invoicePrefix;
+    final prefix = switch (_invoiceType) {
+      InvoiceType.purchase => bs.purchasePrefix,
+      InvoiceType.deliveryChallan => bs.challanPrefix,
+      InvoiceType.proforma => bs.proformaPrefix,
+      InvoiceType.debitNote => bs.debitNotePrefix,
+      _ => bs.invoicePrefix,
+    };
     final invoiceNumber = await billing.getNextInvoiceNumber(
       prefix,
       type: _invoiceType,
@@ -356,48 +381,71 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           (li) => InvoiceItem(
             productId: li.productId!,
             productName: li.productName,
+            hsnCode: li.hsnCode,
             quantity: li.baseQuantity,
             unit: li.baseUnit,
             unitPrice: double.tryParse(li.priceCtrl.text) ?? 0,
+            costPrice: li.costPrice,
             discountPercent: double.tryParse(li.discCtrl.text) ?? 0,
             taxRate: double.tryParse(li.taxCtrl.text) ?? 0,
           ),
         )
         .toList();
 
+    final partyGstin = _isVendorDoc
+        ? _selectedVendorGstin
+        : _selectedCustomerGstin;
+    final partyState = _isVendorDoc
+        ? _selectedVendorState
+        : _selectedCustomerState;
+    final resolvedPos = GstHelpers.stateCodeOf(
+      _placeOfSupply.isNotEmpty
+          ? _placeOfSupply
+          : (partyState.isNotEmpty ? partyState : partyGstin),
+    );
+    final isInterState = GstHelpers.isInterStateSupply(
+      sellerGstin: bs.taxId,
+      sellerState: bs.businessState,
+      partyGstin: partyGstin,
+      placeOfSupply: resolvedPos,
+    );
+    final totals = _totals;
+    final gstSplit = GstHelpers.splitTax(
+      totals.totalTax,
+      isInterState: isInterState,
+    );
+
     final invoice = InvoiceModel(
       id: '',
       invoiceType: _invoiceType,
       invoiceNumber: invoiceNumber,
-      customerId: _invoiceType == InvoiceType.sales
-          ? (_selectedCustomerId ?? '')
-          : '',
-      customerName: _invoiceType == InvoiceType.sales
-          ? _selectedCustomerName
-          : '',
-      customerPhone: _invoiceType == InvoiceType.sales
-          ? _selectedCustomerPhone
-          : '',
-      customerAddress: _invoiceType == InvoiceType.sales
-          ? _selectedCustomerAddress
-          : '',
-      vendorId: _invoiceType == InvoiceType.purchase
-          ? (_selectedVendorId ?? '')
-          : '',
-      vendorName: _invoiceType == InvoiceType.purchase
-          ? _selectedVendorName
-          : '',
+      customerId: !_isVendorDoc ? (_selectedCustomerId ?? '') : '',
+      customerName: !_isVendorDoc ? _selectedCustomerName : '',
+      customerPhone: !_isVendorDoc ? _selectedCustomerPhone : '',
+      customerAddress: !_isVendorDoc ? _selectedCustomerAddress : '',
+      customerGstin: !_isVendorDoc ? _selectedCustomerGstin : '',
+      vendorId: _isVendorDoc ? (_selectedVendorId ?? '') : '',
+      vendorName: _isVendorDoc ? _selectedVendorName : '',
+      vendorGstin: _isVendorDoc ? _selectedVendorGstin : '',
+      placeOfSupply: resolvedPos,
+      isInterState: isInterState,
+      cgstTotal: gstSplit.cgst,
+      sgstTotal: gstSplit.sgst,
+      igstTotal: gstSplit.igst,
+      reverseCharge: _reverseCharge,
+      currencyCode: bs.baseCurrencyCode,
       status: asDraft ? InvoiceStatus.draft : InvoiceStatus.sent,
       items: invoiceItems,
       discountPercent: double.tryParse(_discountPctCtrl.text) ?? 0,
       discountAmount: double.tryParse(_discountAmtCtrl.text) ?? 0,
       taxLabel: bs.taxLabel,
-      subtotal: _subtotal,
-      totalDiscount: _totalDiscount,
-      invoiceDiscount: _invoiceDiscount,
-      totalTax: _totalTax,
-      grandTotal: _grandTotal,
-      amountDue: _grandTotal,
+      subtotal: totals.subtotal,
+      totalDiscount: totals.totalDiscount,
+      invoiceDiscount: totals.invoiceDiscount,
+      totalTax: totals.totalTax,
+      roundOff: totals.roundOff,
+      grandTotal: totals.grandTotal,
+      amountDue: _isNonTaxDoc ? 0 : totals.grandTotal,
       invoiceDate: _invoiceDate,
       dueDate: _dueDate,
       notes: _notesCtrl.text.trim(),
@@ -460,7 +508,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     setState(() => _isSaving = false);
 
     if (id != null) {
-      final label = _invoiceType == InvoiceType.purchase ? 'Bill' : 'Invoice';
+      final label = switch (_invoiceType) {
+        InvoiceType.purchase => 'Bill',
+        InvoiceType.deliveryChallan => 'Delivery Challan',
+        InvoiceType.proforma => 'Proforma Invoice',
+        InvoiceType.debitNote => 'Debit Note',
+        _ => 'Invoice',
+      };
       await showSuccessOverlay(context, message: '$label $invoiceNumber created');
     } else {
       showErrorSnackBar(
@@ -536,14 +590,18 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     final bs = context.watch<BillingSettingsProvider>().settings;
     final sym = Money.symbolOrFallback(bs.currencySymbol);
 
-    final isSales = _invoiceType == InvoiceType.sales;
+    final isSales = !_isVendorDoc;
     final appBarTitle = widget.salesOrderId != null
         ? 'Invoice from Order'
         : widget.purchaseOrderId != null
         ? 'Bill from PO'
-        : _invoiceType == InvoiceType.purchase
-        ? 'New Purchase Bill'
-        : 'New Invoice';
+        : switch (_invoiceType) {
+            InvoiceType.purchase => 'New Purchase Bill',
+            InvoiceType.deliveryChallan => 'New Delivery Challan',
+            InvoiceType.proforma => 'New Proforma Invoice',
+            InvoiceType.debitNote => 'New Debit Note',
+            _ => 'New Invoice',
+          };
 
     return PopScope(
       canPop: !_isDirty,
@@ -690,25 +748,44 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: _TypeChip(
-                  label: 'Sales Invoice',
-                  icon: Icons.receipt_long_rounded,
-                  selected: _invoiceType == InvoiceType.sales,
-                  onTap: () => setState(() => _invoiceType = InvoiceType.sales),
+              _TypeChip(
+                label: 'Sales',
+                icon: Icons.receipt_long_rounded,
+                selected: _invoiceType == InvoiceType.sales,
+                onTap: () => setState(() => _invoiceType = InvoiceType.sales),
+              ),
+              _TypeChip(
+                label: 'Purchase',
+                icon: Icons.shopping_bag_rounded,
+                selected: _invoiceType == InvoiceType.purchase,
+                onTap: () =>
+                    setState(() => _invoiceType = InvoiceType.purchase),
+              ),
+              _TypeChip(
+                label: 'Challan',
+                icon: Icons.local_shipping_outlined,
+                selected: _invoiceType == InvoiceType.deliveryChallan,
+                onTap: () => setState(
+                  () => _invoiceType = InvoiceType.deliveryChallan,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _TypeChip(
-                  label: 'Purchase Bill',
-                  icon: Icons.shopping_bag_rounded,
-                  selected: _invoiceType == InvoiceType.purchase,
-                  onTap: () =>
-                      setState(() => _invoiceType = InvoiceType.purchase),
-                ),
+              _TypeChip(
+                label: 'Proforma',
+                icon: Icons.description_outlined,
+                selected: _invoiceType == InvoiceType.proforma,
+                onTap: () =>
+                    setState(() => _invoiceType = InvoiceType.proforma),
+              ),
+              _TypeChip(
+                label: 'Debit Note',
+                icon: Icons.note_alt_outlined,
+                selected: _invoiceType == InvoiceType.debitNote,
+                onTap: () =>
+                    setState(() => _invoiceType = InvoiceType.debitNote),
               ),
             ],
           ),
@@ -757,6 +834,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                 setState(() {
                   _selectedVendorId = v.id;
                   _selectedVendorName = v.name;
+                  _selectedVendorGstin = v.gstin;
+                  _selectedVendorState = v.state;
+                  _placeOfSupply = GstHelpers.stateCodeOf(
+                    v.state.isNotEmpty ? v.state : v.gstin,
+                  );
                 });
               }
             },
@@ -838,6 +920,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   _selectedCustomerName = c.name;
                   _selectedCustomerPhone = c.phone;
                   _selectedCustomerAddress = c.address;
+                  _selectedCustomerGstin = c.gstin;
+                  _selectedCustomerState = c.state;
+                  _placeOfSupply = GstHelpers.stateCodeOf(
+                    c.state.isNotEmpty ? c.state : c.gstin,
+                  );
                 });
               }
             },
@@ -880,9 +967,22 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   /// One line inside Invoice details. It used to be a card of its own, a
   /// screen's height away from the dates it belongs with.
   Widget _buildNextNumberLine(BillingSettings bs) {
-    final preview = _invoiceType == InvoiceType.purchase
-        ? bs.formatPurchaseNumber(bs.nextPurchaseNumber)
-        : bs.formatInvoiceNumber(bs.nextInvoiceNumber);
+    final preview = switch (_invoiceType) {
+      InvoiceType.purchase => bs.formatPurchaseNumber(bs.nextPurchaseNumber),
+      InvoiceType.deliveryChallan => BillingSettings.documentNumber(
+        bs.challanPrefix,
+        bs.nextChallanNumber,
+      ),
+      InvoiceType.proforma => BillingSettings.documentNumber(
+        bs.proformaPrefix,
+        bs.nextProformaNumber,
+      ),
+      InvoiceType.debitNote => BillingSettings.documentNumber(
+        bs.debitNotePrefix,
+        bs.nextDebitNoteNumber,
+      ),
+      _ => bs.formatInvoiceNumber(bs.nextInvoiceNumber),
+    };
     return Tooltip(
       message:
           'The final number is assigned when you save. If someone else saves '
@@ -1065,6 +1165,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                       setState(() {
                         item.productId = result.id;
                         item.productName = result.name;
+                        item.hsnCode = result.hsnCode;
+                        item.costPrice = result.costPrice;
                         item.unit = result.unitsPerPack > 1
                             ? result.packUnit
                             : result.baseUnit;
@@ -1080,7 +1182,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         // list when they are on one, so a wholesale customer
                         // is not quoted the retail price and corrected by
                         // hand. Purchases are supplier-side and unaffected.
-                        final price = _invoiceType == InvoiceType.purchase
+                        final price = _isVendorDoc
                             ? result.costPrice
                             : context.read<PriceListProvider>().priceFor(
                                 product: result,
@@ -1259,6 +1361,24 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   }
 
   Widget _buildTotals(String sym, dynamic bs) {
+    final t = _totals;
+    final partyState = _isVendorDoc
+        ? (_selectedVendorState.isNotEmpty
+              ? _selectedVendorState
+              : _selectedVendorGstin)
+        : (_selectedCustomerState.isNotEmpty
+              ? _selectedCustomerState
+              : _selectedCustomerGstin);
+    final posCode = GstHelpers.stateCodeOf(
+      _placeOfSupply.isNotEmpty ? _placeOfSupply : partyState,
+    );
+    final isInter = GstHelpers.isInterStateSupply(
+      sellerGstin: bs.taxId as String,
+      sellerState: bs.businessState as String,
+      partyGstin: _isVendorDoc ? _selectedVendorGstin : _selectedCustomerGstin,
+      placeOfSupply: posCode,
+    );
+    final split = GstHelpers.splitTax(t.totalTax, isInterState: isInter);
     return GlassPanel(
       borderRadius: 14,
       useContentVariant: true,
@@ -1267,26 +1387,57 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         children: [
           _TotalRow(
             label: 'Subtotal',
-            value: '$sym${Money.number(_subtotal)}',
+            value: '$sym${Money.number(t.subtotal)}',
           ),
-          if (bs.enableDiscounts && _totalDiscount > 0)
+          if (bs.enableDiscounts && t.totalDiscount > 0)
             _TotalRow(
               label: 'Discount',
-              value: '- $sym${Money.number(_totalDiscount)}',
+              value: '- $sym${Money.number(t.totalDiscount)}',
               color: AppTheme.dangerColor,
             ),
-          if (bs.enableTax && _totalTax > 0)
+          if (bs.enableTax && t.totalTax > 0)
+            if (isInter)
+              _TotalRow(
+                label: 'IGST',
+                value: '$sym${Money.number(split.igst)}',
+              )
+            else ...[
+              _TotalRow(
+                label: 'CGST',
+                value: '$sym${Money.number(split.cgst)}',
+              ),
+              _TotalRow(
+                label: 'SGST',
+                value: '$sym${Money.number(split.sgst)}',
+              ),
+            ],
+          if (t.roundOff.abs() >= 0.005)
             _TotalRow(
-              label: bs.taxLabel,
-              value: '$sym${Money.number(_totalTax)}',
+              label: 'Round Off',
+              value:
+                  '${t.roundOff > 0 ? '+' : '-'} $sym${Money.number(t.roundOff.abs())}',
             ),
           const Divider(height: 16),
           _TotalRow(
             label: 'Grand Total',
-            value: '$sym${Money.number(_grandTotal)}',
+            value: '$sym${Money.number(t.grandTotal)}',
             bold: true,
             size: 16,
           ),
+          if (bs.enableTax && !_isNonTaxDoc) ...[
+            const SizedBox(height: 6),
+            CheckboxListTile(
+              value: _reverseCharge,
+              onChanged: (v) => setState(() => _reverseCharge = v ?? false),
+              title: const Text(
+                'Reverse Charge Applicable',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
+          ],
         ],
       ),
     );
@@ -1344,8 +1495,6 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
               child: ElevatedButton(
                 onPressed: _isSaving ? null : () => _save(asDraft: false),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryColor,
-                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -1361,9 +1510,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         ),
                       )
                     : Text(
-                        _invoiceType == InvoiceType.purchase
-                            ? 'Create Bill'
-                            : 'Create Invoice',
+                        switch (_invoiceType) {
+                          InvoiceType.purchase => 'Create Bill',
+                          InvoiceType.deliveryChallan => 'Create Challan',
+                          InvoiceType.proforma => 'Create Proforma',
+                          InvoiceType.debitNote => 'Create Debit Note',
+                          _ => 'Create Invoice',
+                        },
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
               ),
@@ -1519,15 +1672,15 @@ class _TypeChip extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             color: selected
-                ? AppTheme.primaryColor.withValues(alpha: 0.12)
+                ? AppTheme.tint(context, AppTheme.primary(context))
                 : Colors.transparent,
             border: Border.all(
               color: selected
-                  ? AppTheme.primaryColor
+                  ? AppTheme.primary(context)
                   : AppTheme.dividerC(context),
               width: selected ? 1.5 : 1,
             ),
@@ -1539,7 +1692,7 @@ class _TypeChip extends StatelessWidget {
                 icon,
                 size: 18,
                 color: selected
-                    ? AppTheme.primaryColor
+                    ? AppTheme.primary(context)
                     : AppTheme.textTer(context),
               ),
               const SizedBox(width: 6),
@@ -1549,7 +1702,7 @@ class _TypeChip extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected
-                      ? AppTheme.primaryColor
+                      ? AppTheme.primary(context)
                       : AppTheme.textSec(context),
                 ),
               ),

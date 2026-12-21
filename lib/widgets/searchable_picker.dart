@@ -144,7 +144,7 @@ Future<String?> showSearchablePicker({
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(10),
                                 borderSide: BorderSide(
-                                  color: AppTheme.primaryColor,
+                                  color: AppTheme.primary(ctx),
                                   width: 1.5,
                                 ),
                               ),
@@ -174,9 +174,7 @@ Future<String?> showSearchablePicker({
                             itemBuilder: (_, i) {
                               final item = filtered[i];
                               final isSelected = item.value == selectedValue;
-                              return FadeSlideIn(
-                                index: i,
-                                child: ListTile(
+                              final tile = ListTile(
                                 dense: true,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10),
@@ -185,9 +183,12 @@ Future<String?> showSearchablePicker({
                                     ? Icon(
                                         item.icon,
                                         size: 20,
-                                        color:
-                                            item.iconColor ??
-                                            AppTheme.textSec(ctx),
+                                        color: item.iconColor == null
+                                            ? AppTheme.textSec(ctx)
+                                            : AppTheme.adaptiveAccent(
+                                                ctx,
+                                                item.iconColor!,
+                                              ),
                                       )
                                     : null,
                                 title: Text(
@@ -209,9 +210,9 @@ Future<String?> showSearchablePicker({
                                       )
                                     : null,
                                 trailing: isSelected
-                                    ? const Icon(
+                                    ? Icon(
                                         Icons.check_circle,
-                                        color: AppTheme.primaryColor,
+                                        color: AppTheme.primary(ctx),
                                         size: 20,
                                       )
                                     : null,
@@ -219,8 +220,10 @@ Future<String?> showSearchablePicker({
                                   HapticFeedback.selectionClick();
                                   Navigator.pop(ctx, item.value);
                                 },
-                                ),
                               );
+                              return i < 12
+                                  ? FadeSlideIn(index: i, child: tile)
+                                  : tile;
                             },
                           ),
                   ),

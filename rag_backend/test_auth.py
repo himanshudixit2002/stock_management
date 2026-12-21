@@ -113,7 +113,9 @@ check("/api/swarm/logs is no longer open", r.status_code in (400, 401), r.status
 r = client.post("/api/swarm/approve_po", json={"po_id": "x"})
 check("/api/swarm/approve_po is no longer open", r.status_code in (400, 401, 422), r.status_code)
 r = client.get("/api/cache/stats")
-check("/api/cache/stats is no longer open", r.status_code in (400, 401), r.status_code)
+check("/api/cache/stats is no longer open", r.status_code in (400, 401, 404), r.status_code)
+r = client.get("/api/observability/summary")
+check("/api/observability/summary requires metrics token", r.status_code in (401, 404), r.status_code)
 
 print("\na malformed Authorization header is rejected")
 for header in ("", "Bearer", "Token abc", "Bearer   "):
@@ -135,11 +137,17 @@ try:
     auth._is_member = lambda uid, cid: cid == "acme"
     auth._member_cache.clear()
 
-    r = client.get("/api/cache/stats", headers={"x-company-id": "other", "Authorization": "Bearer t"})
+    r = client.get("/api/inventory", headers={"x-company-id": "other", "Authorization": "Bearer t"})
     check("a non-member gets 403", r.status_code == 403, r.status_code)
 
-    r = client.get("/api/cache/stats", headers={"x-company-id": "acme", "Authorization": "Bearer t"})
+    r = client.get("/api/inventory", headers={"x-company-id": "acme", "Authorization": "Bearer t"})
     check("a member is allowed through", r.status_code == 200, r.status_code)
+
+    # Global telemetry routes must not be readable by an ordinary tenant member.
+    r = client.get("/api/cache/stats", headers={"x-company-id": "acme", "Authorization": "Bearer t"})
+    check("tenant member cannot read global cache stats", r.status_code in (401, 404), r.status_code)
+    r = client.get("/api/observability/summary", headers={"x-company-id": "acme", "Authorization": "Bearer t"})
+    check("tenant member cannot read global observability summary", r.status_code in (401, 404), r.status_code)
 finally:
     auth._verify, auth._is_member = _real_verify, _real_member
     auth._member_cache.clear()

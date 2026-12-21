@@ -197,14 +197,14 @@ class ReportAnalyticsService {
     if (outValDelta != null) {
       if (outValDelta.percentChange > 10) {
         insights.add(
-          '📈 Sales volume grew strongly by ${outValDelta.percentChange.toStringAsFixed(1)}% compared to the prior period.',
+          'Sales volume grew strongly by ${outValDelta.percentChange.toStringAsFixed(1)}% compared to the prior period.',
         );
       } else if (outValDelta.percentChange < -10) {
         insights.add(
-          '📉 Sales volume contracted by ${outValDelta.percentChange.abs().toStringAsFixed(1)}% compared to the prior period.',
+          'Sales volume contracted by ${outValDelta.percentChange.abs().toStringAsFixed(1)}% compared to the prior period.',
         );
       } else {
-        insights.add('📊 Outbound demand remained steady with minimal variance vs prior period.');
+        insights.add('Outbound demand remained steady with minimal variance vs prior period.');
       }
     }
 
@@ -213,20 +213,20 @@ class ReportAnalyticsService {
 
     if (outCount > 0 || lowStockCount > 0) {
       insights.add(
-        '⚠️ $outCount products are completely out of stock and $lowStockCount are below safety thresholds.',
+        '$outCount products are completely out of stock and $lowStockCount are below safety thresholds.',
       );
     } else {
-      insights.add('✅ Healthy inventory levels across all registered catalog items.');
+      insights.add('Healthy inventory levels across all registered catalog items.');
     }
 
     final dmgDelta = deltas['damageQty'];
     if (dmgDelta != null && dmgDelta.current > 0) {
       if (dmgDelta.percentChange > 20) {
         insights.add(
-          '🚨 Damaged stock items increased by ${dmgDelta.percentChange.toStringAsFixed(1)}%. Review handling procedures.',
+          'Damaged stock items increased by ${dmgDelta.percentChange.toStringAsFixed(1)}%. Review handling procedures.',
         );
       } else {
-        insights.add('📦 Damaged stock accounts for ${dmgDelta.current.toInt()} units in the current window.');
+        insights.add('Damaged stock accounts for ${dmgDelta.current.toInt()} units in the current window.');
       }
     }
 

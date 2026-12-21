@@ -273,19 +273,24 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         titleSpacing: 0,
-        title: TextField(
-          controller: _searchController,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: searchHint,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            filled: false,
-            contentPadding: EdgeInsets.symmetric(vertical: 14),
+        title: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.contentMaxWidth(context),
           ),
-          style: const TextStyle(fontSize: 16),
-          onChanged: _onSearchChanged,
+          child: TextField(
+            controller: _searchController,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: searchHint,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            style: const TextStyle(fontSize: 16),
+            onChanged: _onSearchChanged,
+          ),
         ),
         actions: [
           if (_searchController.text.isNotEmpty)
@@ -444,7 +449,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   ),
                 ),
                 selected: isSelected,
-                selectedColor: AppTheme.primaryColor.withValues(alpha: 0.16),
+                selectedColor: AppTheme.primaryTint(context),
                 backgroundColor: AppTheme.card(context),
                 checkmarkColor: selectedFg,
                 side: BorderSide(
@@ -605,7 +610,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       return Text(text, style: baseStyle, maxLines: maxLines, overflow: overflow);
     }
     final highlightStyle = baseStyle.copyWith(
-      color: AppTheme.primaryColor,
+      color: AppTheme.primaryText(context),
       fontWeight: FontWeight.w700,
     );
     final spans = <TextSpan>[];
@@ -636,7 +641,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   Widget _sectionHeader(IconData icon, String title, int count) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: AppTheme.primaryColor),
+        Icon(icon, size: 18, color: AppTheme.primary(context)),
         const SizedBox(width: 8),
         Text(
           '$title ($count)',
@@ -652,7 +657,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Widget _buildProductTile(RankedProductSearchItem item) {
     final product = item.product;
-    final stockColor = AppTheme.getStockColor(
+    final stockColor = AppTheme.stockColorFor(
+      context,
       product.quantity,
       threshold: product.lowStockThreshold,
     );
@@ -710,7 +716,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 
   Widget _buildFeatureTile(FeatureEntry entry) {
-    final color = FeatureMap.categoryColor(entry.category);
+    final color = FeatureMap.categoryColor(entry.category, context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: GlassPanel(
@@ -774,12 +780,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: AppTheme.infoColor.withValues(alpha: 0.12),
+              color: AppTheme.info(context).withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.local_shipping_rounded,
-              color: AppTheme.infoColor,
+              color: AppTheme.info(context),
               size: 20,
             ),
           ),
@@ -827,14 +833,14 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: AppTheme.primaryColor.withValues(alpha: 0.12),
+              color: AppTheme.primaryTint(context),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
               invoice.isPurchase
                   ? Icons.shopping_bag_rounded
                   : Icons.receipt_long_rounded,
-              color: AppTheme.primaryColor,
+              color: AppTheme.primary(context),
               size: 20,
             ),
           ),
@@ -882,12 +888,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: AppTheme.indigoColor.withValues(alpha: 0.12),
+              color: AppTheme.indigo(context).withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.person_rounded,
-              color: AppTheme.indigoColor,
+              color: AppTheme.indigo(context),
               size: 20,
             ),
           ),

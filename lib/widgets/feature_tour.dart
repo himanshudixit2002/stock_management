@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
@@ -125,10 +124,10 @@ class _FeatureTourState extends State<FeatureTour>
     super.initState();
     _fadeCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
+      duration: const Duration(milliseconds: 260),
     );
-    _fadeAnim = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeOut);
-    _scaleAnim = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeOutBack);
+    _fadeAnim = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeOutCubic);
+    _scaleAnim = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeOutQuart);
     _fadeCtrl.forward();
   }
 
@@ -138,14 +137,25 @@ class _FeatureTourState extends State<FeatureTour>
     super.dispose();
   }
 
+  bool _advancing = false;
+
   void _next() {
-    if (_step >= _steps.length - 1) {
+    if (_advancing) return;
+    final stepsLen = _steps.length;
+    if (_step >= stepsLen - 1) {
       _finish();
       return;
     }
+    if (reduceMotion(context)) {
+      setState(() => _step = (_step + 1).clamp(0, stepsLen - 1));
+      _fadeCtrl.value = 1.0;
+      return;
+    }
+    _advancing = true;
     _fadeCtrl.reverse().then((_) {
       if (!mounted) return;
-      setState(() => _step++);
+      _advancing = false;
+      setState(() => _step = (_step + 1).clamp(0, _steps.length - 1));
       _fadeCtrl.forward();
     });
   }
@@ -158,10 +168,11 @@ class _FeatureTourState extends State<FeatureTour>
   @override
   Widget build(BuildContext context) {
     final steps = _steps;
-    if (_step >= steps.length) _step = steps.length - 1;
-    final step = steps[_step];
-    final isLast = _step == steps.length - 1;
+    final currentStep = _step.clamp(0, steps.length - 1);
+    final step = steps[currentStep];
+    final isLast = currentStep == steps.length - 1;
     final size = MediaQuery.sizeOf(context);
+    final reduced = reduceMotion(context);
 
     return Material(
       color: Colors.transparent,
@@ -174,9 +185,11 @@ class _FeatureTourState extends State<FeatureTour>
           Align(
             alignment: step.alignment,
             child: FadeTransition(
-              opacity: _fadeAnim,
+              opacity: reduced
+                  ? const AlwaysStoppedAnimation<double>(1.0)
+                  : _fadeAnim,
               child: ScaleTransition(
-                scale: reduceMotion(context)
+                scale: reduced
                     ? const AlwaysStoppedAnimation<double>(1.0)
                     : Tween<double>(begin: 0.9, end: 1.0).animate(_scaleAnim),
                 child: Container(
@@ -311,15 +324,7 @@ class _FeatureTourState extends State<FeatureTour>
       ),
       child: Icon(step.icon, color: Colors.white, size: 28),
     );
-    if (reduceMotion(context)) return badge;
-    return badge
-        .animate(onPlay: (c) => c.repeat(reverse: true))
-        .scaleXY(
-          begin: 1.0,
-          end: 1.08,
-          duration: kPulseDuration,
-          curve: Curves.easeInOut,
-        );
+    return badge;
   }
 }
 

@@ -9,6 +9,7 @@ import '../../widgets/glass_panel.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/gst_helpers.dart';
 import '../../utils/validators.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/success_overlay.dart';
@@ -29,8 +30,10 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
   late final TextEditingController _emailCtrl;
   late final TextEditingController _phoneCtrl;
   late final TextEditingController _addressCtrl;
+  late final TextEditingController _gstinCtrl;
   late final TextEditingController _leadTimeCtrl;
   late final TextEditingController _notesCtrl;
+  late String _stateCode;
   late double _rating;
   late bool _isActive;
   bool _saving = false;
@@ -48,6 +51,8 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
           _emailCtrl.text.trim() != v.email ||
           _phoneCtrl.text.trim() != v.phone ||
           _addressCtrl.text.trim() != v.address ||
+          _gstinCtrl.text.trim().toUpperCase() != v.gstin ||
+          _stateCode != GstHelpers.stateCodeOf(v.state) ||
           _leadTimeCtrl.text.trim() != origLeadTime ||
           _notesCtrl.text.trim() != v.notes ||
           _rating != v.rating ||
@@ -58,6 +63,8 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
         _emailCtrl.text.trim().isNotEmpty ||
         _phoneCtrl.text.trim().isNotEmpty ||
         _addressCtrl.text.trim().isNotEmpty ||
+        _gstinCtrl.text.trim().isNotEmpty ||
+        _stateCode.isNotEmpty ||
         _leadTimeCtrl.text.trim().isNotEmpty ||
         _notesCtrl.text.trim().isNotEmpty ||
         _rating != 0;
@@ -72,6 +79,8 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
     _emailCtrl = TextEditingController(text: v?.email ?? '');
     _phoneCtrl = TextEditingController(text: v?.phone ?? '');
     _addressCtrl = TextEditingController(text: v?.address ?? '');
+    _gstinCtrl = TextEditingController(text: v?.gstin ?? '');
+    _stateCode = GstHelpers.stateCodeOf(v?.state ?? '');
     _leadTimeCtrl = TextEditingController(
       text: v != null && v.leadTimeDays > 0 ? v.leadTimeDays.toString() : '',
     );
@@ -87,6 +96,7 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
     _emailCtrl.dispose();
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
+    _gstinCtrl.dispose();
     _leadTimeCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
@@ -112,6 +122,8 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
       email: _emailCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
       address: _addressCtrl.text.trim(),
+      gstin: _gstinCtrl.text.trim().toUpperCase(),
+      state: _stateCode,
       leadTimeDays: int.tryParse(_leadTimeCtrl.text.trim()) ?? 0,
       rating: _rating,
       notes: _notesCtrl.text.trim(),
@@ -290,6 +302,59 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
                           maxLines: 2,
                           textCapitalization: TextCapitalization.sentences,
                           textInputAction: TextInputAction.next,
+                        ),
+                        const SizedBox(height: 16),
+                        ResponsiveFormRow(
+                          children: [
+                            TextFormField(
+                              controller: _gstinCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'GSTIN (optional)',
+                                prefixIcon: Icon(Icons.badge_rounded),
+                              ),
+                              textCapitalization: TextCapitalization.characters,
+                              textInputAction: TextInputAction.next,
+                              onChanged: (v) {
+                                final code = GstHelpers.stateCodeOf(v);
+                                if (code.isNotEmpty && _stateCode.isEmpty) {
+                                  setState(() => _stateCode = code);
+                                }
+                              },
+                              validator: (v) {
+                                final trimmed = v?.trim().toUpperCase() ?? '';
+                                if (trimmed.isEmpty) return null;
+                                return GstHelpers.isValidGstin(trimmed)
+                                    ? null
+                                    : 'Enter a valid 15-character GSTIN';
+                              },
+                            ),
+                            DropdownButtonFormField<String>(
+                              initialValue:
+                                  GstHelpers.stateCodes.containsKey(_stateCode)
+                                  ? _stateCode
+                                  : '',
+                              decoration: const InputDecoration(
+                                labelText: 'State (optional)',
+                                prefixIcon: Icon(Icons.map_rounded),
+                              ),
+                              items: [
+                                const DropdownMenuItem(
+                                  value: '',
+                                  child: Text('Not set'),
+                                ),
+                                for (final entry
+                                    in GstHelpers.stateCodes.entries)
+                                  DropdownMenuItem(
+                                    value: entry.key,
+                                    child: Text(
+                                      '${entry.key} - ${entry.value}',
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (v) =>
+                                  setState(() => _stateCode = v ?? ''),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 16),
                         TextFormField(

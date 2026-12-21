@@ -800,6 +800,20 @@ await check('an account may pin unscoped overrides to the workspace it is in', a
   return assertSucceeds(updateDoc(doc(as('staffA'),'users/staffA'),{permissionsCompanyId:'companyA'}));
 });
 
+console.log('\n--- DETACHED USERS & SUSPENDED WORKSPACE ---');
+await check('a workspace-less user cannot read another workspace-less user', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'users/detached1'),{uid:'detached1',email:'d1@x.com',role:'staff',companyId:'',permissions:{}});
+    await setDoc(doc(db,'users/detached2'),{uid:'detached2',email:'d2@x.com',role:'staff',companyId:'',permissions:{}});
+  });
+  return assertFails(getDoc(doc(as('detached1'),'users/detached2')));
+});
+for (const col of ['categories','batches','stockTakes','billingSequences','notifications','warehouseZones','invites','roles','feedback']) {
+  await check(`suspended workspace rejects creating ${col}`, () =>
+    assertFails(setDoc(doc(as('staffS'),`companies/companyS/${col}/new1`),{name:'blocked'})));
+}
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail===0?0:1);

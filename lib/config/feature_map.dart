@@ -854,6 +854,29 @@ class FeatureMap {
       permissionKey: AppPermissions.viewBudgets,
       sortOrder: 13,
     ),
+    FeatureEntry(
+      id: 'dayBook',
+      label: 'Day Book & Cash',
+      subtitle: 'Daily cash, UPI, card and bank receipts vs payouts',
+      icon: Icons.menu_book_rounded,
+      route: AppRoutes.dayBook,
+      category: FeatureCategory.reports,
+      placement: FeaturePlacement.homeSecondary,
+      permissionKey: AppPermissions.viewReports,
+      featureGates: [HomeActionFeatureGate.billing],
+      sortOrder: 14,
+    ),
+    FeatureEntry(
+      id: 'variantGenerator',
+      label: 'Product Variants',
+      subtitle: 'Generate size, color or attribute SKUs in bulk',
+      icon: Icons.grid_view_rounded,
+      route: AppRoutes.variantGenerator,
+      category: FeatureCategory.inventory,
+      placement: FeaturePlacement.homeSecondary,
+      permissionKey: AppPermissions.addProducts,
+      sortOrder: 10,
+    ),
   ];
 
   // --------------------------------------------------------------------------
@@ -1047,6 +1070,8 @@ class FeatureMap {
     'stockForecast',
     'abcAnalysis',
     'valuationTrends',
+    'dayBook',
+    'variantGenerator',
   };
 
   static FeatureEntry? getById(String id) {
@@ -1054,21 +1079,21 @@ class FeatureMap {
     return idx == -1 ? null : all[idx];
   }
 
-  /// Convenience accent color for a category (reusing [AppTheme] tokens).
-  static Color categoryColor(FeatureCategory category) {
+  /// Convenience accent color for a category (theme-aware [AppTheme] tokens).
+  static Color categoryColor(FeatureCategory category, BuildContext context) {
     switch (category) {
       case FeatureCategory.dailyOps:
-        return AppTheme.primaryColor;
+        return AppTheme.primary(context);
       case FeatureCategory.orders:
-        return AppTheme.indigoColor;
+        return AppTheme.indigo(context);
       case FeatureCategory.inventory:
-        return AppTheme.successColor;
+        return AppTheme.success(context);
       case FeatureCategory.billing:
-        return AppTheme.infoColor;
+        return AppTheme.info(context);
       case FeatureCategory.reports:
-        return AppTheme.warningColor;
+        return AppTheme.warning(context);
       case FeatureCategory.admin:
-        return AppTheme.violetColor;
+        return AppTheme.violet(context);
     }
   }
 }

@@ -7,20 +7,36 @@ class BillingSettings {
   final String businessPhone;
   final String businessEmail;
   final String taxId;
+  final String businessState;
   final String taxLabel;
   final double defaultTaxRate;
   final bool taxInclusive;
+  final bool enableRoundOff;
   final String invoicePrefix;
   final int nextInvoiceNumber;
   final int defaultPaymentTermDays;
   final String invoiceFooter;
   final String currencySymbol;
+  final String baseCurrencyCode;
   final bool enableTax;
   final bool enableDiscounts;
   final bool enablePaymentTracking;
   final String purchasePrefix;
   final int nextPurchaseNumber;
+  final String challanPrefix;
+  final int nextChallanNumber;
+  final String proformaPrefix;
+  final int nextProformaNumber;
+  final String debitNotePrefix;
+  final int nextDebitNoteNumber;
   final String defaultNotes;
+  final String upiId;
+  final String bankName;
+  final String bankAccountNumber;
+  final String bankIfsc;
+  final String bankAccountHolder;
+  final String signatoryLabel;
+  final Map<String, double> accountOpeningBalances;
 
   /// When true, saving a non-draft standalone sales invoice creates a dispatched SO linked to it.
   final bool autoCreateSalesOrderForStandaloneSales;
@@ -35,20 +51,36 @@ class BillingSettings {
     this.businessPhone = '',
     this.businessEmail = '',
     this.taxId = '',
+    this.businessState = '',
     this.taxLabel = 'GST',
     this.defaultTaxRate = 0,
     this.taxInclusive = false,
+    this.enableRoundOff = false,
     this.invoicePrefix = 'INV',
     this.nextInvoiceNumber = 1,
     this.defaultPaymentTermDays = 0,
     this.invoiceFooter = '',
     this.currencySymbol = '₹',
+    this.baseCurrencyCode = 'INR',
     this.enableTax = true,
     this.enableDiscounts = true,
     this.enablePaymentTracking = true,
     this.purchasePrefix = 'BILL',
     this.nextPurchaseNumber = 1,
+    this.challanPrefix = 'DC',
+    this.nextChallanNumber = 1,
+    this.proformaPrefix = 'PI',
+    this.nextProformaNumber = 1,
+    this.debitNotePrefix = 'DN',
+    this.nextDebitNoteNumber = 1,
     this.defaultNotes = '',
+    this.upiId = '',
+    this.bankName = '',
+    this.bankAccountNumber = '',
+    this.bankIfsc = '',
+    this.bankAccountHolder = '',
+    this.signatoryLabel = 'Authorized Signatory',
+    this.accountOpeningBalances = const {},
     this.autoCreateSalesOrderForStandaloneSales = true,
     this.autoCreatePurchaseOrderForStandaloneBills = true,
   });
@@ -61,20 +93,40 @@ class BillingSettings {
       businessPhone: safeString(map['businessPhone']),
       businessEmail: safeString(map['businessEmail']),
       taxId: safeString(map['taxId']),
+      businessState: safeString(map['businessState']),
       taxLabel: safeString(map['taxLabel'], 'GST'),
       defaultTaxRate: safeDouble(map['defaultTaxRate']),
       taxInclusive: safeBool(map['taxInclusive']),
+      enableRoundOff: safeBool(map['enableRoundOff']),
       invoicePrefix: safeString(map['invoicePrefix'], 'INV'),
       nextInvoiceNumber: safeInt(map['nextInvoiceNumber'], 1),
       defaultPaymentTermDays: safeInt(map['defaultPaymentTermDays']),
       invoiceFooter: safeString(map['invoiceFooter']),
       currencySymbol: safeString(map['currencySymbol'], '₹'),
+      baseCurrencyCode: safeString(map['baseCurrencyCode'], 'INR'),
       enableTax: safeBool(map['enableTax'], true),
       enableDiscounts: safeBool(map['enableDiscounts'], true),
       enablePaymentTracking: safeBool(map['enablePaymentTracking'], true),
       purchasePrefix: safeString(map['purchasePrefix'], 'BILL'),
       nextPurchaseNumber: safeInt(map['nextPurchaseNumber'], 1),
+      challanPrefix: safeString(map['challanPrefix'], 'DC'),
+      nextChallanNumber: safeInt(map['nextChallanNumber'], 1),
+      proformaPrefix: safeString(map['proformaPrefix'], 'PI'),
+      nextProformaNumber: safeInt(map['nextProformaNumber'], 1),
+      debitNotePrefix: safeString(map['debitNotePrefix'], 'DN'),
+      nextDebitNoteNumber: safeInt(map['nextDebitNoteNumber'], 1),
       defaultNotes: safeString(map['defaultNotes']),
+      upiId: safeString(map['upiId']),
+      bankName: safeString(map['bankName']),
+      bankAccountNumber: safeString(map['bankAccountNumber']),
+      bankIfsc: safeString(map['bankIfsc']),
+      bankAccountHolder: safeString(map['bankAccountHolder']),
+      signatoryLabel: safeString(map['signatoryLabel'], 'Authorized Signatory'),
+      accountOpeningBalances: map['accountOpeningBalances'] is Map
+          ? (map['accountOpeningBalances'] as Map).map(
+              (k, v) => MapEntry(safeString(k), safeDouble(v)),
+            )
+          : const {},
       autoCreateSalesOrderForStandaloneSales: safeBool(
         map['autoCreateSalesOrderForStandaloneSales'],
         true,
@@ -93,20 +145,36 @@ class BillingSettings {
     'businessPhone': businessPhone,
     'businessEmail': businessEmail,
     'taxId': taxId,
+    'businessState': businessState,
     'taxLabel': taxLabel,
     'defaultTaxRate': defaultTaxRate,
     'taxInclusive': taxInclusive,
+    'enableRoundOff': enableRoundOff,
     'invoicePrefix': invoicePrefix,
     'nextInvoiceNumber': nextInvoiceNumber,
     'defaultPaymentTermDays': defaultPaymentTermDays,
     'invoiceFooter': invoiceFooter,
     'currencySymbol': currencySymbol,
+    'baseCurrencyCode': baseCurrencyCode,
     'enableTax': enableTax,
     'enableDiscounts': enableDiscounts,
     'enablePaymentTracking': enablePaymentTracking,
     'purchasePrefix': purchasePrefix,
     'nextPurchaseNumber': nextPurchaseNumber,
+    'challanPrefix': challanPrefix,
+    'nextChallanNumber': nextChallanNumber,
+    'proformaPrefix': proformaPrefix,
+    'nextProformaNumber': nextProformaNumber,
+    'debitNotePrefix': debitNotePrefix,
+    'nextDebitNoteNumber': nextDebitNoteNumber,
     'defaultNotes': defaultNotes,
+    'upiId': upiId,
+    'bankName': bankName,
+    'bankAccountNumber': bankAccountNumber,
+    'bankIfsc': bankIfsc,
+    'bankAccountHolder': bankAccountHolder,
+    'signatoryLabel': signatoryLabel,
+    'accountOpeningBalances': accountOpeningBalances,
     'autoCreateSalesOrderForStandaloneSales':
         autoCreateSalesOrderForStandaloneSales,
     'autoCreatePurchaseOrderForStandaloneBills':
@@ -120,20 +188,36 @@ class BillingSettings {
     String? businessPhone,
     String? businessEmail,
     String? taxId,
+    String? businessState,
     String? taxLabel,
     double? defaultTaxRate,
     bool? taxInclusive,
+    bool? enableRoundOff,
     String? invoicePrefix,
     int? nextInvoiceNumber,
     int? defaultPaymentTermDays,
     String? invoiceFooter,
     String? currencySymbol,
+    String? baseCurrencyCode,
     bool? enableTax,
     bool? enableDiscounts,
     bool? enablePaymentTracking,
     String? purchasePrefix,
     int? nextPurchaseNumber,
+    String? challanPrefix,
+    int? nextChallanNumber,
+    String? proformaPrefix,
+    int? nextProformaNumber,
+    String? debitNotePrefix,
+    int? nextDebitNoteNumber,
     String? defaultNotes,
+    String? upiId,
+    String? bankName,
+    String? bankAccountNumber,
+    String? bankIfsc,
+    String? bankAccountHolder,
+    String? signatoryLabel,
+    Map<String, double>? accountOpeningBalances,
     bool? autoCreateSalesOrderForStandaloneSales,
     bool? autoCreatePurchaseOrderForStandaloneBills,
   }) {
@@ -144,22 +228,39 @@ class BillingSettings {
       businessPhone: businessPhone ?? this.businessPhone,
       businessEmail: businessEmail ?? this.businessEmail,
       taxId: taxId ?? this.taxId,
+      businessState: businessState ?? this.businessState,
       taxLabel: taxLabel ?? this.taxLabel,
       defaultTaxRate: defaultTaxRate ?? this.defaultTaxRate,
       taxInclusive: taxInclusive ?? this.taxInclusive,
+      enableRoundOff: enableRoundOff ?? this.enableRoundOff,
       invoicePrefix: invoicePrefix ?? this.invoicePrefix,
       nextInvoiceNumber: nextInvoiceNumber ?? this.nextInvoiceNumber,
       defaultPaymentTermDays:
           defaultPaymentTermDays ?? this.defaultPaymentTermDays,
       invoiceFooter: invoiceFooter ?? this.invoiceFooter,
       currencySymbol: currencySymbol ?? this.currencySymbol,
+      baseCurrencyCode: baseCurrencyCode ?? this.baseCurrencyCode,
       enableTax: enableTax ?? this.enableTax,
       enableDiscounts: enableDiscounts ?? this.enableDiscounts,
       enablePaymentTracking:
           enablePaymentTracking ?? this.enablePaymentTracking,
       purchasePrefix: purchasePrefix ?? this.purchasePrefix,
       nextPurchaseNumber: nextPurchaseNumber ?? this.nextPurchaseNumber,
+      challanPrefix: challanPrefix ?? this.challanPrefix,
+      nextChallanNumber: nextChallanNumber ?? this.nextChallanNumber,
+      proformaPrefix: proformaPrefix ?? this.proformaPrefix,
+      nextProformaNumber: nextProformaNumber ?? this.nextProformaNumber,
+      debitNotePrefix: debitNotePrefix ?? this.debitNotePrefix,
+      nextDebitNoteNumber: nextDebitNoteNumber ?? this.nextDebitNoteNumber,
       defaultNotes: defaultNotes ?? this.defaultNotes,
+      upiId: upiId ?? this.upiId,
+      bankName: bankName ?? this.bankName,
+      bankAccountNumber: bankAccountNumber ?? this.bankAccountNumber,
+      bankIfsc: bankIfsc ?? this.bankIfsc,
+      bankAccountHolder: bankAccountHolder ?? this.bankAccountHolder,
+      signatoryLabel: signatoryLabel ?? this.signatoryLabel,
+      accountOpeningBalances:
+          accountOpeningBalances ?? this.accountOpeningBalances,
       autoCreateSalesOrderForStandaloneSales:
           autoCreateSalesOrderForStandaloneSales ??
           this.autoCreateSalesOrderForStandaloneSales,

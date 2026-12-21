@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../utils/responsive.dart';
+import 'shimmer_loading.dart';
 
-/// Shows a spinner while a `deferred` library downloads, then builds the screen.
+/// Shows a sleek skeleton placeholder while a `deferred` library downloads,
+/// then builds the screen.
 ///
 /// Used by every deferred route so heavy, rarely-opened screens (Excel import,
 /// the barcode scanner, POS, the AI assistant, reports) stay out of the initial
@@ -11,10 +14,12 @@ import '../config/theme.dart';
 class DeferredScreenLoader extends StatelessWidget {
   final Future<void> future;
   final WidgetBuilder builder;
+  final VoidCallback? onRetry;
   const DeferredScreenLoader({
     super.key,
     required this.future,
     required this.builder,
+    this.onRetry,
   });
 
   @override
@@ -23,6 +28,7 @@ class DeferredScreenLoader extends StatelessWidget {
       future: future,
       builder: (ctx, snap) {
         if (snap.hasError) {
+          debugPrint('DeferredScreenLoader failed: ${snap.error}');
           return Scaffold(
             backgroundColor: AppTheme.bg(ctx),
             appBar: AppBar(),
@@ -33,9 +39,9 @@ class DeferredScreenLoader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.error_outline,
+                      Icons.error_outline_rounded,
                       size: 48,
-                      color: AppTheme.dangerColor,
+                      color: AppTheme.danger(ctx),
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -48,10 +54,18 @@ class DeferredScreenLoader extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Check your connection and try again.',
+                      'If the app was just updated, refresh the page and try again.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppTheme.textSec(ctx)),
                     ),
+                    if (onRetry != null) ...[
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: onRetry,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Retry'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -61,17 +75,64 @@ class DeferredScreenLoader extends StatelessWidget {
         if (snap.connectionState != ConnectionState.done) {
           return Scaffold(
             backgroundColor: AppTheme.bg(ctx),
-            body: const Center(
-              child: SizedBox(
-                width: 36,
-                height: 36,
-                child: CircularProgressIndicator(strokeWidth: 3),
+            appBar: AppBar(backgroundColor: Colors.transparent),
+            body: Container(
+              decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(ctx)),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.contentMaxWidth(ctx),
+                  ),
+                  child: const SingleChildScrollView(
+                    physics: NeverScrollableScrollPhysics(),
+                    child: ShimmerLoading(
+                      itemCount: 3,
+                      layout: ShimmerLayout.detail,
+                    ),
+                  ),
+                ),
               ),
             ),
           );
         }
         return builder(ctx);
       },
+    );
+  }
+}
+
+/// Stateful wrapper around [DeferredScreenLoader] that calls [loadLibrary] once
+/// and wires a working Retry button when a deferred chunk fails to download.
+class DeferredLibraryLoader extends StatefulWidget {
+  final Future<void> Function() loadLibrary;
+  final WidgetBuilder builder;
+
+  const DeferredLibraryLoader({
+    super.key,
+    required this.loadLibrary,
+    required this.builder,
+  });
+
+  @override
+  State<DeferredLibraryLoader> createState() => _DeferredLibraryLoaderState();
+}
+
+class _DeferredLibraryLoaderState extends State<DeferredLibraryLoader> {
+  late Future<void> _future = widget.loadLibrary();
+
+  void _retry() {
+    setState(() {
+      _future = widget.loadLibrary();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DeferredScreenLoader(
+      future: _future,
+      builder: widget.builder,
+      onRetry: _retry,
     );
   }
 }

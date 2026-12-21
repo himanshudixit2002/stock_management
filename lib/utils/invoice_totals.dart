@@ -19,6 +19,7 @@ class InvoiceTotals {
   final double totalDiscount;
   final double taxableAmount;
   final double totalTax;
+  final double roundOff;
   final double grandTotal;
 
   const InvoiceTotals({
@@ -28,6 +29,7 @@ class InvoiceTotals {
     required this.totalDiscount,
     required this.taxableAmount,
     required this.totalTax,
+    this.roundOff = 0,
     required this.grandTotal,
   });
 }
@@ -38,6 +40,8 @@ InvoiceTotals calculateInvoiceTotals({
   double invoiceDiscountAmount = 0,
   bool taxEnabled = true,
   bool discountEnabled = true,
+  bool taxInclusive = false,
+  bool enableRoundOff = false,
 }) {
   var subtotal = 0.0;
   var totalLineDiscount = 0.0;
@@ -55,49 +59,50 @@ InvoiceTotals calculateInvoiceTotals({
     totalLineDiscount += lineDiscount;
 
     if (taxEnabled) {
-      final taxableAfterLineDiscount = lineSubtotal - lineDiscount;
+      final afterLineDiscount = lineSubtotal - lineDiscount;
       final taxRate = line.lineTaxRate < 0 ? 0.0 : line.lineTaxRate;
-      totalTax += taxableAfterLineDiscount * taxRate / 100;
+      if (taxInclusive && taxRate > 0) {
+        final lineTaxable = afterLineDiscount / (1 + taxRate / 100);
+        totalTax += afterLineDiscount - lineTaxable;
+      } else {
+        totalTax += afterLineDiscount * taxRate / 100;
+      }
     }
   }
 
   final invoicePct = discountEnabled ? invoiceDiscountPercent.clamp(0, 100) : 0.0;
   final invoiceFlat = discountEnabled ? invoiceDiscountAmount : 0.0;
-  
-  final preInvoiceTaxable = subtotal - totalLineDiscount;
-  double invoiceDiscount =
-      preInvoiceTaxable * invoicePct / 100 + invoiceFlat;
-  
-  // Clamp invoice discount so it doesn't exceed the remaining amount
-  if (invoiceDiscount > preInvoiceTaxable) {
-    invoiceDiscount = preInvoiceTaxable;
+
+  final preInvoiceBase = subtotal - totalLineDiscount;
+  double invoiceDiscount = preInvoiceBase * invoicePct / 100 + invoiceFlat;
+
+  // Clamp invoice discount so it doesn't exceed the remaining amount.
+  if (invoiceDiscount > preInvoiceBase) {
+    invoiceDiscount = preInvoiceBase;
   }
   if (invoiceDiscount < 0) {
     invoiceDiscount = 0;
   }
 
   final totalDiscount = totalLineDiscount + invoiceDiscount;
-  final taxableAmount = subtotal - totalDiscount;
-  
+  final netAfterDiscount = subtotal - totalDiscount;
+
   if (taxEnabled) {
-    if (preInvoiceTaxable > 0) {
-      totalTax *= (taxableAmount / preInvoiceTaxable);
+    if (preInvoiceBase > 0) {
+      totalTax *= (netAfterDiscount / preInvoiceBase);
     } else {
       totalTax = 0;
     }
   } else {
     totalTax = 0;
   }
-  
-  final grandTotal = taxableAmount + totalTax;
 
-  // Rounded to the cent as it leaves. These figures are persisted and then
-  // compared against payments, so binary-float residue accumulates: an invoice
-  // could sit at amountDue ~0.004 — settled to a human, non-zero to the code —
-  // and thousands of those add up in the reports' outstanding totals. Rounding
-  // once here, at the point the numbers become the document, keeps every later
-  // comparison exact. The epsilons elsewhere stay as a second line of defence
-  // for documents written before this.
+  final taxableAmount = taxInclusive ? (netAfterDiscount - totalTax) : netAfterDiscount;
+  final rawGrandTotal = taxInclusive ? netAfterDiscount : (taxableAmount + totalTax);
+  final roundedTotal = enableRoundOff ? rawGrandTotal.roundToDouble() : _cents(rawGrandTotal);
+  final roundOff = enableRoundOff ? _cents(roundedTotal - _cents(rawGrandTotal)) : 0.0;
+
+  // Rounded to the cent as it leaves so persisted totals match payment checks.
   return InvoiceTotals(
     subtotal: _cents(subtotal),
     lineDiscount: _cents(totalLineDiscount),
@@ -105,7 +110,8 @@ InvoiceTotals calculateInvoiceTotals({
     totalDiscount: _cents(totalDiscount),
     taxableAmount: _cents(taxableAmount),
     totalTax: _cents(totalTax),
-    grandTotal: _cents(grandTotal),
+    roundOff: roundOff,
+    grandTotal: roundedTotal,
   );
 }
 

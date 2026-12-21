@@ -575,7 +575,7 @@ class _LogoutButton extends StatelessWidget {
     if (!Responsive.isDesktop(context)) return btn;
     return Align(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
+        constraints: const BoxConstraints(maxWidth: 320),
         child: btn,
       ),
     );

@@ -195,4 +195,35 @@ void main() {
       }
     });
   });
+
+  group('adaptiveAccent', () {
+    testWidgets('maps bare light constants to high-contrast dark counterparts', (
+      tester,
+    ) async {
+      final dark = await _contextFor(tester, Brightness.dark);
+      final card = AppTheme.card(dark);
+      for (final lightConst in const [
+        AppTheme.primaryColor,
+        AppTheme.primaryDark,
+        AppTheme.accentColor,
+        AppTheme.successColor,
+        AppTheme.warningColor,
+        AppTheme.dangerColor,
+        AppTheme.infoColor,
+        AppTheme.indigoColor,
+        AppTheme.violetColor,
+        AppTheme.pinkColor,
+        AppTheme.cyanColor,
+      ]) {
+        final adapted = AppTheme.adaptiveAccent(dark, lightConst);
+        expect(adapted, isNot(equals(lightConst)));
+        expect(_contrast(adapted, card), greaterThanOrEqualTo(4.5));
+      }
+      final light = await _contextFor(tester, Brightness.light);
+      expect(
+        AppTheme.adaptiveAccent(light, AppTheme.indigoColor),
+        AppTheme.indigoColor,
+      );
+    });
+  });
 }

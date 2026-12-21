@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../config/motion.dart';
@@ -33,13 +35,15 @@ class _QuantityStepperState extends State<QuantityStepper> {
 
   /// Drives a brief scale bounce on the value field when changed via controls.
   bool _bump = false;
+  Timer? _bumpTimer;
 
   bool get _isMixed => widget.unitsPerPack > 1;
 
   void _triggerBump() {
     if (!mounted) return;
+    _bumpTimer?.cancel();
     setState(() => _bump = true);
-    Future.delayed(const Duration(milliseconds: 130), () {
+    _bumpTimer = Timer(const Duration(milliseconds: 130), () {
       if (mounted) setState(() => _bump = false);
     });
   }
@@ -79,6 +83,7 @@ class _QuantityStepperState extends State<QuantityStepper> {
 
   @override
   void dispose() {
+    _bumpTimer?.cancel();
     widget.controller.removeListener(_syncFromTotal);
     _packController.dispose();
     _pieceController.dispose();
@@ -152,7 +157,7 @@ class _QuantityStepperState extends State<QuantityStepper> {
               icon: Icons.remove_rounded,
               onTap: () => _increment(-1),
               onLongPress: () => _increment(-(_isMixed ? widget.unitsPerPack : 10)),
-              color: AppTheme.dangerColor,
+              color: AppTheme.danger(context),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -273,7 +278,7 @@ class _QuantityStepperState extends State<QuantityStepper> {
               icon: Icons.add_rounded,
               onTap: () => _increment(1),
               onLongPress: () => _increment(_isMixed ? widget.unitsPerPack : 10),
-              color: AppTheme.successColor,
+              color: AppTheme.success(context),
             ),
           ],
         ),
@@ -291,14 +296,12 @@ class _QuantityStepperState extends State<QuantityStepper> {
                     HapticFeedback.selectionClick();
                     _increment(v);
                   },
-                  backgroundColor: AppTheme.primaryColor.withValues(
-                    alpha: 0.08,
-                  ),
+                  backgroundColor: AppTheme.primaryTint(context),
                   side: BorderSide(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.2),
+                    color: AppTheme.primary(context).withValues(alpha: 0.25),
                   ),
                   labelStyle: TextStyle(
-                    color: AppTheme.primaryColor,
+                    color: AppTheme.primaryText(context),
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),

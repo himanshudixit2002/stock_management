@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import itertools
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Tuple
 
 import units
@@ -54,39 +54,6 @@ def _log_ledger(company_id: str, entry: Dict[str, Any]) -> None:
         db_instance._save()
     except Exception as exc:
         print(f"[writes] ledger append failed: {exc}")
-
-
-def _write_transaction(
-    client,
-    company_id: str,
-    product: ProductFact,
-    tx_type: str,
-    quantity: int,
-    reason: str,
-    location: str = "",
-    vendor_id: str = "",
-    vendor_name: str = "",
-) -> None:
-    """Write a transaction doc in exactly the shape StockTransactionModel reads."""
-    try:
-        ref = _company_ref(client, company_id).collection("transactions").document()
-        ref.set(
-            {
-                "productId": product.id,
-                "productName": product.name,
-                "type": tx_type,
-                "quantity": abs(int(quantity)),
-                "location": location or product.location or "",
-                "reason": reason,
-                "userId": AI_ACTOR_ID,
-                "userName": AI_ACTOR_NAME,
-                "date": datetime.now(timezone.utc),
-                "vendorId": vendor_id or product.vendor_id or "",
-                "vendorName": vendor_name or product.vendor_name or "",
-            }
-        )
-    except Exception as exc:
-        print(f"[writes] transaction write failed: {exc}")
 
 
 def _plan_location_changes(
@@ -147,14 +114,44 @@ def _plan_location_changes(
     return updated, None
 
 
+def _transaction_payload(
+    product: ProductFact,
+    tx_type: str,
+    quantity: int,
+    reason: str,
+    now: datetime,
+    location: str = "",
+    vendor_id: str = "",
+    vendor_name: str = "",
+) -> Dict[str, Any]:
+    return {
+        "productId": product.id,
+        "productName": product.name,
+        "type": tx_type,
+        "quantity": abs(int(quantity)),
+        "location": location or product.location or "",
+        "reason": reason,
+        "userId": AI_ACTOR_ID,
+        "userName": AI_ACTOR_NAME,
+        "date": now,
+        "vendorId": vendor_id or product.vendor_id or "",
+        "vendorName": vendor_name or product.vendor_name or "",
+    }
+
+
 def _apply_delta(
     client,
     company_id: str,
     product: ProductFact,
     delta: int,
     location: Optional[str] = None,
+    *,
+    target_stock: Optional[int] = None,
+    tx_type: Optional[str] = None,
+    reason: str = "",
 ) -> Dict[str, Any]:
-    """Atomically move stock by `delta`.
+    """Atomically move stock by `delta` (or set to `target_stock` for audits)
+    and write the matching transaction document in the same transaction.
 
     Three things have to hold, and each of them was violated before:
       * stock never drops below what is reserved (the app caps dispatch at
@@ -164,7 +161,9 @@ def _apply_delta(
     """
     from firebase_admin import firestore
 
-    ref = _company_ref(client, company_id).collection("products").document(product.id)
+    company_ref = _company_ref(client, company_id)
+    ref = company_ref.collection("products").document(product.id)
+    tx_ref = company_ref.collection("transactions").document()
     location = (location or "").strip()
 
     @firestore.transactional
@@ -212,16 +211,31 @@ def _apply_delta(
                 ),
             }
 
-        new = old + delta
+        eff_delta = (
+            target_stock - (int(loc_map.get(location, 0)) if location else old)
+            if target_stock is not None
+            else delta
+        )
+        if target_stock is not None and eff_delta == 0:
+            return {
+                "ok": True,
+                "old_stock": old,
+                "new_stock": old,
+                "delta": 0,
+                "location": location,
+                "locations": loc_map,
+            }
+
+        new = old + eff_delta
         if new < 0:
             return {
                 "ok": False,
-                "error": f"insufficient stock: {old} on hand, tried to remove {abs(delta)}",
+                "error": f"insufficient stock: {old} on hand, tried to remove {abs(eff_delta)}",
                 "old_stock": old,
             }
 
         available = max(0, old - held)
-        if delta < 0 and abs(delta) > available:
+        if eff_delta < 0 and abs(eff_delta) > available:
             return {
                 "ok": False,
                 "old_stock": old,
@@ -231,13 +245,14 @@ def _apply_delta(
                 ),
             }
 
-        updated_locs, problem = _plan_location_changes(loc_map, held_map, delta, location)
+        updated_locs, problem = _plan_location_changes(loc_map, held_map, eff_delta, location)
         if problem:
             return {"ok": False, "old_stock": old, "error": problem}
 
+        now = datetime.now(timezone.utc)
         update: Dict[str, Any] = {
             "quantity": new,
-            "updatedAt": datetime.now(timezone.utc),
+            "updatedAt": now,
             "updatedBy": AI_ACTOR_ID,
             "updatedByName": AI_ACTOR_NAME,
         }
@@ -251,10 +266,19 @@ def _apply_delta(
             update["locationQuantities"] = updated_locs
 
         transaction.update(ref, update)
+        if tx_type:
+            transaction.set(
+                tx_ref,
+                _transaction_payload(
+                    product, tx_type, eff_delta, reason, now,
+                    location=location or product.location,
+                ),
+            )
         return {
             "ok": True,
             "old_stock": old,
             "new_stock": new,
+            "delta": eff_delta,
             "location": location,
             "locations": updated_locs,
         }
@@ -291,17 +315,15 @@ def update_stock(
         fact_store.bump(company_id)
         return res
 
-    result = _apply_delta(client, company_id, product, qty_change, location)
-    if not result.get("ok"):
-        return {"success": False, "error": result.get("error", "update failed")}
-
     tx_type = "stock_in" if qty_change > 0 else "stock_out"
     if "damage" in reason.lower():
         tx_type = "damage"
-    _write_transaction(
-        client, company_id, product, tx_type, qty_change, reason,
-        location=location or product.location,
+    result = _apply_delta(
+        client, company_id, product, qty_change, location,
+        tx_type=tx_type, reason=reason,
     )
+    if not result.get("ok"):
+        return {"success": False, "error": result.get("error", "update failed")}
 
     entry = {
         "action": "update_stock",
@@ -339,12 +361,47 @@ def create_purchase_order(
     if reorder_qty <= 0:
         return {"success": False, "error": "reorder quantity must be positive"}
 
+    now = datetime.now(timezone.utc)
     # A second-resolution timestamp alone collided: raising POs for every
     # low-stock product in one bulk action produced a dozen orders sharing an
     # id, which the ledger then read as one order rewritten twelve times.
-    po_id = f"PO-{int(datetime.now(timezone.utc).timestamp())}-{next(_po_counter):03d}"
+    po_id = f"PO-{int(now.timestamp())}-{next(_po_counter):03d}"
     total_cost = round(reorder_qty * product.cost_price, 2)
     supplier = supplier_name or product.vendor_name or "Default Supplier"
+
+    client = _client()
+    if client is not None and os.environ.get("OFFLINE_MODE") != "1":
+        expected = now + timedelta(days=max(1, int(product.lead_time_days or 3)))
+        po_ref = _company_ref(client, company_id).collection("purchaseOrders").document(po_id)
+        try:
+            po_ref.set(
+                {
+                    "vendorId": product.vendor_id or "",
+                    "vendorName": supplier,
+                    "status": "draft",
+                    "items": [
+                        {
+                            "productId": product.id,
+                            "productName": product.name,
+                            "quantity": reorder_qty,
+                            "receivedQuantity": 0,
+                            "unitPrice": float(product.cost_price or 0.0),
+                            "receivedLocation": "",
+                        }
+                    ],
+                    "totalAmount": total_cost,
+                    "expectedDate": expected,
+                    "notes": "Drafted via Ask AI",
+                    "invoiceId": "",
+                    "originInvoiceId": "",
+                    "createdBy": AI_ACTOR_ID,
+                    "createdByName": AI_ACTOR_NAME,
+                    "createdAt": now,
+                    "updatedAt": now,
+                }
+            )
+        except Exception as exc:
+            return {"success": False, "error": f"could not save purchase order: {exc}"}
 
     entry = {
         "action": "create_purchase_order",
@@ -399,20 +456,6 @@ def audit_inventory(
     if not location and len(stocked) == 1:
         location = stocked[0]
 
-    delta = actual_stock - (
-        product.location_quantities.get(location, product.quantity)
-        if location
-        else product.quantity
-    )
-    if delta == 0:
-        return {
-            "success": True,
-            "product_name": product.name,
-            "barcode": product.barcode,
-            "discrepancy": 0,
-            "note": "Counted quantity matches the system — nothing to adjust.",
-        }
-
     client = _client()
     if client is None or os.environ.get("OFFLINE_MODE") == "1":
         from inventory_db import db_instance
@@ -423,14 +466,23 @@ def audit_inventory(
         fact_store.bump(company_id)
         return res
 
-    result = _apply_delta(client, company_id, product, delta, location)
+    result = _apply_delta(
+        client, company_id, product, 0, location,
+        target_stock=actual_stock, tx_type="adjustment", reason=f"Audit: {notes}",
+    )
     if not result.get("ok"):
         return {"success": False, "error": result.get("error", "audit failed")}
 
-    _write_transaction(
-        client, company_id, product, "adjustment", delta, f"Audit: {notes}",
-        location=location or product.location,
-    )
+    delta = int(result["delta"])
+    if delta == 0:
+        return {
+            "success": True,
+            "product_name": product.name,
+            "barcode": product.barcode,
+            "discrepancy": 0,
+            "note": "Counted quantity matches the system — nothing to adjust.",
+        }
+
     _log_ledger(
         company_id,
         {
@@ -464,6 +516,8 @@ def transfer_stock(
     qty = int(qty)
     if qty <= 0:
         return {"success": False, "error": "transfer quantity must be positive"}
+    if from_location.strip() == to_location.strip():
+        return {"success": False, "error": "source and destination locations must be different"}
 
     available_at_source = product.location_quantities.get(from_location)
     if available_at_source is not None and available_at_source < qty:
@@ -486,7 +540,9 @@ def transfer_stock(
 
     from firebase_admin import firestore
 
-    ref = _company_ref(client, company_id).collection("products").document(product.id)
+    company_ref = _company_ref(client, company_id)
+    ref = company_ref.collection("products").document(product.id)
+    tx_ref = company_ref.collection("transactions").document()
 
     @firestore.transactional
     def _txn(transaction):
@@ -494,31 +550,52 @@ def transfer_stock(
         if not snapshot.exists:
             return {"ok": False, "error": "product no longer exists"}
         data = snapshot.to_dict() or {}
-        loc_map = dict(data.get("locationQuantities") or {})
-        source = int(loc_map.get(from_location, 0) or 0)
-        if source < qty:
-            return {"ok": False, "error": f"only {source} units at {from_location}"}
+        loc_map = {
+            str(k): int(v or 0)
+            for k, v in (data.get("locationQuantities") or {}).items()
+        }
+        held_map = {
+            str(k): int(v or 0)
+            for k, v in (data.get("heldLocationQuantities") or {}).items()
+        }
+        source = loc_map.get(from_location, 0)
+        held_at_source = max(0, held_map.get(from_location, 0))
+        free_at_source = source - held_at_source
+        if free_at_source < qty:
+            return {
+                "ok": False,
+                "error": (
+                    f"only {max(0, free_at_source)} units are free at {from_location}"
+                    + (
+                        f" ({source} there, {held_at_source} reserved)"
+                        if held_at_source
+                        else ""
+                    )
+                ),
+            }
+        now = datetime.now(timezone.utc)
         loc_map[from_location] = source - qty
-        loc_map[to_location] = int(loc_map.get(to_location, 0) or 0) + qty
+        loc_map[to_location] = loc_map.get(to_location, 0) + qty
         transaction.update(
             ref,
-            {"locationQuantities": loc_map, "updatedAt": datetime.now(timezone.utc)},
+            {"locationQuantities": loc_map, "updatedAt": now},
+        )
+        transaction.set(
+            tx_ref,
+            _transaction_payload(
+                product,
+                "transfer",
+                qty,
+                f"Transfer {from_location} to {to_location}",
+                now,
+                location=to_location,
+            ),
         )
         return {"ok": True}
 
     result = _txn(client.transaction())
     if not result.get("ok"):
         return {"success": False, "error": result.get("error", "transfer failed")}
-
-    _write_transaction(
-        client,
-        company_id,
-        product,
-        "transfer",
-        qty,
-        f"Transfer {from_location} to {to_location}",
-        location=to_location,
-    )
     _log_ledger(
         company_id,
         {
@@ -688,19 +765,24 @@ def create_product(
         "updatedByName": AI_ACTOR_NAME,
     }
     try:
-        doc.set(payload)
+        batch = client.batch()
+        batch.set(doc, payload)
+        if quantity > 0:
+            created = ProductFact(
+                id=doc.id, barcode=payload["barcode"] or doc.id, name=name,
+                quantity=quantity, location=location,
+            )
+            tx_ref = _company_ref(client, company_id).collection("transactions").document()
+            batch.set(
+                tx_ref,
+                _transaction_payload(
+                    created, "stock_in", quantity,
+                    "Opening stock (created via Ask AI)", now, location=location,
+                ),
+            )
+        batch.commit()
     except Exception as exc:
         return {"success": False, "error": f"could not create the product: {exc}"}
-
-    if quantity > 0:
-        created = ProductFact(
-            id=doc.id, barcode=payload["barcode"] or doc.id, name=name,
-            quantity=quantity, location=location,
-        )
-        _write_transaction(
-            client, company_id, created, "stock_in", quantity,
-            "Opening stock (created via Ask AI)", location=location,
-        )
 
     _log_ledger(
         company_id,

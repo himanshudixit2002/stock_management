@@ -151,5 +151,66 @@ void main() {
       expect(totals.totalTax, 0.0);
       expect(totals.grandTotal, 80.0);
     });
+
+    test('tax-inclusive pricing backs out tax before and after discount', () {
+      // Price 118 inclusive of 18% GST -> base 100, tax 18, grand total 118.
+      final plain = calculateInvoiceTotals(
+        lines: const [
+          InvoiceTotalsLineInput(
+            quantity: 1,
+            unitPrice: 118,
+            lineTaxRate: 18,
+          ),
+        ],
+        taxInclusive: true,
+      );
+      expect(plain.taxableAmount, closeTo(100.0, 0.01));
+      expect(plain.totalTax, closeTo(18.0, 0.01));
+      expect(plain.grandTotal, closeTo(118.0, 0.01));
+
+      // Flat invoice discount of 59 (half of 118) -> taxable 50, tax 9, total 59.
+      final discounted = calculateInvoiceTotals(
+        lines: const [
+          InvoiceTotalsLineInput(
+            quantity: 1,
+            unitPrice: 118,
+            lineTaxRate: 18,
+          ),
+        ],
+        invoiceDiscountAmount: 59,
+        taxInclusive: true,
+      );
+      expect(discounted.taxableAmount, closeTo(50.0, 0.01));
+      expect(discounted.totalTax, closeTo(9.0, 0.01));
+      expect(discounted.grandTotal, closeTo(59.0, 0.01));
+    });
+
+    test('enableRoundOff rounds grand total to nearest whole unit', () {
+      final totals = calculateInvoiceTotals(
+        lines: const [
+          InvoiceTotalsLineInput(
+            quantity: 1,
+            unitPrice: 100.40,
+            lineTaxRate: 0,
+          ),
+        ],
+        enableRoundOff: true,
+      );
+      expect(totals.grandTotal, 100.0);
+      expect(totals.roundOff, closeTo(-0.40, 0.0001));
+
+      final up = calculateInvoiceTotals(
+        lines: const [
+          InvoiceTotalsLineInput(
+            quantity: 1,
+            unitPrice: 100.60,
+            lineTaxRate: 0,
+          ),
+        ],
+        enableRoundOff: true,
+      );
+      expect(up.grandTotal, 101.0);
+      expect(up.roundOff, closeTo(0.40, 0.0001));
+    });
   });
 }

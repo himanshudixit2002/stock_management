@@ -127,10 +127,10 @@ class _CustomTextFieldState extends State<CustomTextField> {
   InputBorder? _buildBorder(
     BuildContext context, {
     required Color color,
-    double width = 2,
+    double width = 1.6,
   }) {
     return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
       borderSide: BorderSide(color: color, width: width),
     );
   }
@@ -150,84 +150,58 @@ class _CustomTextFieldState extends State<CustomTextField> {
       suffix: widget.suffix,
       suffixIcon: _buildSuffixIcon(context),
       focusedBorder: widget.showValidationIcons && _validationResult == true
-          ? _buildBorder(context, color: AppTheme.successColor)
+          ? _buildBorder(context, color: AppTheme.success(context))
           : null,
       errorBorder: widget.showValidationIcons
-          ? _buildBorder(context, color: AppTheme.dangerColor, width: 1)
+          ? _buildBorder(context, color: AppTheme.danger(context), width: 1.2)
           : null,
       focusedErrorBorder: widget.showValidationIcons
-          ? _buildBorder(context, color: AppTheme.dangerColor)
+          ? _buildBorder(context, color: AppTheme.danger(context))
           : null,
+    );
+
+    final field = TextFormField(
+      key: widget.formFieldKey,
+      controller: widget.controller,
+      focusNode: _focusNode,
+      obscureText: widget.obscureText,
+      keyboardType: widget.keyboardType,
+      textInputAction: widget.textInputAction,
+      onFieldSubmitted: widget.onSubmitted == null
+          ? null
+          : (value) => widget.onSubmitted!(value),
+      inputFormatters: widget.inputFormatters,
+      validator: (v) {
+        final result = widget.validator?.call(v);
+        if (widget.showValidationIcons && mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() {
+                _validationResult = result != null
+                    ? false
+                    : (v?.trim().isNotEmpty == true ? true : null);
+              });
+            }
+          });
+        }
+        return result;
+      },
+      maxLines: widget.maxLines,
+      enabled: widget.enabled,
+      onChanged: (v) {
+        if (widget.showValidationIcons && _validationResult != null) {
+          _runValidation();
+        }
+        widget.onChanged?.call(v);
+      },
+      autofillHints: widget.autofillHints,
+      style: TextStyle(fontSize: 16, color: AppTheme.textPri(context)),
+      decoration: decoration,
     );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTheme.spacingLG),
-      child: ListenableBuilder(
-        listenable: widget.controller,
-        builder: (_, _) {
-          final field = TextFormField(
-            key: widget.formFieldKey,
-            controller: widget.controller,
-            focusNode: _focusNode,
-            obscureText: widget.obscureText,
-            keyboardType: widget.keyboardType,
-            textInputAction: widget.textInputAction,
-            onFieldSubmitted: widget.onSubmitted == null
-                ? null
-                : (value) => widget.onSubmitted!(value),
-            inputFormatters: widget.inputFormatters,
-            validator: (v) {
-              final result = widget.validator?.call(v);
-              if (widget.showValidationIcons && mounted) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) {
-                    setState(() {
-                      _validationResult = result != null
-                          ? false
-                          : (v?.trim().isNotEmpty == true ? true : null);
-                    });
-                  }
-                });
-              }
-              return result;
-            },
-            maxLines: widget.maxLines,
-            enabled: widget.enabled,
-            onChanged: (v) {
-              if (widget.showValidationIcons && _validationResult != null) {
-                _runValidation();
-              }
-              widget.onChanged?.call(v);
-            },
-            autofillHints: widget.autofillHints,
-            style: TextStyle(fontSize: 16, color: AppTheme.textPri(context)),
-            decoration: decoration,
-          );
-
-          if (reduceMotion(context)) return field;
-
-          // Subtle primary-color glow that animates in while the field is
-          // focused (skipped when the field is showing a validation error).
-          final showGlow = _hasFocus && _validationResult != false;
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: showGlow
-                  ? [
-                      BoxShadow(
-                        color: AppTheme.primaryColor.withValues(alpha: 0.18),
-                        blurRadius: 12,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : const [],
-            ),
-            child: field,
-          );
-        },
-      ),
+      child: field,
     );
   }
 
@@ -236,12 +210,14 @@ class _CustomTextFieldState extends State<CustomTextField> {
     final icon = _validationResult!
         ? Icon(
             Icons.check_circle_rounded,
-            color: AppTheme.successColor,
+            color: AppTheme.success(context),
             size: 22,
           )
-        : Icon(Icons.cancel_rounded, color: AppTheme.dangerColor, size: 22);
+        : Icon(Icons.cancel_rounded, color: AppTheme.danger(context), size: 22);
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
+      duration: reduceMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
         child: ScaleTransition(scale: animation, child: child),

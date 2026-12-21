@@ -4,8 +4,13 @@ import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/billing_settings_provider.dart';
+import '../../services/file_helper.dart' as file_helper;
+import '../../services/gst_export_service.dart';
+import '../../services/tally_export_service.dart';
 import '../../services/tax_summary_service.dart';
 import '../../utils/currency.dart';
+import '../../utils/dialogs.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -38,6 +43,29 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
 
   void _shift(int steps) => setState(() => _period = _period.shift(steps));
 
+  Future<void> _export(String kind) async {
+    final invoices = context.read<BillingProvider>().invoices;
+    final bs = context.read<BillingSettingsProvider>().settings;
+    try {
+      final result = switch (kind) {
+        'gstr1' => GstExportService.buildGstr1Excel(invoices, _period, bs),
+        'gstr3b' => GstExportService.buildGstr3bExcel(invoices, _period, bs),
+        'tally' => TallyExportService.exportVouchers(
+          invoices.where((i) => _period.contains(i.invoiceDate)).toList(),
+          bs,
+        ),
+        _ => null,
+      };
+      if (result == null) return;
+      await file_helper.saveAndShareFile(result.fileName, result.bytes);
+      if (mounted) {
+        showSuccessSnackBar(context, 'Exported ${result.fileName}');
+      }
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, 'Export failed: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return PermissionGate(
@@ -58,6 +86,18 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
       subtitle: _period.label,
       iconColor: AppTheme.infoColor,
       isLoading: billing.isLoading && billing.invoices.isEmpty,
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: 'Export tax reports',
+          icon: const Icon(Icons.download_rounded),
+          onSelected: _export,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'gstr1', child: Text('Export GSTR-1 (Excel)')),
+            PopupMenuItem(value: 'gstr3b', child: Text('Export GSTR-3B (Excel)')),
+            PopupMenuItem(value: 'tally', child: Text('Export Tally XML')),
+          ],
+        ),
+      ],
       header: _PeriodBar(
         period: _period,
         onKindChanged: _setKind,
@@ -104,6 +144,17 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
             symbol: symbol,
             index: 2,
           ),
+          if (summary.debits.documentCount > 0) ...[
+            const SizedBox(height: 12),
+            _SlabTable(
+              title: 'Debit notes',
+              subtitle: 'Reduces the input tax above',
+              side: summary.debits,
+              accent: AppTheme.warningColor,
+              symbol: symbol,
+              index: 3,
+            ),
+          ],
           if (summary.excludedCount > 0) ...[
             const SizedBox(height: 12),
             _ExcludedNote(count: summary.excludedCount),
@@ -201,7 +252,7 @@ class _Totals extends StatelessWidget {
                 label: 'Output tax',
                 value: Money.withSymbol(symbol, summary.netOutputTax),
                 icon: Icons.trending_up_rounded,
-                color: AppTheme.successColor,
+                color: AppTheme.success(context),
                 caption: '${summary.output.documentCount} sales invoices',
                 index: 0,
               ),
@@ -210,10 +261,12 @@ class _Totals extends StatelessWidget {
             Expanded(
               child: MetricCard(
                 label: 'Input tax',
-                value: Money.withSymbol(symbol, summary.input.taxAmount),
+                value: Money.withSymbol(symbol, summary.netInputTax),
                 icon: Icons.trending_down_rounded,
-                color: AppTheme.indigoColor,
-                caption: '${summary.input.documentCount} purchase invoices',
+                color: AppTheme.indigo(context),
+                caption:
+                    '${summary.input.documentCount} bills'
+                    '${summary.debits.documentCount > 0 ? ' · ${summary.debits.documentCount} debit notes' : ''}',
                 index: 1,
               ),
             ),
@@ -226,9 +279,44 @@ class _Totals extends StatelessWidget {
           icon: isRefund
               ? Icons.account_balance_wallet_rounded
               : Icons.account_balance_rounded,
-          color: isRefund ? AppTheme.infoColor : AppTheme.warningColor,
-          caption: 'Output less credit notes, less input tax',
+          color: isRefund ? AppTheme.info(context) : AppTheme.warning(context),
+          caption: 'Output less credit notes, less net input tax',
           index: 2,
+        ),
+        const SizedBox(height: 10),
+        GlassPanel(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: _SplitMini(
+                  label: 'Output CGST',
+                  value: Money.withSymbol(
+                    symbol,
+                    summary.output.cgst - summary.credits.cgst,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _SplitMini(
+                  label: 'Output SGST',
+                  value: Money.withSymbol(
+                    symbol,
+                    summary.output.sgst - summary.credits.sgst,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _SplitMini(
+                  label: 'Output IGST',
+                  value: Money.withSymbol(
+                    symbol,
+                    summary.output.igst - summary.credits.igst,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -322,17 +410,37 @@ class _SlabTable extends StatelessWidget {
                         DataRow(
                           cells: [
                             DataCell(
-                              Text('${_trim(slab.rate)}%'),
+                              Text(
+                                '${_trim(slab.rate)}%',
+                                style: const TextStyle(
+                                  fontFeatures: AppTheme.tabular,
+                                ),
+                              ),
                             ),
                             DataCell(
                               Text(
                                 Money.withSymbol(symbol, slab.taxableValue),
+                                style: const TextStyle(
+                                  fontFeatures: AppTheme.tabular,
+                                ),
                               ),
                             ),
                             DataCell(
-                              Text(Money.withSymbol(symbol, slab.taxAmount)),
+                              Text(
+                                Money.withSymbol(symbol, slab.taxAmount),
+                                style: const TextStyle(
+                                  fontFeatures: AppTheme.tabular,
+                                ),
+                              ),
                             ),
-                            DataCell(Text('${slab.documentCount}')),
+                            DataCell(
+                              Text(
+                                '${slab.documentCount}',
+                                style: const TextStyle(
+                                  fontFeatures: AppTheme.tabular,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                     ],
@@ -404,6 +512,30 @@ class _ExcludedNote extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SplitMini extends StatelessWidget {
+  const _SplitMini({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: AppTheme.textSec(context)),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+      ],
     );
   }
 }

@@ -44,7 +44,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             Navigator.pushNamed(context, AppRoutes.productList),
       ),
       body: RefreshIndicator(
-        color: AppTheme.primaryColor,
+        color: AppTheme.primary(context),
         onRefresh: () async {
           final companyId = context.read<ProductProvider>().companyId;
           context.read<ProductProvider>().initialize(companyId: companyId);
@@ -88,7 +88,8 @@ class _FavoriteProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stockColor = AppTheme.getStockColor(
+    final stockColor = AppTheme.stockColorFor(
+      context,
       product.quantity,
       threshold: product.lowStockThreshold,
     );
@@ -141,7 +142,7 @@ class _FavoriteProductCard extends StatelessWidget {
             ],
           ),
           trailing: IconButton(
-            icon: const Icon(Icons.star_rounded, color: AppTheme.warningColor),
+            icon: Icon(Icons.star_rounded, color: AppTheme.warning(context)),
             onPressed: onUnfavorite,
             tooltip: 'Remove from favorites',
           ),
