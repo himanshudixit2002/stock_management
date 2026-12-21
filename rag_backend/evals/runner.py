@@ -36,6 +36,7 @@ def _seed(catalog_name: str):
     db_instance.replace_user_inventory(
         catalogs.catalog(catalog_name), company_id=EVAL_COMPANY
     )
+    db_instance.replace_batches([], company_id=EVAL_COMPANY)
     fact_store.bump(EVAL_COMPANY)
     return fact_store.get(EVAL_COMPANY, force=True)
 
@@ -105,15 +106,17 @@ async def run_case(case: Case) -> ScoreCard:
         return card
 
     from facts import fact_store
+    from memory import session_memory
     from pending import pending_actions
 
     _seed(case.catalog)
 
-    # A fresh session per case: pending actions are keyed by session, and a
-    # shared one would let a preview from an earlier case be confirmed by a
-    # later "yes".
+    # A fresh session per case: pending actions and session memory are keyed
+    # by session, and a shared one would let a preview or a pronoun from an
+    # earlier case leak into a later "yes" / "that".
     session_id = case.session_id or f"eval:{uuid.uuid4().hex[:12]}"
     pending_actions.clear(EVAL_COMPANY, session_id)
+    session_memory.clear(EVAL_COMPANY, session_id)
     permissions = _permissions(case)
 
     # A scripted case replays fixed model turns; an unscripted one uses whatever

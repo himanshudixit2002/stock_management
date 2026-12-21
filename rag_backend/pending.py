@@ -19,13 +19,22 @@ do nothing. Memory stays the fast path; Firestore makes it correct.
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 TTL_SECONDS = 600.0
 MAX_ENTRIES = 2000
+
+_EDIT_RE = re.compile(
+    r"^(?:please\s+)?(?:make it|change (?:it|that) to|change to|actually|"
+    r"instead|bana do|usko)\s*(\d{1,5})(?:\s*(?:units?|pcs))?\s*$"
+    r"|^(\d{1,5})\s*(?:instead|please)?\s*$",
+    re.IGNORECASE,
+)
 
 CONFIRM_WORDS = {
     "confirm", "yes", "yeah", "yep", "y", "ok", "okay", "sure", "proceed",
@@ -66,6 +75,103 @@ def is_cancellation(text: str) -> bool:
     if not t or len(t) > 40:
         return False
     return t in CANCEL_WORDS or any(t.startswith(w + " ") for w in CANCEL_WORDS)
+
+
+def preview_edit_quantity(text: str) -> Optional[int]:
+    """The new quantity in a follow-up like ``make it 20``, or None."""
+    t = _norm(text)
+    if not t or len(t) > 40:
+        return None
+    if is_confirmation(t) or is_cancellation(t):
+        return None
+    match = _EDIT_RE.search(t)
+    if not match:
+        return None
+    raw = match.group(1) or match.group(2)
+    try:
+        qty = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return qty if qty > 0 else None
+
+
+def is_preview_edit(text: str) -> bool:
+    return preview_edit_quantity(text) is not None
+
+
+def stamp_action(action: Dict[str, Any], ttl_seconds: float = TTL_SECONDS) -> Dict[str, Any]:
+    """Attach backward-compatible confirm metadata to a pending action."""
+    stamped = dict(action)
+    stamped.setdefault("action_id", str(uuid.uuid4()))
+    expires = datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)
+    stamped.setdefault("expires_at", expires.isoformat())
+    if "preview" not in stamped:
+        stamped["preview"] = preview_from_action(stamped)
+    return stamped
+
+
+def preview_from_action(action: Dict[str, Any]) -> Dict[str, Any]:
+    """Structured before/after the confirm card can render without parsing prose."""
+    args = action.get("args") or {}
+    unit = str(action.get("unit") or args.get("unit") or "units")
+    entered = args.get("entered_as") or action.get("entered_as")
+    before = action.get("before")
+    after = action.get("after")
+
+    if action.get("tool") == "__bulk__":
+        targets = action.get("targets") or []
+        return {
+            "before": len(targets),
+            "after": len(targets),
+            "unit": "products",
+            "entered_as": entered,
+        }
+
+    if before is None and after is None:
+        if "qty_change" in args:
+            # Callers that know live stock should fill before/after; this
+            # fallback still gives the card a signed change to show.
+            delta = int(args.get("qty_change") or 0)
+            before = action.get("current_stock")
+            after = (int(before) + delta) if before is not None else None
+        elif "reorder_qty" in args:
+            before = 0
+            after = int(args.get("reorder_qty") or 0)
+            unit = unit or "units"
+        elif "actual_stock" in args:
+            after = int(args.get("actual_stock") or 0)
+        elif "new_threshold" in args:
+            after = int(args.get("new_threshold") or 0)
+            unit = "threshold"
+        elif "qty" in args:
+            after = int(args.get("qty") or 0)
+
+    return {
+        "before": before,
+        "after": after,
+        "unit": unit,
+        "entered_as": entered,
+    }
+
+
+def attach_stock_preview(
+    action: Dict[str, Any],
+    *,
+    before: Optional[int],
+    after: Optional[int],
+    unit: str = "units",
+    entered_as: Optional[str] = None,
+) -> Dict[str, Any]:
+    stamped = dict(action)
+    stamped["preview"] = {
+        "before": before,
+        "after": after,
+        "unit": unit or "units",
+        "entered_as": entered_as,
+    }
+    if before is not None:
+        stamped["current_stock"] = before
+    return stamped
 
 
 def _firestore():
@@ -143,26 +249,35 @@ class PendingActionStore:
         except Exception as exc:
             print(f"[pending] could not clear persisted action: {exc}")
 
-    def put(self, company_id: str, session_id: str, action: Dict[str, Any]) -> None:
+    def put(self, company_id: str, session_id: str, action: Dict[str, Any]) -> Dict[str, Any]:
+        stamped = stamp_action(action, self.ttl)
         with self._lock:
             self._evict()
             self._store[self._key(company_id, session_id)] = {
-                "action": action,
+                "action": stamped,
                 "created_at": time.time(),
             }
-        self._remote_put(company_id, session_id, action)
+        self._remote_put(company_id, session_id, stamped)
+        return stamped
 
     def get(self, company_id: str, session_id: str) -> Optional[Dict[str, Any]]:
         key = self._key(company_id, session_id)
         with self._lock:
             entry = self._store.get(key)
             if entry and time.time() - entry["created_at"] <= self.ttl:
-                return entry["action"]
+                action = entry["action"]
+                if _expired(action):
+                    del self._store[key]
+                else:
+                    return action
             if entry:
                 del self._store[key]
 
         # Local miss: another instance may have served the preview.
         action = self._remote_get(company_id, session_id)
+        if action is not None and _expired(action):
+            self._remote_clear(company_id, session_id)
+            return None
         if action is not None:
             with self._lock:
                 self._store[key] = {"action": action, "created_at": time.time()}
@@ -211,7 +326,8 @@ class PendingActionStore:
             entry = self._store.pop(key, None)
         if not entry or time.time() - entry["created_at"] > self.ttl:
             return None
-        return entry["action"]
+        action = entry["action"]
+        return None if _expired(action) else action
 
     def clear(self, company_id: str, session_id: str) -> None:
         with self._lock:
@@ -227,6 +343,21 @@ class PendingActionStore:
             oldest = sorted(self._store.items(), key=lambda kv: kv[1]["created_at"])
             for k, _ in oldest[: len(self._store) - MAX_ENTRIES]:
                 del self._store[k]
+
+
+def _expired(action: Optional[Dict[str, Any]]) -> bool:
+    if not action:
+        return True
+    raw = action.get("expires_at")
+    if not raw:
+        return False
+    try:
+        when = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) > when
+    except Exception:
+        return False
 
 
 pending_actions = PendingActionStore()

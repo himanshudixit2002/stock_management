@@ -4,20 +4,27 @@ These never call a model. A chip is a precise next question the deterministic
 bank already knows how to answer, so tapping one stays on the free path. A
 nudge is one grounded sentence about something the current answer did not
 already cover — low stock while you were asking about valuation, for example.
+
+Anti-spam rules:
+* at most one nudge per read / analytics / greeting turn;
+* never the same nudge kind twice in recent turns (`SessionMemory.nudges_shown`);
+* never on writes, confirms, cancels, or errors.
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import language
 from facts import InventoryFacts
+from pending import is_cancellation, is_confirmation
 
 MAX_CHIPS = 4
 
 # Turns where the user is mid-decision. Extra chips would compete with
 # Confirm / Cancel and with "which product did you mean?".
 _QUIET_KINDS = {"preview", "bulk_preview", "clarification"}
+_NO_NUDGE_KINDS = _QUIET_KINDS | {"executed", "error"}
 
 
 def _chip(label: str, prompt: str) -> Dict[str, str]:
@@ -33,20 +40,45 @@ def _about(question: str, phrases: tuple) -> bool:
     return any(p in q for p in phrases)
 
 
-def nudge(
+def _nudge_blocked(question: str, kind: str, state: Optional[Dict[str, Any]] = None) -> bool:
+    if kind in _NO_NUDGE_KINDS:
+        return True
+    if is_confirmation(question) or is_cancellation(question):
+        return True
+    if state:
+        if state.get("executed_actions"):
+            return True
+        if state.get("pending_action"):
+            return True
+        if (state.get("answered_by") or "") == "fallback":
+            return True
+        if (state.get("response_kind") or "") in _NO_NUDGE_KINDS:
+            return True
+    return False
+
+
+def pick_nudge(
     facts: Optional[InventoryFacts],
     question: str,
     lang: str = "english",
     kind: str = "prose",
-) -> Optional[str]:
-    """One sentence about something that stands out, or None."""
-    if facts is None or kind in _QUIET_KINDS:
-        return None
+    memory: Any = None,
+    state: Optional[Dict[str, Any]] = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Return ``(kind, sentence)`` for at most one grounded nudge."""
+    if facts is None or _nudge_blocked(question, kind, state):
+        return None, None
     if not facts.products:
-        return None
+        return None, None
 
     s = facts.summary()
     hinglish = lang == "hinglish"
+    recent = getattr(memory, "nudges_shown", None) or []
+
+    def blocked(nudge_kind: str) -> bool:
+        return nudge_kind in recent[-2:]
+
+    candidates: List[Tuple[str, str]] = []
 
     if s["out_of_stock_count"] and not _about(
         question, ("out of stock", "khatam", "zero", "low stock", "running low", "kam stock")
@@ -54,14 +86,16 @@ def nudge(
         name = facts.out_of_stock[0].name
         n = s["out_of_stock_count"]
         if hinglish:
-            return (
+            text = (
                 f"> **Dhyan do:** abhi **{n}** products zero pe hain, "
                 f"**{name}** bhi unmein hai."
             )
-        return (
-            f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
-            f"{'are' if n != 1 else 'is'} at zero right now, including **{name}**."
-        )
+        else:
+            text = (
+                f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
+                f"{'are' if n != 1 else 'is'} at zero right now, including **{name}**."
+            )
+        candidates.append(("out_of_stock", text))
 
     if s["low_stock_count"] and not _about(
         question,
@@ -72,17 +106,69 @@ def nudge(
     ):
         n = s["low_stock_count"]
         if hinglish:
-            return (
+            text = (
                 f"> **Dhyan do:** **{n}** products apne threshold se neeche hain. "
                 f"Bolo *low stock dikhao* to main list nikaal doon."
             )
-        return (
-            f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
-            f"{'are' if n != 1 else 'is'} below threshold. "
-            f"Ask *what's running low?* and I'll list them."
-        )
+        else:
+            text = (
+                f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
+                f"{'are' if n != 1 else 'is'} below threshold. "
+                f"Ask *what's running low?* and I'll list them."
+            )
+        candidates.append(("low_stock", text))
 
-    return None
+    expiring = facts.expiring_soon() if hasattr(facts, "expiring_soon") else []
+    if expiring and not _about(question, ("expir", "expiry", "expire")):
+        n = len(expiring)
+        first = expiring[0]
+        label = first.product_name or first.batch_number
+        if hinglish:
+            text = (
+                f"> **Dhyan do:** **{n}** batches **30** din mein expire honge, "
+                f"**{label}** bhi unmein hai."
+            )
+        else:
+            text = (
+                f"> **Heads-up:** **{n}** batch{'es' if n != 1 else ''} "
+                f"expire within 30 days, including **{label}**."
+            )
+        candidates.append(("expiry", text))
+
+    anomalies = getattr(facts, "margin_anomalies", []) or []
+    if anomalies and not _about(question, ("margin", "cost price", "munafa")):
+        n = len(anomalies)
+        name = anomalies[0].name
+        if hinglish:
+            text = (
+                f"> **Dhyan do:** **{n}** products ka margin seedha nahi nikal "
+                f"sakti — **{name}** pe cost 0 hai ya price cost se neeche hai."
+            )
+        else:
+            text = (
+                f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
+                f"{'have' if n != 1 else 'has'} a margin I can't honestly quote, "
+                f"including **{name}**."
+            )
+        candidates.append(("margin", text))
+
+    for nudge_kind, text in candidates:
+        if not blocked(nudge_kind):
+            return nudge_kind, text
+    return None, None
+
+
+def nudge(
+    facts: Optional[InventoryFacts],
+    question: str,
+    lang: str = "english",
+    kind: str = "prose",
+    memory: Any = None,
+    state: Optional[Dict[str, Any]] = None,
+) -> Optional[str]:
+    """One sentence about something that stands out, or None."""
+    _, text = pick_nudge(facts, question, lang=lang, kind=kind, memory=memory, state=state)
+    return text
 
 
 def follow_ups(
@@ -283,6 +369,7 @@ def decorate_turn(
     state: Dict[str, Any],
     facts: Optional[InventoryFacts],
     question: str,
+    memory: Any = None,
 ) -> Dict[str, Any]:
     """Attach suggestions, and a nudge when the answer did not already say it."""
     lang = language.detect(question)
@@ -290,10 +377,11 @@ def decorate_turn(
     executed = bool(state.get("executed_actions"))
     intent = state.get("intent") or "KNOWLEDGE"
 
-    note = nudge(facts, question, lang=lang, kind=kind)
+    nudge_kind, note = pick_nudge(
+        facts, question, lang=lang, kind=kind, memory=memory, state=state
+    )
     generation = state.get("generation") or ""
     if note and note not in generation:
-        # Don't pile a low-stock heads-up onto an answer that already named it.
         already = any(
             marker in generation.lower()
             for marker in (
@@ -303,15 +391,21 @@ def decorate_turn(
                 "at zero",
                 "heads-up",
                 "dhyan do",
+                "expire within",
+                "margin i can't",
             )
         )
         if not already:
             state["generation"] = generation.rstrip() + "\n\n" + note
             state["nudge"] = note
+            state["nudge_kind"] = nudge_kind
         else:
             state["nudge"] = None
+            state["nudge_kind"] = None
     else:
-        state["nudge"] = note if note and note in generation else None
+        shown = note if note and note in generation else None
+        state["nudge"] = shown
+        state["nudge_kind"] = nudge_kind if shown else None
 
     state["suggestions"] = follow_ups(
         question,

@@ -223,14 +223,65 @@ class _AiChatScreenState extends State<AiChatScreen> {
     return payload;
   }
 
-  Future<void> _send(String text) async {
+  void _resolveOpenPreviews() {
+    for (var i = 0; i < _messages.length; i++) {
+      final m = _messages[i];
+      if (m.pendingAction != null && !m.isActionExecuted) {
+        _messages[i] = m.copyWith(isActionExecuted: true);
+      }
+    }
+  }
+
+  String? _liveActionId() {
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      final m = _messages[i];
+      if (m.pendingAction != null && !m.isActionExecuted) {
+        return m.pendingAction!['action_id']?.toString();
+      }
+    }
+    return null;
+  }
+
+  void _editPreview(Map<String, dynamic> action) {
+    final name = action['product_name']?.toString() ?? 'that product';
+    final args = action['args'];
+    String draft = 'make it ';
+    if (args is Map) {
+      final delta = args['qty_change'];
+      if (delta is num && delta != 0) {
+        draft = '${delta > 0 ? 'add' : 'remove'} ${delta.abs()} units of $name';
+      } else if (args['reorder_qty'] is num) {
+        draft = 'order ${args['reorder_qty']} units of $name';
+      } else if (args['actual_stock'] is num) {
+        draft = 'set $name to ${args['actual_stock']} units';
+      }
+    }
+    _controller
+      ..text = draft
+      ..selection = TextSelection.collapsed(offset: draft.length);
+  }
+
+  Future<void> _send(String text, {String? actionId}) async {
     final question = text.trim();
     if (question.isEmpty || _isGenerating) return;
 
     HapticFeedback.lightImpact();
     _controller.clear();
+    final confirmId = actionId ??
+        ((question.toLowerCase() == 'confirm' ||
+                question.toLowerCase() == 'yes' ||
+                question.toLowerCase() == 'cancel' ||
+                question.toLowerCase() == 'no')
+            ? _liveActionId()
+            : null);
     setState(() {
       _lastQuery = question;
+      if (question.toLowerCase() == 'confirm' ||
+          question.toLowerCase() == 'yes' ||
+          question.toLowerCase() == 'cancel' ||
+          question.toLowerCase() == 'no') {
+        _resolveOpenPreviews();
+      }
       _messages.add(ChatMessage(text: question, role: ChatRole.user));
       _isGenerating = true;
       _statusSteps.clear();
@@ -266,12 +317,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
     final completer = Completer<void>();
 
-    final ask = widget.askStream ?? RagApiService.askQuestionStream;
-    _subscription = ask(
-      question,
-      context: contextText,
-      history: history,
-    ).listen(
+    final Stream<Map<String, dynamic>> stream;
+    if (widget.askStream != null) {
+      stream = widget.askStream!(
+        question,
+        context: contextText,
+        history: history,
+      );
+    } else {
+      stream = RagApiService.askQuestionStream(
+        question,
+        context: contextText,
+        history: history,
+        actionId: confirmId,
+      );
+    }
+    _subscription = stream.listen(
       (event) {
         switch (event['type']) {
           case 'status':
@@ -318,6 +379,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (index == -1) return;
 
       if (response != null) {
+        if (response.pendingAction != null) {
+          _resolveOpenPreviews();
+        }
         _messages[index] = placeholder.copyWith(
           text: response.text,
           // A response object arriving is not the same as an answer arriving.
@@ -429,16 +493,25 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (!isBulk && m.itemsPayload != null && m.itemsPayload!.isNotEmpty)
         ChatItemListCard(items: m.itemsPayload!, kind: m.responseKind),
       if (m.responseKind == 'no_history') const ChatNoHistoryCard(),
-      if (m.pendingAction != null && !m.isActionExecuted)
+      if (m.pendingAction != null)
         if (isBulk)
           ChatBulkConfirmCard(
             action: m.pendingAction!,
-            onDecision: (confirmed) => _send(confirmed ? 'confirm' : 'cancel'),
+            enabled: !m.isActionExecuted,
+            onDecision: (confirmed) => _send(
+              confirmed ? 'confirm' : 'cancel',
+              actionId: m.pendingAction!['action_id']?.toString(),
+            ),
           )
         else
           ChatConfirmCard(
             action: m.pendingAction!,
-            onDecision: (confirmed) => _send(confirmed ? 'confirm' : 'cancel'),
+            enabled: !m.isActionExecuted,
+            onEdit: m.isActionExecuted ? null : () => _editPreview(m.pendingAction!),
+            onDecision: (confirmed) => _send(
+              confirmed ? 'confirm' : 'cancel',
+              actionId: m.pendingAction!['action_id']?.toString(),
+            ),
           ),
       if (m.clarificationOptions != null && m.clarificationOptions!.isNotEmpty)
         ChatClarificationChips(

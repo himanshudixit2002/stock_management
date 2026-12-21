@@ -157,8 +157,10 @@ class InventoryDB:
         if cid not in self.company_data:
             self.company_data[cid] = {
                 "products": {},
-                "action_ledger": []
+                "action_ledger": [],
+                "batches": [],
             }
+        self.company_data[cid].setdefault("batches", [])
         return self.company_data[cid]
 
     def _get_company(self, company_id: Optional[str] = "default") -> Dict[str, Any]:
@@ -168,9 +170,11 @@ class InventoryDB:
         if cid not in self.company_data:
             self.company_data[cid] = {
                 "products": {},
-                "action_ledger": []
+                "action_ledger": [],
+                "batches": [],
             }
             self._sync_from_firestore(cid)
+        self.company_data[cid].setdefault("batches", [])
         return self.company_data[cid]
 
 
@@ -265,6 +269,15 @@ class InventoryDB:
             company["products"] = new_dict
             self._save()
             self._invalidate(company_id)
+
+    def get_batches(self, company_id: str = "default") -> List[Dict[str, Any]]:
+        return list(self._get_company(company_id).get("batches") or [])
+
+    def replace_batches(self, batches: List[Dict[str, Any]], company_id: str = "default") -> None:
+        company = self._get_company(company_id)
+        company["batches"] = [dict(b) for b in (batches or [])]
+        self._save()
+        self._invalidate(company_id)
 
     def get_all_products(self, company_id: str = "default", limit: int = 10000, offset: int = 0) -> List[Dict[str, Any]]:
         prods = list(self._get_company(company_id)["products"].values())

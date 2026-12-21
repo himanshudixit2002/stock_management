@@ -11,6 +11,12 @@ class GraphState(TypedDict, total=False):
     company_id: str
     business_type: str
     session_id: str
+    original_question: str
+    confirm_action_id: Optional[str]
+    pronoun_status: str
+    pronoun_options: Optional[List[Dict[str, Any]]]
+    memory: Any
+    focus_product: Any
 
     # The permission keys the caller holds ('*' for admin/owner), or None when
     # they could not be established. Every write the agent performs goes through

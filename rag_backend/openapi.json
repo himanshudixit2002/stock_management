@@ -198,6 +198,17 @@
       },
       "QueryRequest": {
         "properties": {
+          "action_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Id"
+          },
           "business_type": {
             "anyOf": [
               {

@@ -32,7 +32,9 @@ RECENT_DAYS = int(os.environ.get("FACTS_RECENT_DAYS", "30"))
 TTL_SECONDS = float(os.environ.get("FACTS_TTL_SECONDS", "45"))
 MAX_PRODUCTS = int(os.environ.get("FACTS_MAX_PRODUCTS", "2000"))
 MAX_TRANSACTIONS = int(os.environ.get("FACTS_MAX_TRANSACTIONS", "20000"))
+MAX_BATCHES = int(os.environ.get("FACTS_MAX_BATCHES", "4000"))
 DEFAULT_LEAD_TIME_DAYS = int(os.environ.get("DEFAULT_LEAD_TIME_DAYS", "3"))
+EXPIRY_SOON_DAYS = int(os.environ.get("FACTS_EXPIRY_SOON_DAYS", "30"))
 
 # Service-level factor for statistical safety stock (1.65 ~ 95% fill rate).
 SERVICE_Z = float(os.environ.get("SERVICE_LEVEL_Z", "1.65"))
@@ -76,6 +78,17 @@ def _to_dt(value: Any) -> Optional[datetime]:
             return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
         except Exception:
             return None
+    if isinstance(value, str) and value.strip():
+        raw = value.strip().replace("Z", "+00:00")
+        try:
+            dt = datetime.fromisoformat(raw)
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            try:
+                dt = datetime.strptime(raw[:10], "%Y-%m-%d")
+                return dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                return None
     return None
 
 
@@ -172,6 +185,15 @@ class ProductFact:
     def has_pack(self) -> bool:
         return self.units_per_pack > 1 and bool(self.pack_unit)
 
+    @property
+    def unit_margin(self) -> float:
+        return self.selling_price - self.cost_price
+
+    @property
+    def margin_anomaly(self) -> bool:
+        """True when a margin figure would be invented rather than computed."""
+        return self.cost_price == 0 or self.selling_price <= self.cost_price
+
     def in_packs(self, quantity: int) -> str:
         """'5 box 3 pcs' — how the app shows `quantity` of this product."""
         return units.breakdown(
@@ -202,6 +224,12 @@ class ProductFact:
             out["suggested_reorder_qty"] = self.suggested_reorder_qty
         if self.selling_price:
             out["price"] = round(self.selling_price, 2)
+        if self.cost_price:
+            out["cost"] = round(self.cost_price, 2)
+        if self.margin_anomaly:
+            out["margin_anomaly"] = True
+        else:
+            out["margin"] = round(self.unit_margin, 2)
         if self.has_pack:
             # Quantities above are in `unit`; people may ask in packs.
             out["unit"] = self.unit
@@ -226,8 +254,74 @@ class ProductFact:
             bits.append("no sales in window")
         if self.selling_price:
             bits.append(f"price {self.selling_price:.2f}")
+        if self.margin_anomaly:
+            bits.append("margin unavailable")
+        elif self.selling_price or self.cost_price:
+            bits.append(f"margin {self.unit_margin:.2f}")
         bits.append(self.health)
         return "- " + " | ".join(bits)
+
+
+@dataclass
+class BatchFact:
+    """One batch row from ``companies/{cid}/batches``."""
+
+    id: str
+    product_id: str
+    product_name: str
+    batch_number: str
+    expiry_date: Optional[datetime]
+    quantity: int = 0
+    status: str = "active"
+    location: str = ""
+
+    @property
+    def is_active(self) -> bool:
+        return (self.status or "active").lower() == "active"
+
+    def days_until_expiry(self, now: Optional[datetime] = None) -> Optional[int]:
+        if self.expiry_date is None:
+            return None
+        now = now or _now()
+        return (self.expiry_date.date() - now.date()).days
+
+    def expires_within(self, days: int, now: Optional[datetime] = None) -> bool:
+        remaining = self.days_until_expiry(now)
+        if remaining is None:
+            return False
+        return 0 <= remaining <= days
+
+    def already_expired(self, now: Optional[datetime] = None) -> bool:
+        remaining = self.days_until_expiry(now)
+        return remaining is not None and remaining < 0
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "product_id": self.product_id,
+            "product_name": self.product_name,
+            "batch_number": self.batch_number,
+            "expiry_date": self.expiry_date.isoformat() if self.expiry_date else None,
+            "quantity": self.quantity,
+            "status": self.status,
+            "location": self.location,
+        }
+
+
+def derive_batch_fact(raw: Dict[str, Any]) -> BatchFact:
+    status = _text(raw.get("status"), "active").lower()
+    if status not in {"active", "expired", "recalled"}:
+        status = "active"
+    return BatchFact(
+        id=_text(raw.get("id")),
+        product_id=_text(raw.get("productId") or raw.get("product_id")),
+        product_name=_text(raw.get("productName") or raw.get("product_name")),
+        batch_number=_text(raw.get("batchNumber") or raw.get("batch_number")),
+        expiry_date=_to_dt(raw.get("expiryDate") or raw.get("expiry_date")),
+        quantity=max(0, _int(raw.get("quantity"))),
+        status=status,
+        location=_text(raw.get("location")),
+    )
 
 
 @dataclass
@@ -237,6 +331,7 @@ class InventoryFacts:
     generated_at: float
     window_days: int
     products: List[ProductFact] = field(default_factory=list)
+    batches: List[BatchFact] = field(default_factory=list)
     source: str = "firestore"
     warnings: List[str] = field(default_factory=list)
     fingerprint: str = ""
@@ -295,6 +390,11 @@ class InventoryFacts:
             digest.update(
                 f"{p.id}:{p.quantity}:{p.held_quantity}:{p.min_threshold}:"
                 f"{p.cost_price}:{p.selling_price}:{p.units_out_window}|".encode()
+            )
+        for b in sorted(self.batches, key=lambda x: x.id or x.batch_number):
+            expiry = b.expiry_date.isoformat() if b.expiry_date else ""
+            digest.update(
+                f"{b.id}:{b.batch_number}:{expiry}:{b.quantity}:{b.status}|".encode()
             )
         return digest.hexdigest()[:16]
 
@@ -390,6 +490,34 @@ class InventoryFacts:
         items.sort(key=lambda p: (p.days_of_supply, -p.daily_burn_rate))
         return items
 
+    @property
+    def margin_anomalies(self) -> List[ProductFact]:
+        return [p for p in self.products if p.margin_anomaly]
+
+    def expiring_soon(
+        self, days: int = EXPIRY_SOON_DAYS, now: Optional[datetime] = None
+    ) -> List[BatchFact]:
+        """Active batches whose expiry date falls within ``days`` (inclusive)."""
+        now = now or _now()
+        found = [
+            b
+            for b in self.batches
+            if b.is_active and b.quantity > 0 and b.expires_within(days, now)
+        ]
+        found.sort(key=lambda b: (b.expiry_date or now, b.product_name, b.batch_number))
+        return found
+
+    def expired_batches(self, now: Optional[datetime] = None) -> List[BatchFact]:
+        now = now or _now()
+        found = [
+            b
+            for b in self.batches
+            if b.quantity > 0
+            and (b.status == "expired" or (b.is_active and b.already_expired(now)))
+        ]
+        found.sort(key=lambda b: (b.expiry_date or now, b.product_name))
+        return found
+
     def summary(self) -> Dict[str, Any]:
         total_value = sum(p.stock_value for p in self.products)
         total_cost = sum(p.cost_value for p in self.products)
@@ -414,6 +542,10 @@ class InventoryFacts:
             "unrealized_margin": round(total_value - total_cost, 2),
             "window_days": self.window_days,
             "has_sales_history": any(p.units_out_window > 0 for p in self.products),
+            "batch_count": len(self.batches),
+            "expiring_soon_count": len(self.expiring_soon()),
+            "expired_batch_count": len(self.expired_batches()),
+            "margin_anomaly_count": len(self.margin_anomalies),
         }
 
     def summary_line(self) -> str:
@@ -689,6 +821,22 @@ def _load_vendors(client, company_id: str) -> Dict[str, Dict[str, Any]]:
     return {doc.id: (doc.to_dict() or {}) for doc in docs}
 
 
+def _load_batches(client, company_id: str) -> List[Dict[str, Any]]:
+    docs = (
+        client.collection("companies")
+        .document(company_id)
+        .collection("batches")
+        .limit(MAX_BATCHES)
+        .stream()
+    )
+    out = []
+    for doc in docs:
+        data = doc.to_dict() or {}
+        data["id"] = doc.id
+        out.append(data)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Store
 # ---------------------------------------------------------------------------
@@ -762,17 +910,19 @@ class FactStore:
         vendors: Dict[str, Dict[str, Any]] = {}
         categories: List[Dict[str, str]] = []
         configured_locations: List[str] = []
+        raw_batches: List[Dict[str, Any]] = []
 
         offline = os.environ.get("OFFLINE_MODE") == "1"
 
         if client is not None and not offline:
             since = now - timedelta(days=self.window_days)
-            with ThreadPoolExecutor(max_workers=3) as pool:
+            with ThreadPoolExecutor(max_workers=6) as pool:
                 f_products = pool.submit(_load_products, client, company_id)
                 f_tx = pool.submit(_load_transactions, client, company_id, since)
                 f_vendors = pool.submit(_load_vendors, client, company_id)
                 f_cats = pool.submit(_load_categories, client, company_id)
                 f_locs = pool.submit(_load_locations, client, company_id)
+                f_batches = pool.submit(_load_batches, client, company_id)
                 try:
                     raw_products = f_products.result()
                 except Exception as exc:
@@ -793,6 +943,10 @@ class FactStore:
                     configured_locations = f_locs.result()
                 except Exception as exc:
                     warnings.append(f"location load failed: {exc}")
+                try:
+                    raw_batches = f_batches.result()
+                except Exception as exc:
+                    warnings.append(f"batch load failed: {exc}")
 
         # The local JSON store is a development convenience only. Silently
         # falling back to it in production is what let one tenant be shown
@@ -801,6 +955,7 @@ class FactStore:
         # catalog, and the assistant should say so rather than invent one.
         if offline or client is None:
             raw_products = self._local_products(company_id)
+            raw_batches = self._local_batches(company_id)
             source = "local" if raw_products else "empty"
             if client is None and not offline:
                 warnings.append(
@@ -814,6 +969,7 @@ class FactStore:
             derive_product_fact(raw, tx, vendors, self.window_days, now)
             for raw in raw_products
         ]
+        batches = [derive_batch_fact(raw) for raw in raw_batches]
 
         facts = InventoryFacts(
             company_id=company_id,
@@ -821,6 +977,7 @@ class FactStore:
             generated_at=time.time(),
             window_days=self.window_days,
             products=products,
+            batches=batches,
             source=source,
             warnings=warnings,
             categories=categories,
@@ -861,6 +1018,17 @@ class FactStore:
                 }
             )
         return adapted
+
+    @staticmethod
+    def _local_batches(company_id: str) -> List[Dict[str, Any]]:
+        try:
+            from inventory_db import db_instance
+        except Exception:
+            return []
+        getter = getattr(db_instance, "get_batches", None)
+        if not callable(getter):
+            return []
+        return list(getter(company_id=company_id) or [])
 
 
 fact_store = FactStore()

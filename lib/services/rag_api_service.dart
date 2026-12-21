@@ -151,13 +151,15 @@ class RagApiService {
   static Map<String, dynamic> _body(
     String question,
     String? context,
-    List<Map<String, String>>? history,
-  ) {
+    List<Map<String, String>>? history, {
+    String? actionId,
+  }) {
     return {
       'question': question,
       'session_id': _sessionId,
       'context': ?context,
       'history': ?history,
+      'action_id': ?actionId,
     };
   }
 
@@ -256,6 +258,7 @@ class RagApiService {
     String question, {
     String? context,
     List<Map<String, String>>? history,
+    String? actionId,
   }) async {
     if (!isWorkspaceReady) return _notReady;
     final url = Uri.parse('${AiBackend.baseUrl}/api/chat');
@@ -269,7 +272,7 @@ class RagApiService {
         final response = await http.post(
           url,
           headers: await AiBackend.headers(),
-          body: jsonEncode(_body(question, context, history)),
+          body: jsonEncode(_body(question, context, history, actionId: actionId)),
         );
         if (response.statusCode == 200) {
           return _parse(jsonDecode(response.body) as Map<String, dynamic>);
@@ -311,6 +314,7 @@ class RagApiService {
     String question, {
     String? context,
     List<Map<String, String>>? history,
+    String? actionId,
   }) async* {
     if (!isWorkspaceReady) {
       yield {'type': 'done', 'response': _notReady};
@@ -322,7 +326,12 @@ class RagApiService {
     Object? streamError;
 
     try {
-      await for (final event in _streamEvents(question, context, history)) {
+      await for (final event in _streamEvents(
+        question,
+        context,
+        history,
+        actionId: actionId,
+      )) {
         if (event['type'] == 'delta') sawPartialText = true;
         if (event['type'] == 'done') delivered = true;
         yield event;
@@ -349,6 +358,7 @@ class RagApiService {
       question,
       context: context,
       history: history,
+      actionId: actionId,
     );
     yield {'type': 'done', 'response': response};
   }
@@ -357,8 +367,9 @@ class RagApiService {
   static Stream<Map<String, dynamic>> _streamEvents(
     String question,
     String? context,
-    List<Map<String, String>>? history,
-  ) async* {
+    List<Map<String, String>>? history, {
+    String? actionId,
+  }) async* {
     final url = Uri.parse('${AiBackend.baseUrl}/api/chat/stream');
     final client = http.Client();
     var responseComplete = false;
@@ -366,7 +377,9 @@ class RagApiService {
     try {
       final request = http.Request('POST', url);
       (await AiBackend.headers()).forEach((k, v) => request.headers[k] = v);
-      request.body = jsonEncode(_body(question, context, history));
+      request.body = jsonEncode(
+        _body(question, context, history, actionId: actionId),
+      );
 
       final response = await client.send(request);
       if (response.statusCode != 200) {

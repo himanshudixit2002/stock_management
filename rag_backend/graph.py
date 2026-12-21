@@ -6,7 +6,8 @@ pushed off the event loop with `asyncio.to_thread`. Use `ainvoke`/`astream_event
 
 Every finished turn is decorated with follow-up chips (and a nudge when
 something stands out) so the HTTP layer, the eval harness and the tests all
-see the same additive fields.
+see the same additive fields. Session memory is loaded before the graph runs
+and written back afterwards, keyed by the verified company and the session.
 """
 
 import asyncio
@@ -60,13 +61,58 @@ workflow.add_edge("knowledge_agent", END)
 _compiled = workflow.compile()
 
 
+def _prepare(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    """Load session memory and resolve pronouns before routing."""
+    from memory import resolve_pronoun, rewrite_with_product, session_memory
+
+    payload = dict(inputs)
+    company_id = payload.get("company_id") or "default"
+    session_id = payload.get("session_id") or "default"
+    memory = session_memory.get(company_id, session_id)
+    payload["memory"] = memory
+    question = payload.get("question") or ""
+    payload["original_question"] = question
+    facts = payload.get("facts")
+    resolved = resolve_pronoun(question, memory, facts)
+    payload["pronoun_status"] = resolved.get("status") or "none"
+    if resolved.get("status") == "resolved" and resolved.get("product") is not None:
+        payload["question"] = rewrite_with_product(question, resolved["product"])
+        payload["focus_product"] = resolved["product"]
+    elif resolved.get("status") in {"ambiguous", "unresolved"}:
+        payload["pronoun_options"] = resolved.get("options") or []
+    return payload
+
+
 def _decorate(state: Any, inputs: Any) -> Any:
     if not isinstance(state, dict):
         return state
     payload = inputs if isinstance(inputs, dict) else {}
     facts = state.get("facts") or payload.get("facts")
-    question = payload.get("question") or state.get("question") or ""
-    return decorate_turn(state, facts, question)
+    question = (
+        payload.get("original_question")
+        or payload.get("question")
+        or state.get("question")
+        or ""
+    )
+    memory = payload.get("memory")
+    decorate_turn(state, facts, question, memory=memory)
+    try:
+        from memory import observe_turn, session_memory
+
+        company_id = payload.get("company_id") or state.get("company_id") or "default"
+        session_id = payload.get("session_id") or state.get("session_id") or "default"
+        if memory is None:
+            memory = session_memory.get(company_id, session_id)
+        observe_turn(
+            memory,
+            state,
+            payload.get("question") or question,
+            facts,
+        )
+        session_memory.put(memory)
+    except Exception as exc:
+        print(f"[memory] could not record turn: {exc}")
+    return state
 
 
 class _Pipeline:
@@ -79,11 +125,13 @@ class _Pipeline:
         return getattr(self._inner, name)
 
     async def ainvoke(self, inputs: Dict[str, Any], *args: Any, **kwargs: Any) -> Dict[str, Any]:
-        state = await self._inner.ainvoke(inputs, *args, **kwargs)
-        return _decorate(state, inputs)
+        prepared = _prepare(inputs if isinstance(inputs, dict) else {})
+        state = await self._inner.ainvoke(prepared, *args, **kwargs)
+        return _decorate(state, prepared)
 
     async def astream_events(self, inputs: Dict[str, Any], *args: Any, **kwargs: Any):
-        async for event in self._inner.astream_events(inputs, *args, **kwargs):
+        prepared = _prepare(inputs if isinstance(inputs, dict) else {})
+        async for event in self._inner.astream_events(prepared, *args, **kwargs):
             if (
                 isinstance(event, dict)
                 and event.get("event") == "on_chain_end"
@@ -94,7 +142,7 @@ class _Pipeline:
                 if isinstance(output, dict):
                     event = {
                         **event,
-                        "data": {**data, "output": _decorate(output, inputs)},
+                        "data": {**data, "output": _decorate(output, prepared)},
                     }
             yield event
 

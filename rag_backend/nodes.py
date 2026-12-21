@@ -34,7 +34,14 @@ import verify
 import writes
 from facts import InventoryFacts, ProductFact, fact_store
 from guardrails import InventoryGuardrails
-from pending import is_cancellation, is_confirmation, pending_actions
+from pending import (
+    attach_stock_preview,
+    is_cancellation,
+    is_confirmation,
+    is_preview_edit,
+    pending_actions,
+    preview_edit_quantity,
+)
 from resolver import ProductResolver
 from state import GraphState
 
@@ -351,16 +358,25 @@ async def stream_message(client: Any, messages: List[Any], tier: str) -> Any:
     generation time. Accumulating the chunks rather than using `ainvoke` means
     we still get a complete message with parsed `tool_calls` at the end, so the
     agent loop works unchanged.
+
+    The first chunk has to arrive inside the provider timeout. A dead endpoint
+    used to sit on the HTTP stack's default for 12–25s before the fallback ran.
     """
+    timeout = float(getattr(llm_factory, "LLM_TIMEOUT_SECONDS", 1.5) or 1.5)
     merged = None
+    stream = client.astream(messages)
     try:
-        async for chunk in client.astream(messages):
-            merged = chunk if merged is None else merged + chunk
+        first = await asyncio.wait_for(stream.__anext__(), timeout=timeout)
+        merged = first
+        async for chunk in stream:
+            merged = merged + chunk
+    except StopAsyncIteration:
+        pass
     except Exception:
         if merged is None:
             raise
     if merged is None:
-        merged = await client.ainvoke(messages)
+        merged = await asyncio.wait_for(client.ainvoke(messages), timeout=timeout)
     llm_factory.usage.record(tier, merged)
     return merged
 
@@ -479,6 +495,8 @@ _ANALYTICS_PATTERNS = [
     r"\b(low stock dikhao|kam stock|stock kam|kya order|order karna|stock snapshot|"
     r"best sellers dikhao|dead stock dikhao|expiry|expiring)\b",
     r"\b(kitna stock|stock kitna|.+\s+ka stock)\b",
+    r"\b(price|margin|munafa|daam|cost price|selling price)\b",
+    r"\b(uska|iska|wahi)\b",
 ]
 
 _EXECUTION_PATTERNS = [
@@ -486,6 +504,9 @@ _EXECUTION_PATTERNS = [
     r"\b\d+\b.*\b(add|deduct|remove|reduce|increase|restock|units?)\b",
     r"\b(update stock|create po|purchase order|transfer stock|set threshold|set alert|raise a po)\b",
     r"\b(reorder|order|move|audit)\b.*\b(units?|qty|quantity|pieces?)\b",
+    r"\b(order|add|restock)\b.*\b\d+\b",
+    r"\b\d+\s+more\b",
+    r"\b(make it|change it to|change that to)\b.*\b\d+\b",
     r"\b(set|change)\b.*\b(threshold|minimum|min level|reorder point)\b",
     # Creating a product often carries no number at all, so the quantity-based
     # patterns above never fire for it.
@@ -518,8 +539,12 @@ async def _classify_with_llm(question: str) -> Tuple[str, str]:
         return "KNOWLEDGE", "default"
 
     try:
-        response = await client.ainvoke(
-            [SystemMessage(content=_CLASSIFY_PROMPT), HumanMessage(content=question)]
+        timeout = float(getattr(llm_factory, "LLM_TIMEOUT_SECONDS", 1.5) or 1.5)
+        response = await asyncio.wait_for(
+            client.ainvoke(
+                [SystemMessage(content=_CLASSIFY_PROMPT), HumanMessage(content=question)]
+            ),
+            timeout=timeout,
         )
         llm_factory.usage.record(llm_factory.ROUTER, response)
         text = str(getattr(response, "content", "")).upper()
@@ -554,10 +579,20 @@ async def router_node(state: GraphState) -> GraphState:
             return state
         # Otherwise a confirmation or cancellation only means anything against
         # a live preview.
-        if is_confirmation(q) or is_cancellation(q):
+        if is_confirmation(q) or is_cancellation(q) or is_preview_edit(q):
             state["intent"] = "EXECUTION"
             state["route_source"] = "pending"
             return state
+
+    if state.get("pronoun_status") in {"ambiguous", "unresolved"}:
+        # Follow-ups still need a routed intent; the agent will ask which SKU.
+        state["intent"] = (
+            "EXECUTION"
+            if any(re.search(p, q) for p in _EXECUTION_PATTERNS)
+            else "ANALYTICS"
+        )
+        state["route_source"] = "memory"
+        return state
 
     # A bulk instruction ("restock everything that's low") carries no quantity
     # and no product name, so the execution patterns miss it and the analytics
@@ -692,7 +727,10 @@ async def retrieve_node(state: GraphState) -> GraphState:
         # token, barcodes included. Pre-stripping made it impossible to
         # disambiguate duplicate names by barcode, which is the only thing that
         # tells them apart.
-        if question.strip():
+        focused = state.get("focus_product")
+        if focused is not None:
+            focus = [focused]
+        elif question.strip():
             resolution = _resolver(facts).resolve(question, limit=5)
             focus = [c.product for c in resolution.candidates]
             state["clarification_options"] = (
@@ -970,6 +1008,146 @@ def _settled_location(product: ProductFact, question: str) -> Optional[str]:
     return None
 
 
+def _arm_pending(
+    company_id: str,
+    session_id: str,
+    action: Dict[str, Any],
+    product: Optional[ProductFact] = None,
+) -> Dict[str, Any]:
+    """Park a preview and return the stamped action the client will confirm."""
+    parked = dict(action)
+    if product is not None:
+        tool = parked.get("tool")
+        args = parked.get("args") or {}
+        before = int(product.quantity)
+        after = before
+        unit = product.unit or "units"
+        if tool == "update_stock":
+            after = max(0, before + int(args.get("qty_change") or 0))
+        elif tool == "audit_inventory":
+            after = int(args.get("actual_stock") or before)
+        elif tool == "set_reorder_threshold":
+            before = int(product.min_threshold)
+            after = int(args.get("new_threshold") or before)
+            unit = "threshold"
+        parked = attach_stock_preview(
+            parked,
+            before=before,
+            after=after,
+            unit=unit,
+            entered_as=args.get("entered_as"),
+        )
+        parked["product_name"] = parked.get("product_name") or product.name
+        parked["barcode"] = parked.get("barcode") or product.barcode
+        parked["product_id"] = parked.get("product_id") or product.id
+    return pending_actions.put(company_id, session_id, parked)
+
+
+def _pronoun_reply(state: GraphState) -> Optional[GraphState]:
+    """Ask which SKU a pronoun meant, instead of guessing."""
+    status = state.get("pronoun_status")
+    if status not in {"ambiguous", "unresolved"}:
+        return None
+    import language
+    from memory import clarification_text, unresolved_text
+
+    original = state.get("original_question") or state.get("question") or ""
+    hinglish = language.is_hinglish(original)
+    if status == "ambiguous":
+        options = list(state.get("pronoun_options") or [])
+        state["generation"] = clarification_text(options, hinglish)
+        state["clarification_options"] = options
+        state["response_kind"] = "clarification"
+    else:
+        state["generation"] = unresolved_text(hinglish)
+        state["response_kind"] = "prose"
+    state["executed_actions"] = []
+    state["answered_by"] = "deterministic"
+    state["llm_calls"] = 0
+    return state
+
+
+def _edit_pending_preview(
+    pending: Dict[str, Any],
+    question: str,
+    facts: InventoryFacts,
+    state: GraphState,
+    company_id: str,
+    session_id: str,
+) -> Optional[GraphState]:
+    """Replace a live preview's quantity and require a fresh confirmation."""
+    qty = preview_edit_quantity(question)
+    if qty is None:
+        return None
+    tool = pending.get("tool")
+    if tool in {"__clarify__", "__new_product__", None}:
+        return None
+
+    args = dict(pending.get("args") or {})
+    product = None
+    if tool != "__bulk__":
+        product = facts.lookup(pending.get("barcode") or "") or facts.by_id(
+            pending.get("product_id") or ""
+        )
+        if product is None:
+            state["generation"] = (
+                f"**{pending.get('product_name', 'That product')}** is no longer "
+                "in your catalog, so I dropped the preview."
+            )
+            pending_actions.clear(company_id, session_id)
+            state["pending_action"] = None
+            state["executed_actions"] = []
+            state["response_kind"] = "prose"
+            state["answered_by"] = "pending"
+            return state
+
+    if tool == "update_stock":
+        old = int(args.get("qty_change") or 0)
+        args["qty_change"] = qty if old >= 0 else -qty
+    elif tool == "create_purchase_order":
+        args["reorder_qty"] = qty
+    elif tool == "audit_inventory":
+        args["actual_stock"] = qty
+    elif tool == "transfer_stock":
+        args["qty"] = qty
+    elif tool == "set_reorder_threshold":
+        args["new_threshold"] = qty
+    elif tool == "__bulk__":
+        args["qty_change"] = qty if int(args.get("qty_change") or 1) >= 0 else -qty
+        if "reorder_qty" in args:
+            args["reorder_qty"] = qty
+        if "actual_stock" in args:
+            args["actual_stock"] = qty
+        if "new_threshold" in args:
+            args["new_threshold"] = qty
+    else:
+        return None
+
+    rebuilt = dict(pending)
+    rebuilt["args"] = args
+    for key in ("action_id", "expires_at", "preview"):
+        rebuilt.pop(key, None)
+
+    pending_actions.clear(company_id, session_id)
+    stamped = _arm_pending(company_id, session_id, rebuilt, product)
+    state["pending_action"] = stamped
+    if product is not None:
+        state["generation"] = _build_preview(tool, product, args)
+    else:
+        state["generation"] = (
+            f"Updated the preview to **{qty}**. Reply **Confirm** to apply, "
+            "or **Cancel** to discard."
+        )
+        state["response_kind"] = "bulk_preview"
+        state["items"] = rebuilt.get("targets")
+    if product is not None:
+        state["response_kind"] = "preview"
+    state["executed_actions"] = []
+    state["answered_by"] = "pending"
+    state["llm_calls"] = 0
+    return state
+
+
 def _preview_settled_write(
     question: str,
     facts: InventoryFacts,
@@ -1019,8 +1197,8 @@ def _preview_settled_write(
         "product_id": product.id,
         "product_name": product.name,
     }
-    pending_actions.put(company_id, session_id, action)
-    state["pending_action"] = action
+    stamped = _arm_pending(company_id, session_id, action, product)
+    state["pending_action"] = stamped
     state["generation"] = _build_preview(tool, product, args)
     if verdict is not None and verdict.requires_human_approval and verdict.reasons:
         state["generation"] += "\n\n> Note: " + " ".join(verdict.reasons)
@@ -1268,8 +1446,8 @@ def _bulk_response(
         return state
 
     action = plan.to_action()
-    pending_actions.put(company_id, session_id, action)
-    state["pending_action"] = action
+    stamped = _arm_pending(company_id, session_id, action)
+    state["pending_action"] = stamped
     state["generation"] = bulk.preview(plan, facts)
     state["response_kind"] = "bulk_preview"
     state["items"] = action["targets"]
@@ -1434,6 +1612,10 @@ async def execution_agent_node(state: GraphState) -> GraphState:
     facts: InventoryFacts = state["facts"]
     executed: List[Dict[str, Any]] = []
 
+    blocked = _pronoun_reply(state)
+    if blocked is not None:
+        return blocked
+
     # --- 1. Resolve an outstanding confirmation without touching a model ---
     pending = pending_actions.get(company_id, session_id)
 
@@ -1484,8 +1666,8 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 "product_id": "",
                 "product_name": draft.get("name", ""),
             }
-            pending_actions.put(company_id, session_id, action)
-            state["pending_action"] = action
+            stamped = _arm_pending(company_id, session_id, action)
+            state["pending_action"] = stamped
             state["response_kind"] = "preview"
         else:
             pending_actions.put(
@@ -1530,8 +1712,8 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 "product_id": product.id,
                 "product_name": product.name,
             }
-            pending_actions.put(company_id, session_id, action)
-            state["pending_action"] = action
+            stamped = _arm_pending(company_id, session_id, action, product)
+            state["pending_action"] = stamped
             state["generation"] = _build_preview(tool, product, args)
             state["executed_actions"] = []
             state["response_kind"] = "preview"
@@ -1548,7 +1730,25 @@ async def execution_agent_node(state: GraphState) -> GraphState:
             state["answered_by"] = "pending"
             state["response_kind"] = "prose"
             return state
+        edited = _edit_pending_preview(
+            pending, question, facts, state, company_id, session_id
+        )
+        if edited is not None:
+            return edited
         if is_confirmation(question):
+            wanted = (state.get("confirm_action_id") or "").strip()
+            live_id = str(pending.get("action_id") or "")
+            if wanted and live_id and wanted != live_id:
+                state["generation"] = (
+                    "That confirmation is for an earlier preview, so I left "
+                    "inventory unchanged. Confirm the latest card if you still "
+                    "want the change."
+                )
+                state["pending_action"] = pending
+                state["executed_actions"] = []
+                state["answered_by"] = "pending"
+                state["response_kind"] = "preview"
+                return state
             claimed = await asyncio.to_thread(pending_actions.pop, company_id, session_id)
             if not claimed:
                 state["generation"] = (
@@ -1558,6 +1758,20 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 state["executed_actions"] = []
                 state["answered_by"] = "pending"
                 state["response_kind"] = "prose"
+                return state
+            if wanted and claimed.get("action_id") and claimed.get("action_id") != wanted:
+                # Lost a race with a newer preview; put the claimed action back
+                # only if it is still the one we meant. Safer to refuse.
+                state["generation"] = (
+                    "That confirmation is for an earlier preview, so I left "
+                    "inventory unchanged. Confirm the latest card if you still "
+                    "want the change."
+                )
+                pending_actions.put(company_id, session_id, claimed)
+                state["pending_action"] = pending_actions.get(company_id, session_id)
+                state["executed_actions"] = []
+                state["answered_by"] = "pending"
+                state["response_kind"] = "preview"
                 return state
             fresh = await asyncio.to_thread(fact_store.get, company_id, True)
             state["facts"] = fresh
@@ -1745,8 +1959,8 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 if ready:
                     action = {"tool": name, "args": args, "barcode": args.get("barcode", ""),
                               "product_id": "", "product_name": args.get("name", "")}
-                    pending_actions.put(company_id, session_id, action)
-                    state["pending_action"] = action
+                    stamped = _arm_pending(company_id, session_id, action)
+                    state["pending_action"] = stamped
                     state["response_kind"] = "preview"
                 else:
                     state["response_kind"] = "clarification"
@@ -1783,12 +1997,12 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 "product_id": product.id,
                 "product_name": product.name,
             }
-            pending_actions.put(company_id, session_id, action)
+            stamped = _arm_pending(company_id, session_id, action, product)
             state["response_kind"] = "preview"
             generation = _build_preview(name, product, args)
             if verdict is not None and verdict.requires_human_approval and verdict.reasons:
                 generation += "\n\n> Note: " + " ".join(verdict.reasons)
-            state["pending_action"] = action
+            state["pending_action"] = stamped
             wrote_preview = True
             break
 
@@ -1825,6 +2039,7 @@ def _real_data_answer(
             company_id,
             state.get("business_type", "retail_store"),
             history=state.get("history"),
+            memory=state.get("memory"),
         )
         if instant:
             return instant.text
@@ -1898,12 +2113,17 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
     company_id = state.get("company_id", "default")
     facts: InventoryFacts = state["facts"]
 
+    blocked = _pronoun_reply(state)
+    if blocked is not None:
+        return blocked
+
     instant = deterministic.answer(
         question,
         facts,
         company_id,
         state.get("business_type", "retail_store"),
         history=state.get("history"),
+        memory=state.get("memory"),
     )
     if instant:
         state["generation"] = instant.text + deterministic.stats_payload(facts)
@@ -2021,8 +2241,17 @@ async def knowledge_agent_node(state: GraphState) -> GraphState:
     business_type = state.get("business_type", "retail_store")
     facts: InventoryFacts = state["facts"]
 
+    blocked = _pronoun_reply(state)
+    if blocked is not None:
+        return blocked
+
     instant = deterministic.answer(
-        question, facts, company_id, business_type, history=state.get("history")
+        question,
+        facts,
+        company_id,
+        business_type,
+        history=state.get("history"),
+        memory=state.get("memory"),
     )
     if instant:
         state["generation"] = instant.text

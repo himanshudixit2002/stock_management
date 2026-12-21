@@ -25,7 +25,12 @@ class ChatStatsCard extends StatelessWidget {
     final total = _int('total');
     final low = _int('low');
     final out = _int('out');
-    final pending = _int('pending_so') + _int('pending_po');
+    // Prefer the explicit `pending` count the backend now sends. Older
+    // payloads only had pending_so / pending_po, and those keys were never
+    // filled, so the card used to render Pending: 0 on every snapshot.
+    final pending = stats.containsKey('pending')
+        ? _int('pending')
+        : _int('pending_so') + _int('pending_po');
     final healthy = (total - low - out).clamp(0, total);
 
     return Container(
@@ -266,10 +271,12 @@ class ChatBulkConfirmCard extends StatefulWidget {
     super.key,
     required this.action,
     required this.onDecision,
+    this.enabled = true,
   });
 
   final Map<String, dynamic> action;
   final ValueChanged<bool> onDecision;
+  final bool enabled;
 
   @override
   State<ChatBulkConfirmCard> createState() => _ChatBulkConfirmCardState();
@@ -353,6 +360,16 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
             style: Theme.of(context).textTheme.titleSmall?.copyWith(color: color),
           ),
         ],
+      );
+    }
+
+    if (!widget.enabled) {
+      return Text(
+        'This preview is no longer active.',
+        style: Theme.of(context)
+            .textTheme
+            .titleSmall
+            ?.copyWith(color: AppTheme.textTer(context)),
       );
     }
 
@@ -554,10 +571,14 @@ class ChatConfirmCard extends StatefulWidget {
     super.key,
     required this.action,
     required this.onDecision,
+    this.onEdit,
+    this.enabled = true,
   });
 
   final Map<String, dynamic> action;
   final ValueChanged<bool> onDecision;
+  final VoidCallback? onEdit;
+  final bool enabled;
 
   @override
   State<ChatConfirmCard> createState() => _ChatConfirmCardState();
@@ -568,7 +589,7 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
   bool _confirmed = false;
 
   void _decide(bool confirmed) {
-    if (_decided) return;
+    if (_decided || !widget.enabled) return;
     HapticFeedback.mediumImpact();
     setState(() {
       _decided = true;
@@ -598,6 +619,11 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
     return 'Apply this change to $name';
   }
 
+  Map<String, dynamic>? get _preview {
+    final raw = widget.action['preview'];
+    return raw is Map ? Map<String, dynamic>.from(raw) : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final accent = AppTheme.primary(context);
@@ -622,6 +648,22 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
       );
     }
 
+    if (!widget.enabled) {
+      return Text(
+        'This preview is no longer active.',
+        style: Theme.of(context)
+            .textTheme
+            .titleSmall
+            ?.copyWith(color: AppTheme.textTer(context)),
+      );
+    }
+
+    final preview = _preview;
+    final unit = preview?['unit']?.toString() ?? 'units';
+    final before = preview?['before'];
+    final after = preview?['after'];
+    final entered = preview?['entered_as']?.toString();
+
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingLG),
       decoration: BoxDecoration(
@@ -633,18 +675,38 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(_summary, style: Theme.of(context).textTheme.titleMedium),
+          if (before != null || after != null) ...[
+            const SizedBox(height: AppTheme.spacingSM),
+            Text(
+              '${before ?? '—'} → ${after ?? '—'} $unit',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ],
+          if (entered != null && entered.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Entered as $entered',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           const SizedBox(height: AppTheme.spacingMD),
-          Row(
+          Wrap(
+            spacing: AppTheme.spacingSM,
+            runSpacing: AppTheme.spacingSM,
             children: [
               FilledButton(
                 onPressed: () => _decide(true),
                 child: const Text('Confirm'),
               ),
-              const SizedBox(width: AppTheme.spacingSM),
               TextButton(
                 onPressed: () => _decide(false),
                 child: const Text('Cancel'),
               ),
+              if (widget.onEdit != null)
+                TextButton(
+                  onPressed: widget.onEdit,
+                  child: const Text('Edit'),
+                ),
             ],
           ),
         ],
