@@ -1136,8 +1136,12 @@ class GuardrailValidationRequest(BaseModel):
 
 @app.post("/api/swarm/trigger")
 def trigger_swarm_event(
-    request: SwarmEventRequest, company_id: str = Depends(auth.verified_company_id_rate_limited)
+    request: SwarmEventRequest,
+    # A LOW_STOCK trigger runs the same sweep as autopilot and can create or
+    # queue purchase orders, so membership alone is not enough.
+    company_id: str = Depends(auth.require_permission("canCreatePurchaseOrders")),
 ):
+    auth.rate_limit(company_id)
     return {
         "status": "success",
         "result": swarm_instance.process_event_trigger(
@@ -1147,7 +1151,12 @@ def trigger_swarm_event(
 
 
 @app.post("/api/swarm/autopilot")
-def run_swarm_autopilot(company_id: str = Depends(auth.verified_company_id_rate_limited)):
+def run_swarm_autopilot(
+    # The sweep drafts and auto-creates purchase orders. A viewer who can read
+    # the workspace must not be able to start that.
+    company_id: str = Depends(auth.require_permission("canCreatePurchaseOrders")),
+):
+    auth.rate_limit(company_id)
     return {
         "status": "success",
         "sweep_results": swarm_instance.run_full_autopilot_sweep(company_id=company_id),
@@ -1168,8 +1177,9 @@ def get_swarm_logs(company_id: str = Depends(auth.verified_company_id)):
 def approve_pending_po_endpoint(
     request: POApprovalRequest,
     # Approving commits a purchase order, so it needs the grant the app requires
-    # to raise one. It was previously open to any member of the workspace.
-    company_id: str = Depends(auth.require_permission("canCreatePurchaseOrders")),
+    # to sign one off. Lookup is scoped to the caller's company_id, so a PO
+    # queued in another workspace is indistinguishable from a missing id.
+    company_id: str = Depends(auth.require_permission("canApprovePurchaseOrders")),
 ):
     result = swarm_instance.approve_pending_po(request.po_id, company_id=company_id)
     # A PO owned by another tenant is reported as missing. Returning 404 (and
@@ -1217,7 +1227,9 @@ async def validate_guardrails(
 @app.post("/api/cache/clear")
 def clear_cache(company_id: str = Depends(auth.verified_company_id)):
     # Scoped to the verified company. Previously a request with no header
-    # cleared *every* company's cached answers.
+    # cleared *every* company's cached answers. Membership is enough: the chat
+    # UI calls this for any signed-in member, and the mutation cannot reach
+    # another tenant's answers.
     answer_cache.clear(company_id)
     fact_store.bump(company_id)
     return {"status": "success", "scope": company_id}
