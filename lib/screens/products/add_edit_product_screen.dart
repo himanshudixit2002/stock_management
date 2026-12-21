@@ -31,7 +31,10 @@ import '../../utils/unit_conversion.dart';
 class AddEditProductScreen extends StatefulWidget {
   final ProductModel? product;
 
-  const AddEditProductScreen({super.key, this.product});
+  /// Prefills the barcode when Day-1 onboarding scanned a code first.
+  final String? initialBarcode;
+
+  const AddEditProductScreen({super.key, this.product, this.initialBarcode});
 
   @override
   State<AddEditProductScreen> createState() => _AddEditProductScreenState();
@@ -186,7 +189,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _useRule = !p.customConversion;
     } else {
       _lowStockController.text = '10';
-      _barcodeController.text = _generateBarcode();
+      final scanned = widget.initialBarcode?.trim() ?? '';
+      _barcodeController.text = scanned.isNotEmpty
+          ? scanned
+          : _generateBarcode();
     }
   }
 

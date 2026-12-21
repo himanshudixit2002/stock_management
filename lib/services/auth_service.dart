@@ -12,6 +12,7 @@ import 'member_removal_service.dart';
 import 'membership_access.dart';
 import 'promo_service.dart';
 import '../models/role_model.dart';
+import '../utils/signup_defaults.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -245,6 +246,12 @@ class AuthService {
     required String phone,
   }) async {
     try {
+      // Signup may omit name / business name / phone. Fill stable defaults so
+      // the company and user docs stay valid for older readers.
+      final resolvedName = signupDisplayName(email: email, name: name);
+      final resolvedCompany = signupCompanyName(companyName);
+      final resolvedPhone = phone.trim();
+
       final UserCredential result = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
@@ -252,8 +259,8 @@ class AuthService {
 
       if (result.user != null) {
         final companyDoc = await _firestore.collection('companies').add({
-          'companyName': companyName,
-          'phone': phone,
+          'companyName': resolvedCompany,
+          'phone': resolvedPhone,
           'adminUid': result.user!.uid,
           'createdAt': Timestamp.now(),
           'plan': await _signupPlan(),
@@ -266,25 +273,25 @@ class AuthService {
         // the account: the company existed, the user doc did not, and the
         // email could not be reused.
         try {
-          await _allocatePermanentJoinCode(companyDoc.id, companyName);
+          await _allocatePermanentJoinCode(companyDoc.id, resolvedCompany);
         } catch (_) {}
 
         final membership = CompanyMembership(
           companyId: companyDoc.id,
-          companyName: companyName,
+          companyName: resolvedCompany,
           role: 'admin',
           roleId: RoleModel.ownerRoleId,
         );
 
         final userModel = UserModel(
           uid: result.user!.uid,
-          name: name,
+          name: resolvedName,
           email: email,
           role: 'admin',
           roleId: RoleModel.ownerRoleId,
           companyId: companyDoc.id,
-          companyName: companyName,
-          phone: phone,
+          companyName: resolvedCompany,
+          phone: resolvedPhone,
           createdAt: DateTime.now(),
           // The per-user permissions map is for OVERRIDES. Omitting it makes
           // UserModel fall back to defaultPermissions, which writes a populated
@@ -319,7 +326,7 @@ class AuthService {
           role: 'admin',
           roleId: RoleModel.ownerRoleId,
           email: email,
-          name: name,
+          name: resolvedName,
         );
 
         // Roles are seeded last and are recoverable, so a failure here must

@@ -1014,7 +1014,7 @@ class SettingsCatalog {
       category: SettingsCategoryId.data,
       group: 'Workspace',
       title: 'Re-run setup wizard',
-      subtitle: 'Walk through first-time setup again',
+      subtitle: 'Pick a shop type and add your first item',
       keywords: ['onboarding', 'wizard', 'setup', 'getting started', 'tutorial'],
       icon: Icons.rocket_launch_rounded,
       accent: AppTheme.accentColor,
