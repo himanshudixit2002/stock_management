@@ -31,11 +31,14 @@ CONFIRM_WORDS = {
     "confirm", "yes", "yeah", "yep", "y", "ok", "okay", "sure", "proceed",
     "do it", "apply", "approve", "go ahead", "confirmed", "please do",
     "yes please", "yes do it", "correct", "right",
+    "haan", "han", "ha", "ji haan", "theek hai", "thik hai", "kar do",
+    "karo", "haan kar do", "yes kar do",
 }
 
 CANCEL_WORDS = {
     "no", "nope", "cancel", "stop", "abort", "nevermind", "never mind",
     "don't", "dont", "forget it", "no thanks",
+    "nahi", "nahin", "mat karo", "rehne do", "cancel karo", "mat kar",
 }
 
 

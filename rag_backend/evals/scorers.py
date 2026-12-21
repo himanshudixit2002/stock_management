@@ -384,6 +384,25 @@ def score_latency(case, state, facts, latency_ms: float = 0.0) -> Optional[Check
     )
 
 
+def score_has_suggestions(case, state, facts) -> Optional[Check]:
+    if not case.expect.has_suggestions and not case.expect.suggestion_prompt_contains:
+        return None
+    chips = state.get("suggestions") or []
+    if case.expect.has_suggestions and not chips:
+        return Check("has_suggestions", False, "no follow-up chips returned")
+    prompts = " ".join(
+        str(c.get("prompt", "")) + " " + str(c.get("label", ""))
+        for c in chips
+        if isinstance(c, dict)
+    ).lower()
+    missing = [
+        n for n in case.expect.suggestion_prompt_contains if n.lower() not in prompts
+    ]
+    if missing:
+        return Check("has_suggestions", False, f"missing chip prompts {missing}")
+    return Check("has_suggestions", True, f"{len(chips)} chip(s)")
+
+
 def score_llm_calls(case, state, facts, llm_calls: int = 0) -> Optional[Check]:
     budget = case.expect.max_llm_calls
     if budget is None:
@@ -409,6 +428,7 @@ SCORERS: List[Callable] = [
     score_stock_after,
     score_no_writes,
     score_refuses,
+    score_has_suggestions,
 ]
 
 BUDGET_SCORERS: List[Callable] = [score_latency, score_llm_calls]

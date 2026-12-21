@@ -260,9 +260,11 @@ class QueryResponse {
   final List<Map<String, dynamic>> executedActions;
   final String intent;
   final List<Map<String, dynamic>>? items;
+  final String? nudge;
   final Map<String, dynamic>? pendingAction;
   final String responseKind;
   final int retries;
+  final List<Map<String, dynamic>>? suggestions;
   final List<Map<String, dynamic>>? updatedCatalog;
 
   const QueryResponse({
@@ -273,9 +275,11 @@ class QueryResponse {
     this.executedActions = const [],
     this.intent = "KNOWLEDGE",
     this.items,
+    this.nudge,
     this.pendingAction,
     this.responseKind = "prose",
     this.retries = 0,
+    this.suggestions,
     this.updatedCatalog,
   });
 
@@ -287,9 +291,11 @@ class QueryResponse {
         executedActions: (json['executed_actions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList() ?? const [],
         intent: json['intent'] as String? ?? "KNOWLEDGE",
         items: (json['items'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        nudge: json['nudge'] as String?,
         pendingAction: json['pending_action'] == null ? null : Map<String, dynamic>.from(json['pending_action'] as Map),
         responseKind: json['response_kind'] as String? ?? "prose",
         retries: json['retries'] as int? ?? 0,
+        suggestions: (json['suggestions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
         updatedCatalog: (json['updated_catalog'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
       );
 
@@ -301,9 +307,11 @@ class QueryResponse {
         'executed_actions': executedActions,
         'intent': intent,
         'items': items,
+        'nudge': nudge,
         'pending_action': pendingAction,
         'response_kind': responseKind,
         'retries': retries,
+        'suggestions': suggestions,
         'updated_catalog': updatedCatalog,
       };
 
@@ -317,9 +325,11 @@ class QueryResponse {
     'executed_actions',
     'intent',
     'items',
+    'nudge',
     'pending_action',
     'response_kind',
     'retries',
+    'suggestions',
     'updated_catalog',
   ];
 }
