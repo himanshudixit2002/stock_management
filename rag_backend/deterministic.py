@@ -21,7 +21,13 @@ import conversation
 import language
 # Re-exported: nodes.py routes on these before spending a model call.
 from conversation import external_topic, is_frustrated  # noqa: F401
-from facts import EXPIRY_SOON_DAYS, InventoryFacts, ProductFact
+from facts import (
+    DEAD_STOCK_DEFAULT_DAYS,
+    EXPIRY_SOON_DAYS,
+    LOW_MARGIN_PCT,
+    InventoryFacts,
+    ProductFact,
+)
 from resolver import ProductResolver
 
 MAX_TABLE_ROWS = 20
@@ -288,9 +294,45 @@ def _low_stock(facts: InventoryFacts, question: str = "") -> str:
     )
 
 
-def _dead_stock(facts: InventoryFacts) -> str:
+_DAY_WINDOW_RE = re.compile(
+    r"(?:(?:next|last|past|agle|pichle|pichhle)\s+)?(\d+)\s*(?:days?|din)",
+    re.IGNORECASE,
+)
+
+
+def parse_day_window(question: str, default: int, *, lo: int = 1, hi: int = 365) -> int:
+    """Read a day window from the question, else ``default``."""
+    q = question or ""
+    if re.search(r"\b(this week|is hafte|agle hafte|next week)\b", q, re.IGNORECASE):
+        return 7
+    match = _DAY_WINDOW_RE.search(q)
+    if not match:
+        # Bare "60 din" / "30 days" without a leading next/last.
+        bare = re.search(r"\b(\d+)\s*(?:days?|din)\b", q, re.IGNORECASE)
+        match = bare
+    if not match:
+        return default
+    try:
+        days = int(match.group(1))
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, days))
+
+
+def _dead_stock(facts: InventoryFacts, question: str = "") -> str:
+    hinglish = language.is_hinglish(question)
+    window = parse_day_window(question, DEAD_STOCK_DEFAULT_DAYS)
     if not facts.history_is_reliable:
         s = facts.summary()
+        if hinglish:
+            return (
+                f"Abhi yeh nahi bata sakti ki kya nahi bik raha.\n\n"
+                f"**{s['untracked_count']} of {s['total_products']} SKUs** pe last "
+                f"{facts.window_days} din mein koi movement record nahi hai. Iska "
+                f"matlab yeh nahi ki woh dead stock hain — sales record hi nahi ho "
+                f"rahi. Stock-out likhna shuru karo, phir main genuine dead stock "
+                f"dikha sakti hoon."
+            )
         return (
             f"I can't tell you what isn't selling yet.\n\n"
             f"**{s['untracked_count']} of your {s['total_products']} SKUs** have no stock "
@@ -303,23 +345,41 @@ def _dead_stock(facts: InventoryFacts) -> str:
             f"reorder points based on your actual demand."
         )
 
-    items = sorted(facts.dead_stock, key=lambda p: -p.cost_value)
+    items = facts.dead_stock_in_window(window)
     if not items:
+        if hinglish:
+            return (
+                f"Dead stock nahi hai — har product last **{window}** din mein "
+                f"kam se kam ek baar bika hai."
+            )
         return (
             f"No dead stock — every product has moved at least once in the last "
-            f"{facts.window_days} days." + _no_history_note(facts)
+            f"{window} days." + _no_history_note(facts)
         )
     tied = sum(p.cost_value for p in items)
     rows = [
         f"| **{p.name}** | `{p.barcode}` | **{p.quantity}** | {_money(p.cost_value)} | "
-        f"{p.days_since_last_sale if p.days_since_last_sale is not None else f'{facts.window_days}+'}d |"
+        f"{p.days_since_last_sale if p.days_since_last_sale is not None else f'{window}+'}d |"
         for p in items[:MAX_TABLE_ROWS]
     ]
+    if hinglish:
+        lead = (
+            f"**{len(items)} products** last **{window}** din se nahi bike, "
+            f"**{_money(tied)}** working capital fansa hua hai:\n\n"
+        )
+    else:
+        lead = (
+            f"**{len(items)} products** haven't sold in {window} days, "
+            f"tying up **{_money(tied)}** of working capital:\n\n"
+        )
     return (
-        f"**{len(items)} products** haven't sold in {facts.window_days} days, "
-        f"tying up **{_money(tied)}** of working capital:\n\n"
+        lead
         + _table(["Product", "Barcode", "Stock", "Cost tied up", "Last sold"], rows)
-        + "\n\nClearance-pricing the top few recovers cash fastest."
+        + (
+            "\n\nSabse upar wale items pe clearance price lagana cash sabse jaldi wapas laata hai."
+            if hinglish
+            else "\n\nClearance-pricing the top few recovers cash fastest."
+        )
     )
 
 
@@ -593,7 +653,8 @@ def _growth_plan(facts: InventoryFacts, repeat: bool = False) -> str:
 def _expiry(facts: InventoryFacts, question: str = "") -> str:
     """Answer from real batch rows when they exist; otherwise say so."""
     hinglish = language.is_hinglish(question)
-    soon = facts.expiring_soon()
+    window = parse_day_window(question, EXPIRY_SOON_DAYS)
+    soon = facts.expiring_soon(window)
     expired = facts.expired_batches()
 
     if not facts.batches:
@@ -601,7 +662,7 @@ def _expiry(facts: InventoryFacts, question: str = "") -> str:
             return (
                 "Is workspace mein koi batch record nahi hai, isliye expiry "
                 "dates main invent nahi karungi. Batches screen pe batch aur "
-                "expiry daalo, phir main bata sakti hoon kya 30 din mein "
+                f"expiry daalo, phir main bata sakti hoon kya {window} din mein "
                 "khatam hoga.\n\n"
                 "Abhi ke liye *low stock dikhao* ya *which product will run "
                 "out first?* pooch sakte ho."
@@ -610,7 +671,7 @@ def _expiry(facts: InventoryFacts, question: str = "") -> str:
             "There are no batch records in this workspace, so I don't have "
             "expiry dates to read — and I won't invent any.\n\n"
             "Add batches with expiry dates on the Batches screen and I can "
-            "tell you what expires within 30 days. Until then I can show "
+            f"tell you what expires within {window} days. Until then I can show "
             "what's running low, or which product will run out first from "
             "recorded sales."
         )
@@ -619,12 +680,12 @@ def _expiry(facts: InventoryFacts, question: str = "") -> str:
         if hinglish:
             return (
                 f"**{len(facts.batches)}** batches loaded hain, lekin agle "
-                f"**{EXPIRY_SOON_DAYS}** din mein koi active batch expire "
+                f"**{window}** din mein koi active batch expire "
                 f"nahi ho raha."
             )
         return (
             f"**{len(facts.batches)}** batches are on file, and none of the "
-            f"active ones expire within **{EXPIRY_SOON_DAYS}** days."
+            f"active ones expire within **{window}** days."
         )
 
     rows = []
@@ -644,13 +705,13 @@ def _expiry(facts: InventoryFacts, question: str = "") -> str:
 
     lead = (
         f"**{len(soon)}** active batch{'es' if len(soon) != 1 else ''} expire "
-        f"within **{EXPIRY_SOON_DAYS}** days"
+        f"within **{window}** days"
         + (f", and **{len(expired)}** already expired" if expired else "")
         + ":\n\n"
     )
     if hinglish:
         lead = (
-            f"**{len(soon)}** active batches **{EXPIRY_SOON_DAYS}** din mein "
+            f"**{len(soon)}** active batches **{window}** din mein "
             f"expire honge"
             + (f", aur **{len(expired)}** pehle hi expire ho chuke hain" if expired else "")
             + ":\n\n"
@@ -659,6 +720,163 @@ def _expiry(facts: InventoryFacts, question: str = "") -> str:
         lead
         + _table(["Product", "Batch", "Qty", "Expiry", "When"], rows)
         + extra
+    )
+
+
+def _overdue_collections(facts: InventoryFacts, question: str = "") -> str:
+    """Receivables that are past due, grounded in invoice outstanding."""
+    hinglish = language.is_hinglish(question)
+    load_failed = any("invoice load failed" in w for w in facts.warnings)
+
+    if load_failed and not facts.invoices:
+        if hinglish:
+            return (
+                "Receivables abhi load nahi ho paye, isliye main overdue "
+                "figures invent nahi karungi. Billing invoices check karke "
+                "phir poochho."
+            )
+        return (
+            "I couldn't read receivables for this workspace, so I won't invent "
+            "overdue figures. Check that invoices are loading, then ask again."
+        )
+
+    if not facts.has_receivables_data:
+        if hinglish:
+            return (
+                "Is workspace mein koi invoice / receivables data nahi hai, "
+                "isliye kis party ka paisa baki hai yeh main invent nahi "
+                "karungi. Sales invoices banao, phir main overdue collections "
+                "nikaal dungi."
+            )
+        return (
+            "There are no invoices or receivables on file for this workspace, "
+            "so I don't have overdue collections to read — and I won't invent "
+            "customer names or amounts."
+        )
+
+    parties = facts.overdue_parties()
+    if not parties:
+        if hinglish:
+            return (
+                f"**{len(facts.invoices)}** invoices loaded hain, lekin aaj "
+                f"kisi customer ka payment overdue nahi hai."
+            )
+        return (
+            f"**{len(facts.invoices)}** invoices are on file, and none of the "
+            f"open sales invoices are overdue today."
+        )
+
+    total = facts.total_overdue()
+    rows = []
+    for party in parties[:MAX_TABLE_ROWS]:
+        top = party.invoices[0]
+        invoice_label = top.invoice_number or top.id
+        extra_inv = (
+            f" +{party.invoice_count - 1}" if party.invoice_count > 1 else ""
+        )
+        rows.append(
+            f"| **{party.customer_name}** | **{_money(party.overdue_amount)}** | "
+            f"{party.invoice_count} | `{invoice_label}`{extra_inv} | "
+            f"**{party.oldest_days}d** |"
+        )
+    extra = ""
+    if len(parties) > MAX_TABLE_ROWS:
+        extra = f"\n\n_{len(parties) - MAX_TABLE_ROWS} more not shown._"
+
+    # Invoice-level breakdown for the top parties, still from live outstanding.
+    detail_rows = []
+    for party in parties[:5]:
+        for inv in party.invoices[:4]:
+            due = inv.due_date.date().isoformat() if inv.due_date else "-"
+            detail_rows.append(
+                f"| **{party.customer_name}** | `{inv.invoice_number or inv.id}` | "
+                f"**{_money(inv.outstanding)}** | {due} | {inv.days_overdue()}d |"
+            )
+
+    if hinglish:
+        lead = (
+            f"Aaj **{len(parties)}** parties ka payment overdue hai — "
+            f"kul **{_money(total)}** baki:\n\n"
+        )
+    else:
+        lead = (
+            f"**{len(parties)}** customer{'s' if len(parties) != 1 else ''} "
+            f"{'have' if len(parties) != 1 else 'has'} overdue payments today — "
+            f"**{_money(total)}** outstanding:\n\n"
+        )
+    body = lead + _table(
+        ["Customer", "Overdue", "Invoices", "Oldest invoice", "Days overdue"],
+        rows,
+    )
+    if detail_rows:
+        heading = (
+            "\n\nInvoice breakdown:\n\n" if not hinglish else "\n\nInvoice breakdown:\n\n"
+        )
+        body += heading + _table(
+            ["Customer", "Invoice", "Due", "Due date", "Days overdue"],
+            detail_rows,
+        )
+    return body + extra
+
+
+def _low_margin(facts: InventoryFacts, question: str = "") -> str:
+    hinglish = language.is_hinglish(question)
+    missing = facts.missing_cost_products()
+    items = facts.low_margin_products()
+    threshold = LOW_MARGIN_PCT
+
+    missing_note = ""
+    if missing:
+        names = ", ".join(f"**{p.name}**" for p in missing[:8])
+        extra_n = f" _+{len(missing) - 8} more_" if len(missing) > 8 else ""
+        if hinglish:
+            missing_note = (
+                f"\n\n**{len(missing)} products** pe cost price missing / 0 hai "
+                f"({names}{extra_n}), isliye unka margin invent nahi kiya."
+            )
+        else:
+            missing_note = (
+                f"\n\n**{len(missing)} products** have no usable cost price "
+                f"({names}{extra_n}), so their margin is left unquoted."
+            )
+
+    if not items:
+        if hinglish:
+            empty = (
+                f"Cost aur selling price dono verified products mein koi "
+                f"**{threshold:.0f}%** se kam margin nahi dikh raha."
+            )
+        else:
+            empty = (
+                f"No verified product is sitting under a **{threshold:.0f}%** "
+                f"margin. Figures use live selling price and cost price only."
+            )
+        return empty + missing_note
+
+    rows = []
+    for p in items[:MAX_TABLE_ROWS]:
+        pct = (p.unit_margin / p.selling_price) * 100.0 if p.selling_price else 0.0
+        rows.append(
+            f"| **{p.name}** | `{p.barcode}` | {_money(p.selling_price)} | "
+            f"{_money(p.cost_price)} | **{_money(p.unit_margin)}** | **{pct:.1f}%** |"
+        )
+    if hinglish:
+        lead = (
+            f"**{len(items)} products** ka margin **{threshold:.0f}%** se kam hai "
+            f"— yeh selling price aur cost price se nikla hai:\n\n"
+        )
+    else:
+        lead = (
+            f"**{len(items)} products** are margin killers under "
+            f"**{threshold:.0f}%**, from verified selling price and cost price:\n\n"
+        )
+    return (
+        lead
+        + _table(
+            ["Product", "Barcode", "Price", "Cost", "Margin", "Margin %"],
+            rows,
+        )
+        + missing_note
     )
 
 
@@ -902,14 +1120,41 @@ def _dispatch(
         return DeterministicAnswer(_health_audit(facts))
 
     if _any(q, [
-        "dead stock", "deadstock", "not selling", "slow moving", "slow-moving",
-        "isn't selling", "stagnant", "obsolete stock", "no movement",
-        "nahi bik raha", "nahin bik", "dead stock dikhao", "slow movers",
+        "overdue", "over due", "payment due", "payments due", "collections",
+        "receivable", "receivables", "who owes", "outstanding payment",
+        "paisa baki", "paisa baaki", "payment due hai", "kis customer ka payment",
+        "kis party ka paisa", "top overdue", "udhaar", "udhar",
     ]):
+        parties = facts.overdue_parties()
         return DeterministicAnswer(
-            _dead_stock(facts),
+            _overdue_collections(facts, question),
+            kind="report" if parties else "prose",
+        )
+
+    if _any(q, [
+        "dead stock", "deadstock", "not selling", "slow moving", "slow-moving",
+        "isn't selling", "hasn't sold", "has not sold", "haven't sold",
+        "stagnant", "obsolete stock", "no movement",
+        "nahi bik raha", "nahin bik", "nahi bika", "nahin bika", "nahi bike",
+        "dead stock dikhao", "slow movers",
+    ]):
+        window = parse_day_window(question, DEAD_STOCK_DEFAULT_DAYS)
+        items = facts.dead_stock_in_window(window) if facts.history_is_reliable else []
+        return DeterministicAnswer(
+            _dead_stock(facts, question),
             kind="no_history" if not facts.history_is_reliable else "report",
-            items=item_rows(facts.dead_stock) if facts.history_is_reliable else None,
+            items=item_rows(items) if facts.history_is_reliable else None,
+        )
+
+    if _any(q, [
+        "low-margin", "low margin", "margin killer", "margin killers",
+        "thin margin", "kam margin", "low margin items", "margin killers dikhao",
+    ]):
+        items = facts.low_margin_products()
+        return DeterministicAnswer(
+            _low_margin(facts, question),
+            kind="report" if items else "prose",
+            items=item_rows(items) if items else None,
         )
 
     if _any(q, ["overstock", "over stock", "too much stock", "excess stock", "excess inventory"]):
@@ -933,7 +1178,7 @@ def _dispatch(
         "expiry wale", "khatam hone wale", "expiry soon",
     ]):
         answer_text = _expiry(facts, question)
-        soon = facts.expiring_soon()
+        soon = facts.expiring_soon(parse_day_window(question, EXPIRY_SOON_DAYS))
         grounded = []
         for b in soon:
             product = facts.by_id(b.product_id) if b.product_id else None

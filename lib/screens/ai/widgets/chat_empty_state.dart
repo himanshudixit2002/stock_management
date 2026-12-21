@@ -57,6 +57,26 @@ const chatSuggestions = <ChatSuggestion>[
     'Kya order karna hai?',
     'kya order karna hai',
   ),
+  ChatSuggestion(
+    Icons.payments_outlined,
+    'Who still owes me?',
+    'Which customers have overdue payments today?',
+  ),
+  ChatSuggestion(
+    Icons.event_busy_rounded,
+    'What expires in 30 days?',
+    'What stock is expiring in the next 30 days?',
+  ),
+  ChatSuggestion(
+    Icons.hourglass_bottom_rounded,
+    "What hasn't sold in 60 days?",
+    "What stock hasn't sold in 60 days?",
+  ),
+  ChatSuggestion(
+    Icons.currency_rupee_rounded,
+    'Aaj kis ka payment due hai?',
+    'Aaj kis customer ka payment due hai?',
+  ),
 ];
 
 /// The greeting shown on an empty conversation.

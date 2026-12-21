@@ -485,15 +485,16 @@ def run_read_tool(name: str, args: Dict[str, Any], facts: InventoryFacts) -> Dic
 
 _ANALYTICS_PATTERNS = [
     r"\b(analyz|analys|forecast|predict|trend|report|summary|stats|metric|valuation|worth)\w*\b",
-    r"\b(low stock|out of stock|stockout|dead ?stock|overstock|health audit|inventory audit|audit report|reorder list)\b",
+    r"\b(low stock|out of stock|stockout|dead ?stock|overstock|health audit|inventory audit|audit report|reorder list|overdue|expiring batches|margin killers?)\b",
     r"\b(top\s+\d+|highest\s+stock|best[\s-]?sell\w*|slow[\s-]?moving|fastest[\s-]?moving)\b",
     r"\b(show\s+(all|inventory|products|catalog|items))\b",
     r"\b(days? of (cover|supply)|runs? out|run out|what should i (buy|order))\b",
-    r"\b((is|are)?n.?t selling|not selling|no movement|stagnant|obsolete)\b",
+    r"\b((is|are)?n.?t selling|not selling|hasn.?t sold|have not sold|no movement|stagnant|obsolete)\b",
     r"\b(order log|audit log|ledger|transaction history|recent actions)\b",
     r"\b(how much .* worth|total value|inventory value|capital tied)\b",
     r"\b(low stock dikhao|kam stock|stock kam|kya order|order karna|stock snapshot|"
-    r"best sellers dikhao|dead stock dikhao|expiry|expiring)\b",
+    r"best sellers dikhao|dead stock dikhao|expiry|expiring|expire|overdue|payment due|"
+    r"paisa baki|paisa baaki|margin killer|low[- ]margin|nahi bika)\b",
     r"\b(kitna stock|stock kitna|.+\s+ka stock)\b",
     r"\b(price|margin|munafa|daam|cost price|selling price)\b",
     r"\b(uska|iska|wahi)\b",
