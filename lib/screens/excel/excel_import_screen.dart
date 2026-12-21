@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../services/excel_service.dart';
 import '../../services/database_service.dart';
+import '../../services/file_helper.dart' as file_helper;
 import '../../services/unit_conversion_planner.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/category_provider.dart';
@@ -11,7 +12,11 @@ import '../../providers/auth_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../models/product_model.dart';
+import '../../models/customer_model.dart';
+import '../../models/vendor_model.dart';
 import '../../config/theme.dart';
+import '../../utils/competitor_import_presets.dart';
+import '../../utils/gst_helpers.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/glass_panel.dart';
@@ -43,11 +48,24 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
 
   int _skippedRows = 0;
 
+  CompetitorImportPreset _preset = CompetitorImportPreset.smartShelfKart;
+  bool _presetChosenByUser = false;
+  CompetitorPresetMatch? _detection;
+  RawSpreadsheet? _rawSheet;
+  ImportSheetKind _sheetKind = ImportSheetKind.products;
+  Map<String, int> _columnMap = {};
+  final Map<String, int?> _columnOverrides = {};
+  bool _mappingCustomized = false;
+  bool _isCsv = false;
+  Uint8List? _fileBytes;
+
   int get _currentStep {
     if (_parsedData != null && _parsedData!.isNotEmpty) return 3;
     if (_fileName != null) return 2;
     return 1;
   }
+
+  bool get _isPartyImport => _sheetKind == ImportSheetKind.parties;
 
   Future<void> _pickFile() async {
     try {
@@ -73,43 +91,31 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           _isLoading = true;
           _error = null;
           _parsedData = null;
+          _rawSheet = null;
+          _columnOverrides.clear();
+          _mappingCustomized = false;
+          _presetChosenByUser = false;
         });
 
         try {
-          ParseResult parseResult;
           final isCsv = _fileName!.toLowerCase().endsWith('.csv');
-
+          late final Uint8List bytes;
           if (kIsWeb) {
-            final bytes = result.files.single.bytes;
-            if (bytes == null) {
+            final picked = result.files.single.bytes;
+            if (picked == null) {
               throw Exception(
                 'Could not read file bytes on web. Please try again.',
               );
             }
-            parseResult = isCsv
-                ? _excelService.parseCsvBytes(bytes)
-                : _excelService.parseExcelBytes(bytes);
+            bytes = picked;
           } else {
             if (_filePath == null) throw Exception('No file path available');
-            parseResult = isCsv
-                ? await _excelService.parseCsvFile(_filePath!)
-                : await _excelService.parseExcelFile(_filePath!);
+            bytes = await file_helper.readFileBytes(_filePath!);
           }
 
-          if (parseResult.data.isEmpty) {
-            setState(() {
-              _error =
-                  'No products found in the file. Make sure the file has data rows.';
-              _isLoading = false;
-            });
-            return;
-          }
-
-          setState(() {
-            _parsedData = parseResult.data;
-            _skippedRows = parseResult.skippedRows;
-            _isLoading = false;
-          });
+          _isCsv = isCsv;
+          _fileBytes = bytes;
+          await _applySpreadsheet(bytes, isCsv: isCsv, autoDetect: true);
         } catch (e) {
           setState(() {
             _error =
@@ -125,8 +131,117 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
     }
   }
 
+  Future<void> _applySpreadsheet(
+    Uint8List bytes, {
+    required bool isCsv,
+    required bool autoDetect,
+  }) async {
+    final raw = isCsv
+        ? _excelService.readCsvTableBytes(bytes)
+        : _excelService.readExcelTableBytes(bytes);
+    final detection = autoDetectCompetitorPreset(raw.headers);
+    if (autoDetect && !_presetChosenByUser) {
+      _preset = detection.preset;
+    }
+    _detection = detection;
+    _rawSheet = raw;
+    _sheetKind = detectImportSheetKind(raw.headers, preset: _preset);
+
+    late final ParseResult parseResult;
+    final useDefaultParser =
+        _preset == CompetitorImportPreset.smartShelfKart &&
+        !_mappingCustomized &&
+        _sheetKind == ImportSheetKind.products;
+
+    if (useDefaultParser) {
+      parseResult = isCsv
+          ? _excelService.parseCsvBytes(bytes)
+          : _excelService.parseExcelBytes(bytes);
+      _columnMap = columnMapForPreset(
+        preset: _preset,
+        headers: raw.headers,
+        kind: _sheetKind,
+        overrides: _columnOverrides,
+      );
+    } else {
+      _columnMap = columnMapForPreset(
+        preset: _preset,
+        headers: raw.headers,
+        kind: _sheetKind,
+        overrides: _columnOverrides,
+      );
+      parseResult = _sheetKind == ImportSheetKind.parties
+          ? _excelService.parseMappedParties(raw, _columnMap)
+          : _excelService.parseMappedProducts(raw, _columnMap);
+    }
+
+    if (parseResult.data.isEmpty) {
+      setState(() {
+        _error = _sheetKind == ImportSheetKind.parties
+            ? 'No parties found in the file. Make sure the file has data rows.'
+            : 'No products found in the file. Make sure the file has data rows.';
+        _isLoading = false;
+        _parsedData = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _parsedData = parseResult.data;
+      _skippedRows = parseResult.skippedRows;
+      _isLoading = false;
+      _error = null;
+    });
+  }
+
+  Future<void> _reparseCurrentFile() async {
+    final bytes = _fileBytes;
+    if (bytes == null) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      await _applySpreadsheet(bytes, isCsv: _isCsv, autoDetect: false);
+    } catch (e) {
+      setState(() {
+        _error =
+            'Could not read the file: ${e.toString().replaceAll('Exception: ', '')}';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _onPresetSelected(CompetitorImportPreset preset) async {
+    if (_preset == preset && !_presetChosenByUser) {
+      setState(() => _presetChosenByUser = true);
+      return;
+    }
+    setState(() {
+      _preset = preset;
+      _presetChosenByUser = true;
+      _columnOverrides.clear();
+      _mappingCustomized = false;
+    });
+    if (_fileBytes != null) {
+      await _reparseCurrentFile();
+    }
+  }
+
+  Future<void> _onColumnMapped(String field, int? columnIndex) async {
+    setState(() {
+      _columnOverrides[field] = columnIndex;
+      _mappingCustomized = true;
+    });
+    await _reparseCurrentFile();
+  }
+
   Future<void> _importData() async {
     if (_parsedData == null || _parsedData!.isEmpty) return;
+    if (_isPartyImport) {
+      await _importParties();
+      return;
+    }
 
     setState(() => _isImporting = true);
 
@@ -202,7 +317,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
       if (warnings.isNotEmpty) {
         // Just show the first few warnings to avoid spamming the user
         final displayWarnings = warnings.take(3).join('\n');
-        final suffix = warnings.length > 3 ? '\n...and ${warnings.length - 3} more warnings.' : '';
+        final suffix = warnings.length > 3
+            ? '\n...and ${warnings.length - 3} more warnings.'
+            : '';
         productProvider.setWarning('Import Warnings:\n$displayWarnings$suffix');
       }
       // Sync companies, locations, sub-categories from import to Settings so filters work
@@ -341,12 +458,172 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
     }
   }
 
+  Future<void> _importParties() async {
+    if (_parsedData == null || _parsedData!.isEmpty) return;
+
+    setState(() => _isImporting = true);
+    try {
+      final user = context.read<AuthProvider>().currentUser;
+      if (user == null) {
+        setState(() => _isImporting = false);
+        if (mounted) {
+          showErrorSnackBar(context, 'Session expired. Please log in again.');
+        }
+        return;
+      }
+
+      final canAddCustomers = user.hasPermission(AppPermissions.addCustomers);
+      final canAddVendors = user.hasPermission(AppPermissions.addVendors);
+      if (!canAddCustomers && !canAddVendors) {
+        throw Exception(
+          'You do not have permission to import customers or suppliers.',
+        );
+      }
+
+      final db = DatabaseService();
+      db.setCompanyId(user.companyId);
+      final existingCustomers = await db.getCustomersOnce();
+      final existingVendors = await db.getVendorsOnce();
+      final customerNames = {
+        for (final c in existingCustomers) c.name.trim().toLowerCase(),
+      };
+      final vendorNames = {
+        for (final v in existingVendors) v.name.trim().toLowerCase(),
+      };
+
+      var createdCustomers = 0;
+      var createdVendors = 0;
+      var skipped = 0;
+      final now = DateTime.now();
+
+      for (final row in _parsedData!) {
+        final name = row['name']?.toString().trim() ?? '';
+        if (name.isEmpty) {
+          skipped++;
+          continue;
+        }
+        final partyType = row['partyType']?.toString() ?? 'customer';
+        final isSupplier = partyType == 'supplier';
+        if (isSupplier && !canAddVendors) {
+          skipped++;
+          continue;
+        }
+        if (!isSupplier && !canAddCustomers) {
+          skipped++;
+          continue;
+        }
+
+        final key = name.toLowerCase();
+        if (isSupplier
+            ? vendorNames.contains(key)
+            : customerNames.contains(key)) {
+          skipped++;
+          continue;
+        }
+
+        final gstin = row['gstin']?.toString().trim() ?? '';
+        final stateCode = GstHelpers.stateCodeOf(gstin);
+        final stateName = GstHelpers.stateCodes[stateCode] ?? '';
+        final balance = (row['openingBalance'] is num)
+            ? (row['openingBalance'] as num).toDouble()
+            : double.tryParse(row['openingBalance']?.toString() ?? '') ?? 0;
+        final notes = balance == 0
+            ? ''
+            : 'Opening balance: ${balance.toStringAsFixed(2)}';
+
+        try {
+          if (isSupplier) {
+            await db.importVendor(
+              VendorModel(
+                id: '',
+                name: name,
+                phone: row['phone']?.toString() ?? '',
+                email: row['email']?.toString() ?? '',
+                address: row['address']?.toString() ?? '',
+                gstin: gstin,
+                state: stateName,
+                notes: notes,
+                createdAt: now,
+                updatedAt: now,
+                createdBy: user.uid,
+                createdByName: user.name,
+              ),
+            );
+            vendorNames.add(key);
+            createdVendors++;
+          } else {
+            await db.importCustomer(
+              CustomerModel(
+                id: '',
+                name: name,
+                phone: row['phone']?.toString() ?? '',
+                email: row['email']?.toString() ?? '',
+                address: row['address']?.toString() ?? '',
+                gstin: gstin,
+                state: stateName,
+                notes: notes,
+                createdAt: now,
+                updatedAt: now,
+                createdBy: user.uid,
+                createdByName: user.name,
+              ),
+            );
+            customerNames.add(key);
+            createdCustomers++;
+          }
+        } catch (_) {
+          skipped++;
+        }
+      }
+
+      if (!mounted) return;
+      setState(() => _isImporting = false);
+
+      final total = createdCustomers + createdVendors;
+      if (total == 0) {
+        throw Exception(
+          skipped > 0
+              ? 'No new parties were imported. $skipped row(s) were skipped as duplicates or incomplete.'
+              : 'No parties were imported. Please try again.',
+        );
+      }
+
+      if (mounted) {
+        final parts = <String>[];
+        if (createdCustomers > 0) {
+          parts.add('$createdCustomers customer(s)');
+        }
+        if (createdVendors > 0) parts.add('$createdVendors supplier(s)');
+        final skipNote = skipped > 0 ? ', $skipped skipped' : '';
+        showSuccessOverlay(
+          context,
+          message: 'Import complete: ${parts.join(', ')}$skipNote',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceAll('Exception: ', '');
+        _isImporting = false;
+      });
+    }
+  }
+
   void _clearFile() {
     setState(() {
       _parsedData = null;
       _fileName = null;
       _filePath = null;
+      _fileBytes = null;
+      _rawSheet = null;
       _error = null;
+      _columnOverrides.clear();
+      _mappingCustomized = false;
+      _presetChosenByUser = false;
+      _preset = CompetitorImportPreset.smartShelfKart;
+      _detection = null;
+      _sheetKind = ImportSheetKind.products;
+      _columnMap = {};
     });
   }
 
@@ -371,7 +648,6 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
@@ -554,7 +830,14 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Your file should have these columns (with or without headers):',
+            'Use the SmartShelfKart template, or upload a Vyapar, myBillBook, TallyPrime, or Khatabook item/party export. Columns can be remapped before import.',
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+          ),
+          const SizedBox(height: 10),
+          _buildPresetSelector(),
+          const SizedBox(height: 12),
+          Text(
+            'SmartShelfKart template columns (with or without headers):',
             style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
           const SizedBox(height: 10),
@@ -816,6 +1099,10 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
             minimumSize: const Size(double.infinity, 56),
           ),
         ),
+        if (_fileName != null) ...[
+          const SizedBox(height: 12),
+          _buildPresetSelector(),
+        ],
         if (_isLoading) ...[
           const SizedBox(height: 16),
           const ShimmerLoading(itemCount: 3, layout: ShimmerLayout.listTile),
@@ -916,6 +1203,12 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           _buildFileChip(),
           const SizedBox(height: 12),
         ],
+        _buildPresetSelector(),
+        const SizedBox(height: 10),
+        _buildDetectionBanner(),
+        const SizedBox(height: 10),
+        _buildColumnMappingPanel(),
+        const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -928,7 +1221,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '${_parsedData!.length} products found',
+                  _isPartyImport
+                      ? '${_parsedData!.length} parties found'
+                      : '${_parsedData!.length} products found',
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
@@ -972,7 +1267,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    '$_skippedRows rows were skipped because they were missing a product name.',
+                    _isPartyImport
+                        ? '$_skippedRows rows were skipped because they were missing a party name.'
+                        : '$_skippedRows rows were skipped because they were missing a product name.',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppTheme.infoColor.withValues(alpha: 0.9),
@@ -984,144 +1281,63 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppTheme.infoColor.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: AppTheme.infoColor.withValues(alpha: 0.15),
+        if (!_isPartyImport) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.infoColor.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AppTheme.infoColor.withValues(alpha: 0.15),
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.merge_rounded, size: 20, color: AppTheme.infoColor),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Smart merge: Existing products (matched by barcode or name+category+company+size) will be updated. Quantities add up, prices overwrite. Unmatched rows become new products.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.infoColor.withValues(alpha: 0.9),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          margin: EdgeInsets.zero,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columnSpacing: 20,
-              headingRowColor: WidgetStateProperty.all(
-                AppTheme.primaryColor.withValues(alpha: 0.04),
-              ),
-              columns: const [
-                DataColumn(
-                  label: Text(
-                    '#',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Name',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Category',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Company',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Size',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Locations',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Qty',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Unit',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Cost',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Sell',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Threshold',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Vendor',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+            child: Row(
+              children: [
+                Icon(Icons.merge_rounded, size: 20, color: AppTheme.infoColor),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Smart merge: Existing products (matched by barcode or name+category+company+size) will be updated. Quantities add up, prices overwrite. Unmatched rows become new products.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.infoColor.withValues(alpha: 0.9),
+                    ),
                   ),
                 ),
               ],
-              rows: _parsedData!.asMap().entries.map((entry) {
-                final index = entry.key;
-                final item = entry.value;
-                return DataRow(
-                  cells: [
-                    DataCell(Text('${index + 1}')),
-                    DataCell(Text(item['name']?.toString() ?? '')),
-                    DataCell(Text(item['category']?.toString() ?? '')),
-                    DataCell(Text(item['company']?.toString() ?? '')),
-                    DataCell(Text(item['size']?.toString() ?? '')),
-                    DataCell(Text(item['locations']?.toString() ?? '')),
-                    DataCell(Text(item['quantity']?.toString() ?? '0')),
-                    DataCell(Text(item['unit']?.toString() ?? 'pcs')),
-                    DataCell(Text(item['costPrice']?.toString() ?? '0')),
-                    DataCell(Text(item['sellingPrice']?.toString() ?? '0')),
-                    DataCell(
-                      Text(
-                        item['lowStockThreshold']?.toString() == '0'
-                            ? '10'
-                            : (item['lowStockThreshold']?.toString() ?? '10'),
-                      ),
-                    ),
-                    DataCell(Text(item['preferredVendor']?.toString() ?? '')),
-                  ],
-                );
-              }).toList(),
             ),
           ),
-        ),
+          const SizedBox(height: 12),
+          _buildProductPreviewTable(),
+        ] else ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.infoColor.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AppTheme.infoColor.withValues(alpha: 0.15),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.groups_rounded, size: 20, color: AppTheme.infoColor),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Party list: customers and suppliers are created from this file. Existing names are skipped. Opening balances are saved in notes.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.infoColor.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildPartyPreviewTable(),
+        ],
         const SizedBox(height: 20),
         ElevatedButton.icon(
           onPressed: _isImporting ? null : _importData,
@@ -1138,6 +1354,8 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           label: Text(
             _isImporting
                 ? 'Importing...'
+                : _isPartyImport
+                ? 'Import ${_parsedData!.length} Parties'
                 : 'Import ${_parsedData!.length} Products',
           ),
           style: ElevatedButton.styleFrom(
@@ -1146,6 +1364,326 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPresetSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Import format',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in CompetitorImportPreset.values)
+              ChoiceChip(
+                label: Text(competitorPresetLabel(preset)),
+                selected: _preset == preset,
+                onSelected: _isLoading || _isImporting
+                    ? null
+                    : (_) => _onPresetSelected(preset),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDetectionBanner() {
+    final detection = _detection;
+    if (detection == null) return const SizedBox.shrink();
+    final detected = competitorPresetLabel(detection.preset);
+    final applied = competitorPresetLabel(_preset);
+    final kind = _isPartyImport ? 'party list' : 'item list';
+    final message = detection.isCompetitor
+        ? 'Detected $detected $kind (${detection.matchCount} matching columns). Using $applied mapping.'
+        : 'Using $applied mapping for this $kind.';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.infoColor.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppTheme.infoColor.withValues(alpha: 0.15)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.auto_awesome_rounded, size: 18, color: AppTheme.infoColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12,
+                color: AppTheme.infoColor.withValues(alpha: 0.9),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildColumnMappingPanel() {
+    final headers = _rawSheet?.headers ?? const <String>[];
+    if (headers.isEmpty) return const SizedBox.shrink();
+    final fields = _isPartyImport ? kPartyImportFields : kProductImportFields;
+    final labels = _isPartyImport
+        ? kPartyImportFieldLabels
+        : kProductImportFieldLabels;
+
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+        title: const Text(
+          'Column mapping',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          'Adjust any column before import',
+          style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+        ),
+        children: [
+          for (final field in fields)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 130,
+                    child: Text(
+                      labels[field] ?? field,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      key: ValueKey('$field-${_columnMap[field] ?? -1}'),
+                      initialValue: _columnMap[field] ?? -1,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: -1,
+                          child: Text('Not in file'),
+                        ),
+                        for (var i = 0; i < headers.length; i++)
+                          DropdownMenuItem(
+                            value: i,
+                            child: Text(
+                              headers[i].isEmpty
+                                  ? 'Column ${i + 1}'
+                                  : headers[i],
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: _isImporting
+                          ? null
+                          : (value) => _onColumnMapped(
+                              field,
+                              value == null || value < 0 ? null : value,
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProductPreviewTable() {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          columnSpacing: 20,
+          headingRowColor: WidgetStateProperty.all(
+            AppTheme.primaryColor.withValues(alpha: 0.04),
+          ),
+          columns: const [
+            DataColumn(
+              label: Text('#', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            DataColumn(
+              label: Text(
+                'Name',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Category',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Company',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Size',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Locations',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text('Qty', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            DataColumn(
+              label: Text(
+                'Unit',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Cost',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Sell',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text('HSN', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            DataColumn(
+              label: Text(
+                'Threshold',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Vendor',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+          rows: _parsedData!.asMap().entries.map((entry) {
+            final index = entry.key;
+            final item = entry.value;
+            return DataRow(
+              cells: [
+                DataCell(Text('${index + 1}')),
+                DataCell(Text(item['name']?.toString() ?? '')),
+                DataCell(Text(item['category']?.toString() ?? '')),
+                DataCell(Text(item['company']?.toString() ?? '')),
+                DataCell(Text(item['size']?.toString() ?? '')),
+                DataCell(Text(item['locations']?.toString() ?? '')),
+                DataCell(Text(item['quantity']?.toString() ?? '0')),
+                DataCell(Text(item['unit']?.toString() ?? 'pcs')),
+                DataCell(Text(item['costPrice']?.toString() ?? '0')),
+                DataCell(Text(item['sellingPrice']?.toString() ?? '0')),
+                DataCell(Text(item['hsnCode']?.toString() ?? '')),
+                DataCell(
+                  Text(
+                    item['lowStockThreshold']?.toString() == '0'
+                        ? '10'
+                        : (item['lowStockThreshold']?.toString() ?? '10'),
+                  ),
+                ),
+                DataCell(Text(item['preferredVendor']?.toString() ?? '')),
+              ],
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPartyPreviewTable() {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          columnSpacing: 20,
+          headingRowColor: WidgetStateProperty.all(
+            AppTheme.primaryColor.withValues(alpha: 0.04),
+          ),
+          columns: const [
+            DataColumn(
+              label: Text('#', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            DataColumn(
+              label: Text(
+                'Name',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Phone',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'GSTIN',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Balance',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Type',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+          rows: _parsedData!.asMap().entries.map((entry) {
+            final index = entry.key;
+            final item = entry.value;
+            return DataRow(
+              cells: [
+                DataCell(Text('${index + 1}')),
+                DataCell(Text(item['name']?.toString() ?? '')),
+                DataCell(Text(item['phone']?.toString() ?? '')),
+                DataCell(Text(item['gstin']?.toString() ?? '')),
+                DataCell(Text(item['openingBalance']?.toString() ?? '0')),
+                DataCell(Text(item['partyType']?.toString() ?? 'customer')),
+              ],
+            );
+          }).toList(),
+        ),
+      ),
     );
   }
 }

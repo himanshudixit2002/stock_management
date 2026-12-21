@@ -9,6 +9,7 @@ import '../models/vendor_model.dart';
 import '../models/stock_transaction_model.dart';
 import 'file_helper.dart' as file_helper;
 import '../utils/date_formats.dart';
+import '../utils/competitor_import_presets.dart';
 
 class ExportResult {
   final String fileName;
@@ -21,6 +22,14 @@ class ParseResult {
   final int skippedRows;
   final List<String> warnings;
   ParseResult(this.data, this.skippedRows, [this.warnings = const []]);
+}
+
+/// Header row plus data rows extracted from an uploaded spreadsheet.
+class RawSpreadsheet {
+  final List<String> headers;
+  final List<List<dynamic>> rows;
+
+  const RawSpreadsheet({required this.headers, required this.rows});
 }
 
 class ExcelService {
@@ -469,10 +478,7 @@ class ExcelService {
         columnMap['packUnit'],
         defaultValue: 'box',
       );
-      productData['unitsPerPack'] = _getCellInt(
-        row,
-        columnMap['unitsPerPack'],
-      );
+      productData['unitsPerPack'] = _getCellInt(row, columnMap['unitsPerPack']);
       productData['description'] = _getCellString(
         row,
         columnMap['description'],
@@ -778,10 +784,7 @@ class ExcelService {
       // pack columns were silently replaced by 'box' and 1.
       productData['baseUnit'] = _getCellString(row, columnMap['baseUnit']);
       productData['packUnit'] = _getCellString(row, columnMap['packUnit']);
-      productData['unitsPerPack'] = _getCellInt(
-        row,
-        columnMap['unitsPerPack'],
-      );
+      productData['unitsPerPack'] = _getCellInt(row, columnMap['unitsPerPack']);
       productData['description'] = _getCellString(
         row,
         columnMap['description'],
@@ -899,6 +902,7 @@ class ExcelService {
         costPrice: _parseDouble(item['costPrice']),
         sellingPrice: _parseDouble(item['sellingPrice']),
         barcode: item['barcode']?.toString().trim() ?? '',
+        hsnCode: item['hsnCode']?.toString().trim() ?? '',
         preferredVendorId: vendor?.id ?? '',
         preferredVendorName: vendor?.name ?? vendorName,
         createdAt: now,
@@ -1096,7 +1100,11 @@ class ExcelService {
 
   /// Parses "Location1:10, Location2:5" or "Location1:10; Location2:5" into a map.
   /// If no colon is present (e.g. "Warehouse"), it assumes a quantity of 0.
-  Map<String, int> _parseLocationString(String locStr, [List<String>? warnings, String? productName]) {
+  Map<String, int> _parseLocationString(
+    String locStr, [
+    List<String>? warnings,
+    String? productName,
+  ]) {
     if (locStr.trim().isEmpty) return {};
     final result = <String, int>{};
     final parts = locStr.split(RegExp(r'[,;]'));
@@ -1109,12 +1117,16 @@ class ExcelService {
         final qtyStr = trimmed.substring(colonIdx + 1).trim();
         final qty = int.tryParse(qtyStr);
         if (qty == null) {
-          warnings?.add('Product "${productName ?? 'Unknown'}": non-numeric quantity "$qtyStr" for location "$name", defaulted to 0.');
+          warnings?.add(
+            'Product "${productName ?? 'Unknown'}": non-numeric quantity "$qtyStr" for location "$name", defaulted to 0.',
+          );
         }
         if (name.isNotEmpty) result[name] = qty ?? 0;
       } else {
         if (trimmed.isNotEmpty) {
-          warnings?.add('Product "${productName ?? 'Unknown'}": bare location "$trimmed" found without quantity, defaulted to 0.');
+          warnings?.add(
+            'Product "${productName ?? 'Unknown'}": bare location "$trimmed" found without quantity, defaulted to 0.',
+          );
           result[trimmed] = 0;
         }
       }
@@ -2073,6 +2085,127 @@ class ExcelService {
     }
 
     return ParseResult(products, skippedNoName);
+  }
+
+  Future<RawSpreadsheet> readExcelTable(String filePath) async {
+    final bytes = await file_helper.readFileBytes(filePath);
+    return readExcelTableBytes(bytes);
+  }
+
+  Future<RawSpreadsheet> readCsvTable(String filePath) async {
+    final bytes = await file_helper.readFileBytes(filePath);
+    return readCsvTableBytes(bytes);
+  }
+
+  RawSpreadsheet readExcelTableBytes(Uint8List bytes) {
+    late final Excel excel;
+    try {
+      excel = Excel.decodeBytes(bytes);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[DEBUG_IMPORT] excel decode failed: $e');
+      }
+      rethrow;
+    }
+    if (excel.tables.isEmpty) {
+      throw Exception('The Excel file has no sheets');
+    }
+    final sheetName = excel.tables.containsKey('Products')
+        ? 'Products'
+        : excel.tables.keys.first;
+    final sheet = excel.tables[sheetName];
+    if (sheet == null || sheet.rows.isEmpty) {
+      throw Exception('The Excel file is empty');
+    }
+    final headers = [
+      for (final cell in sheet.rows.first) _spreadsheetCellString(cell?.value),
+    ];
+    final rows = <List<dynamic>>[];
+    for (var i = 1; i < sheet.rows.length; i++) {
+      rows.add([
+        for (final cell in sheet.rows[i]) _spreadsheetCellValue(cell?.value),
+      ]);
+    }
+    return RawSpreadsheet(headers: headers, rows: rows);
+  }
+
+  RawSpreadsheet readCsvTableBytes(Uint8List bytes) {
+    late final String csvString;
+    try {
+      csvString = utf8.decode(bytes);
+    } catch (_) {
+      throw Exception(
+        'Could not read the CSV file. It may be corrupted or use an unsupported encoding.',
+      );
+    }
+    final decoded = csvString.startsWith('\uFEFF')
+        ? csvString.substring(1)
+        : csvString;
+    final table = const CsvToListConverter().convert(decoded);
+    if (table.isEmpty) {
+      throw Exception('The CSV file is empty');
+    }
+    final headers = [
+      for (final cell in table.first) cell?.toString().trim() ?? '',
+    ];
+    final rows = <List<dynamic>>[
+      for (var i = 1; i < table.length; i++) List<dynamic>.from(table[i]),
+    ];
+    return RawSpreadsheet(headers: headers, rows: rows);
+  }
+
+  /// Maps a competitor (or remapped) sheet onto product import rows.
+  ParseResult parseMappedProducts(
+    RawSpreadsheet sheet,
+    Map<String, int> columnMap,
+  ) {
+    final products = <Map<String, dynamic>>[];
+    var skippedNoName = 0;
+    for (final row in sheet.rows) {
+      if (row.every((cell) => cell == null || cell.toString().trim().isEmpty)) {
+        continue;
+      }
+      final productData = mapProductRow(row, columnMap);
+      if (productData['name'].toString().isNotEmpty) {
+        products.add(productData);
+      } else {
+        skippedNoName++;
+      }
+    }
+    return ParseResult(products, skippedNoName);
+  }
+
+  /// Maps a competitor party / ledger sheet onto party import rows.
+  ParseResult parseMappedParties(
+    RawSpreadsheet sheet,
+    Map<String, int> columnMap,
+  ) {
+    final parties = <Map<String, dynamic>>[];
+    var skippedNoName = 0;
+    for (final row in sheet.rows) {
+      if (row.every((cell) => cell == null || cell.toString().trim().isEmpty)) {
+        continue;
+      }
+      final partyData = mapPartyRow(row, columnMap);
+      if (partyData['name'].toString().isNotEmpty) {
+        parties.add(partyData);
+      } else {
+        skippedNoName++;
+      }
+    }
+    return ParseResult(parties, skippedNoName);
+  }
+
+  String _spreadsheetCellString(dynamic value) {
+    if (value == null) return '';
+    return value.toString().trim();
+  }
+
+  dynamic _spreadsheetCellValue(dynamic value) {
+    if (value == null) return '';
+    if (value is IntCellValue) return value.value;
+    if (value is DoubleCellValue) return value.value;
+    return value.toString().trim();
   }
 
   String _getCsvCellString(
