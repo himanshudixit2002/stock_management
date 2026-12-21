@@ -792,7 +792,7 @@ def _build_new_product_preview(args: Dict[str, Any], facts: InventoryFacts) -> s
     """Show exactly what will be created, so nothing is silently assumed."""
     rows = [
         f"| **Name** | **{args.get('name', '')}** |",
-        f"| **Action** | **Add new product** |",
+        "| **Action** | **Add new product** |",
         f"| **Opening stock** | **{args.get('quantity', 0)} {args.get('unit') or 'pcs'}** |",
         f"| **Location** | {args.get('location') or '-'} |",
     ]

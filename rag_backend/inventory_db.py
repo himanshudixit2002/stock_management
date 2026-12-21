@@ -11,7 +11,7 @@ DB_FILE = os.path.join(os.path.dirname(__file__), "inventory_db.json")
 db_firestore = None
 try:
     import firebase_admin
-    from firebase_admin import credentials, firestore
+    from firebase_admin import firestore
     if not firebase_admin._apps:
         firebase_admin.initialize_app(options={'projectId': 'stockmanagement-27af8'})
     db_firestore = firestore.client()
@@ -230,7 +230,6 @@ class InventoryDB:
         if not custom_products:
             return
         company = self._get_company(company_id)
-        current_prods = company["products"]
         new_dict = {}
         for item in custom_products:
             barcode = str(item.get("barcode", "") or item.get("sku", "") or item.get("id", "") or item.get("name", "")).strip()

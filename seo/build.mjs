@@ -26,8 +26,10 @@ const SEO = path.join(ROOT, 'seo');
 
 const log = [];
 const warn = [];
+const fail = [];
 const say = (m) => { log.push(m); console.log(m); };
 const uhoh = (m) => { warn.push(m); console.warn('  ! ' + m); };
+const hard = (m) => { fail.push(m); console.error('  x ' + m); };
 
 /* Resolve the tier catalogue from the platform console BEFORE any page module
    is loaded. Pages read `plans` at module scope, so the import has to be
@@ -307,7 +309,7 @@ const LEGAL_META = {
   'terms.html': {
     path: '/terms',
     title: 'Terms of Service — SmartShelfKart',
-    desc: 'The terms governing use of the SmartShelfKart inventory management web and mobile applications.',
+    desc: 'The terms governing use of the SmartShelfKart inventory management web and mobile applications, including accounts, billing and acceptable use.',
   },
   'support.html': {
     path: '/support',
@@ -317,14 +319,14 @@ const LEGAL_META = {
   'data-deletion.html': {
     path: '/data-deletion',
     title: 'Data Deletion Request — SmartShelfKart',
-    desc: 'How to request deletion of your SmartShelfKart account and all associated inventory data.',
+    desc: 'How to request deletion of your SmartShelfKart account and all associated inventory data, including what is removed and how long it takes.',
   },
 };
 
 let patchedLegal = 0;
 for (const [file, meta] of Object.entries(LEGAL_META)) {
   const p = path.join(OUT, file);
-  if (!fs.existsSync(p)) { uhoh(`${file} not found in build/web`); continue; }
+  if (!fs.existsSync(p)) { hard(`${file} not found in build/web`); continue; }
   let html = fs.readFileSync(p, 'utf8');
   if (html.includes('<!--seo-head-->')) { patchedLegal++; continue; }
 
@@ -566,8 +568,8 @@ if (missingCards.length) {
 }
 
 if (linkErrors.length) {
-  uhoh(`${linkErrors.length} internal link(s) point at nothing:`);
-  for (const e of [...new Set(linkErrors)]) console.warn('      ' + e);
+  hard(`${linkErrors.length} internal link(s) point at nothing:`);
+  for (const e of [...new Set(linkErrors)]) console.error('      ' + e);
 } else {
   say('links    every internal link resolves');
 }
@@ -575,23 +577,30 @@ if (linkErrors.length) {
 const seenTitle = new Map();
 const seenDesc = new Map();
 for (const p of rendered) {
-  if (p.title.length > 65) uhoh(`title ${p.title.length} chars (>65, will be truncated): ${p.path}`);
+  if (p.title.length > 65) hard(`title ${p.title.length} chars (>65, will be truncated): ${p.path}`);
   if (!p.noindex && (p.description.length < 110 || p.description.length > 175))
-    uhoh(`description ${p.description.length} chars (want 110-175): ${p.path}`);
-  if (seenTitle.has(p.title)) uhoh(`duplicate title: ${p.path} and ${seenTitle.get(p.title)}`);
-  if (seenDesc.has(p.description)) uhoh(`duplicate description: ${p.path} and ${seenDesc.get(p.description)}`);
+    hard(`description ${p.description.length} chars (want 110-175): ${p.path}`);
+  if (seenTitle.has(p.title)) hard(`duplicate title: ${p.path} and ${seenTitle.get(p.title)}`);
+  if (seenDesc.has(p.description)) hard(`duplicate description: ${p.path} and ${seenDesc.get(p.description)}`);
   seenTitle.set(p.title, p.path);
   seenDesc.set(p.description, p.path);
   const h1s = (p.html.match(/<h1[ >]/g) || []).length;
-  if (h1s !== 1) uhoh(`${h1s} <h1> elements (want exactly 1): ${p.path}`);
+  if (h1s !== 1) hard(`${h1s} <h1> elements (want exactly 1): ${p.path}`);
 }
 
 const totalBytes = rendered.reduce((a, p) => a + p.bytes, 0);
 say(`size     ${(totalBytes / 1024).toFixed(0)} KB of HTML, avg ${(totalBytes / rendered.length / 1024).toFixed(1)} KB/page`);
 
 console.log('');
+if (fail.length) {
+  console.error(`Failed with ${fail.length} error(s) and ${warn.length} warning(s).`);
+  process.exit(1);
+}
 if (warn.length) {
   console.log(`Done with ${warn.length} warning(s).`);
+  // CI sets SEO_STRICT=1 so a warning that used to be easy to ignore — a
+  // missing legal page, a half-patched service worker — fails the check.
+  if (process.env.SEO_STRICT) process.exit(1);
 } else {
   console.log('Done. No warnings.');
 }

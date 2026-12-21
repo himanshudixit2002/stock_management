@@ -295,13 +295,13 @@ full list.
 | Layer | Choices |
 |---|---|
 | **Client** | Flutter (web · Android · iOS), Provider, `fl_chart`, `mobile_scanner`, PDF generation |
-| **System of record** | Cloud Firestore (45 tenant-scoped collections), 980 lines of security rules, Cloud Functions (Node 20) |
+| **System of record** | Cloud Firestore (45 tenant-scoped collections), 980 lines of security rules |
 | **Assistant service** | Python 3.12, FastAPI, LangGraph, Google Gemini tiered by cost — `flash-lite` routes, `flash` reasons, `pro` opt-in |
 | **Reporting service** | Java 17, Spring Boot 3, Spring Security, Spring Data JPA, Flyway, PostgreSQL |
 | **Retrieval** | **None, by design** — inventory is queried, not embedded. See [Decisions](#decisions-worth-reading) |
 | **Observability** | OpenTelemetry (GenAI semantic conventions), Prometheus, per-turn token and cost accounting |
 | **Integration** | OpenAPI 3.1 with a generated typed client, Model Context Protocol server |
-| **Delivery** | GitHub Actions (7 jobs), Docker, Trivy, gitleaks, Dependabot, Cloud Run, Firebase Hosting |
+| **Delivery** | GitHub Actions (10 jobs), Docker, Trivy, gitleaks, Dependabot, Cloud Run, Firebase Hosting |
 
 ---
 
@@ -484,18 +484,21 @@ venv/bin/python tools/generate_client.py --check
 
 ## Continuous integration
 
-Seven jobs, none of which needs a secret to be useful — which is the only reason
+Ten jobs, none of which needs a secret to be useful — which is the only reason
 the gates stay switched on.
 
 | Job | Gate |
 |---|---|
-| Client | `flutter analyze`, 781 tests, coverage artifact |
-| Assistant backend | 20 test files, both conventions |
+| Client | format on changed Dart files, `flutter analyze`, tests, coverage floor |
+| Web build | `flutter build web --release` |
+| Public site | HTML/JS validation, SEO/meta sanity, calculator scripts, internal links |
+| Assistant backend | `ruff` plus both test conventions |
 | Agent evals | 100% pass rate **and** ≥70% deterministic coverage |
 | API contract | Schema and generated client are current |
-| Reporting service | 35 tests, on H2 *and* on real PostgreSQL |
-| Security | `pip-audit`, `npm audit`, gitleaks over full history |
-| Image | Container build + Trivy scan → GitHub code scanning |
+| Reporting service | tests on H2 *and* on real PostgreSQL |
+| Firestore rules | emulator tests via `npm ci` and pinned Firebase CLI |
+| Security | blocking `pip-audit`, root `npm audit`, gitleaks over full history |
+| Images | agent and reporting containers build; Trivy scans both |
 
 The dual-database run has already earned its place: PostgreSQL rejected an aging
 query H2 had accepted, because a named parameter used twice expands to two
@@ -517,7 +520,7 @@ rag_backend/            Assistant service (FastAPI + LangGraph)
   ├── mcp_server.py       Model Context Protocol surface
   └── tools/              OpenAPI export + client generation
 reporting_service/      Spring Boot analytical read model (PostgreSQL, Flyway)
-functions/              Cloud Functions (Node 20)
+seo/                    Static marketing site, calculators, and SEO generator
 docs/                   Architecture reference source + PDF build
 firestore.rules         980 lines, 17 helpers — the primary auth boundary
 lib/config/flavor.dart  Which brand/Firebase project this build talks to

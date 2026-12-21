@@ -3,7 +3,7 @@
 import sys
 
 import testkit
-from verify import check_answer, describe
+from verify import check_answer
 
 _failures = []
 

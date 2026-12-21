@@ -33,6 +33,12 @@ permissions:
 env:
   FLUTTER_VERSION: "3.38.7"
   PYTHON_VERSION: "3.12"
+  NODE_VERSION: "20"
+  # 16.x requires JDK 25. The rules job still runs on 21, which 15.40.0 supports.
+  FIREBASE_TOOLS_VERSION: "15.40.0"
+  # A few points under the line coverage measured on main, so ordinary
+  # refactors do not flake the gate while a large untested drop still fails.
+  FLUTTER_MIN_LINE_COVERAGE: "32"
 
 jobs:
   flutter:
@@ -40,6 +46,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The format gate diffs against the PR base.
+          fetch-depth: 0
 
       - uses: subosito/flutter-action@v2
         with:
@@ -56,10 +65,12 @@ jobs:
 
       - run: flutter pub get
 
-      # `dart format --set-exit-if-changed` is deliberately absent. This repo is
-      # not formatter-clean, and turning that into a gate would rewrite most of
-      # the tree in one unreviewable commit.
-      #
+      # Full-tree `dart format --set-exit-if-changed` stays off: most of lib/
+      # and test/ predate the gate, and rewriting them would hide every real
+      # review. Changed files still have to land formatted.
+      - name: Format changed Dart files
+        run: bash scripts/check_dart_format.sh
+
       # Warnings and errors are fatal; infos are not. `flutter analyze` makes
       # infos fatal by default, which sounds strict and behaves badly: every
       # SDK upgrade that introduces a lint breaks the build on code nobody
@@ -71,6 +82,9 @@ jobs:
       - name: Test
         run: flutter test --no-pub --reporter github --coverage
 
+      - name: Coverage floor
+        run: python3 scripts/check_coverage.py coverage/lcov.info --min-line-coverage ${{ env.FLUTTER_MIN_LINE_COVERAGE }}
+
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v7
@@ -78,6 +92,71 @@ jobs:
           name: flutter-coverage
           path: coverage/lcov.info
           if-no-files-found: ignore
+
+  flutter-web:
+    name: Flutter — web build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Provide Firebase config
+        run: |
+          cp lib/firebase_options.dart.example lib/firebase_options.dart
+          cp lib/firebase_options_gpb.dart.example lib/firebase_options_gpb.dart
+
+      - run: flutter pub get
+
+      - name: Build web
+        run: flutter build web --release --no-pub
+
+      - name: Confirm web artefacts
+        run: |
+          test -f build/web/index.html
+          test -f build/web/main.dart.js
+          test -f build/web/flutter_bootstrap.js
+
+  web:
+    name: Public site — HTML, SEO & links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Validate source HTML and JavaScript
+        run: node scripts/check_web_assets.mjs --source
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Provide Firebase config
+        run: |
+          cp lib/firebase_options.dart.example lib/firebase_options.dart
+          cp lib/firebase_options_gpb.dart.example lib/firebase_options_gpb.dart
+
+      - run: flutter pub get
+
+      - name: Build web
+        run: flutter build web --release --no-pub
+
+      - name: Build marketing site
+        env:
+          SEO_STRICT: "1"
+        run: node seo/build.mjs
+
+      - name: Validate built pages, calculators, SEO and links
+        run: node scripts/check_web_assets.mjs --built
 
   backend:
     name: Agent backend — tests
@@ -98,7 +177,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest
+          pip install pytest ruff
+
+      - name: Lint
+        run: ruff check .
 
       # Runs both test conventions in this repo — pytest modules and the
       # script-style files that assert at import and exit non-zero — and fails
@@ -233,21 +315,24 @@ jobs:
       run:
         working-directory: test/rules
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: temurin
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: test/rules/package-lock.json
 
       - name: Install dependencies
-        run: |
-          npm install
-          npm install -g firebase-tools
+        run: npm ci
+
+      - name: Confirm pinned Firebase CLI
+        run: npx firebase --version | grep -F "${{ env.FIREBASE_TOOLS_VERSION }}"
 
       - name: Run rules and write-semantics tests
         run: npm run test:all
@@ -265,13 +350,23 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
       - name: Audit Python dependencies
         run: |
           pip install pip-audit
           pip-audit -r rag_backend/requirements.txt --strict
-        # Advisories appear against pinned-elsewhere transitive deps regularly.
-        # Reported, not blocking, so a new CVE in a library does not stop an
-        # unrelated fix from shipping — triage belongs to a person.
+
+      - name: Audit root npm dependencies
+        run: npm audit --omit=dev
+
+      # firebase / rules-unit-testing currently pull a high advisory in
+      # @grpc/grpc-js. The only advertised fix is a firebase major downgrade,
+      # so this stays reported rather than blocking until that upgrade is real.
+      - name: Audit Firestore rules test dependencies
+        run: npm audit --prefix test/rules
         continue-on-error: true
 
       - name: Scan for committed secrets
@@ -280,7 +375,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   image:
-    name: Agent image — build & scan
+    name: Container images — build & scan
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -292,7 +387,7 @@ jobs:
 
       # Built but not pushed: CI proves the image assembles, and deployment is a
       # separate, credentialed step rather than a side effect of a green check.
-      - name: Build
+      - name: Build the agent image
         uses: docker/build-push-action@v7
         with:
           context: rag_backend
@@ -312,17 +407,34 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Scan the image
+      - name: Scan the agent image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: inventory-agent:${{ github.sha }}
           format: sarif
-          output: trivy.sarif
+          output: trivy-agent.sarif
           severity: HIGH,CRITICAL
           ignore-unfixed: true
 
-      - name: Report findings to code scanning
+      - name: Scan the reporting image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: reporting-service:${{ github.sha }}
+          format: sarif
+          output: trivy-reporting.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Report agent findings to code scanning
         if: always()
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: trivy.sarif
+          sarif_file: trivy-agent.sarif
+          category: trivy-inventory-agent
+
+      - name: Report reporting findings to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-reporting.sarif
+          category: trivy-reporting-service

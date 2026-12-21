@@ -6,7 +6,6 @@ sys.path.insert(0, ".")
 
 import testkit  # sets OFFLINE_MODE
 
-import conversation
 import deterministic
 import language
 import suggestions

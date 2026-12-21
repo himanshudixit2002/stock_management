@@ -91,7 +91,7 @@ refuses(
 )
 
 print("\n== Invariant sweep over generated cases ==")
-import itertools, random  # noqa: E402
+import random  # noqa: E402
 
 random.seed(7)
 bad = 0

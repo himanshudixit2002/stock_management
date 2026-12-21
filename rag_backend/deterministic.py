@@ -164,7 +164,7 @@ def _priority_purchase(facts: InventoryFacts) -> str:
     if p.quantity <= 0:
         urgency = "CRITICAL — out of stock"
     elif p.days_of_supply < 7:
-        urgency = f"CRITICAL — under a week of cover"
+        urgency = "CRITICAL — under a week of cover"
     elif p.is_low_stock:
         urgency = "HIGH — below safety threshold"
     else:
@@ -186,8 +186,8 @@ def _priority_purchase(facts: InventoryFacts) -> str:
         f"| **Urgency** | **{urgency}** |",
     ]
     return (
-        f"### Priority purchase\n\n"
-        f"The single most urgent item to order right now:\n\n"
+        "### Priority purchase\n\n"
+        "The single most urgent item to order right now:\n\n"
         + _table(["Detail", "Value"], rows)
         + f"\n\nReply **\"Order {qty} units of {p.name}\"** and I'll raise the purchase order."
         + _no_history_note(facts)
@@ -419,7 +419,7 @@ def _all_products(facts: InventoryFacts) -> str:
         f"{p.category} | {_money(p.selling_price)} |"
         for p in shown
     ]
-    note = f" (showing first 25)" if len(items) > 25 else ""
+    note = " (showing first 25)" if len(items) > 25 else ""
     return (
         f"**{len(items)} products**{note}:\n\n"
         + _table(["Product", "Barcode", "Stock", "Min", "Category", "Price"], rows)
@@ -558,8 +558,8 @@ def _growth_plan(facts: InventoryFacts, repeat: bool = False) -> str:
         f"| **1. Close the stockout gap** | Reorder your **{len(risk)}** below-reorder-point items, starting with **{top_risk}** | Protects revenue you are currently losing |",
         second,
         f"| **3. Right-size the overstock** | **{s['overstocked_count']}** SKUs hold 90+ days of cover; cut their next order | Lower holding cost |",
-        f"| **4. Tighten reorder points** | Set thresholds from real burn rate + lead time rather than flat numbers | Fewer emergency orders |",
-        f"| **5. Bundle slow with fast** | Pair non-movers with your top sellers | Higher basket value |",
+        "| **4. Tighten reorder points** | Set thresholds from real burn rate + lead time rather than flat numbers | Fewer emergency orders |",
+        "| **5. Bundle slow with fast** | Pair non-movers with your top sellers | Higher basket value |",
     ]
     if repeat:
         # Asked twice means the list didn't land. Stop listing, start doing.
