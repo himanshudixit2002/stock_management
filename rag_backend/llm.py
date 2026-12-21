@@ -39,6 +39,11 @@ _MODEL_ENV = {
 GCP_PROJECT = os.environ.get("GCP_PROJECT", "stockmanagement-27af8")
 GCP_LOCATION = os.environ.get("GCP_LOCATION", "asia-south1")
 
+# Offline / unreachable providers used to hang for the HTTP stack's default
+# (often 12–25s) before the deterministic fallback ran. Keep this well under
+# two seconds so a missing key or a dead endpoint fails fast.
+LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "1.5"))
+
 _PLACEHOLDER_KEYS = {
     "MOCK_KEY_FOR_INIT",
     "your_gemini_api_key_here",
@@ -133,11 +138,18 @@ def _build(tier: str, temperature: float) -> Tuple[Optional[Any], str]:
                     model=model,
                     temperature=temperature,
                     google_api_key=key,
+                    timeout=LLM_TIMEOUT_SECONDS,
                 ),
                 f"google-genai:{model}",
             )
         except Exception as exc:
             print(f"[LLM] Gemini API init failed for {model}: {exc}")
+
+    # Offline tests and local runs have no ADC. Building a Vertex client here
+    # used to succeed and then hang on the first call until the HTTP stack
+    # gave up. Skip it unless a real key or a Cloud Run identity is expected.
+    if os.environ.get("OFFLINE_MODE") == "1":
+        return None, "none"
 
     # No key: fall back to the Cloud Run service account via Vertex. Same class,
     # `vertexai=True` — ChatVertexAI is deprecated in the installed stack.
@@ -151,6 +163,7 @@ def _build(tier: str, temperature: float) -> Tuple[Optional[Any], str]:
                 vertexai=True,
                 project=GCP_PROJECT,
                 location=GCP_LOCATION,
+                timeout=LLM_TIMEOUT_SECONDS,
             ),
             f"vertex:{model}",
         )
@@ -168,6 +181,8 @@ def _build(tier: str, temperature: float) -> Tuple[Optional[Any], str]:
                     model=tinker_model,
                     temperature=temperature,
                     openai_api_key=tinker_key,
+                    timeout=LLM_TIMEOUT_SECONDS,
+                    max_retries=0,
                     openai_api_base=os.environ.get(
                         "TINKER_BASE_URL",
                         "https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1",
@@ -230,5 +245,6 @@ def health() -> Dict[str, Any]:
         "provider": _active_provider or "uninitialised",
         "models": {t: model_for(t) for t in (ROUTER, AGENT, HEAVY)},
         "gemini_api_key_present": _gemini_key() is not None,
+        "timeout_seconds": LLM_TIMEOUT_SECONDS,
         "usage": usage.snapshot(),
     }

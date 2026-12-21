@@ -21,7 +21,7 @@ import conversation
 import language
 # Re-exported: nodes.py routes on these before spending a model call.
 from conversation import external_topic, is_frustrated  # noqa: F401
-from facts import InventoryFacts, ProductFact
+from facts import EXPIRY_SOON_DAYS, InventoryFacts, ProductFact
 from resolver import ProductResolver
 
 MAX_TABLE_ROWS = 20
@@ -110,6 +110,12 @@ def stats_payload(facts: InventoryFacts) -> str:
             "dead_stock": s["dead_stock_count"],
             "untracked": s["untracked_count"],
             "autopilot_recommendations_count": s["reorder_count"],
+            # ChatStatsCard used to read pending_so/pending_po, which this
+            # payload never carried, so the card always rendered Pending: 0.
+            "pending": s["reorder_count"],
+            "pending_po": s["reorder_count"],
+            "pending_so": 0,
+            "expiring_soon": s.get("expiring_soon_count", 0),
         }
     ) + "]"
 
@@ -476,6 +482,19 @@ def _product_detail(p: ProductFact, facts: InventoryFacts) -> str:
     rows.append(f"| Status | **{_health_label(p.health)}** |")
     if p.selling_price:
         rows.append(f"| Price | {_money(p.selling_price)} |")
+    if p.cost_price:
+        rows.append(f"| Cost | {_money(p.cost_price)} |")
+    if p.margin_anomaly:
+        if p.cost_price == 0:
+            rows.append("| Margin | cost price is 0 — margin can't be computed |")
+        else:
+            rows.append(
+                f"| Margin | selling price {_money(p.selling_price)} is not above "
+                f"cost {_money(p.cost_price)} |"
+            )
+    elif p.selling_price or p.cost_price:
+        pct = (p.unit_margin / p.selling_price * 100) if p.selling_price else 0.0
+        rows.append(f"| Margin | **{_money(p.unit_margin)}** ({pct:.0f}%) |")
     if p.location:
         rows.append(f"| Location | {p.location} |")
     if p.needs_reorder:
@@ -570,17 +589,135 @@ def _growth_plan(facts: InventoryFacts, repeat: bool = False) -> str:
     )
 
 
-def _expiry(facts: InventoryFacts) -> str:
-    """Expiry lives on batches in the app; the fact layer here does not carry
-    batch dates. Say so plainly and point at the demand signal we *can* read.
-    """
+def _expiry(facts: InventoryFacts, question: str = "") -> str:
+    """Answer from real batch rows when they exist; otherwise say so."""
+    hinglish = language.is_hinglish(question)
+    soon = facts.expiring_soon()
+    expired = facts.expired_batches()
+
+    if not facts.batches:
+        if hinglish:
+            return (
+                "Is workspace mein koi batch record nahi hai, isliye expiry "
+                "dates main invent nahi karungi. Batches screen pe batch aur "
+                "expiry daalo, phir main bata sakti hoon kya 30 din mein "
+                "khatam hoga.\n\n"
+                "Abhi ke liye *low stock dikhao* ya *which product will run "
+                "out first?* pooch sakte ho."
+            )
+        return (
+            "There are no batch records in this workspace, so I don't have "
+            "expiry dates to read — and I won't invent any.\n\n"
+            "Add batches with expiry dates on the Batches screen and I can "
+            "tell you what expires within 30 days. Until then I can show "
+            "what's running low, or which product will run out first from "
+            "recorded sales."
+        )
+
+    if not soon and not expired:
+        if hinglish:
+            return (
+                f"**{len(facts.batches)}** batches loaded hain, lekin agle "
+                f"**{EXPIRY_SOON_DAYS}** din mein koi active batch expire "
+                f"nahi ho raha."
+            )
+        return (
+            f"**{len(facts.batches)}** batches are on file, and none of the "
+            f"active ones expire within **{EXPIRY_SOON_DAYS}** days."
+        )
+
+    rows = []
+    for b in (expired + soon)[:MAX_TABLE_ROWS]:
+        when = b.expiry_date.date().isoformat() if b.expiry_date else "-"
+        days = b.days_until_expiry()
+        status = "Expired" if (days is not None and days < 0) or b.status == "expired" else f"{days}d"
+        name = b.product_name or b.product_id or "-"
+        rows.append(
+            f"| **{name}** | `{b.batch_number or b.id}` | **{b.quantity}** | "
+            f"{when} | {status} |"
+        )
+    extra = ""
+    total = len(expired) + len(soon)
+    if total > MAX_TABLE_ROWS:
+        extra = f"\n\n_{total - MAX_TABLE_ROWS} more not shown._"
+
+    lead = (
+        f"**{len(soon)}** active batch{'es' if len(soon) != 1 else ''} expire "
+        f"within **{EXPIRY_SOON_DAYS}** days"
+        + (f", and **{len(expired)}** already expired" if expired else "")
+        + ":\n\n"
+    )
+    if hinglish:
+        lead = (
+            f"**{len(soon)}** active batches **{EXPIRY_SOON_DAYS}** din mein "
+            f"expire honge"
+            + (f", aur **{len(expired)}** pehle hi expire ho chuke hain" if expired else "")
+            + ":\n\n"
+        )
     return (
-        "I can't see batch expiry dates from here yet — that lives on the "
-        "Batches screen, not in the live stock snapshot I reason over.\n\n"
-        "What I *can* do right now is show which products will run out first "
-        "from recorded sales, and which ones are already below threshold. "
-        "Ask *which product will run out first?* or *what's running low?*"
-        + _no_history_note(facts)
+        lead
+        + _table(["Product", "Batch", "Qty", "Expiry", "When"], rows)
+        + extra
+    )
+
+
+def _product_price(p: ProductFact) -> str:
+    rows = [
+        f"| Selling price | **{_money(p.selling_price)}** |",
+        f"| Cost price | **{_money(p.cost_price)}** |",
+        f"| Stock | **{p.quantity} {p.unit or 'units'}** |",
+    ]
+    return f"**{p.name}** (`{p.barcode}`) price\n\n" + _table(["Detail", "Value"], rows)
+
+
+def _product_margin(p: ProductFact) -> str:
+    if p.cost_price == 0:
+        return (
+            f"**{p.name}** (`{p.barcode}`) has a cost price of **0**, so I "
+            f"can't compute a real margin. Selling price is "
+            f"**{_money(p.selling_price)}**. Set a cost price and I can quote "
+            f"the margin from that."
+        )
+    if p.selling_price <= p.cost_price:
+        return (
+            f"**{p.name}** (`{p.barcode}`) is not making a margin: selling "
+            f"price **{_money(p.selling_price)}** is at or below cost "
+            f"**{_money(p.cost_price)}**. I won't invent a past margin to "
+            f"paper over that."
+        )
+    pct = p.unit_margin / p.selling_price * 100 if p.selling_price else 0.0
+    rows = [
+        f"| Selling price | **{_money(p.selling_price)}** |",
+        f"| Cost price | **{_money(p.cost_price)}** |",
+        f"| Unit margin | **{_money(p.unit_margin)}** |",
+        f"| Margin % | **{pct:.1f}%** |",
+        f"| Stock | **{p.quantity}** |",
+    ]
+    return f"**{p.name}** (`{p.barcode}`) margin\n\n" + _table(["Detail", "Value"], rows)
+
+
+def _margin_anomalies(facts: InventoryFacts) -> str:
+    items = facts.margin_anomalies
+    if not items:
+        return (
+            "Every product has a cost price above zero and a selling price "
+            "above cost — no margin anomalies in the catalog."
+        )
+    rows = []
+    for p in items[:MAX_TABLE_ROWS]:
+        reason = (
+            "cost is 0"
+            if p.cost_price == 0
+            else "selling price ≤ cost"
+        )
+        rows.append(
+            f"| **{p.name}** | `{p.barcode}` | {_money(p.cost_price)} | "
+            f"{_money(p.selling_price)} | {reason} |"
+        )
+    return (
+        f"**{len(items)} products** have a margin I can't honestly compute "
+        f"or that is zero/negative:\n\n"
+        + _table(["Product", "Barcode", "Cost", "Price", "Issue"], rows)
     )
 
 
@@ -669,6 +806,15 @@ _HINGLISH_LOOKUP_RE = re.compile(
     re.IGNORECASE,
 )
 
+_PRICE_RE = re.compile(
+    r"\b(price|selling price|cost price|kitne ka|kitna ka|rate|daam|kimat)\b",
+    re.IGNORECASE,
+)
+_MARGIN_RE = re.compile(
+    r"\b(margin|markup|munafa|profit per|unit margin)\b",
+    re.IGNORECASE,
+)
+
 
 def _any(question: str, phrases: List[str]) -> bool:
     return any(phrase in question for phrase in phrases)
@@ -680,6 +826,7 @@ def answer(
     company_id: str = "default",
     business_type: str = "retail_store",
     history: Optional[List[Dict[str, str]]] = None,
+    memory: Any = None,
 ) -> Optional[DeterministicAnswer]:
     """Return a complete answer, or None to let the LLM handle it.
 
@@ -697,7 +844,7 @@ def answer(
     if chat is not None:
         return DeterministicAnswer(chat.text, kind=chat.kind)
 
-    found = _dispatch(question, facts, company_id, business_type, history)
+    found = _dispatch(question, facts, company_id, business_type, history, memory)
     if found is None:
         return None
 
@@ -716,6 +863,7 @@ def _dispatch(
     company_id: str,
     business_type: str,
     history: Optional[List[Dict[str, str]]],
+    memory: Any = None,
 ) -> Optional[DeterministicAnswer]:
     q = (question or "").lower().strip()
     if not q:
@@ -783,7 +931,35 @@ def _dispatch(
         "expir", "expiry", "expire", "expiring", "expiry date",
         "expiry wale", "khatam hone wale", "expiry soon",
     ]):
-        return DeterministicAnswer(_expiry(facts))
+        answer_text = _expiry(facts, question)
+        soon = facts.expiring_soon()
+        grounded = []
+        for b in soon:
+            product = facts.by_id(b.product_id) if b.product_id else None
+            if product is None and b.product_name:
+                product = next(
+                    (p for p in facts.products if p.name == b.product_name), None
+                )
+            if product is None:
+                continue
+            grounded.append(
+                {
+                    "id": product.id,
+                    "barcode": product.barcode,
+                    "name": product.name,
+                    "stock": b.quantity,
+                    "available": b.quantity,
+                    "threshold": product.min_threshold,
+                    "category": product.category,
+                    "unit": product.unit,
+                    "suggested_reorder_qty": 0,
+                    "days_of_cover": b.days_until_expiry(),
+                    "health": "at_risk",
+                }
+            )
+        return DeterministicAnswer(
+            answer_text, kind="report" if soon else "prose", items=grounded or None
+        )
 
     if _any(q, [
         "low stock", "out of stock", "stock alert", "stockout list",
@@ -803,6 +979,15 @@ def _dispatch(
         "how much is my inventory",
     ]):
         return DeterministicAnswer(_valuation(facts))
+
+    if _any(q, [
+        "margin anomal", "bad margin", "negative margin", "zero cost",
+        "cost is zero", "selling below cost", "margins dikhao",
+    ]) or (q.strip() in {"margins", "margin report", "show margins"}):
+        return DeterministicAnswer(
+            _margin_anomalies(facts),
+            items=item_rows(facts.margin_anomalies),
+        )
 
     if _any(q, [
         "grow my business", "grow business", "growth strategy", "boost sales",
@@ -845,6 +1030,9 @@ def _dispatch(
     if re.search(r"\b(top|highest|most)\b.*\b(stock|stocked|inventory|items|products)\b", q):
         return DeterministicAnswer(_top_by_stock(facts, q))
 
+    wants_price = bool(_PRICE_RE.search(q))
+    wants_margin = bool(_MARGIN_RE.search(q))
+
     # Single-product lookup, resolved properly rather than by substring.
     match = _LOOKUP_RE.search(q)
     phrase = match.group(1).strip().rstrip("?. ") if match else ""
@@ -852,11 +1040,32 @@ def _dispatch(
         hi = _HINGLISH_LOOKUP_RE.search(q)
         if hi:
             phrase = next((g.strip().rstrip("?. ") for g in hi.groups() if g), "")
+    if not phrase and (wants_price or wants_margin):
+        # "Fresh Apples price" / rewritten pronoun follow-ups.
+        resolution = ProductResolver(facts.products).resolve(question)
+        if resolution.status == "resolved":
+            product = resolution.product
+            text = _product_margin(product) if wants_margin else _product_price(product)
+            return DeterministicAnswer(text, kind="product_detail")
+        if resolution.status == "ambiguous":
+            return DeterministicAnswer(
+                resolution.clarification(), resolution.options()
+            )
+        focused = memory.focus_product(facts) if memory is not None else None
+        if focused is not None:
+            text = _product_margin(focused) if wants_margin else _product_price(focused)
+            return DeterministicAnswer(text, kind="product_detail")
+
     if phrase:
         resolution = ProductResolver(facts.products).resolve(phrase)
         if resolution.status == "resolved":
+            product = resolution.product
+            if wants_margin:
+                return DeterministicAnswer(_product_margin(product), kind="product_detail")
+            if wants_price:
+                return DeterministicAnswer(_product_price(product), kind="product_detail")
             return DeterministicAnswer(
-                _product_detail(resolution.product, facts), kind='product_detail'
+                _product_detail(product, facts), kind='product_detail'
             )
         if resolution.status == "ambiguous":
             # Hand the candidates back so the client can offer them as

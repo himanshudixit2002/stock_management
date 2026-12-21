@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/screens/ai/ai_chat_screen.dart';
 import 'package:stock_management/screens/ai/widgets/chat_empty_state.dart';
+import 'package:stock_management/screens/ai/widgets/chat_payload_cards.dart';
 import 'package:stock_management/screens/ai/widgets/chat_status.dart';
 import 'package:stock_management/services/rag_api_service.dart';
 
@@ -588,6 +589,153 @@ void main() {
       expect(find.text('Gauze Pads'), findsOneWidget);
       expect(find.textContaining('Out of stock'), findsOneWidget);
       expect(find.text('Restock'), findsNWidgets(2));
+    });
+  });
+
+  group('confirm and stats cards', () {
+    testWidgets('confirm card shows the stock diff and an Edit action', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(
+        askStream: _streamOf([
+          {
+            'type': 'done',
+            'response': RagResponse(
+              'Confirm this change',
+              null,
+              responseKind: 'preview',
+              pendingAction: const {
+                'tool': 'update_stock',
+                'product_name': 'Fresh Apples (kg)',
+                'action_id': 'act-1',
+                'args': {'qty_change': 50},
+                'preview': {
+                  'before': 15,
+                  'after': 65,
+                  'unit': 'kg',
+                  'entered_as': null,
+                },
+              },
+            ),
+          },
+        ]),
+      ));
+      await _settle(tester);
+      await _ask(tester, 'add 50 units of Fresh Apples');
+      await _settle(tester);
+
+      expect(find.textContaining('15 → 65'), findsOneWidget);
+      expect(find.text('Confirm'), findsOneWidget);
+      expect(find.text('Edit'), findsOneWidget);
+
+      await tester.tap(find.text('Edit'));
+      await tester.pump();
+      expect(
+        find.widgetWithText(TextField, 'add 50 units of Fresh Apples (kg)'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a resolved confirm card cannot be tapped again', (tester) async {
+      var turns = 0;
+      await tester.pumpWidget(_host(
+        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) async* {
+          turns += 1;
+          if (turns == 1) {
+            yield {
+              'type': 'done',
+              'response': RagResponse(
+                'Confirm this change',
+                null,
+                responseKind: 'preview',
+                pendingAction: const {
+                  'tool': 'update_stock',
+                  'product_name': 'Fresh Apples (kg)',
+                  'action_id': 'act-1',
+                  'args': {'qty_change': 50},
+                  'preview': {'before': 15, 'after': 65, 'unit': 'kg'},
+                },
+              ),
+            };
+          } else {
+            yield {
+              'type': 'done',
+              'response': RagResponse('Done.', null, responseKind: 'executed'),
+            };
+          }
+        },
+      ));
+      await _settle(tester);
+      await _ask(tester, 'add 50 units of Fresh Apples');
+      await _settle(tester);
+
+      await tester.tap(find.text('Confirm'));
+      await _settle(tester);
+
+      expect(find.text('Confirm'), findsNothing);
+      expect(find.text('Confirmed'), findsOneWidget);
+    });
+
+    testWidgets('an older preview is disabled when a newer one arrives', (
+      tester,
+    ) async {
+      var turns = 0;
+      await tester.pumpWidget(_host(
+        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) async* {
+          turns += 1;
+          yield {
+            'type': 'done',
+            'response': RagResponse(
+              'Confirm this change',
+              null,
+              responseKind: 'preview',
+              pendingAction: {
+                'tool': 'update_stock',
+                'product_name': 'Fresh Apples (kg)',
+                'action_id': 'act-$turns',
+                'args': {'qty_change': turns == 1 ? 50 : 20},
+                'preview': {
+                  'before': 15,
+                  'after': turns == 1 ? 65 : 35,
+                  'unit': 'kg',
+                },
+              },
+            ),
+          };
+        },
+      ));
+      await _settle(tester);
+      await _ask(tester, 'add 50 units of Fresh Apples');
+      await _settle(tester);
+      await _ask(tester, 'make it 20');
+      await _settle(tester);
+
+      expect(find.textContaining('no longer active'), findsOneWidget);
+      expect(find.text('Confirm'), findsOneWidget);
+      expect(find.textContaining('15 → 35'), findsOneWidget);
+    });
+
+    testWidgets('stats card shows the real pending count', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const Scaffold(
+            body: ChatStatsCard(
+              stats: {
+                'total': 4,
+                'low': 2,
+                'out': 0,
+                'pending': 2,
+                'pending_so': 0,
+                'pending_po': 0,
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Pending'), findsOneWidget);
+      expect(find.text('2'), findsWidgets);
     });
   });
 

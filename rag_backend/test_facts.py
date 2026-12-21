@@ -192,6 +192,37 @@ check("coverage is high", round(dense.history_coverage, 2), 0.9)
 check("history flagged reliable", dense.history_is_reliable, True)
 check("the one non-mover is genuine dead stock", dense.summary()["dead_stock_count"], 1)
 
+print("\n== Batches and margin anomalies ==")
+from facts import derive_batch_fact
+
+wall = datetime.now(timezone.utc)
+soon = wall + timedelta(days=10)
+later = wall + timedelta(days=90)
+batched = InventoryFacts(
+    "c", 0, 0.0, WINDOW,
+    [derive_product_fact(product(id="a", barcode="a", costPrice=0, sellingPrice=5), {}, VENDORS, WINDOW, NOW)],
+    batches=[
+        derive_batch_fact({
+            "id": "b1", "productId": "a", "productName": "Apples",
+            "batchNumber": "B-1", "expiryDate": soon.isoformat(),
+            "quantity": 3, "status": "active",
+        }),
+        derive_batch_fact({
+            "id": "b2", "productId": "a", "productName": "Apples",
+            "batchNumber": "B-2", "expiryDate": later.isoformat(),
+            "quantity": 3, "status": "active",
+        }),
+        derive_batch_fact({
+            "id": "b3", "productId": "a", "productName": "Apples",
+            "batchNumber": "B-3", "expiryDate": soon.isoformat(),
+            "quantity": 3, "status": "recalled",
+        }),
+    ],
+).index()
+check("only the active soon batch is flagged", [b.batch_number for b in batched.expiring_soon(now=wall)], ["B-1"])
+check("zero cost is a margin anomaly", batched.products[0].margin_anomaly, True)
+check("summary counts the soon batch", batched.summary()["expiring_soon_count"], 1)
+
 print("\n== Summary aggregates ==")
 facts = InventoryFacts(
     "c", 0, 0.0, WINDOW,
