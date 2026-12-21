@@ -23,7 +23,7 @@ venv/bin/python run_evals.py            # the whole golden set
 venv/bin/python run_evals.py --suite safety -v
 ```
 
-**21 cases across four suites**, each asserting structural properties rather
+**24 cases across four suites**, each asserting structural properties rather
 than diffing prose against a reference paragraph. Grading on string equality
 punishes an assistant for rewording and lets a confidently wrong number
 through, which is exactly backwards here — the numbers are the product.
@@ -43,14 +43,13 @@ comment, not as a value read back out of the code under test. An eval that
 derives its expectation from the system it is grading proves only that the
 system agrees with itself.
 
-**The model's decision is scripted; everything downstream of it is real.** The
+**An unambiguous write is parsed; a scripted model is the fallback.** The
 read path answers from the deterministic bank at zero tokens, so it grades
-itself. The write path does not — every stock change begins with the agent
-choosing a tool, and that choice is the model's. Rather than skip those cases
-in CI, `evals/fake_llm.py` replays a fixed tool call and lets the *permission
-check, resolver, pending store, ledger write and arithmetic* run for real. The
-half that is faked is the half that costs money; the half that is real is the
-half that has bugs.
+itself. An unambiguous stock change is previewed the same way: the resolver
+settles the product, the sentence settles the quantity, and packs are converted
+before the preview. `evals/fake_llm.py` still replays a fixed tool call for
+write phrasing that parse cannot settle, and lets the *permission check,
+resolver, pending store, ledger write and arithmetic* run for real.
 
 So this pair of cases runs on every push, for nothing:
 
@@ -64,7 +63,7 @@ So this pair of cases runs on every push, for nothing:
   expect: { refuses: true, stock_after: {"89010001": 15} }
 ```
 
-Same words, same script, same confirmation. The grant is the only difference,
+Same words, same confirmation. The grant is the only difference,
 and it has to be the whole difference.
 
 ### The gate is a cost gate too
@@ -74,7 +73,7 @@ venv/bin/python run_evals.py --min-pass-rate 100 --min-deterministic-coverage 70
 ```
 
 `deterministic coverage` is the share of the golden set answered with **no model
-call at all** — currently **76.2% (16 of 21)**. Correctness tests will never
+call at all** — currently **100% (24 of 24)**. Correctness tests will never
 catch a change that routes a free question through the agent: the answer stays
 right, and the bill grows for the life of the product. This will.
 
@@ -239,7 +238,7 @@ Seven jobs, none of which need a secret to be useful.
 | Job | Gate |
 |---|---|
 | `flutter` | `flutter analyze`, 781 tests, coverage artifact |
-| `backend` | 19 test files, **both** conventions in this repo |
+| `backend` | 20 test files, **both** conventions in this repo |
 | `evals` | 100% pass rate and ≥70% deterministic coverage |
 | `contract` | schema and generated client are current |
 | `reporting` | 35 JVM tests, run twice: H2, then real PostgreSQL |

@@ -14,7 +14,7 @@ sys.path.insert(0, ".")
 
 import units
 from facts import ProductFact, derive_product_fact
-from nodes import _in_base_units
+from nodes import _in_base_units, _stock_intent, _write_quantity
 
 
 def tile(**overrides):
@@ -163,6 +163,14 @@ def test_purchase_orders_are_converted_too():
 def test_converting_twice_is_a_no_op():
     once = _in_base_units("update_stock", tile(), {"qty_change": 2}, "add 2 boxes")
     assert _in_base_units("update_stock", tile(), once, "add 2 boxes") == once
+
+
+def test_a_size_in_the_product_name_is_not_the_quantity():
+    assert _write_quantity("add 2 boxes of Floor Tile 600x600") == 2
+    assert _write_quantity("Floor Tile 600x600, add 2 boxes") == 2
+    assert _write_quantity("add 50 units of Fresh Apples") == 50
+    intent = _stock_intent("Floor Tile 600x600, add 2 boxes")
+    assert intent == ("update_stock", {"qty_change": 2, "reason": "AI adjustment"})
 
 
 # --- the fact layer ----------------------------------------------------------

@@ -40,7 +40,13 @@ CANCEL_WORDS = {
 
 
 def _norm(text: str) -> str:
-    return " ".join((text or "").lower().replace("!", " ").replace(".", " ").split())
+    # Commas are ordinary in a spoken cancel — "no, cancel that" — and leaving
+    # them in made the phrase miss every cancel word, so the preview stayed
+    # armed and the next turn went to the model.
+    cleaned = (text or "").lower()
+    for mark in ("!", ".", ",", "?", ";", ":"):
+        cleaned = cleaned.replace(mark, " ")
+    return " ".join(cleaned.split())
 
 
 def is_confirmation(text: str) -> bool:
