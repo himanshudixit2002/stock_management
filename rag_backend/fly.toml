@@ -1,0 +1,51 @@
+# Fly.io config for the inventory agent, pinned to Mumbai (bom) so Indian
+# traffic stays in-region. Machines scale to zero when idle: a stopped
+# shared-cpu-1x pays nothing until the next request starts it again.
+#
+# Deploy from this directory (see DEPLOY_INDIA.md). Secrets are never stored
+# here — set them with `fly secrets set`.
+
+app = "smartshelfkart-rag"
+primary_region = "bom"
+kill_signal = "SIGINT"
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  ROUTER_MODEL = "gemini-2.5-flash-lite"
+  AGENT_MODEL = "gemini-2.5-flash"
+  HEAVY_MODEL = "gemini-2.5-pro"
+  GCP_PROJECT = "stockmanagement-27af8"
+  GCP_LOCATION = "asia-south1"
+  FACTS_TTL_SECONDS = "45"
+  FACTS_WINDOW_DAYS = "90"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 40
+    hard_limit = 50
+
+  [[http_service.checks]]
+    grace_period = "45s"
+    interval = "15s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
+
+# Cloud Run currently allocates 1 GiB for this image (LangChain + Firebase
+# Admin). shared-cpu-1x with 1gb matches that envelope; 512mb is too tight
+# once the graph and Firestore client are both warm.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
