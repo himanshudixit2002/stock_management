@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../config/theme.dart';
-import '../../config/motion.dart';
+import '../../config/app_navigation.dart';
 import '../../config/routes.dart';
-import '../../providers/settings_provider.dart';
-import '../../providers/category_provider.dart';
+import '../../config/shop_type_presets.dart';
+import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/category_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/glass_panel.dart';
-import '../../config/app_navigation.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -18,108 +18,73 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen>
-    with TickerProviderStateMixin {
-  final _pageController = PageController();
-  int _currentPage = 0;
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  ShopTypePreset? _selected;
+  bool _seeding = false;
+  bool _showFirstItem = false;
 
-  final _locationController = TextEditingController();
-  final _categoryController = TextEditingController();
-  final _companyController = TextEditingController();
-  final _sizeController = TextEditingController();
-
-  final List<String> _addedLocations = [];
-  final List<String> _addedCategories = [];
-  final List<String> _addedCompanies = [];
-  final List<String> _addedSizes = [];
-
-  static const int _totalPages = 6;
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    _locationController.dispose();
-    _categoryController.dispose();
-    _companyController.dispose();
-    _sizeController.dispose();
-    super.dispose();
-  }
-
-  void _goToPage(int page) {
-    _pageController.animateToPage(
-      page,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeInOut,
-    );
-  }
-
-  void _nextPage() {
-    if (_currentPage < _totalPages - 1) _goToPage(_currentPage + 1);
-  }
-
-  void _skip() => _goToPage(_totalPages - 1);
-
-  Future<void> _addLocation() async {
-    final name = _locationController.text.trim();
-    if (name.isEmpty) return;
-
-    final settings = context.read<SettingsProvider>();
-    final success = await settings.addLocation(name);
-    if (success && mounted) {
-      setState(() => _addedLocations.add(name));
-      _locationController.clear();
-    }
-  }
-
-  Future<void> _addCategory() async {
-    final name = _categoryController.text.trim();
-    if (name.isEmpty) return;
-
-    final user = context.read<AuthProvider>().currentUser;
-    final categoryProvider = context.read<CategoryProvider>();
-    final result = await categoryProvider.addCategory(
-      name,
-      userId: user?.uid ?? '',
-      userName: user?.name ?? '',
-    );
-    if (result != null && mounted) {
-      setState(() => _addedCategories.add(name));
-      _categoryController.clear();
-    }
-  }
-
-  Future<void> _addCompany() async {
-    final name = _companyController.text.trim();
-    if (name.isEmpty) return;
-
-    final settings = context.read<SettingsProvider>();
-    final success = await settings.addCompany(name);
-    if (success && mounted) {
-      setState(() => _addedCompanies.add(name));
-      _companyController.clear();
-    }
-  }
-
-  Future<void> _addSize() async {
-    final name = _sizeController.text.trim();
-    if (name.isEmpty) return;
-
-    final settings = context.read<SettingsProvider>();
-    final success = await settings.addSize(name);
-    if (success && mounted) {
-      setState(() => _addedSizes.add(name));
-      _sizeController.clear();
-    }
-  }
-
-  Future<void> _goToDashboard() async {
+  Future<void> _markComplete() async {
     final user = context.read<AuthProvider>().currentUser;
     if (user != null) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('onboarding_completed_${user.companyId}', true);
     }
+  }
+
+  Future<void> _finish() async {
+    await _markComplete();
     if (mounted) {
       context.goAppRoute(AppRoutes.home);
+    }
+  }
+
+  Future<void> _applyPreset(ShopTypePreset preset) async {
+    if (_seeding) return;
+    setState(() {
+      _selected = preset;
+      _seeding = true;
+    });
+
+    final settings = context.read<SettingsProvider>();
+    final categories = context.read<CategoryProvider>();
+    final user = context.read<AuthProvider>().currentUser;
+
+    await settings.setShopType(preset.id);
+    await settings.addLocation(preset.defaultLocation);
+    for (final name in preset.categories) {
+      await categories.addCategory(
+        name,
+        userId: user?.uid ?? '',
+        userName: user?.name ?? '',
+      );
+    }
+    for (final unit in preset.units) {
+      await settings.addUnit(unit);
+    }
+    for (final size in preset.sizes) {
+      await settings.addSize(size);
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _seeding = false;
+      _showFirstItem = true;
+    });
+  }
+
+  Future<void> _scanFirstItem() async {
+    final code = await Navigator.pushNamed(
+      context,
+      AppRoutes.barcodeScanner,
+      arguments: const BarcodeScannerArgs(captureOnly: true),
+    );
+    if (!mounted) return;
+    if (code is String && code.trim().isNotEmpty) {
+      await Navigator.pushNamed(
+        context,
+        AppRoutes.addProduct,
+        arguments: code.trim(),
+      );
     }
   }
 
@@ -135,76 +100,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               constraints: BoxConstraints(
                 maxWidth: Responsive.formMaxWidth(context),
               ),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(
-                              begin: 1.0 / _totalPages,
-                              end: (_currentPage + 1) / _totalPages,
-                            ),
-                            duration: const Duration(milliseconds: 350),
-                            curve: Curves.easeInOut,
-                            builder: (context, value, _) {
-                              return ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: value,
-                                  minHeight: 6,
-                                  backgroundColor: AppTheme.dividerC(context),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    AppTheme.primaryColor,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          '${_currentPage + 1} / $_totalPages',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: AppTheme.textSec(context),
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                        if (_currentPage < _totalPages - 1) ...[
-                          const SizedBox(width: 4),
-                          TextButton(
-                            onPressed: _skip,
-                            child: const Text('Skip'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: PageView(
-                      controller: _pageController,
-                      physics: const ClampingScrollPhysics(),
-                      onPageChanged: (p) => setState(() => _currentPage = p),
-                      children: [
-                        _buildAnimatedPage(0, _buildWelcomePage()),
-                        _buildAnimatedPage(1, _buildLocationPage()),
-                        _buildAnimatedPage(2, _buildCategoryPage()),
-                        _buildAnimatedPage(3, _buildCompanyPage()),
-                        _buildAnimatedPage(4, _buildSizePage()),
-                        _buildAnimatedPage(5, _buildCompletePage()),
-                      ],
-                    ),
-                  ),
-                  _buildDotIndicator(),
-                  const SizedBox(height: 24),
-                ],
-              ),
+              child: _showFirstItem
+                  ? _buildFirstItemStep()
+                  : _buildShopTypeStep(),
             ),
           ),
         ),
@@ -212,528 +110,234 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     );
   }
 
-  Widget _buildAnimatedPage(int index, Widget child) {
-    if (reduceMotion(context)) return child;
-    return AnimatedBuilder(
-      animation: _pageController,
-      builder: (context, child) {
-        double value = 1.0;
-        if (_pageController.position.haveDimensions) {
-          final page = _pageController.page ?? _currentPage.toDouble();
-          value = (1 - (page - index).abs()).clamp(0.0, 1.0);
-        }
-        return Opacity(
-          opacity: value.clamp(0.5, 1.0),
-          child: Transform.scale(scale: 0.9 + (0.1 * value), child: child),
-        );
-      },
-      child: child,
-    );
-  }
-
-  Widget _buildDotIndicator() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(_totalPages, (i) {
-        final isActive = i == _currentPage;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          width: isActive ? 24 : 8,
-          height: 8,
-          decoration: BoxDecoration(
-            color: isActive
-                ? AppTheme.primaryColor
-                : AppTheme.dividerC(context),
-            borderRadius: BorderRadius.circular(4),
-          ),
-        );
-      }),
-    );
-  }
-
-  Widget _buildWelcomePage() {
-    final isSmall = MediaQuery.sizeOf(context).height < 700;
-    final iconSize = isSmall ? 80.0 : 120.0;
+  Widget _buildShopTypeStep() {
     return Padding(
-      padding: EdgeInsets.all(isSmall ? 24 : 32),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: iconSize,
-            height: iconSize,
-            decoration: BoxDecoration(
-              gradient: AppTheme.primaryGrad(context),
-              borderRadius: BorderRadius.circular(isSmall ? 24 : 32),
-              boxShadow: AppTheme.coloredShadow(AppTheme.primaryColor),
-            ),
-            child: Icon(
-              Icons.inventory_2_rounded,
-              size: isSmall ? 40 : 56,
-              color: Colors.white,
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _seeding ? null : _finish,
+              child: const Text('Skip for now'),
             ),
           ),
-          SizedBox(height: isSmall ? 24 : 40),
+          const SizedBox(height: 8),
           Text(
-            'Welcome!',
-            style: Theme.of(context).textTheme.headlineLarge,
+            'Pick your shop type',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Text(
-            "Let's set up your inventory in a few quick steps.",
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: AppTheme.textSec(context)),
+            'We will add starter categories, units, and a default location.',
+            style: TextStyle(color: AppTheme.textSec(context)),
             textAlign: TextAlign.center,
           ),
-          SizedBox(height: isSmall ? 24 : 40),
-          ElevatedButton(
-            onPressed: _nextPage,
-            child: const Text('Get Started'),
+          const SizedBox(height: 20),
+          Expanded(
+            child: ListView.separated(
+              itemCount: kShopTypePresets.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final preset = kShopTypePresets[index];
+                final selected = _selected?.id == preset.id;
+                return _ShopTypeCard(
+                  preset: preset,
+                  selected: selected,
+                  enabled: !_seeding,
+                  onTap: () => _applyPreset(preset),
+                );
+              },
+            ),
           ),
+          if (_seeding) ...[
+            const SizedBox(height: 12),
+            const Center(child: CircularProgressIndicator()),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildLocationPage() {
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        24,
-        24,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+  Widget _buildFirstItemStep() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _finish,
+              child: const Text('Skip for now'),
+            ),
+          ),
+          const SizedBox(height: 12),
           Icon(
-            Icons.location_on_rounded,
+            Icons.inventory_2_rounded,
             size: 48,
-            color: AppTheme.primaryColor,
+            color: AppTheme.primary(context),
           ),
           const SizedBox(height: 16),
           Text(
-            'Add Your First Location',
-            style: Theme.of(context).textTheme.headlineSmall,
+            'Add your first item',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
-            'Locations help you track where stock is stored.',
+            _selected == null
+                ? 'Scan a barcode, import a spreadsheet, or add one item by hand.'
+                : '${_selected!.label} defaults are ready. Add the first item to start billing.',
             style: TextStyle(color: AppTheme.textSec(context)),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 20),
-          Text(
-            'New location name',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSec(context),
-            ),
+          const SizedBox(height: 24),
+          _FirstItemAction(
+            icon: Icons.qr_code_scanner_rounded,
+            label: 'Scan Barcode',
+            subtitle: 'Use the camera or type a code',
+            onTap: _scanFirstItem,
           ),
-          const SizedBox(height: 6),
-          GlassPanel(
-            useContentVariant: true,
-            borderRadius: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _locationController,
-                    decoration: const InputDecoration(
-                      hintText: 'e.g., Main Warehouse',
-                      isDense: true,
-                    ),
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _addLocation(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: _addLocation,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    minimumSize: const Size(0, 36),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  child: const Text('Add'),
-                ),
-              ],
-            ),
+          const SizedBox(height: 10),
+          _FirstItemAction(
+            icon: Icons.upload_file_outlined,
+            label: 'Import Excel',
+            subtitle: 'Bring in your existing item list',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.excelImport),
           ),
-          const SizedBox(height: 16),
-          if (_addedLocations.isNotEmpty) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _addedLocations
-                  .map(
-                    (l) => Chip(
-                      label: Text(l),
-                      avatar: const Icon(Icons.location_on_rounded, size: 16),
-                      backgroundColor: AppTheme.primaryColor.withValues(
-                        alpha: 0.1,
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 24),
-          ],
+          const SizedBox(height: 10),
+          _FirstItemAction(
+            icon: Icons.edit_outlined,
+            label: 'Manual',
+            subtitle: 'Type the item name, price, and stock',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.addProduct),
+          ),
+          const Spacer(),
           ElevatedButton(
-            onPressed: _nextPage,
-            child: Text(_addedLocations.isEmpty ? 'Skip for Now' : 'Continue'),
+            onPressed: _finish,
+            child: const Text('Go to Dashboard'),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildCategoryPage() {
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        24,
-        24,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 20),
-          Icon(Icons.category_rounded, size: 48, color: AppTheme.indigoColor),
-          const SizedBox(height: 16),
-          Text(
-            'Add Your First Category',
-            style: Theme.of(context).textTheme.headlineSmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Categories help organize your products.',
-            style: TextStyle(color: AppTheme.textSec(context)),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'New category name',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSec(context),
-            ),
-          ),
-          const SizedBox(height: 6),
-          GlassPanel(
-            useContentVariant: true,
-            borderRadius: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+class _ShopTypeCard extends StatelessWidget {
+  final ShopTypePreset preset;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _ShopTypeCard({
+    required this.preset,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppTheme.primary(context);
+    return GlassPanel(
+      borderRadius: 16,
+      useContentVariant: true,
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
             child: Row(
               children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppTheme.tint(context, accent),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(preset.icon, color: accent),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: TextField(
-                    controller: _categoryController,
-                    decoration: const InputDecoration(
-                      hintText: 'e.g., Electronics',
-                      isDense: true,
-                    ),
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _addCategory(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        preset.label,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        preset.subtitle,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: _addCategory,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    minimumSize: const Size(0, 36),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  child: const Text('Add'),
+                Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.chevron_right_rounded,
+                  color: selected ? accent : AppTheme.iconMute(context),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          if (_addedCategories.isNotEmpty) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _addedCategories
-                  .map(
-                    (c) => Chip(
-                      label: Text(c),
-                      avatar: const Icon(Icons.category_rounded, size: 16),
-                      backgroundColor: AppTheme.indigoColor.withValues(
-                        alpha: 0.1,
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 24),
-          ],
-          ElevatedButton(
-            onPressed: _nextPage,
-            child: Text(_addedCategories.isEmpty ? 'Skip for Now' : 'Continue'),
-          ),
-        ],
+        ),
       ),
     );
   }
+}
 
-  Widget _buildCompanyPage() {
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        24,
-        24,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 20),
-          Icon(Icons.business_rounded, size: 48, color: AppTheme.primaryColor),
-          const SizedBox(height: 16),
-          Text(
-            'Add Companies / Brands',
-            style: Theme.of(context).textTheme.headlineSmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Companies or brands help you organize products by manufacturer.',
-            style: TextStyle(color: AppTheme.textSec(context)),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'New company name',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSec(context),
-            ),
-          ),
-          const SizedBox(height: 6),
-          GlassPanel(
-            useContentVariant: true,
-            borderRadius: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _companyController,
-                    decoration: const InputDecoration(
-                      hintText: 'e.g., Nike, Samsung',
-                      isDense: true,
-                    ),
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _addCompany(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: _addCompany,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    minimumSize: const Size(0, 36),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  child: const Text('Add'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (_addedCompanies.isNotEmpty) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _addedCompanies
-                  .map(
-                    (c) => Chip(
-                      label: Text(c),
-                      avatar: const Icon(Icons.business_rounded, size: 16),
-                      backgroundColor: AppTheme.primaryColor.withValues(
-                        alpha: 0.1,
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 24),
-          ],
-          ElevatedButton(
-            onPressed: _nextPage,
-            child: Text(_addedCompanies.isEmpty ? 'Skip for Now' : 'Continue'),
-          ),
-        ],
-      ),
-    );
-  }
+class _FirstItemAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final VoidCallback onTap;
 
-  Widget _buildSizePage() {
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        24,
-        24,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 20),
-          Icon(Icons.label_rounded, size: 48, color: AppTheme.warningColor),
-          const SizedBox(height: 16),
-          Text(
-            'Add Sub-Categories',
-            style: Theme.of(context).textTheme.headlineSmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Define sub-categories to group product variants like S, M, L or Type A, Type B.',
-            style: TextStyle(color: AppTheme.textSec(context)),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'New sub-category',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSec(context),
-            ),
-          ),
-          const SizedBox(height: 6),
-          GlassPanel(
-            useContentVariant: true,
-            borderRadius: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _sizeController,
-                    decoration: const InputDecoration(
-                      hintText: 'e.g., Small, Medium, 42',
-                      isDense: true,
-                    ),
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _addSize(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: _addSize,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    minimumSize: const Size(0, 36),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  child: const Text('Add'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (_addedSizes.isNotEmpty) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _addedSizes
-                  .map(
-                    (s) => Chip(
-                      label: Text(s),
-                      avatar: const Icon(Icons.label_rounded, size: 16),
-                      backgroundColor: AppTheme.warningColor.withValues(
-                        alpha: 0.1,
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 24),
-          ],
-          ElevatedButton(
-            onPressed: _nextPage,
-            child: Text(_addedSizes.isEmpty ? 'Skip for Now' : 'Continue'),
-          ),
-        ],
-      ),
-    );
-  }
+  const _FirstItemAction({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.onTap,
+  });
 
-  Widget _buildCompletePage() {
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 100,
-            height: 100,
-            decoration: BoxDecoration(
-              color: AppTheme.successColor.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.check_circle_rounded,
-              size: 56,
-              color: AppTheme.successColor,
-            ),
+  @override
+  Widget build(BuildContext context) {
+    return GlassPanel(
+      borderRadius: 14,
+      useContentVariant: true,
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
+          onTap: onTap,
+          leading: Icon(icon, color: AppTheme.primary(context)),
+          title: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 32),
-          Text(
-            "You're All Set!",
-            style: Theme.of(context).textTheme.headlineLarge,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Your inventory is ready. You can always add more from Settings.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: AppTheme.textSec(context)),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 40),
-          ElevatedButton.icon(
-            onPressed: _goToDashboard,
-            icon: const Icon(Icons.dashboard_rounded),
-            label: const Text('Go to Dashboard'),
-          ),
-        ],
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+        ),
       ),
     );
   }

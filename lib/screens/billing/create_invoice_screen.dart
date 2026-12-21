@@ -10,6 +10,7 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/billing_settings_model.dart';
 import '../../models/invoice_model.dart';
+import '../../models/product_model.dart';
 import '../../providers/price_list_provider.dart';
 import '../../services/credit_control_service.dart';
 import '../../providers/billing_provider.dart';
@@ -23,6 +24,7 @@ import '../../providers/purchase_order_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
+import '../../utils/invoice_barcode_scan.dart';
 import '../../utils/invoice_totals.dart';
 import '../../utils/responsive.dart';
 import '../../utils/unit_conversion.dart';
@@ -1111,6 +1113,91 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     );
   }
 
+  void _applyProductToLine(_LineItem item, ProductModel result) {
+    item.productId = result.id;
+    item.productName = result.name;
+    item.hsnCode = result.hsnCode;
+    item.costPrice = result.costPrice;
+    item.unit = result.unitsPerPack > 1 ? result.packUnit : result.baseUnit;
+    item.packUnit = result.unitsPerPack > 1 ? result.packUnit : result.baseUnit;
+    item.baseUnit = result.baseUnit;
+    item.unitsPerPack = result.unitsPerPack;
+    // A single-unit product has no loose-pieces field, so none may linger
+    // from the product picked before.
+    if (result.unitsPerPack <= 1) item.pieceCtrl.text = '0';
+    // Sales lines price through the customer's price list when they are on
+    // one, so a wholesale customer is not quoted the retail price and
+    // corrected by hand. Purchases are supplier-side and unaffected.
+    final price = _isVendorDoc
+        ? result.costPrice
+        : context
+              .read<PriceListProvider>()
+              .priceFor(
+                product: result,
+                customerId: _selectedCustomerId ?? '',
+                quantity: item.baseQuantity,
+              )
+              .unitPrice;
+    item.priceCtrl.text = price > 0 ? price.toString() : '';
+  }
+
+  Future<List<ProductModel>> _catalogForScan() {
+    // Barcode matching must see the whole catalog, not the first page.
+    return context.read<ProductProvider>().fullCatalog();
+  }
+
+  Future<void> _scanItem(dynamic bs) async {
+    final code = await Navigator.pushNamed(
+      context,
+      AppRoutes.barcodeScanner,
+      arguments: const BarcodeScannerArgs(captureOnly: true),
+    );
+    if (!mounted || code is! String || code.trim().isEmpty) return;
+
+    final catalog = await _catalogForScan();
+    if (!mounted) return;
+    final product = findProductByBarcodeScan(catalog, code.trim());
+    if (product == null) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      showErrorSnackBar(context, 'Item not found');
+      return;
+    }
+
+    final existingIndex = indexOfInvoiceLineForProduct(
+      _items.map((i) => i.productId).toList(),
+      product.id,
+    );
+    if (existingIndex != -1) {
+      final item = _items[existingIndex];
+      final current = int.tryParse(item.qtyCtrl.text) ?? 0;
+      final next = current + 1;
+      setState(() => item.qtyCtrl.text = '$next');
+      HapticFeedback.selectionClick();
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      showSuccessSnackBar(
+        context,
+        '${product.name} quantity updated to $next',
+      );
+      return;
+    }
+
+    setState(() {
+      final emptyIndex = _items.indexWhere((i) => i.productId == null);
+      final line = emptyIndex != -1
+          ? _items[emptyIndex]
+          : (_LineItem()..taxCtrl.text = bs.defaultTaxRate.toString());
+      if (emptyIndex == -1) _items.add(line);
+      if (line.taxCtrl.text.isEmpty) {
+        line.taxCtrl.text = bs.defaultTaxRate.toString();
+      }
+      _applyProductToLine(line, product);
+      if (line.qtyCtrl.text.trim().isEmpty) line.qtyCtrl.text = '1';
+    });
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    showSuccessSnackBar(context, 'Added ${product.name}');
+  }
+
   Widget _buildItemsSection(dynamic bs) {
     return GlassPanel(
       borderRadius: 14,
@@ -1129,22 +1216,42 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           ),
           const SizedBox(height: 10),
           ...List.generate(_items.length, (i) => _buildItemRow(i, bs)),
-          // Under the lines it adds to, full width. As a small text button in
-          // the header its label sat inset from every edge below it.
-          OutlinedButton.icon(
-            onPressed: () => setState(
-              () => _items.add(
-                _LineItem()..taxCtrl.text = bs.defaultTaxRate.toString(),
+          // Thumb-zone actions under the lines they change. Scan sits beside
+          // Add item so a counter sale can stay on the barcode gun.
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => setState(
+                    () => _items.add(
+                      _LineItem()..taxCtrl.text = bs.defaultTaxRate.toString(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add item'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
               ),
-            ),
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('Add item'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(44),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: () => _scanItem(bs),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                  label: const Text('Scan item'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -1168,35 +1275,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                       delegate: _ProductSearchDelegate(products),
                     );
                     if (result != null && mounted) {
-                      setState(() {
-                        item.productId = result.id;
-                        item.productName = result.name;
-                        item.hsnCode = result.hsnCode;
-                        item.costPrice = result.costPrice;
-                        item.unit = result.unitsPerPack > 1
-                            ? result.packUnit
-                            : result.baseUnit;
-                        item.packUnit = result.unitsPerPack > 1
-                            ? result.packUnit
-                            : result.baseUnit;
-                        item.baseUnit = result.baseUnit;
-                        item.unitsPerPack = result.unitsPerPack;
-                        // A single-unit product has no loose-pieces field, so
-                        // none may linger from the product picked before.
-                        if (result.unitsPerPack <= 1) item.pieceCtrl.text = '0';
-                        // Sales lines price through the customer's price
-                        // list when they are on one, so a wholesale customer
-                        // is not quoted the retail price and corrected by
-                        // hand. Purchases are supplier-side and unaffected.
-                        final price = _isVendorDoc
-                            ? result.costPrice
-                            : context.read<PriceListProvider>().priceFor(
-                                product: result,
-                                customerId: _selectedCustomerId ?? '',
-                                quantity: item.baseQuantity,
-                              ).unitPrice;
-                        item.priceCtrl.text = price > 0 ? price.toString() : '';
-                      });
+                      setState(
+                        () => _applyProductToLine(item, result as ProductModel),
+                      );
                     }
                   },
                   child: Container(

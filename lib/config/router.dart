@@ -326,9 +326,16 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
 
     // -- Products --
     AppRoutes.productList => _slideRoute(settings, const ProductListScreen()),
-    AppRoutes.addProduct => _slideRoute(settings, 
-      AddEditProductScreen(product: settings.arguments as ProductModel?),
-    ),
+    AppRoutes.addProduct => () {
+      final args = settings.arguments;
+      return _slideRoute(
+        settings,
+        AddEditProductScreen(
+          product: args is ProductModel ? args : null,
+          initialBarcode: args is String ? args : null,
+        ),
+      );
+    }(),
     AppRoutes.editProduct => () {
       final product = settings.arguments as ProductModel?;
       return product == null

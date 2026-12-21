@@ -42,6 +42,10 @@ class SettingsProvider extends ChangeNotifier {
   List<String> _units = List.of(kDefaultUnits);
   List<UnitConversionRule> _unitConversions = [];
 
+  /// Optional Day-1 shop type (`kirana`, `pharmacy`, `hardware`,
+  /// `general_retail`). Empty on workspaces created before the picker existed.
+  String _shopType = '';
+
   bool get pricingEnabled => _pricingEnabled;
   bool get vendorsEnabled => _vendorsEnabled;
   bool get barcodeEnabled => _barcodeEnabled;
@@ -78,6 +82,7 @@ class SettingsProvider extends ChangeNotifier {
   List<String> get units => List.unmodifiable(_units);
   List<UnitConversionRule> get unitConversions =>
       List.unmodifiable(_unitConversions);
+  String get shopType => _shopType;
 
   DocumentReference get _companyDoc =>
       _firestore.collection('companies').doc(_companyId);
@@ -115,6 +120,7 @@ class SettingsProvider extends ChangeNotifier {
     _locations = [];
     _units = List.of(kDefaultUnits);
     _unitConversions = [];
+    _shopType = '';
     notifyListeners();
   }
 
@@ -139,6 +145,7 @@ class SettingsProvider extends ChangeNotifier {
     _locations = [];
     _units = List.of(kDefaultUnits);
     _unitConversions = [];
+    _shopType = '';
     _errorMessage = null;
     _rawSettings = null;
 
@@ -189,6 +196,7 @@ class SettingsProvider extends ChangeNotifier {
           _unitConversions = UnitConversionRule.listFromSettings(
             settings['unitConversions'],
           );
+          _shopType = settings['shopType']?.toString().trim() ?? '';
         }
       }
     } catch (e) {
@@ -795,6 +803,28 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       _unitConversions = previous;
       _errorMessage = friendlyError(e, fallback: fallback);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Records the Day-1 shop type on `settings.shopType`.
+  ///
+  /// Optional and merge-written so older company docs without the field keep
+  /// loading. Unknown ids are stored as typed so a future preset can land
+  /// without a client migration.
+  Future<bool> setShopType(String id) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return false;
+    final previous = _shopType;
+    _shopType = trimmed;
+    notifyListeners();
+    try {
+      await _writeSetting('shopType', trimmed);
+      return true;
+    } catch (e) {
+      _shopType = previous;
+      _errorMessage = friendlyError(e, fallback: 'Failed to save shop type.');
       notifyListeners();
       return false;
     }

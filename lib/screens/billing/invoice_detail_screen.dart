@@ -155,6 +155,16 @@ class InvoiceDetailScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.print_outlined),
+            tooltip: 'Print Invoice',
+            onPressed: () => _handleAction(context, 'print', invoice, bs),
+          ),
+          IconButton(
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            tooltip: 'Share PDF',
+            onPressed: () => _handleAction(context, 'share', invoice, bs),
+          ),
+          IconButton(
             icon: const Icon(Icons.chat_rounded),
             tooltip: 'Share on WhatsApp',
             onPressed: () =>
