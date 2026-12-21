@@ -21,6 +21,10 @@ void main() {
         pendingAction: const {'id': 'pa_1', 'kind': 'stock_in'},
         responseKind: 'preview',
         answeredBy: 'deterministic',
+        suggestions: const [
+          {'label': 'What should I reorder?', 'prompt': 'What should I reorder, and how much?'},
+        ],
+        nudge: 'Heads-up: 2 products are below threshold.',
         isActionExecuted: true,
       );
 
@@ -37,6 +41,8 @@ void main() {
       expect(restored.pendingAction, original.pendingAction);
       expect(restored.responseKind, 'preview');
       expect(restored.answeredBy, 'deterministic');
+      expect(restored.suggestions, original.suggestions);
+      expect(restored.nudge, original.nudge);
       expect(restored.isActionExecuted, isTrue);
     });
 

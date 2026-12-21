@@ -33,6 +33,12 @@ class RagResponse {
   /// item instead of reading it out of a markdown table.
   final List<Map<String, dynamic>>? items;
 
+  /// Follow-up chips: `{label, prompt}`. Additive — older backends omit it.
+  final List<Map<String, dynamic>>? suggestions;
+
+  /// A short proactive heads-up from the backend.
+  final String? nudge;
+
   /// True when this is not an answer but a report that the request failed.
   ///
   /// Without it the chat screen rendered a transport failure as an ordinary
@@ -51,6 +57,8 @@ class RagResponse {
     this.pendingAction,
     this.responseKind,
     this.items,
+    this.suggestions,
+    this.nudge,
     this.failed = false,
   });
 }
@@ -216,6 +224,7 @@ class RagApiService {
 
     final rawOptions = data['clarification_options'] as List<dynamic>?;
     final rawItems = data['items'] as List<dynamic>?;
+    final rawSuggestions = data['suggestions'] as List<dynamic>?;
 
     return RagResponse(
       answer,
@@ -234,6 +243,11 @@ class RagApiService {
           ?.whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
+      suggestions: rawSuggestions
+          ?.whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(),
+      nudge: data['nudge'] as String?,
     );
   }
 

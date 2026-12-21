@@ -61,3 +61,29 @@ cases:
       response_kind: product_detail
       max_llm_calls: 0
       must_contain: ["53", "5 box 3 pcs"]
+
+  - id: hinglish_low_stock_is_deterministic
+    question: "low stock dikhao"
+    expect:
+      intent: ANALYTICS
+      answered_by: [deterministic]
+      max_llm_calls: 0
+      must_contain: ["Fresh Apples", "Organic Whole Milk"]
+      has_suggestions: true
+      suggestion_prompt_contains: ["order"]
+
+  - id: hinglish_greeting_is_deterministic
+    question: "namaste"
+    expect:
+      answered_by: [deterministic]
+      max_llm_calls: 0
+      must_contain: ["Nova"]
+      has_suggestions: true
+
+  - id: low_stock_offers_follow_ups
+    question: "show me low stock items"
+    expect:
+      answered_by: [deterministic]
+      max_llm_calls: 0
+      has_suggestions: true
+      suggestion_prompt_contains: ["expir"]

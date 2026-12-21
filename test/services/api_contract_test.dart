@@ -99,6 +99,10 @@ void main() {
         'items': <Map<String, dynamic>>[
           {'id': 'p_apples', 'name': 'Fresh Apples (kg)', 'barcode': '89010001'},
         ],
+        'suggestions': <Map<String, dynamic>>[
+          {'label': 'What should I reorder?', 'prompt': 'what should i order next'},
+        ],
+        'nudge': 'Heads-up: 2 products are below threshold.',
       };
 
       final decoded = QueryResponse.fromJson(payload);
@@ -109,6 +113,8 @@ void main() {
       expect(decoded.items, hasLength(1));
       expect(decoded.items!.first['barcode'], '89010001');
       expect(decoded.executedActions, isEmpty);
+      expect(decoded.suggestions, hasLength(1));
+      expect(decoded.nudge, contains('Heads-up'));
     });
 
     test('a minimal payload falls back to the schema defaults', () {

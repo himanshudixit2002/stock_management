@@ -126,6 +126,10 @@ class QueryResponse(BaseModel):
     # Rows behind a list answer, so the client can render cards with actions
     # rather than parsing the markdown table back apart.
     items: Optional[List[Dict[str, Any]]] = None
+    # Follow-up chips: [{label, prompt}, ...]. Additive; older clients ignore it.
+    suggestions: Optional[List[Dict[str, Any]]] = None
+    # One grounded heads-up, also usually present in `answer`.
+    nudge: Optional[str] = None
 
 
 def _sid(request: QueryRequest, principal: "auth.Principal") -> str:
@@ -201,6 +205,20 @@ def _cacheable(state: Dict[str, Any]) -> bool:
     return state.get("response_kind") not in _UNCACHEABLE_KINDS
 
 
+def _ensure_suggestions(state: Dict[str, Any], facts: Any, question: str) -> Dict[str, Any]:
+    """Fill additive suggestion fields, including on cache hits from older entries."""
+    if state.get("suggestions") is not None:
+        return state
+    from suggestions import decorate_turn
+
+    payload = dict(state)
+    payload.setdefault("generation", payload.get("answer") or payload.get("generation"))
+    decorate_turn(payload, facts, question)
+    if payload.get("generation"):
+        payload["answer"] = payload["generation"]
+    return payload
+
+
 # ---------------------------------------------------------------------------
 # Chat
 # ---------------------------------------------------------------------------
@@ -228,8 +246,9 @@ async def chat_endpoint(
             span.set("agent.cache_hit", True)
             span.set("agent.answered_by", "cache")
             telemetry.metrics.increment("agent.cache_hits")
+            cached = _ensure_suggestions(dict(cached), facts, request.question)
             return QueryResponse(
-                answer=cached["answer"],
+                answer=cached.get("answer") or cached.get("generation") or "",
                 intent=cached.get("intent", "KNOWLEDGE"),
                 analytics_data=cached.get("analytics_data"),
                 executed_actions=[],
@@ -237,6 +256,8 @@ async def chat_endpoint(
                 clarification_options=cached.get("clarification_options"),
                 response_kind=cached.get("response_kind", "prose"),
                 items=cached.get("items"),
+                suggestions=cached.get("suggestions"),
+                nudge=cached.get("nudge"),
             )
 
         span.set("agent.cache_hit", False)
@@ -266,6 +287,8 @@ async def chat_endpoint(
                     "clarification_options": state.get("clarification_options"),
                     "response_kind": state.get("response_kind", "prose"),
                     "items": state.get("items"),
+                    "suggestions": state.get("suggestions"),
+                    "nudge": state.get("nudge"),
                 },
                 business_type,
             )
@@ -282,6 +305,8 @@ async def chat_endpoint(
             pending_action=state.get("pending_action"),
             response_kind=state.get("response_kind", "prose"),
             items=state.get("items"),
+            suggestions=state.get("suggestions"),
+            nudge=state.get("nudge"),
         )
 
 
@@ -318,18 +343,22 @@ async def stream_chat_endpoint(
             )
         )
         if cached:
+            cached = _ensure_suggestions(dict(cached), facts, request.question)
+            answer = cached.get("answer") or cached.get("generation") or ""
             yield _sse({"type": "status", "message": "Answering from cache"})
-            yield _sse({"type": "delta", "content": _display_text(cached["answer"])})
+            yield _sse({"type": "delta", "content": _display_text(answer)})
             yield _sse(
                 {
                     "type": "done",
-                    "answer": cached["answer"],
+                    "answer": answer,
                     "intent": cached.get("intent", "KNOWLEDGE"),
                     "analytics_data": cached.get("analytics_data"),
                     "executed_actions": [],
                     "clarification_options": cached.get("clarification_options"),
                     "response_kind": cached.get("response_kind", "prose"),
                     "items": cached.get("items"),
+                    "suggestions": cached.get("suggestions"),
+                    "nudge": cached.get("nudge"),
                 }
             )
             return
@@ -415,9 +444,15 @@ async def stream_chat_endpoint(
                     "clarification_options": state.get("clarification_options"),
                     "response_kind": state.get("response_kind", "prose"),
                     "items": state.get("items"),
+                    "suggestions": state.get("suggestions"),
+                    "nudge": state.get("nudge"),
                 },
                 business_type,
             )
+
+        if not state.get("suggestions"):
+            state = _ensure_suggestions(state, facts, request.question)
+            answer = state.get("generation") or answer
 
         yield _sse(
             {
@@ -432,6 +467,8 @@ async def stream_chat_endpoint(
                 "pending_action": state.get("pending_action"),
                 "response_kind": state.get("response_kind", "prose"),
                 "items": state.get("items"),
+                "suggestions": state.get("suggestions"),
+                "nudge": state.get("nudge"),
             }
         )
 

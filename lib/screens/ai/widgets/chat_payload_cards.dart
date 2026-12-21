@@ -455,6 +455,52 @@ class _TargetRow extends StatelessWidget {
   }
 }
 
+/// Next questions Nova offers under the latest answer. Tapping one sends it.
+class ChatFollowUpChips extends StatelessWidget {
+  const ChatFollowUpChips({
+    super.key,
+    required this.suggestions,
+    required this.onSelected,
+  });
+
+  final List<Map<String, dynamic>> suggestions;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('You could also ask', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: AppTheme.spacingSM),
+        Wrap(
+          spacing: AppTheme.spacingSM,
+          runSpacing: AppTheme.spacingSM,
+          children: [
+            for (final chip in suggestions)
+              ActionChip(
+                onPressed: () {
+                  final prompt = (chip['prompt'] ?? chip['label'] ?? '')
+                      .toString()
+                      .trim();
+                  if (prompt.isNotEmpty) onSelected(prompt);
+                },
+                avatar: Icon(
+                  Icons.north_east_rounded,
+                  size: 15,
+                  color: AppTheme.primary(context),
+                ),
+                label: Text(
+                  (chip['label'] ?? chip['prompt'] ?? 'Ask').toString(),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// SKUs the assistant could not tell apart.
 class ChatClarificationChips extends StatelessWidget {
   const ChatClarificationChips({
