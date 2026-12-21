@@ -55,7 +55,7 @@ for (const p of catalog.plans) {
 }
 if (catalog.promo) say(`promo    "${catalog.promo.headline}" is live, granting ${catalog.promo.grantPlanId}`);
 
-const [home, features, tools, blog1, blog2, misc, glossary] = (
+const [home, features, tools, blog1, blog2, misc, glossary, compare] = (
   await Promise.all([
     import('./pages/home.mjs'),
     import('./pages/features.mjs'),
@@ -64,10 +64,11 @@ const [home, features, tools, blog1, blog2, misc, glossary] = (
     import('./pages/blog2.mjs'),
     import('./pages/misc.mjs'),
     import('./pages/glossary.mjs'),
+    import('./pages/compare.mjs'),
   ])
 ).map((m) => m.default);
 
-const pages = [...home, ...features, ...tools, ...blog1, ...blog2, ...misc, ...glossary];
+const pages = [...home, ...features, ...tools, ...blog1, ...blog2, ...misc, ...glossary, ...compare];
 
 /* Hand-written static pages that Flutter copies from web/. They are not
    generated here, but they are real URLs: the sitemap and the link checker
@@ -281,6 +282,9 @@ const ABOUT = {
   '/blog/stock-audit-cycle-counting': [E.stocktaking],
   '/compare/inventory-management-software-vs-excel': [E.inventoryManagement, E.spreadsheet],
   '/compare/free-inventory-management-software-india': [E.inventoryManagement],
+  '/compare/smartshelfkart-vs-vyapar': [E.inventoryManagement, E.invoice],
+  '/compare/smartshelfkart-vs-mybillbook': [E.inventoryManagement, E.invoice],
+  '/compare/smartshelfkart-vs-khatabook': [E.inventoryManagement, E.invoice],
 };
 
 for (const p of pages) {
