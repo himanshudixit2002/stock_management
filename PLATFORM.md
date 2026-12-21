@@ -122,7 +122,7 @@ Two endpoints:
   and "metrics are only internal" is an assumption about a network boundary
   that is not there.
 - `GET /api/observability/summary` — the same counters as JSON for the app's own
-  admin console, behind the normal membership check.
+  admin console, limited to workspace admins and platform super-admins.
 
 ---
 

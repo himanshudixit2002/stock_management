@@ -47,7 +47,7 @@ def test_swarm_autopilot_sweep():
         "lead_time_days": 2
     })
     
-    sweep_results = swarm.run_full_autopilot_sweep()
+    sweep_results = swarm.run_full_autopilot_sweep(company_id="default")
 
     assert len(sweep_results["reorders_processed"]) >= 1, "Reorder agent failed to pick up low stock SKU"
     assert len(sweep_results["supplier_alerts"]) >= 1, "Supplier watch agent failed to flag low margin SKU"
@@ -115,7 +115,7 @@ def test_po_approval_workflow():
         "lead_time_days": 5
     })
     
-    sweep_res = swarm.run_full_autopilot_sweep()
+    sweep_res = swarm.run_full_autopilot_sweep(company_id="default")
     pending = swarm.pending_pos_for("default")
     assert len(pending) >= 1, "High cost PO was not queued for approval"
 
@@ -126,9 +126,11 @@ def test_po_approval_workflow():
     assert po_id not in swarm.pending_pos_for("other_co")
     denied = swarm.approve_pending_po(po_id, company_id="other_co")
     assert denied["status"] == "ERROR", "Cross-tenant PO approval should be rejected"
+    assert denied.get("code") == "not_found"
+    assert po_id in swarm.pending_pos_for("default"), "Cross-tenant approve mutated the owner's queue"
 
     # Test approval
-    approval_res = swarm.approve_pending_po(po_id)
+    approval_res = swarm.approve_pending_po(po_id, company_id="default")
     assert approval_res["status"] == "APPROVED", "PO approval failed"
     assert po_id not in swarm.pending_pos_for("default"), "PO remained in pending queue after approval"
     print(f"✅ PO Approved successfully: {approval_res['message']}")

@@ -50,6 +50,9 @@ print("\nevery route except /health requires a verified company")
 #                                        caller is a scraper with no user
 #                                        behind it. Refuses outright when
 #                                        METRICS_TOKEN is unset.
+#   require_admin_or_super_admin         process-wide telemetry, limited to
+#                                        workspace admins and platform
+#                                        super-admins.
 AUTH_DEPENDENCIES = (
     "verified_company_id",
     "verified_company_id_rate_limited",
@@ -57,6 +60,7 @@ AUTH_DEPENDENCIES = (
     "verified_principal",
     "verified_principal_rate_limited",
     "verified_metrics_scrape",
+    "require_admin_or_super_admin",
 )
 open_routes = []
 for r in main.app.routes:
@@ -113,9 +117,9 @@ check("/api/swarm/logs is no longer open", r.status_code in (400, 401), r.status
 r = client.post("/api/swarm/approve_po", json={"po_id": "x"})
 check("/api/swarm/approve_po is no longer open", r.status_code in (400, 401, 422), r.status_code)
 r = client.get("/api/cache/stats")
-check("/api/cache/stats is no longer open", r.status_code in (400, 401, 404), r.status_code)
+check("/api/cache/stats is no longer open", r.status_code in (400, 401, 403), r.status_code)
 r = client.get("/api/observability/summary")
-check("/api/observability/summary requires metrics token", r.status_code in (401, 404), r.status_code)
+check("/api/observability/summary requires an admin", r.status_code in (400, 401, 403), r.status_code)
 
 print("\na malformed Authorization header is rejected")
 for header in ("", "Bearer", "Token abc", "Bearer   "):
@@ -144,10 +148,11 @@ try:
     check("a member is allowed through", r.status_code == 200, r.status_code)
 
     # Global telemetry routes must not be readable by an ordinary tenant member.
+    # Membership is stubbed true; admin role is not, so the gate fails closed.
     r = client.get("/api/cache/stats", headers={"x-company-id": "acme", "Authorization": "Bearer t"})
-    check("tenant member cannot read global cache stats", r.status_code in (401, 404), r.status_code)
+    check("tenant member cannot read global cache stats", r.status_code == 403, r.status_code)
     r = client.get("/api/observability/summary", headers={"x-company-id": "acme", "Authorization": "Bearer t"})
-    check("tenant member cannot read global observability summary", r.status_code in (401, 404), r.status_code)
+    check("tenant member cannot read global observability summary", r.status_code == 403, r.status_code)
 finally:
     auth._verify, auth._is_member = _real_verify, _real_member
     auth._member_cache.clear()

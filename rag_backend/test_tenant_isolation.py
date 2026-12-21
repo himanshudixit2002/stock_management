@@ -206,6 +206,143 @@ pending_actions.clear(ACME, "shared-session")
 pending_actions.clear(RIVAL, "shared-session")
 
 
+print("\n== Swarm pending POs and logs stay inside the caller's workspace ==")
+# High-cost, low-stock SKUs so the sweep queues a PO instead of auto-approving.
+SWARM_ACME = [
+    {"id": "sa1", "barcode": "ACME-SWARM", "name": "Acme Surgical Laser", "stock": 1,
+     "min_threshold": 10, "category": "Medical", "cost_price": 500.0, "selling_price": 900.0},
+]
+SWARM_RIVAL = [
+    {"id": "sr1", "barcode": "RIVAL-SWARM", "name": "Rival Roaster Oven", "stock": 1,
+     "min_threshold": 10, "category": "Appliances", "cost_price": 400.0, "selling_price": 800.0},
+]
+testkit.seed(SWARM_ACME, company_id=ACME)
+testkit.seed(SWARM_RIVAL, company_id=RIVAL)
+
+acme_headers = testkit.headers(ACME)
+rival_headers = testkit.headers(RIVAL)
+
+acme_sweep = client.post("/api/swarm/autopilot", headers=acme_headers)
+check("acme autopilot succeeds", acme_sweep.status_code, 200)
+acme_pending = acme_sweep.json().get("pending_pos") or {}
+check("acme queued at least one PO", len(acme_pending) >= 1, True)
+acme_po_id = next(iter(acme_pending))
+acme_blob = str(acme_sweep.json())
+contains("acme sweep names its own product", acme_blob, "Acme Surgical")
+excludes("acme sweep never names the rival product", acme_blob, "Rival")
+
+rival_sweep = client.post("/api/swarm/autopilot", headers=rival_headers)
+check("rival autopilot succeeds", rival_sweep.status_code, 200)
+rival_pending = rival_sweep.json().get("pending_pos") or {}
+check("rival queued at least one PO", len(rival_pending) >= 1, True)
+rival_po_id = next(iter(rival_pending))
+rival_blob = str(rival_sweep.json())
+contains("rival sweep names its own product", rival_blob, "Rival Roaster")
+excludes("rival sweep never names the acme product", rival_blob, "Acme")
+check("rival's pending map does not contain acme's PO", acme_po_id in rival_pending, False)
+
+acme_logs = client.get("/api/swarm/logs", headers=acme_headers)
+rival_logs = client.get("/api/swarm/logs", headers=rival_headers)
+check("acme logs succeed", acme_logs.status_code, 200)
+check("rival logs succeed", rival_logs.status_code, 200)
+acme_logs_blob = str(acme_logs.json())
+rival_logs_blob = str(rival_logs.json())
+contains("acme logs include acme's product", acme_logs_blob, "Acme Surgical")
+excludes("acme logs never include rival", acme_logs_blob, "Rival")
+contains("rival logs include rival's product", rival_logs_blob, "Rival Roaster")
+excludes("rival logs never include acme", rival_logs_blob, "Acme")
+check(
+    "acme logs pending_pos are acme's",
+    acme_po_id in (acme_logs.json().get("pending_pos") or {}),
+    True,
+)
+check(
+    "rival logs do not expose acme's PO",
+    acme_po_id in (rival_logs.json().get("pending_pos") or {}),
+    False,
+)
+
+print("\n== Tenant A cannot approve Tenant B's pending PO ==")
+stolen = client.post(
+    "/api/swarm/approve_po",
+    json={"po_id": acme_po_id},
+    headers=rival_headers,
+)
+check("cross-tenant approve is 404", stolen.status_code, 404)
+stolen_blob = stolen.text
+excludes("404 body does not leak acme product", stolen_blob, "Acme Surgical")
+excludes("404 body does not leak acme cost", stolen_blob, "total_cost")
+
+acme_logs_after = client.get("/api/swarm/logs", headers=acme_headers).json()
+check(
+    "acme's PO is still pending after the other tenant tried",
+    acme_po_id in (acme_logs_after.get("pending_pos") or {}),
+    True,
+)
+own = client.post(
+    "/api/swarm/approve_po",
+    json={"po_id": acme_po_id},
+    headers=acme_headers,
+)
+check("owner can approve their own PO", own.status_code, 200)
+check("owner approval succeeded", (own.json() or {}).get("status"), "APPROVED")
+
+
+print("\n== Global telemetry is limited to admins and super-admins ==")
+# These routes report process-wide counters, so a workspace viewer must be
+# refused even with a valid membership. OFFLINE_MODE would short-circuit the
+# role check, so this block talks to the real dependency with stubs.
+_saved_offline = auth._OFFLINE
+_real_verify = auth._verify
+_real_member = auth._is_member
+_real_doc = auth._doc
+_real_super = auth._is_super_admin
+try:
+    auth._OFFLINE = False
+    tokens = {"viewer-token": "u_viewer", "admin-token": "u_admin", "super-token": "u_super"}
+    auth._verify = lambda token: tokens[token]
+    auth._is_member = lambda uid, cid: cid == ACME and uid in ("u_viewer", "u_admin")
+    auth._is_super_admin = lambda uid: uid == "u_super"
+
+    def _role_doc(*path):
+        docs = {
+            f"companies/{ACME}/members/u_viewer": {"role": "viewer", "roleId": "viewer"},
+            f"companies/{ACME}/members/u_admin": {"role": "admin", "roleId": "admin"},
+        }
+        return docs.get("/".join(path))
+
+    auth._doc = _role_doc
+
+    viewer_h = {"x-company-id": ACME, "Authorization": "Bearer viewer-token"}
+    admin_h = {"x-company-id": ACME, "Authorization": "Bearer admin-token"}
+    super_h = {"Authorization": "Bearer super-token"}
+
+    r = client.get("/api/cache/stats", headers=viewer_h)
+    check("viewer cannot read cache stats", r.status_code, 403)
+    r = client.get("/api/observability/summary", headers=viewer_h)
+    check("viewer cannot read observability summary", r.status_code, 403)
+
+    r = client.get("/api/cache/stats", headers=admin_h)
+    check("workspace admin can read cache stats", r.status_code, 200)
+    r = client.get("/api/observability/summary", headers=admin_h)
+    check("workspace admin can read observability summary", r.status_code, 200)
+
+    r = client.get("/api/cache/stats", headers=super_h)
+    check("super-admin can read cache stats", r.status_code, 200)
+    r = client.get("/api/observability/summary", headers=super_h)
+    check("super-admin can read observability summary", r.status_code, 200)
+finally:
+    auth._OFFLINE = _saved_offline
+    auth._verify = _real_verify
+    auth._is_member = _real_member
+    auth._doc = _real_doc
+    auth._is_super_admin = _real_super
+
+# Later assertions still expect the original two-tenant catalogs.
+testkit.seed(ACME_PRODUCTS, company_id=ACME)
+testkit.seed(RIVAL_PRODUCTS, company_id=RIVAL)
+
+
 print("\n== The fact layer itself keeps the two apart ==")
 check("acme catalog size", len(fact_store.get(ACME).products), 2)
 check("rival catalog size", len(fact_store.get(RIVAL).products), 1)

@@ -22,26 +22,39 @@ class AutonomousSwarm:
     def __init__(self, db: Optional[InventoryDB] = None):
         self.db = db or InventoryDB()
         self.guardrails = InventoryGuardrails()
+        # Keyed by company_id so one process can serve many tenants without
+        # sharing purchase-order queues or swarm logs across workspaces.
         self._episodic_memory: Dict[str, collections.deque] = {}
         self._pending_pos: Dict[str, Dict[str, Dict[str, Any]]] = {}
 
     @staticmethod
     def _cid(company_id: Optional[str]) -> str:
-        return (company_id or "default").strip() or "default"
+        cid = (company_id or "").strip()
+        if not cid:
+            raise ValueError("company_id is required for swarm tenant isolation")
+        return cid
 
-    def episodic_memory_for(self, company_id: str = "default") -> collections.deque:
+    def episodic_memory_for(self, company_id: str) -> collections.deque:
         cid = self._cid(company_id)
         if cid not in self._episodic_memory:
             self._episodic_memory[cid] = collections.deque(maxlen=200)
         return self._episodic_memory[cid]
 
-    def pending_pos_for(self, company_id: str = "default") -> Dict[str, Dict[str, Any]]:
+    def pending_pos_for(self, company_id: str) -> Dict[str, Dict[str, Any]]:
         cid = self._cid(company_id)
         if cid not in self._pending_pos:
             self._pending_pos[cid] = {}
         return self._pending_pos[cid]
 
-    def refresh_engine(self, company_id: str = "default") -> List[Dict[str, Any]]:
+    def get_logs(self, company_id: str) -> List[Dict[str, Any]]:
+        """Return this tenant's swarm log, never another workspace's."""
+        return list(self.episodic_memory_for(company_id))
+
+    def get_pending_pos(self, company_id: str) -> Dict[str, Dict[str, Any]]:
+        """Return this tenant's queued POs, never another workspace's."""
+        return dict(self.pending_pos_for(company_id))
+
+    def refresh_engine(self, company_id: str) -> List[Dict[str, Any]]:
         """Load the swarm's working set from the fact layer.
 
         Previously this read a local dict where `sales_velocity` was always 0,
@@ -72,7 +85,7 @@ class AutonomousSwarm:
         ]
         return rows
 
-    def run_full_autopilot_sweep(self, company_id: str = "default") -> Dict[str, Any]:
+    def run_full_autopilot_sweep(self, company_id: str) -> Dict[str, Any]:
         """
         24/7 Proactive Autonomous Background Sweep.
         Runs Batch Auto-Reorder, Stock Decay/Idle Clearance, and Supplier Cost Variance agents for company_id.
@@ -120,6 +133,7 @@ class AutonomousSwarm:
                 else:
                     pending[po_id] = {
                         "po_id": po_id,
+                        "company_id": self._cid(company_id),
                         "product_name": product.get("name"),
                         "barcode": product.get("barcode"),
                         "quantity": eoq,
@@ -178,20 +192,29 @@ class AutonomousSwarm:
 
         return sweep_log
 
-    def approve_pending_po(self, po_id: str, company_id: str = "default") -> Dict[str, Any]:
+    def approve_pending_po(self, po_id: str, company_id: str) -> Dict[str, Any]:
         """
         1-Click Human Approval for queued high-value Purchase Orders.
-        """
-        pending = self.pending_pos_for(company_id)
-        if po_id not in pending:
-            return {"status": "ERROR", "message": f"PO ID '{po_id}' not found in pending queue."}
 
-        po_data = pending[po_id]
+        Looks only in ``company_id``'s queue. A PO that belongs to another
+        tenant is indistinguishable from a missing one: the other workspace's
+        record is neither returned nor mutated.
+        """
+        cid = self._cid(company_id)
+        pending = self.pending_pos_for(cid)
+        po_data = pending.get(po_id)
+        owner = (po_data or {}).get("company_id")
+        if po_data is None or (owner and owner != cid):
+            return {
+                "status": "ERROR",
+                "code": "not_found",
+                "message": f"PO ID '{po_id}' not found in pending queue.",
+            }
 
         # Pre-validation check: Does the product still exist?
         barcode = po_data.get("barcode")
         if barcode:
-            product = self.db.get_product(barcode, company_id=company_id)
+            product = self.db.get_product(barcode, company_id=cid)
             if not product:
                 return {"status": "ERROR", "message": f"Cannot approve PO '{po_id}': Product '{barcode}' no longer exists in inventory."}
 
@@ -201,13 +224,13 @@ class AutonomousSwarm:
             action_type="APPROVED_REORDER_PO",
             details=po_data,
             user="MANAGER_HUMAN_APPROVAL",
-            company_id=company_id,
+            company_id=cid,
         )
         log_entry = {"event": "PO_APPROVED", "po_id": po_id, "po_data": po_data}
-        self.episodic_memory_for(company_id).append(log_entry)
+        self.episodic_memory_for(cid).append(log_entry)
         return {"status": "APPROVED", "message": f"Purchase Order '{po_id}' approved & executed.", "po_data": po_data}
 
-    def process_event_trigger(self, event_name: str, payload: Dict[str, Any], company_id: str = "default") -> Dict[str, Any]:
+    def process_event_trigger(self, event_name: str, payload: Dict[str, Any], company_id: str) -> Dict[str, Any]:
         """
         Proactive autonomous loop triggered by background events (e.g. stock drop, low inventory alert).
         """
@@ -220,7 +243,7 @@ class AutonomousSwarm:
 
         return {"status": "UNKNOWN_EVENT", "event": event_name}
 
-    def process_query(self, query: str, company_id: str = "default") -> Dict[str, Any]:
+    def process_query(self, query: str, company_id: str) -> Dict[str, Any]:
         """
         Fast, deterministic query processor over the fact snapshot.
 

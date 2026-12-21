@@ -1091,6 +1091,22 @@
               ],
               "title": "Authorization"
             }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
           }
         ],
         "responses": {
@@ -1651,7 +1667,7 @@
     },
     "/api/observability/summary": {
       "get": {
-        "description": "The same process-wide counters as JSON, gated on ``METRICS_TOKEN``.",
+        "description": "The same process-wide counters as JSON, for admins and super-admins.",
         "operationId": "observability_summary_api_observability_summary_get",
         "parameters": [
           {
@@ -1668,6 +1684,22 @@
                 }
               ],
               "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
             }
           }
         ],
