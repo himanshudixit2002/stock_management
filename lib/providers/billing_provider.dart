@@ -269,7 +269,7 @@ class BillingProvider extends ChangeNotifier {
   }
 
   Future<String?> addInvoice(
-    InvoiceModel invoice, {
+    InvoiceModel incoming, {
     String userId = '',
     String userName = '',
     String defaultLocation = 'Main',
@@ -281,7 +281,11 @@ class BillingProvider extends ChangeNotifier {
         ? 'Main'
         : defaultLocation.trim();
     try {
+      var invoice = incoming;
       final id = await _databaseService.addInvoice(invoice);
+      // addInvoice freezes cost onto the stored lines; re-read so the stock
+      // ledger rows written below carry that same snapshot.
+      invoice = await _databaseService.getInvoiceById(id) ?? invoice;
 
       // C2: Link invoice to sales/purchase order
       if (invoice.linkedSalesOrderId.isNotEmpty) {
@@ -342,6 +346,8 @@ class BillingProvider extends ChangeNotifier {
                     sourceType: 'invoice',
                     sourceId: id,
                     reason: 'INV #${invoice.invoiceNumber} hold consumed',
+                    unitCostAtSale: item.unitCostAtSale,
+                    snapshotLiveCost: item.unitCostAtSale != null,
                   );
               if (consumedHold > 0) {
                 applied.add(
@@ -350,6 +356,7 @@ class BillingProvider extends ChangeNotifier {
                     productName: item.productName,
                     location: itemLocation,
                     quantity: consumedHold,
+                    unitCostAtSale: item.unitCostAtSale,
                   ),
                 );
               }
@@ -363,6 +370,8 @@ class BillingProvider extends ChangeNotifier {
                 userId: userId,
                 userName: userName,
                 reason: 'INV #${invoice.invoiceNumber}',
+                unitCostAtSale: item.unitCostAtSale,
+                snapshotLiveCost: item.unitCostAtSale != null,
               );
               applied.add(
                 _AppliedDeduction(
@@ -370,6 +379,7 @@ class BillingProvider extends ChangeNotifier {
                   productName: item.productName,
                   location: itemLocation,
                   quantity: remainingQty,
+                  unitCostAtSale: item.unitCostAtSale,
                 ),
               );
             }
@@ -541,6 +551,8 @@ class BillingProvider extends ChangeNotifier {
             userId: userId,
             userName: userName,
             reason: reason,
+            unitCostAtSale: entry.unitCostAtSale,
+            snapshotLiveCost: entry.unitCostAtSale != null,
           );
         } else {
           await _databaseService.addStock(
@@ -551,6 +563,7 @@ class BillingProvider extends ChangeNotifier {
             userId: userId,
             userName: userName,
             reason: reason,
+            unitCostAtSale: entry.unitCostAtSale,
           );
         }
       } catch (_) {
@@ -637,7 +650,8 @@ class BillingProvider extends ChangeNotifier {
     String userName = '',
     String defaultLocation = 'Main',
   }) async {
-    final inv = getInvoiceById(id);
+    final inv =
+        await _databaseService.getInvoiceById(id) ?? getInvoiceById(id);
     if (inv == null) return false;
     
     // Check the money, not the status: a part-paid invoice that is past due
@@ -696,6 +710,7 @@ class BillingProvider extends ChangeNotifier {
             userName: userName,
             reason: 'Cancelled INV #${inv.invoiceNumber}',
             documentDate: inv.createdAt,
+            unitCostAtSale: item.unitCostAtSale,
           );
         }
         await _databaseService.setInvoiceStockDeducted(id, false);
@@ -880,6 +895,7 @@ class BillingProvider extends ChangeNotifier {
             quantity: i.quantity,
             unitPrice: i.unitPrice,
             taxRate: defaultTaxRate,
+            unitCostAtSale: i.unitCostAtSale,
           ),
         )
         .toList();
@@ -992,6 +1008,19 @@ class BillingProvider extends ChangeNotifier {
     return source.copyWith(
       id: '',
       invoiceNumber: invoiceNumber,
+      items: [
+        for (final item in source.items)
+          InvoiceItem(
+            productId: item.productId,
+            productName: item.productName,
+            quantity: item.quantity,
+            unit: item.unit,
+            unitPrice: item.unitPrice,
+            discountPercent: item.discountPercent,
+            taxRate: item.taxRate,
+            location: item.location,
+          ),
+      ],
       status: InvoiceStatus.draft,
       amountPaid: 0,
       amountDue: source.grandTotal,
@@ -1074,6 +1103,7 @@ class BillingProvider extends ChangeNotifier {
             quantity: i.quantity,
             dispatchedQuantity: i.quantity,
             unitPrice: i.unitPrice,
+            unitCostAtSale: i.unitCostAtSale,
           ),
         )
         .toList();
@@ -1109,10 +1139,13 @@ class _AppliedDeduction {
   final String location;
   final int quantity;
 
+  final double? unitCostAtSale;
+
   const _AppliedDeduction({
     required this.productId,
     required this.productName,
     required this.location,
     required this.quantity,
+    this.unitCostAtSale,
   });
 }

@@ -158,13 +158,17 @@ public final class InvoiceProjector {
             line.setTaxMinor(tax.longValue());
             line.setLineTotalMinor(net.add(tax).longValue());
 
-            // Cost at the time of sale is not recorded on the source line, so
-            // it cannot be recovered here. Left at zero rather than filled from
-            // the product's *current* cost, which would silently rewrite the
-            // margin on every historical sale each time a cost price changed.
-            // The profit-and-loss report reports COGS as unavailable while this
-            // is zero; see the open item in the service README.
-            line.setCostPriceMinor(Money.toMinor(item.get("costPrice")));
+            // Prefer the cost frozen on the line at sale. Fall back to a
+            // legacy costPrice field if one was stored, but never look up the
+            // product's current cost — that would rewrite last March's margin
+            // every time someone edited a SKU today. Absent stays zero here
+            // because this column is non-null; the Flutter reports treat a
+            // missing unitCostAtSale as unknown rather than as ₹0.
+            Object frozen = item.get("unitCostAtSale");
+            if (frozen == null) {
+                frozen = item.get("costPrice");
+            }
+            line.setCostPriceMinor(Money.toMinor(frozen));
 
             lines.add(line);
         }

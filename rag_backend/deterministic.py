@@ -376,6 +376,7 @@ def _valuation(facts: InventoryFacts) -> str:
         f"| Retail value | **{_money(s['total_inventory_value'])}** |",
         f"| Cost basis | **{_money(s['total_cost_value'])}** |",
         f"| Unrealised margin | **{_money(s['unrealized_margin'])}** |",
+        f"| Realized sales margin | **{_money(s.get('realized_margin', 0.0))}** |",
         *([f"| Dead stock at cost | **{_money(s['dead_stock_value'])}** |"]
           if facts.history_is_reliable else []),
         f"| Products | **{s['total_products']}** |",

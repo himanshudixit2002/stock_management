@@ -376,6 +376,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       return;
     }
 
+    final productsById = {
+      for (final p in context.read<ProductProvider>().analyticsProducts) p.id: p,
+    };
     final invoiceItems = validItems
         .map(
           (li) => InvoiceItem(
@@ -388,6 +391,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             costPrice: li.costPrice,
             discountPercent: double.tryParse(li.discCtrl.text) ?? 0,
             taxRate: double.tryParse(li.taxCtrl.text) ?? 0,
+            unitCostAtSale: _invoiceType == InvoiceType.sales
+                ? productsById[li.productId!]?.costPrice
+                : null,
           ),
         )
         .toList();

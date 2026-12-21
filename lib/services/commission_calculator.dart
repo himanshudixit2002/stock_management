@@ -162,10 +162,10 @@ class CommissionCalculator {
   /// Revenue or margin on one invoice, before any collected-share weighting.
   ///
   /// Revenue is net of line discounts and excludes tax — commission on the
-  /// government's money would be an odd scheme. Margin subtracts the product's
-  /// cost price; a product that no longer exists contributes its full revenue,
-  /// because guessing a cost would understate the seller's earnings on the
-  /// strength of a deleted record.
+  /// government's money would be an odd scheme. Margin subtracts the cost
+  /// frozen on the invoice line at the time of sale. A legacy line with no
+  /// snapshot is left out of the margin base rather than treated as ₹0 cost
+  /// or filled from today's product cost.
   static double baseFor({
     required InvoiceModel invoice,
     required CommissionBasis basis,
@@ -178,8 +178,9 @@ class CommissionCalculator {
       if (basis == CommissionBasis.revenue) {
         base += net;
       } else {
-        final cost = productsById[item.productId]?.costPrice ?? 0;
-        base += net - (cost * item.quantity);
+        final frozen = item.unitCostAtSale;
+        if (frozen == null) continue;
+        base += net - (frozen * item.quantity);
       }
     }
     // A whole-invoice discount is applied to every line proportionally, so a

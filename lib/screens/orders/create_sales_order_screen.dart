@@ -114,6 +114,9 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
     }
 
     final now = DateTime.now();
+    final productsById = {
+      for (final p in context.read<ProductProvider>().analyticsProducts) p.id: p,
+    };
     final soItems = validItems
         .map(
           (i) => SOItem(
@@ -121,6 +124,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
             productName: i.productName,
             quantity: i.baseQuantity,
             unitPrice: double.tryParse(i.priceController.text) ?? 0,
+            unitCostAtSale: productsById[i.productId!]?.costPrice,
           ),
         )
         .toList();
