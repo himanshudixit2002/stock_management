@@ -180,6 +180,111 @@ service cloud.firestore {
       return !('status' in company) || company.status == 'active';
     }
 
+    // Plan caps. Rules cannot count a collection, so creates consult
+    // companies/{cid}.counts when that map is present. A missing map is a
+    // legacy workspace: the create is allowed, and the next counted write
+    // initialises the counter. Missing plan means MAX (uncapped), matching
+    // PlanCatalog.defaultId — a lower default would lock the existing tenant
+    // base out of their own books.
+    function companyData(companyId) {
+      return get(/databases/$(database)/documents/companies/$(companyId)).data;
+    }
+
+    function planIdOf(company) {
+      return ('plan' in company && company.plan is map && company.plan.planId is string)
+        ? company.plan.planId
+        : 'max';
+    }
+
+    function seedPlanLimit(planId, key) {
+      return planId == 'starter'
+        ? (key == 'products' ? 250
+          : key == 'invoices' ? 100
+          : key == 'salesOrders' ? 100
+          : key == 'purchaseOrders' ? 100
+          : key == 'users' ? 3
+          : 0)
+        : planId == 'growth'
+        ? (key == 'products' ? 2000
+          : key == 'invoices' ? 1000
+          : key == 'salesOrders' ? 1000
+          : key == 'purchaseOrders' ? 1000
+          : key == 'users' ? 10
+          : 0)
+        : planId == 'pro'
+        ? (key == 'products' ? 20000 : key == 'users' ? 50 : 0)
+        : 0;
+    }
+
+    function catalogPlanLimit(planId, key) {
+      let path = /databases/$(database)/documents/plans/$(planId);
+      return exists(path)
+        ? (('limits' in get(path).data) && (key in get(path).data.limits)
+            ? get(path).data.limits[key]
+            : 0)
+        : seedPlanLimit(planId, key);
+    }
+
+    function effectivePlanLimit(company, key) {
+      let overrides = ('plan' in company && company.plan is map)
+        ? company.plan.get('limitOverrides', {})
+        : {};
+      return (overrides is map && key in overrides)
+        ? overrides[key]
+        : catalogPlanLimit(planIdOf(company), key);
+    }
+
+    function withinPlanLimit(companyId, key) {
+      let company = companyData(companyId);
+      let cap = effectivePlanLimit(company, key);
+      return !('counts' in company)
+        || !(company.counts is map)
+        || !(key in company.counts)
+        || !(company.counts[key] is number)
+        || cap <= 0
+        || company.counts[key] < cap;
+    }
+
+    // Once a counter exists, a create must bump it in the same batch. Otherwise
+    // a modified client could keep creating while the stored usage stood still.
+    function usageWillIncrease(companyId, key) {
+      let company = companyData(companyId);
+      return !('counts' in company)
+        || !(company.counts is map)
+        || !(key in company.counts)
+        || !(company.counts[key] is number)
+        || (
+          getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts[key] is number
+          && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts[key]
+             > company.counts[key]
+        );
+    }
+
+    function usageCountKeyOk(before, after, key) {
+      let had = before is map && key in before;
+      let has = after is map && key in after;
+      return (!had && !has)
+        || (has && after[key] is number && after[key] >= 0 && (
+             !had
+             || !(before[key] is number)
+             || after[key] >= before[key] - 1));
+    }
+
+    function usageCountUpdateAllowed(companyId) {
+      let before = resource.data.get('counts', {});
+      let after = request.resource.data.get('counts', {});
+      return companyActive(companyId)
+        && belongsToCompany(companyId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['counts'])
+        && after is map
+        && after.keys().hasOnly(['users', 'products', 'invoices', 'salesOrders', 'purchaseOrders'])
+        && usageCountKeyOk(before, after, 'users')
+        && usageCountKeyOk(before, after, 'products')
+        && usageCountKeyOk(before, after, 'invoices')
+        && usageCountKeyOk(before, after, 'salesOrders')
+        && usageCountKeyOk(before, after, 'purchaseOrders');
+    }
+
     function canReadCompanyDoc(companyId) {
       return isAuthenticated() && userDocExists() &&
         (belongsToCompany(companyId) || hasMembershipForCompany(companyId));
@@ -232,7 +337,7 @@ service cloud.firestore {
     // themselves a paid plan, or hand ownership to someone else.
     function companyPrivilegedFieldsUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(['status', 'statusNote', 'statusChangedAt', 'plan', 'adminUid']);
+        .hasAny(['status', 'statusNote', 'statusChangedAt', 'plan', 'adminUid', 'counts']);
     }
 
     // Creator may set/clear permanentJoinCode when their active companyId is another workspace.
@@ -617,6 +722,7 @@ service cloud.firestore {
         && (!('plan' in request.resource.data)
             || request.resource.data.plan.planId == 'max');
       allow update: if isSuperAdmin() ||
+        usageCountUpdateAllowed(companyId) ||
         (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageCompanySettings')) &&
           companyPrivilegedFieldsUnchanged()) ||
@@ -732,6 +838,8 @@ service cloud.firestore {
       match /products/{productId} {
         allow read: if belongsToCompany(companyId);
         allow create: if companyActive(companyId) &&
+          withinPlanLimit(companyId, 'products') &&
+          usageWillIncrease(companyId, 'products') &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canAddProducts')));
         allow update: if companyActive(companyId) &&
@@ -828,6 +936,8 @@ service cloud.firestore {
       match /purchaseOrders/{orderId} {
         allow read: if belongsToCompany(companyId);
         allow create: if companyActive(companyId) &&
+          withinPlanLimit(companyId, 'purchaseOrders') &&
+          usageWillIncrease(companyId, 'purchaseOrders') &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canCreatePurchaseOrders')));
         allow update: if companyActive(companyId) &&
@@ -845,6 +955,8 @@ service cloud.firestore {
       match /salesOrders/{orderId} {
         allow read: if belongsToCompany(companyId);
         allow create: if companyActive(companyId) &&
+          withinPlanLimit(companyId, 'salesOrders') &&
+          usageWillIncrease(companyId, 'salesOrders') &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canCreateSalesOrders')));
         allow update: if companyActive(companyId) &&
@@ -952,6 +1064,8 @@ service cloud.firestore {
         allow read: if belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canViewInvoices'));
         allow create: if companyActive(companyId) &&
+          withinPlanLimit(companyId, 'invoices') &&
+          usageWillIncrease(companyId, 'invoices') &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canCreateInvoices')));
         allow update: if companyActive(companyId) &&

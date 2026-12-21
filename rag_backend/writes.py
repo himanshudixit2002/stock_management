@@ -23,6 +23,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Tuple
 
+import plan_limits
 import units
 from facts import ProductFact, fact_store
 
@@ -41,6 +42,30 @@ def _client():
 
 def _company_ref(client, company_id: str):
     return client.collection("companies").document(company_id)
+
+
+def _limit_error(client, company_id: str, key: str) -> Optional[Dict[str, Any]]:
+    """Refuse a create that would cross the workspace plan cap.
+
+    Admin SDK writes skip firestore.rules, so this is the check that still
+    runs for Nova. A missing ``counts`` map is measured from the collection
+    itself rather than treated as zero.
+    """
+    try:
+        plan_limits.enforce_create(client, company_id, key)
+        return None
+    except plan_limits.PlanLimitError as exc:
+        return {"success": False, "error": exc.message}
+
+
+def _record_usage(client, company_id: str, key: str) -> None:
+    """Keep ``companies/{cid}.counts`` in step after a successful create."""
+    try:
+        company = plan_limits.read_company(client, company_id)
+        current = plan_limits.current_usage(client, company_id, company, key)
+        plan_limits.record_usage(client, company_id, key, current, company)
+    except Exception as exc:
+        print(f"[writes] usage counter update failed: {exc}")
 
 
 def _log_ledger(company_id: str, entry: Dict[str, Any]) -> None:
@@ -446,6 +471,9 @@ def create_purchase_order(
 
     client = _client()
     if client is not None and os.environ.get("OFFLINE_MODE") != "1":
+        blocked = _limit_error(client, company_id, plan_limits.PURCHASE_ORDERS)
+        if blocked:
+            return blocked
         expected = now + timedelta(days=max(1, int(product.lead_time_days or 3)))
         po_ref = _company_ref(client, company_id).collection("purchaseOrders").document(po_id)
         try:
@@ -477,6 +505,7 @@ def create_purchase_order(
             )
         except Exception as exc:
             return {"success": False, "error": f"could not save purchase order: {exc}"}
+        _record_usage(client, company_id, plan_limits.PURCHASE_ORDERS)
 
     entry = {
         "action": "create_purchase_order",
@@ -796,6 +825,10 @@ def create_product(
                 "product_id": record["barcode"],
                 "quantity": quantity, "location": location, "offline": True}
 
+    blocked = _limit_error(client, company_id, plan_limits.PRODUCTS)
+    if blocked:
+        return blocked
+
     # A new product follows the workspace's unit conversion for its category,
     # brand and sub-category, as one made in the app does. Read here rather
     # than from the fact snapshot, which does not carry settings.
@@ -862,6 +895,8 @@ def create_product(
     except Exception as exc:
         return {"success": False, "error": f"could not create the product: {exc}"}
 
+    _record_usage(client, company_id, plan_limits.PRODUCTS)
+
     _log_ledger(
         company_id,
         {
@@ -884,3 +919,61 @@ def create_product(
         "location": location,
         "category": category_name,
     }
+
+
+def _create_counted_document(
+    company_id: str,
+    key: str,
+    payload: Dict[str, Any],
+    doc_id: str = "",
+) -> Dict[str, Any]:
+    """Create one document in a plan-capped collection.
+
+    Used for invoices and sales orders so those creates cannot skip the same
+    cap that products and purchase orders already go through. Admin SDK writes
+    never see firestore.rules, so the check has to live here.
+    """
+    collection = plan_limits.COUNTED_COLLECTIONS[key]
+    client = _client()
+    if client is None or os.environ.get("OFFLINE_MODE") == "1":
+        return {
+            "success": False,
+            "error": f"cannot create {collection} without Firestore",
+        }
+
+    blocked = _limit_error(client, company_id, key)
+    if blocked:
+        return blocked
+
+    col = _company_ref(client, company_id).collection(collection)
+    ref = col.document(doc_id) if doc_id else col.document()
+    body = dict(payload or {})
+    body.setdefault("createdBy", AI_ACTOR_ID)
+    body.setdefault("createdByName", AI_ACTOR_NAME)
+    body.setdefault("createdAt", datetime.now(timezone.utc))
+    try:
+        ref.set(body)
+    except Exception as exc:
+        return {"success": False, "error": f"could not save {collection}: {exc}"}
+
+    _record_usage(client, company_id, key)
+    fact_store.bump(company_id)
+    return {"success": True, "id": ref.id, "collection": collection}
+
+
+def create_invoice(
+    company_id: str, payload: Optional[Dict[str, Any]] = None, invoice_id: str = ""
+) -> Dict[str, Any]:
+    """Create an invoice after enforcing the workspace invoice cap."""
+    return _create_counted_document(
+        company_id, plan_limits.INVOICES, payload or {}, invoice_id
+    )
+
+
+def create_sales_order(
+    company_id: str, payload: Optional[Dict[str, Any]] = None, order_id: str = ""
+) -> Dict[str, Any]:
+    """Create a sales order after enforcing the workspace sales-order cap."""
+    return _create_counted_document(
+        company_id, plan_limits.SALES_ORDERS, payload or {}, order_id
+    )

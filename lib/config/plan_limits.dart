@@ -48,10 +48,10 @@ class PlanLimitResult {
 
 /// Thrown when a write would take a workspace past its plan's cap.
 ///
-/// This is a product guardrail, not a security boundary. Firestore rules cannot
-/// count documents, so the cap is enforced here at the write path — a
-/// determined client could bypass it. Enforcing it server-side would mean a
-/// Cloud Function maintaining usage counters that the rules can `get()`.
+/// The client still checks here so the user gets this message instead of a
+/// permission-denied. The same cap is enforced by `companies/{cid}.counts` in
+/// firestore.rules and by the Admin SDK write path, so a modified client or a
+/// Nova write cannot skip it.
 class PlanLimitException implements Exception {
   const PlanLimitException({
     required this.key,
