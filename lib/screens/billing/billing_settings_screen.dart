@@ -13,7 +13,9 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
+import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
+import '../../utils/upi_payment_helper.dart';
 
 class BillingSettingsScreen extends StatefulWidget {
   const BillingSettingsScreen({super.key, this.focusId});
@@ -158,6 +160,14 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
   }
 
   Future<void> _save() async {
+    final upiId = _upiIdCtrl.text.trim();
+    if (!UpiPaymentHelper.isBlankOrValidVpa(upiId)) {
+      showErrorSnackBar(
+        context,
+        'Enter a valid UPI ID, for example shop@okaxis.',
+      );
+      return;
+    }
     setState(() => _isSaving = true);
     final current = context.read<BillingSettingsProvider>().settings;
     final updated = BillingSettings(
@@ -204,7 +214,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
           : _debitNotePrefixCtrl.text.trim(),
       nextDebitNoteNumber: int.tryParse(_nextDebitNoteNumCtrl.text) ?? 1,
       defaultNotes: _defaultNotesCtrl.text.trim(),
-      upiId: _upiIdCtrl.text.trim(),
+      upiId: upiId,
       bankName: _bankNameCtrl.text.trim(),
       bankAccountHolder: _bankAccountHolderCtrl.text.trim(),
       bankAccountNumber: _bankAccountNumberCtrl.text.trim(),
@@ -312,167 +322,77 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    Responsive.horizontalPadding(context),
-                    12,
-                    Responsive.horizontalPadding(context),
-                    24,
-                  ),
-                  children: [
-                    if (!canEdit) ...[
-                      _readOnlyNote(context),
-                      const SizedBox(height: 12),
-                    ],
-                    _section('Company Profile', AppTheme.primaryColor, [
-                      _field(
-                        _businessNameCtrl,
-                        'Business Name',
-                        Icons.business_rounded,
-                      ),
-                      _field(
-                        _businessAddressCtrl,
-                        'Address',
-                        Icons.location_on_rounded,
-                        maxLines: 2,
-                      ),
-                      // Stacked on phones: side by side, each field was about
-                      // 86 px wide and its label was cut off.
-                      ResponsiveFormRow(
-                        children: [
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: Responsive.formMaxWidth(context),
+            ),
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      Responsive.horizontalPadding(context),
+                      12,
+                      Responsive.horizontalPadding(context),
+                      24,
+                    ),
+                    children: [
+                      if (!canEdit) ...[
+                        _readOnlyNote(context),
+                        const SizedBox(height: 12),
+                      ],
+                      _section(
+                        'Company Profile',
+                        AppTheme.primaryColor,
+                        [
                           _field(
-                            _businessPhoneCtrl,
-                            'Phone',
-                            Icons.phone_rounded,
-                            keyboard: TextInputType.phone,
+                            _businessNameCtrl,
+                            'Business Name',
+                            Icons.business_rounded,
                           ),
                           _field(
-                            _businessEmailCtrl,
-                            'Email',
-                            Icons.email_rounded,
-                            keyboard: TextInputType.emailAddress,
+                            _businessAddressCtrl,
+                            'Address',
+                            Icons.location_on_rounded,
+                            maxLines: 2,
                           ),
-                        ],
-                      ),
-                      _field(_taxIdCtrl, 'Tax ID / GSTIN', Icons.badge_rounded),
-                      DropdownButtonFormField<String>(
-                        initialValue:
-                            GstHelpers.stateCodes.containsKey(_businessState)
-                            ? _businessState
-                            : '',
-                        decoration: InputDecoration(
-                          labelText: 'Business State (for CGST/SGST vs IGST)',
-                          prefixIcon: const Icon(Icons.map_rounded, size: 18),
-                          isDense: true,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: '',
-                            child: Text('Infer from GSTIN / Not set'),
-                          ),
-                          for (final entry in GstHelpers.stateCodes.entries)
-                            DropdownMenuItem(
-                              value: entry.key,
-                              child: Text('${entry.key} - ${entry.value}'),
-                            ),
-                        ],
-                        onChanged: canEdit
-                            ? (v) => setState(() => _businessState = v ?? '')
-                            : null,
-                      ),
-                    ], anchor: 'billing.business'),
-                    const SizedBox(height: 16),
-                    _section('Tax Configuration', AppTheme.warningColor, [
-                      ResponsiveFormRow(
-                        children: [
-                          _field(
-                            _taxLabelCtrl,
-                            'Tax Label (e.g. GST)',
-                            Icons.label_rounded,
+                          // Stacked on phones: side by side, each field was about
+                          // 86 px wide and its label was cut off.
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _businessPhoneCtrl,
+                                'Phone',
+                                Icons.phone_rounded,
+                                keyboard: TextInputType.phone,
+                              ),
+                              _field(
+                                _businessEmailCtrl,
+                                'Email',
+                                Icons.email_rounded,
+                                keyboard: TextInputType.emailAddress,
+                              ),
+                            ],
                           ),
                           _field(
-                            _taxRateCtrl,
-                            'Default Tax %',
-                            Icons.percent_rounded,
-                            keyboard: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
+                            _taxIdCtrl,
+                            'Tax ID / GSTIN',
+                            Icons.badge_rounded,
                           ),
-                        ],
-                      ),
-                      SwitchListTile(
-                        title: const Text(
-                          'Tax Inclusive',
-                          style: TextStyle(fontSize: 14),
-                        ),
-                        subtitle: const Text(
-                          'Prices include tax',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        value: _taxInclusive,
-                        onChanged: canEdit ? (v) => setState(() => _taxInclusive = v) : null,
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      SwitchListTile(
-                        title: const Text(
-                          'Round Off Grand Total',
-                          style: TextStyle(fontSize: 14),
-                        ),
-                        subtitle: const Text(
-                          'Round invoice totals to the nearest whole unit',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        value: _enableRoundOff,
-                        onChanged: canEdit
-                            ? (v) => setState(() => _enableRoundOff = v)
-                            : null,
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ], anchor: 'billing.tax'),
-                    const SizedBox(height: 16),
-                    _section('Invoice Numbering', AppTheme.indigoColor, [
-                      ResponsiveFormRow(
-                        children: [
-                          _field(
-                            _prefixCtrl,
-                            'Prefix (e.g. INV)',
-                            Icons.tag_rounded,
-                          ),
-                          _field(
-                            _nextNumCtrl,
-                            'Next Number',
-                            Icons.numbers_rounded,
-                            keyboard: TextInputType.number,
-                          ),
-                        ],
-                      ),
-                      ResponsiveFormRow(
-                        children: [
-                          _field(
-                            _currencyCtrl,
-                            'Currency Symbol',
-                            Icons.currency_rupee_rounded,
-                          ),
-                          DropdownButtonFormField<int>(
-                            initialValue: _paymentTermDays,
+                          DropdownButtonFormField<String>(
+                            initialValue:
+                                GstHelpers.stateCodes.containsKey(
+                                  _businessState,
+                                )
+                                ? _businessState
+                                : '',
                             decoration: InputDecoration(
-                              labelText: 'Default Terms',
+                              labelText:
+                                  'Business State (for CGST/SGST vs IGST)',
+                              prefixIcon: const Icon(
+                                Icons.map_rounded,
+                                size: 18,
+                              ),
                               isDense: true,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -482,237 +402,376 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                                 vertical: 12,
                               ),
                             ),
-                            items: [0, 15, 30, 60, 90]
-                                .map(
-                                  (d) => DropdownMenuItem(
-                                    value: d,
-                                    child: Text(
-                                      d == 0 ? 'Due on Receipt' : 'Net $d',
-                                      style: const TextStyle(fontSize: 13),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
+                            items: [
+                              const DropdownMenuItem(
+                                value: '',
+                                child: Text('Infer from GSTIN / Not set'),
+                              ),
+                              for (final entry in GstHelpers.stateCodes.entries)
+                                DropdownMenuItem(
+                                  value: entry.key,
+                                  child: Text('${entry.key} - ${entry.value}'),
+                                ),
+                            ],
                             onChanged: canEdit
-                                ? (v) => setState(() => _paymentTermDays = v ?? 0)
+                                ? (v) =>
+                                      setState(() => _businessState = v ?? '')
                                 : null,
                           ),
                         ],
+                        anchor: 'billing.business',
                       ),
-                    ], anchor: 'billing.numbering'),
-                    const SizedBox(height: 16),
-                    _section('Purchase Bill Numbering', AppTheme.warningColor, [
-                      ResponsiveFormRow(
-                        children: [
-                          _field(
-                            _purchasePrefixCtrl,
-                            'Purchase Prefix (e.g. BILL)',
-                            Icons.tag_rounded,
+                      const SizedBox(height: 16),
+                      _section(
+                        'Tax Configuration',
+                        AppTheme.warningColor,
+                        [
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _taxLabelCtrl,
+                                'Tax Label (e.g. GST)',
+                                Icons.label_rounded,
+                              ),
+                              _field(
+                                _taxRateCtrl,
+                                'Default Tax %',
+                                Icons.percent_rounded,
+                                keyboard: const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                              ),
+                            ],
+                          ),
+                          SwitchListTile(
+                            title: const Text(
+                              'Tax Inclusive',
+                              style: TextStyle(fontSize: 14),
+                            ),
+                            subtitle: const Text(
+                              'Prices include tax',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            value: _taxInclusive,
+                            onChanged: canEdit
+                                ? (v) => setState(() => _taxInclusive = v)
+                                : null,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          SwitchListTile(
+                            title: const Text(
+                              'Round Off Grand Total',
+                              style: TextStyle(fontSize: 14),
+                            ),
+                            subtitle: const Text(
+                              'Round invoice totals to the nearest whole unit',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            value: _enableRoundOff,
+                            onChanged: canEdit
+                                ? (v) => setState(() => _enableRoundOff = v)
+                                : null,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ],
+                        anchor: 'billing.tax',
+                      ),
+                      const SizedBox(height: 16),
+                      _section(
+                        'Invoice Numbering',
+                        AppTheme.indigoColor,
+                        [
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _prefixCtrl,
+                                'Prefix (e.g. INV)',
+                                Icons.tag_rounded,
+                              ),
+                              _field(
+                                _nextNumCtrl,
+                                'Next Number',
+                                Icons.numbers_rounded,
+                                keyboard: TextInputType.number,
+                              ),
+                            ],
+                          ),
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _currencyCtrl,
+                                'Currency Symbol',
+                                Icons.currency_rupee_rounded,
+                              ),
+                              DropdownButtonFormField<int>(
+                                initialValue: _paymentTermDays,
+                                decoration: InputDecoration(
+                                  labelText: 'Default Terms',
+                                  isDense: true,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 12,
+                                  ),
+                                ),
+                                items: [0, 15, 30, 60, 90]
+                                    .map(
+                                      (d) => DropdownMenuItem(
+                                        value: d,
+                                        child: Text(
+                                          d == 0 ? 'Due on Receipt' : 'Net $d',
+                                          style: const TextStyle(fontSize: 13),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: canEdit
+                                    ? (v) => setState(
+                                        () => _paymentTermDays = v ?? 0,
+                                      )
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ],
+                        anchor: 'billing.numbering',
+                      ),
+                      const SizedBox(height: 16),
+                      _section(
+                        'Purchase Bill Numbering',
+                        AppTheme.warningColor,
+                        [
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _purchasePrefixCtrl,
+                                'Purchase Prefix (e.g. BILL)',
+                                Icons.tag_rounded,
+                              ),
+                              _field(
+                                _nextPurchaseNumCtrl,
+                                'Next Purchase Number',
+                                Icons.numbers_rounded,
+                                keyboard: TextInputType.number,
+                              ),
+                            ],
+                          ),
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _challanPrefixCtrl,
+                                'Challan Prefix (e.g. DC)',
+                                Icons.local_shipping_outlined,
+                              ),
+                              _field(
+                                _nextChallanNumCtrl,
+                                'Next Challan Number',
+                                Icons.numbers_rounded,
+                                keyboard: TextInputType.number,
+                              ),
+                            ],
+                          ),
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _proformaPrefixCtrl,
+                                'Proforma Prefix (e.g. PI)',
+                                Icons.description_outlined,
+                              ),
+                              _field(
+                                _nextProformaNumCtrl,
+                                'Next Proforma Number',
+                                Icons.numbers_rounded,
+                                keyboard: TextInputType.number,
+                              ),
+                            ],
+                          ),
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _debitNotePrefixCtrl,
+                                'Debit Note Prefix (e.g. DN)',
+                                Icons.note_alt_outlined,
+                              ),
+                              _field(
+                                _nextDebitNoteNumCtrl,
+                                'Next Debit Note Number',
+                                Icons.numbers_rounded,
+                                keyboard: TextInputType.number,
+                              ),
+                            ],
                           ),
                           _field(
-                            _nextPurchaseNumCtrl,
-                            'Next Purchase Number',
-                            Icons.numbers_rounded,
-                            keyboard: TextInputType.number,
+                            _baseCurrencyCodeCtrl,
+                            'Base Currency Code (e.g. INR)',
+                            Icons.currency_exchange_rounded,
                           ),
                         ],
                       ),
-                      ResponsiveFormRow(
-                        children: [
+                      const SizedBox(height: 16),
+                      _section(
+                        'Bank, UPI & Signatory (PDF / Receipts)',
+                        AppTheme.infoColor,
+                        [
                           _field(
-                            _challanPrefixCtrl,
-                            'Challan Prefix (e.g. DC)',
-                            Icons.local_shipping_outlined,
+                            _upiIdCtrl,
+                            'UPI ID (for payment QR codes)',
+                            Icons.qr_code_rounded,
+                            helperText: 'Optional. Example: shop@okaxis',
+                          ),
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _bankNameCtrl,
+                                'Bank Name',
+                                Icons.account_balance_rounded,
+                              ),
+                              _field(
+                                _bankAccountHolderCtrl,
+                                'Account Holder',
+                                Icons.person_outline_rounded,
+                              ),
+                            ],
+                          ),
+                          ResponsiveFormRow(
+                            children: [
+                              _field(
+                                _bankAccountNumberCtrl,
+                                'Account Number',
+                                Icons.numbers_rounded,
+                              ),
+                              _field(
+                                _bankIfscCtrl,
+                                'IFSC Code',
+                                Icons.code_rounded,
+                              ),
+                            ],
                           ),
                           _field(
-                            _nextChallanNumCtrl,
-                            'Next Challan Number',
-                            Icons.numbers_rounded,
-                            keyboard: TextInputType.number,
-                          ),
-                        ],
-                      ),
-                      ResponsiveFormRow(
-                        children: [
-                          _field(
-                            _proformaPrefixCtrl,
-                            'Proforma Prefix (e.g. PI)',
-                            Icons.description_outlined,
-                          ),
-                          _field(
-                            _nextProformaNumCtrl,
-                            'Next Proforma Number',
-                            Icons.numbers_rounded,
-                            keyboard: TextInputType.number,
-                          ),
-                        ],
-                      ),
-                      ResponsiveFormRow(
-                        children: [
-                          _field(
-                            _debitNotePrefixCtrl,
-                            'Debit Note Prefix (e.g. DN)',
-                            Icons.note_alt_outlined,
-                          ),
-                          _field(
-                            _nextDebitNoteNumCtrl,
-                            'Next Debit Note Number',
-                            Icons.numbers_rounded,
-                            keyboard: TextInputType.number,
-                          ),
-                        ],
-                      ),
-                      _field(
-                        _baseCurrencyCodeCtrl,
-                        'Base Currency Code (e.g. INR)',
-                        Icons.currency_exchange_rounded,
-                      ),
-                    ]),
-                    const SizedBox(height: 16),
-                    _section('Bank, UPI & Signatory (PDF / Receipts)', AppTheme.infoColor, [
-                      _field(
-                        _upiIdCtrl,
-                        'UPI ID (for payment QR codes)',
-                        Icons.qr_code_rounded,
-                      ),
-                      ResponsiveFormRow(
-                        children: [
-                          _field(
-                            _bankNameCtrl,
-                            'Bank Name',
-                            Icons.account_balance_rounded,
-                          ),
-                          _field(
-                            _bankAccountHolderCtrl,
-                            'Account Holder',
-                            Icons.person_outline_rounded,
+                            _signatoryLabelCtrl,
+                            'Signatory Label',
+                            Icons.draw_rounded,
                           ),
                         ],
+                        anchor: 'billing.bank',
                       ),
-                      ResponsiveFormRow(
-                        children: [
-                          _field(
-                            _bankAccountNumberCtrl,
-                            'Account Number',
-                            Icons.numbers_rounded,
+                      const SizedBox(height: 16),
+                      _section('Defaults', AppTheme.infoColor, [
+                        _field(
+                          _defaultNotesCtrl,
+                          'Default Notes (auto-filled on new invoices)',
+                          Icons.sticky_note_2_rounded,
+                          maxLines: 3,
+                        ),
+                      ], anchor: 'billing.terms'),
+                      const SizedBox(height: 16),
+                      _section('Invoice Footer', AppTheme.accentColor, [
+                        _field(
+                          _footerCtrl,
+                          'Terms / Footer Text',
+                          Icons.notes_rounded,
+                          maxLines: 3,
+                        ),
+                      ]),
+                      const SizedBox(height: 16),
+                      _section('Features', AppTheme.successColor, [
+                        SwitchListTile(
+                          title: const Text(
+                            'Enable Tax',
+                            style: TextStyle(fontSize: 14),
                           ),
-                          _field(
-                            _bankIfscCtrl,
-                            'IFSC Code',
-                            Icons.code_rounded,
+                          subtitle: const Text(
+                            'Show tax fields on invoices',
+                            style: TextStyle(fontSize: 12),
                           ),
-                        ],
-                      ),
-                      _field(
-                        _signatoryLabelCtrl,
-                        'Signatory Label',
-                        Icons.draw_rounded,
-                      ),
-                    ]),
-                    const SizedBox(height: 16),
-                    _section('Defaults', AppTheme.infoColor, [
-                      _field(
-                        _defaultNotesCtrl,
-                        'Default Notes (auto-filled on new invoices)',
-                        Icons.sticky_note_2_rounded,
-                        maxLines: 3,
-                      ),
-                    ], anchor: 'billing.terms'),
-                    const SizedBox(height: 16),
-                    _section('Invoice Footer', AppTheme.accentColor, [
-                      _field(
-                        _footerCtrl,
-                        'Terms / Footer Text',
-                        Icons.notes_rounded,
-                        maxLines: 3,
-                      ),
-                    ]),
-                    const SizedBox(height: 16),
-                    _section('Features', AppTheme.successColor, [
-                      SwitchListTile(
-                        title: const Text(
-                          'Enable Tax',
-                          style: TextStyle(fontSize: 14),
+                          value: _enableTax,
+                          onChanged: canEdit
+                              ? (v) => setState(() => _enableTax = v)
+                              : null,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        subtitle: const Text(
-                          'Show tax fields on invoices',
-                          style: TextStyle(fontSize: 12),
+                        SwitchListTile(
+                          title: const Text(
+                            'Enable Discounts',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                          subtitle: const Text(
+                            'Allow discounts on invoices',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          value: _enableDiscounts,
+                          onChanged: canEdit
+                              ? (v) => setState(() => _enableDiscounts = v)
+                              : null,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        value: _enableTax,
-                        onChanged: canEdit ? (v) => setState(() => _enableTax = v) : null,
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      SwitchListTile(
-                        title: const Text(
-                          'Enable Discounts',
-                          style: TextStyle(fontSize: 14),
+                        SwitchListTile(
+                          title: const Text(
+                            'Payment Tracking',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                          subtitle: const Text(
+                            'Track payments against invoices',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          value: _enablePaymentTracking,
+                          onChanged: canEdit
+                              ? (v) =>
+                                    setState(() => _enablePaymentTracking = v)
+                              : null,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        subtitle: const Text(
-                          'Allow discounts on invoices',
-                          style: TextStyle(fontSize: 12),
+                        SwitchListTile(
+                          title: const Text(
+                            'Auto sales order for standalone invoices',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                          subtitle: const Text(
+                            'When saving a non-draft sales invoice without a linked order, create a dispatched order for traceability',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          value: _autoCreateSoForStandaloneSales,
+                          onChanged: canEdit
+                              ? (v) => setState(
+                                  () => _autoCreateSoForStandaloneSales = v,
+                                )
+                              : null,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        value: _enableDiscounts,
-                        onChanged: canEdit ? (v) => setState(() => _enableDiscounts = v) : null,
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      SwitchListTile(
-                        title: const Text(
-                          'Payment Tracking',
-                          style: TextStyle(fontSize: 14),
+                        SwitchListTile(
+                          title: const Text(
+                            'Auto purchase order for standalone bills',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                          subtitle: const Text(
+                            'When saving a non-draft purchase bill without a linked order, create a received order for traceability',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          value: _autoCreatePoForStandaloneBills,
+                          onChanged: canEdit
+                              ? (v) => setState(
+                                  () => _autoCreatePoForStandaloneBills = v,
+                                )
+                              : null,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        subtitle: const Text(
-                          'Track payments against invoices',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        value: _enablePaymentTracking,
-                        onChanged: canEdit
-                            ? (v) => setState(() => _enablePaymentTracking = v)
-                            : null,
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      SwitchListTile(
-                        title: const Text(
-                          'Auto sales order for standalone invoices',
-                          style: TextStyle(fontSize: 14),
-                        ),
-                        subtitle: const Text(
-                          'When saving a non-draft sales invoice without a linked order, create a dispatched order for traceability',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        value: _autoCreateSoForStandaloneSales,
-                        onChanged: canEdit
-                            ? (v) => setState(() => _autoCreateSoForStandaloneSales = v)
-                            : null,
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      SwitchListTile(
-                        title: const Text(
-                          'Auto purchase order for standalone bills',
-                          style: TextStyle(fontSize: 14),
-                        ),
-                        subtitle: const Text(
-                          'When saving a non-draft purchase bill without a linked order, create a received order for traceability',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        value: _autoCreatePoForStandaloneBills,
-                        onChanged: canEdit
-                            ? (v) => setState(() => _autoCreatePoForStandaloneBills = v)
-                            : null,
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ]),
-                  ],
+                      ]),
+                    ],
+                  ),
                 ),
-              ),
-              if (canEdit) _buildBottomBar(),
-            ],
+                if (canEdit) _buildBottomBar(),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -821,6 +880,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     IconData icon, {
     TextInputType? keyboard,
     int maxLines = 1,
+    String? helperText,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -829,6 +889,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
         readOnly: !_canEdit(context),
         decoration: InputDecoration(
           labelText: label,
+          helperText: helperText,
           prefixIcon: Icon(icon, size: 18),
           isDense: true,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),

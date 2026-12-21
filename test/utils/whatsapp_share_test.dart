@@ -209,6 +209,8 @@ void main() {
       expect(english, contains('INV-0001'));
       expect(english, contains('Asha'));
       expect(english, contains('pending balance'));
+      expect(english, contains('upi://pay?'));
+      expect(english, contains('demo@upi'));
       _expectFooterAfterBlankLine(english, WhatsAppShareLanguage.english);
 
       final hinglish = WhatsAppShare.buildOverdueReminderMessage(
@@ -228,6 +230,8 @@ void main() {
       );
       expect(customer, contains('1 overdue'));
       expect(customer, contains('demo@upi'));
+      expect(customer, contains('upi://pay?'));
+      expect(customer, contains('Pay ₹500.00 via UPI:'));
       _expectFooterAfterBlankLine(customer, WhatsAppShareLanguage.english);
     });
 

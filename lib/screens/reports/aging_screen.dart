@@ -38,10 +38,7 @@ class AgingScreen extends StatelessWidget {
         ),
         body: const SafeArea(
           child: TabBarView(
-            children: [
-              _AgingTab(sales: true),
-              _AgingTab(sales: false),
-            ],
+            children: [_AgingTab(sales: true), _AgingTab(sales: false)],
           ),
         ),
       ),
@@ -58,11 +55,7 @@ class _AgingTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final invoices = context.watch<BillingProvider>().invoices;
     const service = AgingService();
-    final rows = service.build(
-      invoices,
-      sales: sales,
-      asOf: DateTime.now(),
-    );
+    final rows = service.build(invoices, sales: sales, asOf: DateTime.now());
 
     if (rows.isEmpty) {
       return EmptyStateWidget(
@@ -184,38 +177,67 @@ class _PartyTile extends StatelessWidget {
                   : null,
             ),
           ),
-          children: row.invoices.map((inv) {
-            final days = DateTime.now().difference(inv.dueDate).inDays;
-            return ListTile(
-              dense: true,
-              title: Text(inv.invoiceNumber),
-              subtitle: Text(
-                days > 0
-                    ? 'Due ${AppDates.day.format(inv.dueDate)} • $days day(s) overdue'
-                    : 'Due ${AppDates.day.format(inv.dueDate)}',
-                style: Theme.of(context).textTheme.bodySmall,
+          children: [
+            if (sales && row.total > 0)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.chat_rounded, size: 18),
+                title: const Text('WhatsApp Reminder'),
+                subtitle: const Text(
+                  'Send a payment reminder for this customer',
+                ),
+                onTap: () {
+                  final overdueCount = row.invoices
+                      .where(
+                        (inv) =>
+                            DateTime.now().difference(inv.dueDate).inDays > 0,
+                      )
+                      .length;
+                  final phone = row.invoices
+                      .map((inv) => inv.customerPhone.trim())
+                      .firstWhere((p) => p.isNotEmpty, orElse: () => '');
+                  shareCustomerReminderOnWhatsApp(
+                    context,
+                    phone: phone,
+                    customerName: row.partyName,
+                    totalDue: row.total,
+                    overdueCount: overdueCount,
+                  );
+                },
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    Money.of(context, inv.amountDue),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: days > 90 ? AppTheme.dangerColor : null,
+            ...row.invoices.map((inv) {
+              final days = DateTime.now().difference(inv.dueDate).inDays;
+              return ListTile(
+                dense: true,
+                title: Text(inv.invoiceNumber),
+                subtitle: Text(
+                  days > 0
+                      ? 'Due ${AppDates.day.format(inv.dueDate)} • $days day(s) overdue'
+                      : 'Due ${AppDates.day.format(inv.dueDate)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      Money.of(context, inv.amountDue),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: days > 90 ? AppTheme.dangerColor : null,
+                      ),
                     ),
-                  ),
-                  if (sales)
-                    IconButton(
-                      tooltip: 'Share on WhatsApp',
-                      icon: const Icon(Icons.chat_rounded, size: 18),
-                      onPressed: () =>
-                          sharePaymentNudgeOnWhatsApp(context, inv),
-                    ),
-                ],
-              ),
-            );
-          }).toList(),
+                    if (sales)
+                      IconButton(
+                        tooltip: 'WhatsApp Reminder',
+                        icon: const Icon(Icons.chat_rounded, size: 18),
+                        onPressed: () =>
+                            sharePaymentNudgeOnWhatsApp(context, inv),
+                      ),
+                  ],
+                ),
+              );
+            }),
+          ],
         ),
       ),
     );

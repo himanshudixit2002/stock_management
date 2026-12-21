@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
-import '../utils/gst_helpers.dart';
+import '../utils/upi_payment_helper.dart';
 import 'thermal_receipt_text.dart';
 
 /// Pure ESC/POS byte encoder for 58mm (2-inch, 32-char) and 80mm (3-inch, 48-char)
@@ -47,17 +47,11 @@ class EscPosReceiptService {
     }
 
     // Native ESC/POS QR code for UPI payment when applicable.
-    if (bs.upiId.trim().isNotEmpty &&
-        invoice.outstanding > 0 &&
-        !invoice.isVendorSide &&
-        !invoice.isCreditNote &&
-        !invoice.isNonTaxDocument) {
-      final upi = GstHelpers.buildUpiPaymentUri(
-        upiId: bs.upiId,
-        payeeName: bs.businessName,
-        amount: invoice.outstanding,
-        transactionNote: invoice.invoiceNumber,
-      );
+    final upi = UpiPaymentHelper.payloadForInvoice(
+      invoice: invoice,
+      settings: bs,
+    );
+    if (upi.isNotEmpty) {
       text('-' * w);
       align(1);
       text('Scan to Pay via UPI');
