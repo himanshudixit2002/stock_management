@@ -976,6 +976,102 @@ await check('billing sequences cannot be deleted', async () => {
   return assertFails(deleteDoc(doc(as('ownerA'),'companies/companyA/billingSequences/default')));
 });
 
+console.log('\n--- PLAN LIMITS ---');
+async function seedPlanCompany(fields) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'companies/companyA'),{
+      companyName:'A', adminUid:'ownerA', permanentJoinCode:'ABC123', ...fields,
+    });
+  });
+}
+
+await check('legacy company without counts can still create a product', () =>
+  assertSucceeds(setDoc(doc(as('ownerA'),'companies/companyA/products/pLegacy'),{name:'Legacy',quantity:1})));
+await check('legacy company without counts can still create an invoice', () =>
+  assertSucceeds(setDoc(doc(as('ownerA'),'companies/companyA/invoices/iLegacy'),{invoiceNumber:'INV-L'})));
+await check('legacy company without counts can still create a sales order', () =>
+  assertSucceeds(setDoc(doc(as('ownerA'),'companies/companyA/salesOrders/soLegacy'),{customerName:'Acme'})));
+await check('legacy company without counts can still create a purchase order', () =>
+  assertSucceeds(setDoc(doc(as('ownerA'),'companies/companyA/purchaseOrders/poLegacy'),{vendorName:'Acme'})));
+
+await check('starter at the product cap cannot create another product', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:250}});
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/products/pCap'),{name:'Over',quantity:1}));
+});
+await check('starter under the product cap can create a product', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:249}});
+  const db = as('ownerA');
+  const batch = writeBatch(db);
+  batch.set(doc(db,'companies/companyA/products/pOk2'),{name:'Ok',quantity:1});
+  batch.update(doc(db,'companies/companyA'),{counts:{products:250}});
+  return assertSucceeds(batch.commit());
+});
+await check('a counted create that does not bump the counter is denied', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:10}});
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/products/pSkip'),{name:'Skip',quantity:1}));
+});
+await check('starter at the invoice cap cannot create another invoice', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{invoices:100}});
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/invoices/iCap'),{invoiceNumber:'INV-X'}));
+});
+await check('starter at the sales order cap cannot create another sales order', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{salesOrders:100}});
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/salesOrders/soCap'),{customerName:'Acme'}));
+});
+await check('starter at the purchase order cap cannot create another purchase order', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{purchaseOrders:100}});
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/purchaseOrders/poCap'),{vendorName:'Acme'}));
+});
+await check('a missing plan stays uncapped even with a high counter', async () => {
+  await seedPlanCompany({counts:{products:9999}});
+  const db = as('ownerA');
+  const batch = writeBatch(db);
+  batch.set(doc(db,'companies/companyA/products/pMax'),{name:'Max',quantity:1});
+  batch.update(doc(db,'companies/companyA'),{counts:{products:10000}});
+  return assertSucceeds(batch.commit());
+});
+await check('a per-company override is what the create is measured against', async () => {
+  await seedPlanCompany({
+    plan:{planId:'starter',status:'active',limitOverrides:{products:400}},
+    counts:{products:250},
+  });
+  const db = as('ownerA');
+  const batch = writeBatch(db);
+  batch.set(doc(db,'companies/companyA/products/pHeadroom'),{name:'Room',quantity:1});
+  batch.update(doc(db,'companies/companyA'),{counts:{products:251}});
+  return assertSucceeds(batch.commit());
+});
+await check('a published catalog cap is enforced when the plan doc exists', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(),'plans/starter'),{label:'Starter',limits:{products:2}});
+  });
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:2}});
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/products/pCat'),{name:'Cat',quantity:1}));
+});
+await check('a member may initialise a missing product counter', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}});
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA'),{counts:{products:1}}));
+});
+await check('a member may increment a usage counter by one', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:10}});
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA'),{counts:{products:11}}));
+});
+await check('a company admin cannot reset a usage counter to zero', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:10}});
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA'),{counts:{products:0}}));
+});
+await check('a company admin cannot drop the counts map to bypass a cap', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:250}});
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA'),{counts:{}}));
+});
+await check('a company admin still cannot change plan while touching counts', async () => {
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:10}});
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA'),{
+    plan:{planId:'max',status:'active'}, counts:{products:11},
+  }));
+});
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail===0?0:1);

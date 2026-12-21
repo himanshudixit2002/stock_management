@@ -74,15 +74,19 @@ class DatabaseService {
 
   /// Refuses a create that would take the workspace past its plan's cap.
   ///
-  /// A product guardrail, not a security boundary: Firestore rules cannot count
-  /// documents, so this is enforced client-side at the write path. Enforcing it
-  /// server-side would need a Cloud Function maintaining usage counters the
-  /// rules can `get()`.
+  /// This is the message the user sees. firestore.rules enforces the same cap
+  /// from `companies/{cid}.counts` when that map is present, and the backend
+  /// write path enforces it for Nova. A missing `counts` map is a legacy
+  /// workspace: the create initialises it from the live collection count.
   ///
   /// Skips the count query entirely when the tier caps nothing, so the common
   /// case — every existing workspace, which reads as the uncapped fallback
   /// tier — costs nothing.
-  Future<void> _enforcePlanLimit(String key, String collection) async {
+  Future<void> _enforcePlanLimit(
+    String key,
+    String collection, {
+    int adding = 1,
+  }) async {
     if (_plan.limitFor(key) == null) return;
     final snap = await _firestore
         .collection('companies')
@@ -90,7 +94,90 @@ class DatabaseService {
         .collection(collection)
         .count()
         .get();
-    PlanLimits.enforce(_plan, key, snap.count ?? 0);
+    PlanLimits.enforce(_plan, key, (snap.count ?? 0) + adding - 1);
+  }
+
+  int? _storedUsageCount(Map<String, dynamic>? company, String key) {
+    final counts = company?['counts'];
+    if (counts is! Map) return null;
+    final value = counts[key];
+    return value is num ? value.toInt() : null;
+  }
+
+  /// Records usage on the company doc so the security rules can read it.
+  ///
+  /// A missing `counts` map is initialised from the live collection count
+  /// rather than from zero, which would under-count every workspace created
+  /// before counters existed. Failure here does not roll back the create: the
+  /// client still measures with a collection count, and the backend does too.
+  Future<void> _syncUsageCount(
+    String key,
+    String collection, {
+    int delta = 1,
+  }) async {
+    try {
+      final raw = (await _companyDoc.get()).data();
+      final company = raw is Map<String, dynamic>
+          ? raw
+          : (raw is Map ? Map<String, dynamic>.from(raw) : null);
+      final stored = _storedUsageCount(company, key);
+      if (stored == null) {
+        final snap = await _firestore
+            .collection('companies')
+            .doc(_companyId)
+            .collection(collection)
+            .count()
+            .get();
+        await _companyDoc.set({
+          'counts': {key: snap.count ?? 0},
+        }, SetOptions(merge: true));
+        return;
+      }
+      final next = stored + delta;
+      await _companyDoc.update({'counts.$key': next < 0 ? 0 : next});
+    } catch (_) {
+      // Best-effort: the document write already succeeded.
+    }
+  }
+
+  Future<Map<String, dynamic>?> _companyUsageData() async {
+    final raw = (await _companyDoc.get()).data();
+    if (raw is Map<String, dynamic>) return raw;
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return null;
+  }
+
+  /// Next counter value to write with a create of [delta] documents.
+  ///
+  /// A missing counter is initialised from the live collection count so a
+  /// legacy workspace is not recorded as having only the documents created
+  /// after counters landed.
+  Future<int> _nextUsageCount(
+    String key,
+    String collection, {
+    int delta = 1,
+  }) async {
+    final stored = _storedUsageCount(await _companyUsageData(), key);
+    if (stored != null) return stored + delta;
+    final snap = await _firestore
+        .collection('companies')
+        .doc(_companyId)
+        .collection(collection)
+        .count()
+        .get();
+    return (snap.count ?? 0) + delta;
+  }
+
+  void _writeUsageOnBatch(WriteBatch batch, String key, int next) {
+    batch.set(_companyDoc, {
+      'counts': {key: next < 0 ? 0 : next},
+    }, SetOptions(merge: true));
+  }
+
+  void _writeUsageOnTxn(Transaction txn, String key, int next) {
+    txn.set(_companyDoc, {
+      'counts': {key: next < 0 ? 0 : next},
+    }, SetOptions(merge: true));
   }
 
   void _ensureCompanyId() {
@@ -413,7 +500,12 @@ class DatabaseService {
 
   Future<String> addProduct(ProductModel product) async {
     await _enforcePlanLimit(PlanLimitKeys.products, 'products');
-    final docRef = await _products.add(product.toMap());
+    final next = await _nextUsageCount(PlanLimitKeys.products, 'products');
+    final docRef = _products.doc();
+    final batch = _firestore.batch();
+    batch.set(docRef, product.toMap());
+    _writeUsageOnBatch(batch, PlanLimitKeys.products, next);
+    await batch.commit();
     return docRef.id;
   }
 
@@ -525,6 +617,7 @@ class DatabaseService {
 
     batch.delete(_products.doc(productId));
     await batch.commit();
+    await _syncUsageCount(PlanLimitKeys.products, 'products', delta: -1);
   }
 
   /// Commits a chunk of a bulk write, converting any failure into a
@@ -546,23 +639,38 @@ class DatabaseService {
 
   Future<int> bulkAddProducts(List<ProductModel> products) async {
     _ensureCompanyId();
+    if (products.isEmpty) return 0;
+    await _enforcePlanLimit(
+      PlanLimitKeys.products,
+      'products',
+      adding: products.length,
+    );
     var batch = _firestore.batch();
     int count = 0;
     int committed = 0;
+    var nextCount = await _nextUsageCount(
+      PlanLimitKeys.products,
+      'products',
+      delta: 0,
+    );
 
     for (var product in products) {
       final docRef = _products.doc();
       batch.set(docRef, product.toMap());
       count++;
 
-      if (count % kFirestoreBatchLimit == 0) {
+      if (count % (kFirestoreBatchLimit - 1) == 0) {
+        nextCount += count - committed;
+        _writeUsageOnBatch(batch, PlanLimitKeys.products, nextCount);
         await _commitBulkBatch(batch, committed, products.length);
         committed = count;
         batch = _firestore.batch();
       }
     }
 
-    if (count % kFirestoreBatchLimit != 0) {
+    if (count % (kFirestoreBatchLimit - 1) != 0) {
+      nextCount += count - committed;
+      _writeUsageOnBatch(batch, PlanLimitKeys.products, nextCount);
       await _commitBulkBatch(batch, committed, products.length);
       committed = count;
     }
@@ -2894,7 +3002,15 @@ class DatabaseService {
 
   Future<String> addPurchaseOrder(PurchaseOrderModel po) async {
     await _enforcePlanLimit(PlanLimitKeys.purchaseOrders, 'purchaseOrders');
-    final ref = await _purchaseOrders.add(po.toMap());
+    final next = await _nextUsageCount(
+      PlanLimitKeys.purchaseOrders,
+      'purchaseOrders',
+    );
+    final ref = _purchaseOrders.doc();
+    final batch = _firestore.batch();
+    batch.set(ref, po.toMap());
+    _writeUsageOnBatch(batch, PlanLimitKeys.purchaseOrders, next);
+    await batch.commit();
     return ref.id;
   }
 
@@ -2904,6 +3020,11 @@ class DatabaseService {
 
   Future<void> deletePurchaseOrder(String id) async {
     await _purchaseOrders.doc(id).delete();
+    await _syncUsageCount(
+      PlanLimitKeys.purchaseOrders,
+      'purchaseOrders',
+      delta: -1,
+    );
   }
 
   Future<void> setPurchaseOrderInvoiceId(
@@ -3157,7 +3278,15 @@ class DatabaseService {
   Future<String> addSalesOrder(SalesOrderModel so) async {
     await _enforcePlanLimit(PlanLimitKeys.salesOrders, 'salesOrders');
     final snapshotted = await _salesOrderForWrite(so, isCreate: true);
-    final ref = await _salesOrders.add(snapshotted.toMap());
+    final next = await _nextUsageCount(
+      PlanLimitKeys.salesOrders,
+      'salesOrders',
+    );
+    final ref = _salesOrders.doc();
+    final batch = _firestore.batch();
+    batch.set(ref, snapshotted.toMap());
+    _writeUsageOnBatch(batch, PlanLimitKeys.salesOrders, next);
+    await batch.commit();
     return ref.id;
   }
 
@@ -3168,6 +3297,7 @@ class DatabaseService {
 
   Future<void> deleteSalesOrder(String id) async {
     await _salesOrders.doc(id).delete();
+    await _syncUsageCount(PlanLimitKeys.salesOrders, 'salesOrders', delta: -1);
   }
 
   Future<void> setSalesOrderInvoiceId(String orderId, String invoiceId) async {
@@ -3558,11 +3688,13 @@ class DatabaseService {
   Future<String> addInvoice(InvoiceModel invoice) async {
     await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
     final snapshotted = await _invoiceForWrite(invoice, isCreate: true);
+    final next = await _nextUsageCount(PlanLimitKeys.invoices, 'invoices');
     final ref = _invoices.doc();
     final id = ref.id;
     
     await _firestore.runTransaction((txn) async {
       txn.set(ref, snapshotted.toMap());
+      _writeUsageOnTxn(txn, PlanLimitKeys.invoices, next);
       
       if (invoice.linkedSalesOrderId.isNotEmpty) {
         txn.update(_salesOrders.doc(invoice.linkedSalesOrderId), {'invoiceId': id});
@@ -3654,6 +3786,11 @@ class DatabaseService {
     required PurchaseOrderModel orderWithoutDocId,
   }) async {
     _ensureCompanyId();
+    await _enforcePlanLimit(PlanLimitKeys.purchaseOrders, 'purchaseOrders');
+    final next = await _nextUsageCount(
+      PlanLimitKeys.purchaseOrders,
+      'purchaseOrders',
+    );
     final batch = _firestore.batch();
     final poRef = _purchaseOrders.doc();
     final now = DateTime.now();
@@ -3667,6 +3804,7 @@ class DatabaseService {
       'linkedPurchaseOrderId': poRef.id,
       'updatedAt': Timestamp.fromDate(now),
     });
+    _writeUsageOnBatch(batch, PlanLimitKeys.purchaseOrders, next);
     await batch.commit();
     return poRef.id;
   }
@@ -3709,6 +3847,7 @@ class DatabaseService {
 
   Future<void> deleteInvoice(String id) async {
     await _invoices.doc(id).delete();
+    await _syncUsageCount(PlanLimitKeys.invoices, 'invoices', delta: -1);
   }
 
   DocumentReference<Map<String, dynamic>> get _billingSequencesDoc {
@@ -3842,6 +3981,12 @@ class DatabaseService {
       throw ArgumentError('Credit note amount must be greater than zero.');
     }
 
+      await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
+    final nextInvoiceCount = await _nextUsageCount(
+      PlanLimitKeys.invoices,
+      'invoices',
+    );
+
     final noteRef = _invoices.doc();
     await _firestore.runTransaction((txn) async {
       final sourceRef = _invoices.doc(sourceInvoiceId);
@@ -3904,6 +4049,7 @@ class DatabaseService {
         'linkedCreditNoteId': noteRef.id,
         'updatedAt': Timestamp.now(),
       });
+      _writeUsageOnTxn(txn, PlanLimitKeys.invoices, nextInvoiceCount);
     });
     return noteRef.id;
   }
@@ -4649,6 +4795,10 @@ class DatabaseService {
       throw Exception('Only an approved requisition can become an order.');
     }
     await _enforcePlanLimit(PlanLimitKeys.purchaseOrders, 'purchaseOrders');
+    final nextPoCount = await _nextUsageCount(
+      PlanLimitKeys.purchaseOrders,
+      'purchaseOrders',
+    );
 
     final now = DateTime.now();
     final poRef = _purchaseOrders.doc();
@@ -4692,6 +4842,7 @@ class DatabaseService {
       }
 
       txn.set(poRef, order.toMap());
+      _writeUsageOnTxn(txn, PlanLimitKeys.purchaseOrders, nextPoCount);
       txn.update(reqRef, {
         'status': RequisitionModel.statusToString(RequisitionStatus.converted),
         'purchaseOrderId': poRef.id,
@@ -4720,7 +4871,6 @@ class DatabaseService {
         ).toMap(),
       );
     });
-
     return poRef.id;
   }
 
@@ -4777,6 +4927,10 @@ class DatabaseService {
   }) async {
     if (!schedule.isDue()) return null;
     await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
+    final nextInvoiceCount = await _nextUsageCount(
+      PlanLimitKeys.invoices,
+      'invoices',
+    );
 
     final now = DateTime.now();
     final invoiceRef = _invoices.doc();
@@ -4806,6 +4960,7 @@ class DatabaseService {
         items: snapshotted.items,
       );
       txn.set(invoiceRef, invoice.toMap());
+      _writeUsageOnTxn(txn, PlanLimitKeys.invoices, nextInvoiceCount);
 
       final nextRun = current.advanceFrom(issueDate);
       final generated = [...current.generatedInvoiceIds, invoiceRef.id];
@@ -5177,6 +5332,11 @@ class DatabaseService {
     if (quotation.lines.isEmpty) {
       throw Exception('This quotation has no lines to convert.');
     }
+    await _enforcePlanLimit(PlanLimitKeys.salesOrders, 'salesOrders');
+    final nextSoCount = await _nextUsageCount(
+      PlanLimitKeys.salesOrders,
+      'salesOrders',
+    );
     final now = DateTime.now();
     final orderRef = _salesOrders.doc();
 
@@ -5238,6 +5398,7 @@ class DatabaseService {
       );
 
       txn.set(orderRef, order.toMap());
+      _writeUsageOnTxn(txn, PlanLimitKeys.salesOrders, nextSoCount);
       txn.update(quoteRef, {
         'status': QuotationModel.statusToString(QuotationStatus.converted),
         'convertedSalesOrderId': orderRef.id,
@@ -5266,7 +5427,6 @@ class DatabaseService {
         ).toMap(),
       );
     });
-
     return orderRef.id;
   }
 
