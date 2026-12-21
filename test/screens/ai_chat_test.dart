@@ -17,21 +17,24 @@ import 'package:stock_management/services/rag_api_service.dart';
 Widget _host({
   AskStream? askStream,
   Brightness brightness = Brightness.light,
-}) =>
-    MaterialApp(
-      theme: brightness == Brightness.dark
-          ? AppTheme.darkTheme
-          : AppTheme.lightTheme,
-      home: AiChatScreen(
-        askStream: askStream,
-        contextBuilder: (_) async => 'INVENTORY STATS: Total Products: 3',
-      ),
-    );
+}) => MaterialApp(
+  theme: brightness == Brightness.dark
+      ? AppTheme.darkTheme
+      : AppTheme.lightTheme,
+  home: AiChatScreen(
+    askStream: askStream,
+    contextBuilder: (_) async => 'INVENTORY STATS: Total Products: 3',
+  ),
+);
 
 /// Emits [events] with a real gap between them, so a test can observe the
 /// transcript mid-stream.
 AskStream _streamOf(List<Map<String, dynamic>> events) {
-  return (question, {String context = '', List<Map<String, String>> history = const []}) async* {
+  return (
+    question, {
+    String context = '',
+    List<Map<String, String>> history = const [],
+  }) async* {
     for (final e in events) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
       yield e;
@@ -40,9 +43,9 @@ AskStream _streamOf(List<Map<String, dynamic>> events) {
 }
 
 Map<String, dynamic> _done(String answer) => {
-      'type': 'done',
-      'response': RagResponse(answer, null, responseKind: 'prose'),
-    };
+  'type': 'done',
+  'response': RagResponse(answer, null, responseKind: 'prose'),
+};
 
 /// Repeated `pump()` rather than `pumpAndSettle()`: the entrance animations and
 /// the streaming cursor leave periodic timers that `pumpAndSettle` never
@@ -56,11 +59,7 @@ Future<void> _settle(WidgetTester tester) async {
 ///
 /// Each step is small so a test can stop part-way and observe a half-streamed
 /// answer; [steps] controls how far it runs.
-Future<void> _ask(
-  WidgetTester tester,
-  String question, {
-  int steps = 8,
-}) async {
+Future<void> _ask(WidgetTester tester, String question, {int steps = 8}) async {
   await tester.enterText(find.byType(TextField), question);
   await tester.pump();
   await tester.tap(find.byTooltip('Send'));
@@ -110,13 +109,15 @@ void main() {
     testWidgets('renders deltas as they arrive, then the final answer', (
       tester,
     ) async {
-      await tester.pumpWidget(_host(
-        askStream: _streamOf([
-          {'type': 'delta', 'content': 'You should '},
-          {'type': 'delta', 'content': 'reorder 3 items.'},
-          _done('You should reorder 3 items.'),
-        ]),
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream: _streamOf([
+            {'type': 'delta', 'content': 'You should '},
+            {'type': 'delta', 'content': 'reorder 3 items.'},
+            _done('You should reorder 3 items.'),
+          ]),
+        ),
+      );
       await _settle(tester);
 
       // Part-way: the first delta is on screen before the answer is finished.
@@ -139,10 +140,16 @@ void main() {
       final controller = StreamController<Map<String, dynamic>>();
       addTearDown(controller.close);
 
-      await tester.pumpWidget(_host(
-        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) =>
-            controller.stream,
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream:
+              (
+                q, {
+                String context = '',
+                List<Map<String, String>> history = const [],
+              }) => controller.stream,
+        ),
+      );
       await _settle(tester);
 
       await _ask(tester, 'stock?', steps: 2);
@@ -168,13 +175,15 @@ void main() {
       tester,
     ) async {
       // The server emits this when it falls back from streaming to a plain POST.
-      await tester.pumpWidget(_host(
-        askStream: _streamOf([
-          {'type': 'delta', 'content': 'Half an answ'},
-          {'type': 'reset'},
-          _done('The whole answer.'),
-        ]),
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream: _streamOf([
+            {'type': 'delta', 'content': 'Half an answ'},
+            {'type': 'reset'},
+            _done('The whole answer.'),
+          ]),
+        ),
+      );
       await _settle(tester);
 
       await _ask(tester, 'q');
@@ -194,10 +203,16 @@ void main() {
       final controller = StreamController<Map<String, dynamic>>();
       addTearDown(controller.close);
 
-      await tester.pumpWidget(_host(
-        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) =>
-            controller.stream,
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream:
+              (
+                q, {
+                String context = '',
+                List<Map<String, String>> history = const [],
+              }) => controller.stream,
+        ),
+      );
       await _settle(tester);
 
       await _ask(tester, 'summary', steps: 2);
@@ -210,10 +225,16 @@ void main() {
       final controller = StreamController<Map<String, dynamic>>();
       addTearDown(controller.close);
 
-      await tester.pumpWidget(_host(
-        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) =>
-            controller.stream,
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream:
+              (
+                q, {
+                String context = '',
+                List<Map<String, String>> history = const [],
+              }) => controller.stream,
+        ),
+      );
       await _settle(tester);
 
       await _ask(tester, 'q', steps: 2);
@@ -233,16 +254,25 @@ void main() {
     ) async {
       // Previously a network failure was appended as ordinary assistant prose:
       // indistinguishable from a real answer and impossible to retry.
-      await tester.pumpWidget(_host(
-        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) =>
-            Stream<Map<String, dynamic>>.error(Exception('offline')),
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream:
+              (
+                q, {
+                String context = '',
+                List<Map<String, String>> history = const [],
+              }) => Stream<Map<String, dynamic>>.error(Exception('offline')),
+        ),
+      );
       await _settle(tester);
 
       await _ask(tester, 'anything');
       await tester.pump();
 
-      expect(find.textContaining("Couldn't reach the assistant"), findsOneWidget);
+      expect(
+        find.textContaining("Couldn't reach the assistant"),
+        findsOneWidget,
+      );
       expect(find.text('Try again'), findsOneWidget);
     });
   });
@@ -267,10 +297,16 @@ void main() {
       final controller = StreamController<Map<String, dynamic>>();
       addTearDown(controller.close);
 
-      await tester.pumpWidget(_host(
-        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) =>
-            controller.stream,
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream:
+              (
+                q, {
+                String context = '',
+                List<Map<String, String>> history = const [],
+              }) => controller.stream,
+        ),
+      );
       await _settle(tester);
 
       await tester.enterText(find.byType(TextField), 'long question');
@@ -314,10 +350,16 @@ void main() {
           return null;
         },
       );
-      addTearDown(() => tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null));
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
 
-      await tester.pumpWidget(_host(askStream: _streamOf([_done('42 units.')])));
+      await tester.pumpWidget(
+        _host(askStream: _streamOf([_done('42 units.')])),
+      );
       await _settle(tester);
 
       await _ask(tester, 'how many?');
@@ -336,43 +378,45 @@ void main() {
 
   group('bulk changes', () {
     Map<String, dynamic> bulkAction({int count = 2}) => {
-          'tool': '__bulk__',
-          'inner_tool': 'update_stock',
-          'selector': 'low_stock',
-          'selector_label': 'low-stock products',
-          'mode': 'fixed',
-          'args': {'qty_change': 10},
-          'count': count,
-          'targets': [
-            for (var i = 0; i < count; i++)
-              {
-                'id': 'p$i',
-                'barcode': 'BC$i',
-                'name': 'Low product $i',
-                'stock': 5,
-                'change': 10,
-              },
-          ],
-        };
+      'tool': '__bulk__',
+      'inner_tool': 'update_stock',
+      'selector': 'low_stock',
+      'selector_label': 'low-stock products',
+      'mode': 'fixed',
+      'args': {'qty_change': 10},
+      'count': count,
+      'targets': [
+        for (var i = 0; i < count; i++)
+          {
+            'id': 'p$i',
+            'barcode': 'BC$i',
+            'name': 'Low product $i',
+            'stock': 5,
+            'change': 10,
+          },
+      ],
+    };
 
     testWidgets('a bulk preview names every product and what happens to it', (
       tester,
     ) async {
       // The bug this guards: "add 10 to all low stock items" created a single
       // product. A bulk change has to show the whole list before it is applied.
-      await tester.pumpWidget(_host(
-        askStream: _streamOf([
-          {
-            'type': 'done',
-            'response': RagResponse(
-              'Confirm bulk change',
-              null,
-              responseKind: 'bulk_preview',
-              pendingAction: bulkAction(),
-            ),
-          },
-        ]),
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream: _streamOf([
+            {
+              'type': 'done',
+              'response': RagResponse(
+                'Confirm bulk change',
+                null,
+                responseKind: 'bulk_preview',
+                pendingAction: bulkAction(),
+              ),
+            },
+          ]),
+        ),
+      );
       await _settle(tester);
       await _ask(tester, 'add 10 pieces for all low stock');
       await _settle(tester);
@@ -385,19 +429,21 @@ void main() {
     });
 
     testWidgets('a long bulk list collapses and expands', (tester) async {
-      await tester.pumpWidget(_host(
-        askStream: _streamOf([
-          {
-            'type': 'done',
-            'response': RagResponse(
-              'Confirm bulk change',
-              null,
-              responseKind: 'bulk_preview',
-              pendingAction: bulkAction(count: 9),
-            ),
-          },
-        ]),
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream: _streamOf([
+            {
+              'type': 'done',
+              'response': RagResponse(
+                'Confirm bulk change',
+                null,
+                responseKind: 'bulk_preview',
+                pendingAction: bulkAction(count: 9),
+              ),
+            },
+          ]),
+        ),
+      );
       await _settle(tester);
       await _ask(tester, 'add 10 to everything low');
       await _settle(tester);
@@ -503,7 +549,9 @@ void main() {
         yield {
           'type': 'done',
           'response': RagResponse(
-            asked.length == 1 ? 'Confirm this change' : 'Cancelled — nothing was changed.',
+            asked.length == 1
+                ? 'Confirm this change'
+                : 'Cancelled — nothing was changed.',
             null,
             responseKind: asked.length == 1 ? 'preview' : 'prose',
             pendingAction: asked.length == 1
@@ -567,22 +615,24 @@ void main() {
     ) async {
       // These rows existed in the client model but nothing ever populated
       // them, so the card was dead code and lists arrived as raw markdown.
-      await tester.pumpWidget(_host(
-        askStream: _streamOf([
-          {
-            'type': 'done',
-            'response': RagResponse(
-              '2 low',
-              null,
-              responseKind: 'report',
-              items: const [
-                {'name': 'Cannula 18G', 'stock': 4, 'threshold': 20},
-                {'name': 'Gauze Pads', 'stock': 0, 'threshold': 15},
-              ],
-            ),
-          },
-        ]),
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream: _streamOf([
+            {
+              'type': 'done',
+              'response': RagResponse(
+                '2 low',
+                null,
+                responseKind: 'report',
+                items: const [
+                  {'name': 'Cannula 18G', 'stock': 4, 'threshold': 20},
+                  {'name': 'Gauze Pads', 'stock': 0, 'threshold': 15},
+                ],
+              ),
+            },
+          ]),
+        ),
+      );
       await _settle(tester);
       await _ask(tester, 'what is low stock');
       await _settle(tester);
@@ -599,30 +649,32 @@ void main() {
     testWidgets('confirm card shows the stock diff and an Edit action', (
       tester,
     ) async {
-      await tester.pumpWidget(_host(
-        askStream: _streamOf([
-          {
-            'type': 'done',
-            'response': RagResponse(
-              'Confirm this change',
-              null,
-              responseKind: 'preview',
-              pendingAction: const {
-                'tool': 'update_stock',
-                'product_name': 'Fresh Apples (kg)',
-                'action_id': 'act-1',
-                'args': {'qty_change': 50},
-                'preview': {
-                  'before': 15,
-                  'after': 65,
-                  'unit': 'kg',
-                  'entered_as': null,
+      await tester.pumpWidget(
+        _host(
+          askStream: _streamOf([
+            {
+              'type': 'done',
+              'response': RagResponse(
+                'Confirm this change',
+                null,
+                responseKind: 'preview',
+                pendingAction: const {
+                  'tool': 'update_stock',
+                  'product_name': 'Fresh Apples (kg)',
+                  'action_id': 'act-1',
+                  'args': {'qty_change': 50},
+                  'preview': {
+                    'before': 15,
+                    'after': 65,
+                    'unit': 'kg',
+                    'entered_as': null,
+                  },
                 },
-              },
-            ),
-          },
-        ]),
-      ));
+              ),
+            },
+          ]),
+        ),
+      );
       await _settle(tester);
       await _ask(tester, 'add 50 units of Fresh Apples');
       await _settle(tester);
@@ -639,35 +691,48 @@ void main() {
       );
     });
 
-    testWidgets('a resolved confirm card cannot be tapped again', (tester) async {
+    testWidgets('a resolved confirm card cannot be tapped again', (
+      tester,
+    ) async {
       var turns = 0;
-      await tester.pumpWidget(_host(
-        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) async* {
-          turns += 1;
-          if (turns == 1) {
-            yield {
-              'type': 'done',
-              'response': RagResponse(
-                'Confirm this change',
-                null,
-                responseKind: 'preview',
-                pendingAction: const {
-                  'tool': 'update_stock',
-                  'product_name': 'Fresh Apples (kg)',
-                  'action_id': 'act-1',
-                  'args': {'qty_change': 50},
-                  'preview': {'before': 15, 'after': 65, 'unit': 'kg'},
-                },
-              ),
-            };
-          } else {
-            yield {
-              'type': 'done',
-              'response': RagResponse('Done.', null, responseKind: 'executed'),
-            };
-          }
-        },
-      ));
+      await tester.pumpWidget(
+        _host(
+          askStream:
+              (
+                q, {
+                String context = '',
+                List<Map<String, String>> history = const [],
+              }) async* {
+                turns += 1;
+                if (turns == 1) {
+                  yield {
+                    'type': 'done',
+                    'response': RagResponse(
+                      'Confirm this change',
+                      null,
+                      responseKind: 'preview',
+                      pendingAction: const {
+                        'tool': 'update_stock',
+                        'product_name': 'Fresh Apples (kg)',
+                        'action_id': 'act-1',
+                        'args': {'qty_change': 50},
+                        'preview': {'before': 15, 'after': 65, 'unit': 'kg'},
+                      },
+                    ),
+                  };
+                } else {
+                  yield {
+                    'type': 'done',
+                    'response': RagResponse(
+                      'Done.',
+                      null,
+                      responseKind: 'executed',
+                    ),
+                  };
+                }
+              },
+        ),
+      );
       await _settle(tester);
       await _ask(tester, 'add 50 units of Fresh Apples');
       await _settle(tester);
@@ -683,30 +748,37 @@ void main() {
       tester,
     ) async {
       var turns = 0;
-      await tester.pumpWidget(_host(
-        askStream: (q, {String context = '', List<Map<String, String>> history = const []}) async* {
-          turns += 1;
-          yield {
-            'type': 'done',
-            'response': RagResponse(
-              'Confirm this change',
-              null,
-              responseKind: 'preview',
-              pendingAction: {
-                'tool': 'update_stock',
-                'product_name': 'Fresh Apples (kg)',
-                'action_id': 'act-$turns',
-                'args': {'qty_change': turns == 1 ? 50 : 20},
-                'preview': {
-                  'before': 15,
-                  'after': turns == 1 ? 65 : 35,
-                  'unit': 'kg',
-                },
+      await tester.pumpWidget(
+        _host(
+          askStream:
+              (
+                q, {
+                String context = '',
+                List<Map<String, String>> history = const [],
+              }) async* {
+                turns += 1;
+                yield {
+                  'type': 'done',
+                  'response': RagResponse(
+                    'Confirm this change',
+                    null,
+                    responseKind: 'preview',
+                    pendingAction: {
+                      'tool': 'update_stock',
+                      'product_name': 'Fresh Apples (kg)',
+                      'action_id': 'act-$turns',
+                      'args': {'qty_change': turns == 1 ? 50 : 20},
+                      'preview': {
+                        'before': 15,
+                        'after': turns == 1 ? 65 : 35,
+                        'unit': 'kg',
+                      },
+                    },
+                  ),
+                };
               },
-            ),
-          };
-        },
-      ));
+        ),
+      );
       await _settle(tester);
       await _ask(tester, 'add 50 units of Fresh Apples');
       await _settle(tester);
@@ -751,16 +823,18 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
 
-        await tester.pumpWidget(_host(
-          brightness: brightness,
-          askStream: _streamOf([
-            _done(
-              '| Product | Stock | Reorder |\n'
-              '| :--- | ---: | ---: |\n'
-              '| A product with a long name | 12 | 40 |\n',
-            ),
-          ]),
-        ));
+        await tester.pumpWidget(
+          _host(
+            brightness: brightness,
+            askStream: _streamOf([
+              _done(
+                '| Product | Stock | Reorder |\n'
+                '| :--- | ---: | ---: |\n'
+                '| A product with a long name | 12 | 40 |\n',
+              ),
+            ]),
+          ),
+        );
         await _settle(tester);
 
         await _ask(tester, 'table please');
