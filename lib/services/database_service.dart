@@ -193,6 +193,13 @@ class DatabaseService {
     if (trimmed.isEmpty) {
       throw ArgumentError('$entity phone is required.');
     }
+    _validateOptionalPhoneOrThrow(trimmed, entity: entity);
+  }
+
+  /// Import path: competitor party lists often omit a phone number.
+  void _validateOptionalPhoneOrThrow(String phone, {required String entity}) {
+    final trimmed = phone.trim();
+    if (trimmed.isEmpty) return;
     final digits = trimmed.replaceAll(_nonDigitRegex, '');
     if (digits.length < 7 || digits.length > 15) {
       throw ArgumentError('Please enter a valid $entity phone number.');
@@ -270,10 +277,10 @@ class DatabaseService {
     final products = await _products
         .where('categoryId', isEqualTo: category.id)
         .get();
-        
+
     var batch = _firestore.batch();
     int opCount = 0;
-    
+
     for (var doc in products.docs) {
       batch.update(doc.reference, {'categoryName': category.name});
       opCount++;
@@ -283,7 +290,7 @@ class DatabaseService {
         opCount = 0;
       }
     }
-    
+
     if (opCount > 0) {
       await batch.commit();
     }
@@ -633,7 +640,11 @@ class DatabaseService {
     try {
       await batch.commit();
     } catch (e) {
-      throw BulkWriteException(committed: committedSoFar, total: total, cause: e);
+      throw BulkWriteException(
+        committed: committedSoFar,
+        total: total,
+        cause: e,
+      );
     }
   }
 
@@ -1330,8 +1341,7 @@ class DatabaseService {
       final heldLocationQuantities = _toIntMap(
         (data['heldLocationQuantities'] as Map<dynamic, dynamic>?),
       );
-      final bucket =
-          hold.hasLocation ? hold.location : kUnassignedHoldLocation;
+      final bucket = hold.hasLocation ? hold.location : kUnassignedHoldLocation;
       final currentHeld = heldLocationQuantities[bucket] ?? 0;
       final nextHeld = currentHeld - releasableQty;
       if (nextHeld <= 0) {
@@ -1396,8 +1406,7 @@ class DatabaseService {
       final heldLocationQuantities = _toIntMap(
         (data['heldLocationQuantities'] as Map<dynamic, dynamic>?),
       );
-      final bucket =
-          hold.hasLocation ? hold.location : kUnassignedHoldLocation;
+      final bucket = hold.hasLocation ? hold.location : kUnassignedHoldLocation;
       final currentHeld = heldLocationQuantities[bucket] ?? 0;
       final nextHeld = currentHeld - releaseQty;
       if (nextHeld <= 0) {
@@ -1408,7 +1417,8 @@ class DatabaseService {
       final heldTotal = _sumMapValues(heldLocationQuantities);
       final now = DateTime.now();
       final newReleased = hold.releasedQuantity + releaseQty;
-      final remainingAfter = hold.quantity - hold.consumedQuantity - newReleased;
+      final remainingAfter =
+          hold.quantity - hold.consumedQuantity - newReleased;
       final nextStatus = remainingAfter <= 0
           ? 'released'
           : (hold.status == StockHoldStatus.partiallyConsumed
@@ -1473,8 +1483,9 @@ class DatabaseService {
         throw Exception('Select a location to despatch from.');
       }
       // The bucket where this hold's reservation is tracked.
-      final reservedBucket =
-          hold.hasLocation ? hold.location : kUnassignedHoldLocation;
+      final reservedBucket = hold.hasLocation
+          ? hold.location
+          : kUnassignedHoldLocation;
 
       final productRef = _products.doc(hold.productId);
       final productSnap = await txn.get(productRef);
@@ -1512,8 +1523,11 @@ class DatabaseService {
       final onHandTotal = _sumMapValues(locationQuantities);
       final now = DateTime.now();
       final newConsumed = hold.consumedQuantity + dispatchQty;
-      final remainingAfter = hold.quantity - newConsumed - hold.releasedQuantity;
-      final nextStatus = remainingAfter <= 0 ? 'consumed' : 'partially_consumed';
+      final remainingAfter =
+          hold.quantity - newConsumed - hold.releasedQuantity;
+      final nextStatus = remainingAfter <= 0
+          ? 'consumed'
+          : 'partially_consumed';
 
       txn.update(holdRef, {
         'consumedQuantity': newConsumed,
@@ -1541,12 +1555,11 @@ class DatabaseService {
           reason: reason.isNotEmpty
               ? reason
               : 'Despatched from held stock'
-                  '${hold.challanNumber.isNotEmpty ? ' (Challan ${hold.challanNumber})' : ''}',
+                    '${hold.challanNumber.isNotEmpty ? ' (Challan ${hold.challanNumber})' : ''}',
           userId: userId,
           userName: userName,
           date: now,
-          unitCostAtSale:
-              unitCostAtSale ?? _liveCostFromProductData(data),
+          unitCostAtSale: unitCostAtSale ?? _liveCostFromProductData(data),
         ).toMap(),
       );
     });
@@ -1603,7 +1616,9 @@ class DatabaseService {
     // Never consume holds reserved by a *different* order/invoice, so one
     // document can't silently eat another order's reservation.
     final orderedRefs = <DocumentReference<Map<String, dynamic>>>[
-      ...sortedDocs.where((d) => matchesSource(d.data())).map((d) => d.reference),
+      ...sortedDocs
+          .where((d) => matchesSource(d.data()))
+          .map((d) => d.reference),
       ...sortedDocs
           .where((d) => !matchesSource(d.data()) && isManualHold(d.data()))
           .map((d) => d.reference),
@@ -1825,7 +1840,8 @@ class DatabaseService {
 
     for (var i = 0; i < reserveIds.length; i++) {
       final productId = reserveIds[i];
-      final delta = (nextQtyByProduct[productId] ?? 0) -
+      final delta =
+          (nextQtyByProduct[productId] ?? 0) -
           (prevQtyByProduct[productId] ?? 0);
       final productSnap = reserveSnaps[i];
       if (!productSnap.exists) {
@@ -1839,7 +1855,8 @@ class DatabaseService {
       final heldLocationQuantities = _toIntMap(
         (productData['heldLocationQuantities'] as Map<dynamic, dynamic>?),
       );
-      final available = _sumMapValues(locationQuantities) -
+      final available =
+          _sumMapValues(locationQuantities) -
           _sumMapValues(heldLocationQuantities);
       if (available < delta) {
         throw Exception(
@@ -1972,7 +1989,8 @@ class DatabaseService {
                 (productData['heldLocationQuantities']
                     as Map<dynamic, dynamic>?),
               );
-              final currentHeld = heldLocationQuantities[freshHold.location] ?? 0;
+              final currentHeld =
+                  heldLocationQuantities[freshHold.location] ?? 0;
               final nextHeld = currentHeld - release;
               if (nextHeld <= 0) {
                 heldLocationQuantities.remove(freshHold.location);
@@ -1983,7 +2001,9 @@ class DatabaseService {
               final now = DateTime.now();
               final releasedAfter = freshHold.releasedQuantity + release;
               final remainingAfter =
-                  freshHold.quantity - freshHold.consumedQuantity - releasedAfter;
+                  freshHold.quantity -
+                  freshHold.consumedQuantity -
+                  releasedAfter;
               txn.update(holdDoc.reference, {
                 'releasedQuantity': releasedAfter,
                 'status': remainingAfter <= 0
@@ -2215,10 +2235,7 @@ class DatabaseService {
     if (status.isNotEmpty) {
       query = query.where('status', isEqualTo: status);
     } else if (openOnly) {
-      query = query.where(
-        'status',
-        whereIn: ['active', 'partially_consumed'],
-      );
+      query = query.where('status', whereIn: ['active', 'partially_consumed']);
     }
     return query
         .limit(limit)
@@ -2556,37 +2573,37 @@ class DatabaseService {
     String newLocation,
   ) async {
     _ensureCompanyId();
-    
+
     await _firestore.runTransaction((txn) async {
       final txDocRef = _transactions.doc(transactionId);
       final txDoc = await txn.get(txDocRef);
       if (!txDoc.exists) throw Exception('Transaction not found');
-      
+
       final txData = txDoc.data()!;
       final oldLocation = txData['location'] as String? ?? 'Main';
       if (oldLocation == newLocation) return;
-      
+
       final productId = txData['productId'] as String?;
       if (productId == null || productId.isEmpty) {
         txn.update(txDocRef, {'location': newLocation});
         return;
       }
-      
+
       final typeStr = txData['type'] as String? ?? '';
       final qty = (txData['quantity'] as num?)?.toInt() ?? 0;
-      
+
       final productRef = _products.doc(productId);
       final productSnap = await txn.get(productRef);
-      
+
       if (productSnap.exists) {
         final productData = productSnap.data()!;
         final locationQuantities = _toIntMap(
           (productData['locationQuantities'] as Map<dynamic, dynamic>?),
         );
-        
+
         final oldLocQty = locationQuantities[oldLocation] ?? 0;
         final newLocQty = locationQuantities[newLocation] ?? 0;
-        
+
         // An adjustment's stored quantity is an absolute value, so its
         // direction cannot be recovered from the ledger row alone. Correcting
         // one by moving it would have to guess the sign, so refuse instead.
@@ -2638,13 +2655,13 @@ class DatabaseService {
         } else {
           locationQuantities[newLocation] = appliedNew;
         }
-        
+
         txn.update(productRef, {
           'locationQuantities': locationQuantities,
           'updatedAt': Timestamp.now(),
         });
       }
-      
+
       txn.update(txDocRef, {'location': newLocation});
     });
   }
@@ -2801,6 +2818,13 @@ class DatabaseService {
 
   Future<String> addVendor(VendorModel vendor) async {
     _validateRequiredPhoneOrThrow(vendor.phone, entity: 'Vendor');
+    final docRef = await _vendors.add(vendor.toMap());
+    return docRef.id;
+  }
+
+  /// Bulk migration from Vyapar / Tally / Khatabook party lists.
+  Future<String> importVendor(VendorModel vendor) async {
+    _validateOptionalPhoneOrThrow(vendor.phone, entity: 'Vendor');
     final docRef = await _vendors.add(vendor.toMap());
     return docRef.id;
   }
@@ -3136,9 +3160,7 @@ class DatabaseService {
 
       // All reads must precede all writes in a Firestore transaction.
       final productIds = receivedByProduct.keys.toList();
-      final productRefs = {
-        for (final id in productIds) id: _products.doc(id),
-      };
+      final productRefs = {for (final id in productIds) id: _products.doc(id)};
       final productSnaps = <String, DocumentSnapshot<Map<String, dynamic>>>{};
       for (final id in productIds) {
         productSnaps[id] = await txn.get(productRefs[id]!);
@@ -3377,6 +3399,13 @@ class DatabaseService {
     return ref.id;
   }
 
+  /// Bulk migration from Vyapar / Tally / Khatabook party lists.
+  Future<String> importCustomer(CustomerModel c) async {
+    _validateOptionalPhoneOrThrow(c.phone, entity: 'Customer');
+    final ref = await _customers.add(c.toMap());
+    return ref.id;
+  }
+
   Future<void> updateCustomer(CustomerModel c) async {
     _validateRequiredPhoneOrThrow(c.phone, entity: 'Customer');
     await _customers.doc(c.id).update(c.toMap());
@@ -3558,9 +3587,7 @@ class DatabaseService {
         .get();
     // Keep anything still unread — an old alert nobody has looked at is
     // exactly the one worth keeping.
-    final stale = snap.docs
-        .where((d) => d.data()['isRead'] == true)
-        .toList();
+    final stale = snap.docs.where((d) => d.data()['isRead'] == true).toList();
     if (stale.isEmpty) return 0;
     final batch = _firestore.batch();
     for (final d in stale) {
@@ -3691,19 +3718,23 @@ class DatabaseService {
     final next = await _nextUsageCount(PlanLimitKeys.invoices, 'invoices');
     final ref = _invoices.doc();
     final id = ref.id;
-    
+
     await _firestore.runTransaction((txn) async {
       txn.set(ref, snapshotted.toMap());
       _writeUsageOnTxn(txn, PlanLimitKeys.invoices, next);
-      
+
       if (invoice.linkedSalesOrderId.isNotEmpty) {
-        txn.update(_salesOrders.doc(invoice.linkedSalesOrderId), {'invoiceId': id});
+        txn.update(_salesOrders.doc(invoice.linkedSalesOrderId), {
+          'invoiceId': id,
+        });
       }
       if (invoice.linkedPurchaseOrderId.isNotEmpty) {
-        txn.update(_purchaseOrders.doc(invoice.linkedPurchaseOrderId), {'invoiceId': id});
+        txn.update(_purchaseOrders.doc(invoice.linkedPurchaseOrderId), {
+          'invoiceId': id,
+        });
       }
     });
-    
+
     return id;
   }
 
@@ -3947,7 +3978,10 @@ class DatabaseService {
   }
 
   /// Allocates the next number from a named counter key in `billingSequences/default`.
-  Future<String> getNextTypedDocumentNumber(String counterKey, String prefix) async {
+  Future<String> getNextTypedDocumentNumber(
+    String counterKey,
+    String prefix,
+  ) async {
     final seqRef = _billingSequencesDoc;
     return _firestore.runTransaction((txn) async {
       final seqSnap = await txn.get(seqRef);
@@ -3981,7 +4015,7 @@ class DatabaseService {
       throw ArgumentError('Credit note amount must be greater than zero.');
     }
 
-      await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
+    await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
     final nextInvoiceCount = await _nextUsageCount(
       PlanLimitKeys.invoices,
       'invoices',
@@ -4001,7 +4035,8 @@ class DatabaseService {
 
       final grandTotal = (data['grandTotal'] as num?)?.toDouble() ?? 0.0;
       final amountPaid = (data['amountPaid'] as num?)?.toDouble() ?? 0.0;
-      final existingCredit = (data['creditedAmount'] as num?)?.toDouble() ?? 0.0;
+      final existingCredit =
+          (data['creditedAmount'] as num?)?.toDouble() ?? 0.0;
 
       final creditable = grandTotal - amountPaid - existingCredit;
       if (creditNote.grandTotal > creditable + 0.01) {
@@ -4062,10 +4097,11 @@ class DatabaseService {
       final docRef = _invoices.doc(invoiceId);
       final snap = await txn.get(docRef);
       if (!snap.exists) throw Exception('Invoice not found');
-      
+
       final data = snap.data()!;
       final double grandTotal = (data['grandTotal'] as num?)?.toDouble() ?? 0.0;
-      final double currentPaid = (data['amountPaid'] as num?)?.toDouble() ?? 0.0;
+      final double currentPaid =
+          (data['amountPaid'] as num?)?.toDouble() ?? 0.0;
       // Credit notes reduce what is owed. issueCreditNote above already
       // subtracts all three, and omitting it here let a customer overpay: a
       // 1,000 invoice with a 400 credit note owes 600, but a 1,000 payment was
@@ -4099,16 +4135,15 @@ class DatabaseService {
       // A part-paid invoice that is still past its due date stays overdue —
       // otherwise taking any payment quietly clears it from the overdue list.
       final dueDate = (data['dueDate'] as Timestamp?)?.toDate();
-      final stillOverdue =
-          dueDate != null && DateTime.now().isAfter(dueDate);
+      final stillOverdue = dueDate != null && DateTime.now().isAfter(dueDate);
       final newStatus = newDue <= 0.01
           ? 'paid'
           : (stillOverdue ? 'overdue' : 'partiallyPaid');
-      
+
       final paymentsRaw = data['payments'] as List<dynamic>? ?? [];
       final paymentsList = List<Map<String, dynamic>>.from(paymentsRaw);
       paymentsList.add(payment.toMap());
-      
+
       txn.update(docRef, {
         'payments': paymentsList,
         'amountPaid': newPaid,
@@ -4123,14 +4158,19 @@ class DatabaseService {
 
   CollectionReference<Map<String, dynamic>> get _boms {
     _ensureCompanyId();
-    return _firestore.collection('companies').doc(_companyId).collection('boms');
+    return _firestore
+        .collection('companies')
+        .doc(_companyId)
+        .collection('boms');
   }
 
   Stream<List<BomModel>> getBoms() {
     return _boms
         .orderBy('name')
         .snapshots()
-        .map((s) => s.docs.map((d) => BomModel.fromMap(d.data(), d.id)).toList());
+        .map(
+          (s) => s.docs.map((d) => BomModel.fromMap(d.data(), d.id)).toList(),
+        );
   }
 
   Future<String> addBom(BomModel bom) async {
@@ -4182,7 +4222,8 @@ class DatabaseService {
     // silently drop the first.
     final deltas = <String, int>{};
     for (final entry in consumption.entries) {
-      deltas[entry.key] = (deltas[entry.key] ?? 0) + (reverse ? entry.value : -entry.value);
+      deltas[entry.key] =
+          (deltas[entry.key] ?? 0) + (reverse ? entry.value : -entry.value);
     }
     deltas[bom.outputProductId] =
         (deltas[bom.outputProductId] ?? 0) + (reverse ? -output : output);
@@ -4307,7 +4348,8 @@ class DatabaseService {
         .limit(limit)
         .snapshots()
         .map(
-          (s) => s.docs.map((d) => SerialModel.fromMap(d.data(), d.id)).toList(),
+          (s) =>
+              s.docs.map((d) => SerialModel.fromMap(d.data(), d.id)).toList(),
         );
   }
 
@@ -4355,10 +4397,12 @@ class DatabaseService {
     // case for this screen. 30 is the `whereIn` ceiling.
     final taken = <String>{};
     for (var i = 0; i < candidates.length; i += 30) {
-      final chunk = candidates.skip(i).take(30).map((s) => s.serialKey).toList();
-      final snap = await _serials
-          .where('serialKey', whereIn: chunk)
-          .get();
+      final chunk = candidates
+          .skip(i)
+          .take(30)
+          .map((s) => s.serialKey)
+          .toList();
+      final snap = await _serials.where('serialKey', whereIn: chunk).get();
       for (final doc in snap.docs) {
         taken.add(safeString(doc.data()['serialKey']));
       }
@@ -4509,8 +4553,7 @@ class DatabaseService {
     }
 
     final receivedTotal = capped.values.fold(0, (acc, v) => acc + v);
-    final fullyReceived =
-        closeShort || receivedTotal >= order.totalInTransit;
+    final fullyReceived = closeShort || receivedTotal >= order.totalInTransit;
 
     await _moveTransferStock(
       order: order,
@@ -4552,7 +4595,8 @@ class DatabaseService {
       'updatedAt': Timestamp.now(),
     };
 
-    if (order.status == TransferOrderStatus.draft || order.totalInTransit == 0) {
+    if (order.status == TransferOrderStatus.draft ||
+        order.totalInTransit == 0) {
       await _transferOrders.doc(order.id).update(cancelled);
       return;
     }
@@ -4955,10 +4999,10 @@ class DatabaseService {
       }
 
       final issueDate = current.nextRunAt;
-      final invoice = build(issueDate, invoiceNumber).copyWith(
-        id: invoiceRef.id,
-        items: snapshotted.items,
-      );
+      final invoice = build(
+        issueDate,
+        invoiceNumber,
+      ).copyWith(id: invoiceRef.id, items: snapshotted.items);
       txn.set(invoiceRef, invoice.toMap());
       _writeUsageOnTxn(txn, PlanLimitKeys.invoices, nextInvoiceCount);
 
@@ -5119,7 +5163,9 @@ class DatabaseService {
       final snapshots = <String, DocumentSnapshot<Map<String, dynamic>>>{};
       for (final line in current.lines) {
         if (line.productId.isEmpty) continue;
-        snapshots[line.productId] = await txn.get(_products.doc(line.productId));
+        snapshots[line.productId] = await txn.get(
+          _products.doc(line.productId),
+        );
       }
 
       // One cost per product, not one per line: see
@@ -5358,7 +5404,8 @@ class DatabaseService {
 
       final costByProduct = <String, double?>{};
       for (final line in current.lines) {
-        if (line.productId.isEmpty || costByProduct.containsKey(line.productId)) {
+        if (line.productId.isEmpty ||
+            costByProduct.containsKey(line.productId)) {
           continue;
         }
         final productSnap = await txn.get(_products.doc(line.productId));
@@ -5709,7 +5756,8 @@ class DatabaseService {
 
       final lockRef = _registerLock(current.registerKey);
       final lockSnap = await txn.get(lockRef);
-      final lockPointsHere = lockSnap.exists &&
+      final lockPointsHere =
+          lockSnap.exists &&
           safeString(lockSnap.data()!['openSessionId']) == current.id;
 
       txn.update(ref, {
@@ -6224,7 +6272,10 @@ class DatabaseService {
                 .copyWith(
                   issuedQuantity:
                       component.issuedQuantity +
-                      current.lineQuantityFor(component, current.outputQuantity),
+                      current.lineQuantityFor(
+                        component,
+                        current.outputQuantity,
+                      ),
                 )
                 .toMap(),
         ],
