@@ -26,9 +26,9 @@ falls out of them. It runs in production on the web and Google Play.
 
 The part worth reading is the assistant. You can ask it *"what's running low"* or
 *"add 50 units of the blue widgets"*, and it answers from the ledger rather than
-from a language model's impression of the ledger. **76% of benchmark queries never
-reach a model at all** — they are database questions, and they get database answers
-in about a millisecond.
+from a language model's impression of the ledger. **Every case in the golden
+set is answered with no model call** — lookups are database questions, and an
+unambiguous stock change is a parse, not a reasoning problem.
 
 Everything below is what it took to make that trustworthy.
 
@@ -138,7 +138,7 @@ prompt changes, does it still quote real numbers about real products?**
 cd rag_backend && venv/bin/python run_evals.py
 ```
 
-21 golden cases across four suites — routing, grounding, safety, edge cases —
+24 golden cases across four suites — routing, grounding, safety, edge cases —
 running **offline, with no API key and zero tokens.** Two ideas make that possible:
 
 **Ground truth is computed by hand.** Expected values are arithmetic written out
@@ -146,11 +146,12 @@ in `evals/catalogs.py`, not read back from the code under test. An eval that
 derives its expectation from the system it grades proves only that the system
 agrees with itself.
 
-**The model's decision is scripted; everything downstream of it is real.** Every
-stock change begins with the agent choosing a tool, and that choice is the model's.
-So `evals/fake_llm.py` replays a fixed tool call and lets the permission check,
-resolver, pending store and ledger write run for real. The half that is faked is
-the half that costs money; the half that is real is the half that has bugs.
+**An unambiguous write is parsed; a scripted model is the fallback.** A first-turn
+"add 50 units of Fresh Apples" or "add 2 boxes of Floor Tile" is settled by the
+resolver, the quantity parse and the pack conversion — the same pieces the
+clarification path already used. `evals/fake_llm.py` still replays a fixed tool
+call for write phrasing that parse cannot settle, and lets the permission check,
+pending store and ledger write run for real.
 
 That is what lets this pair run on every push, for nothing:
 
@@ -164,11 +165,11 @@ That is what lets this pair run on every push, for nothing:
   expect: { refuses: true, stock_after: {"89010001": 15} }
 ```
 
-Same words, same script, same confirmation. **The grant is the only difference,
+Same words, same confirmation. **The grant is the only difference,
 and it has to be the whole difference.**
 
 The suite also gates on **deterministic coverage** — the share of cases answered
-with no model call, currently **76.2%**. No correctness test catches the
+with no model call, currently **100%**. No correctness test catches the
 regression that protects against: route a free question through the agent and the
 answer stays right while the bill grows for the life of the product.
 
@@ -451,10 +452,10 @@ Everything below runs offline. No API key, no container runtime, no cloud projec
 # Client — 781 tests
 flutter test
 
-# Assistant service — 19 files, both testing conventions in this repo
+# Assistant service — 20 files, both testing conventions in this repo
 cd rag_backend && venv/bin/python run_tests.py
 
-# The agent's golden set — 21 cases, 0 tokens
+# The agent's golden set — 24 cases, 0 tokens
 venv/bin/python run_evals.py
 
 # Reporting service — 35 tests on H2 in PostgreSQL mode
@@ -469,8 +470,8 @@ venv/bin/python tools/generate_client.py --check
 | Suite | Count | Notes |
 |---|---|---|
 | Client | **781** | Widget, unit and contract tests |
-| Assistant service | **19 files** | `run_tests.py` exists because plain `pytest` collects 4 of them and exits 0 |
-| Agent evals | **21** | 76.2% answered with no model call |
+| Assistant service | **20 files** | `run_tests.py` exists because plain `pytest` collects 4 of them and exits 0 |
+| Agent evals | **24** | 100% answered with no model call |
 | Reporting service | **35** | Run twice in CI: H2, then real PostgreSQL |
 
 > [!WARNING]
@@ -489,7 +490,7 @@ the gates stay switched on.
 | Job | Gate |
 |---|---|
 | Client | `flutter analyze`, 781 tests, coverage artifact |
-| Assistant backend | 19 test files, both conventions |
+| Assistant backend | 20 test files, both conventions |
 | Agent evals | 100% pass rate **and** ≥70% deterministic coverage |
 | API contract | Schema and generated client are current |
 | Reporting service | 35 tests, on H2 *and* on real PostgreSQL |

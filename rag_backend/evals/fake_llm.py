@@ -1,16 +1,16 @@
 """A scripted stand-in for the model, so the write path can be graded in CI.
 
 The read path answers from the deterministic bank at zero tokens, so it grades
-itself. The write path does not: every stock change starts with the agent
-choosing a tool, and that choice is the model's. Left as-is, the cases that
-matter most — a write refused for want of a permission, a preview cancelled
-before it lands — could only run against a paid endpoint, which means in
-practice they would not run at all.
+itself. An unambiguous stock change is previewed the same way: the resolver
+settles the product, the sentence settles the quantity, and packs are converted
+before the preview. The model is still the fallback for write phrasing that
+parse cannot settle, and those cases would otherwise need a paid endpoint.
 
-So the model's *decision* is scripted and everything downstream of it is real.
-The tool call is fabricated; the permission check, the resolver, the pending
-store, the ledger write and the arithmetic are the shipping code. That is the
-half worth testing, and it is the half a mocked-out test usually loses.
+So when a case still needs a model, its *decision* is scripted and everything
+downstream of it is real. The tool call is fabricated; the permission check,
+the resolver, the pending store, the ledger write and the arithmetic are the
+shipping code. That is the half worth testing, and it is the half a mocked-out
+test usually loses.
 
 The interface is deliberately the narrow one ``nodes.stream_message`` needs:
 

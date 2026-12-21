@@ -893,6 +893,38 @@ def _build_preview(tool: str, product: ProductFact, args: Dict[str, Any]) -> str
 
 
 _QTY_RE = re.compile(r"\b(\d{1,5})\b")
+_UNIT_QTY_RE = re.compile(
+    r"\b(\d{1,5})\s*(?:units?|pcs|pieces?|nos|boxes?|packs?|strips?|"
+    r"bottles?|tubes?|vials?|kgs?|litres?|liters?)\b",
+    re.IGNORECASE,
+)
+_VERB_QTY_RE = re.compile(
+    r"\b(?:add|added|deduct|remove|reduce|increase|restock|received|"
+    r"order|reorder)\s+(\d{1,5})\b",
+    re.IGNORECASE,
+)
+
+
+def _write_quantity(text: str) -> Optional[int]:
+    """The quantity a write instruction named, ignoring numbers in product names.
+
+    "Add 2 boxes of Floor Tile 600x600" contains three numbers. Taking the
+    first one happens to work here; taking the first one in "Floor Tile
+    600x600, add 2 boxes" would move 600 pieces. A number next to a unit, or
+    right after the verb, is the count. Anything still ambiguous is left for
+    the model.
+    """
+    q = text or ""
+    match = _UNIT_QTY_RE.search(q)
+    if match:
+        return int(match.group(1))
+    match = _VERB_QTY_RE.search(q)
+    if match:
+        return int(match.group(1))
+    numbers = [int(n) for n in _QTY_RE.findall(q.lower()) if len(n) < 6]
+    if len(numbers) == 1:
+        return numbers[0]
+    return None
 
 
 def _stock_intent(text: str) -> Optional[Tuple[str, Dict[str, Any]]]:
@@ -900,11 +932,11 @@ def _stock_intent(text: str) -> Optional[Tuple[str, Dict[str, Any]]]:
 
     Used when the user answers a "which one did you mean?" question: the reply
     is just a barcode, so the quantity and direction have to come from the
-    original request or the intent is silently lost.
+    original request or the intent is silently lost. The same parse also
+    previews an unambiguous first-turn write without a model call.
     """
     q = (text or "").lower()
-    numbers = [int(n) for n in _QTY_RE.findall(q) if len(n) < 6]
-    qty = numbers[0] if numbers else None
+    qty = _write_quantity(text)
     if qty is None:
         return None
 
@@ -915,6 +947,82 @@ def _stock_intent(text: str) -> Optional[Tuple[str, Dict[str, Any]]]:
     if any(w in q for w in ("add", "increase", "restock", "received", "plus")):
         return "update_stock", {"qty_change": qty, "reason": "AI adjustment"}
     return None
+
+
+def _settled_location(product: ProductFact, question: str) -> Optional[str]:
+    """The location a write should use, or None when the model still has to ask.
+
+    A product sitting in one place needs no question. A product split across
+    shelves does, unless the instruction already named exactly one of them.
+    """
+    locations = [loc for loc in (product.location_quantities or {}) if loc]
+    if len(locations) <= 1:
+        return locations[0] if locations else ""
+    named = [loc for loc in locations if loc.lower() in (question or "").lower()]
+    if len(named) == 1:
+        return named[0]
+    return None
+
+
+def _preview_settled_write(
+    question: str,
+    facts: InventoryFacts,
+    state: GraphState,
+    company_id: str,
+    session_id: str,
+) -> Optional[GraphState]:
+    """Preview an unambiguous single-product write without calling a model.
+
+    Bulk writes, new products and "which one did you mean?" already settle
+    this way. A first-turn "add 2 boxes of Floor Tile 600x600" is the same
+    shape: the resolver knows the SKU, `_stock_intent` knows the verb and
+    count, and `_in_base_units` turns packs into pieces. Anything those three
+    cannot settle still goes to the model.
+    """
+    intent = _stock_intent(question)
+    if intent is None:
+        return None
+
+    resolution = _resolver(facts).resolve(question, limit=5)
+    if resolution.status != "resolved" or resolution.product is None:
+        return None
+
+    tool, args = intent
+    product = resolution.product
+    location = _settled_location(product, question)
+    if location is None:
+        return None
+    if location:
+        args = dict(args)
+        args["location"] = location
+
+    args = _in_base_units(tool, product, args, question)
+    verdict = _guardrail_check(tool, product, args)
+    if verdict is not None and not verdict.passed:
+        state["generation"] = "I stopped that action: " + " ".join(verdict.reasons)
+        state["executed_actions"] = []
+        state["response_kind"] = "prose"
+        state["answered_by"] = "deterministic"
+        state["llm_calls"] = 0
+        return state
+
+    action = {
+        "tool": tool,
+        "args": args,
+        "barcode": product.barcode,
+        "product_id": product.id,
+        "product_name": product.name,
+    }
+    pending_actions.put(company_id, session_id, action)
+    state["pending_action"] = action
+    state["generation"] = _build_preview(tool, product, args)
+    if verdict is not None and verdict.requires_human_approval and verdict.reasons:
+        state["generation"] += "\n\n> Note: " + " ".join(verdict.reasons)
+    state["executed_actions"] = []
+    state["response_kind"] = "preview"
+    state["answered_by"] = "deterministic"
+    state["llm_calls"] = 0
+    return state
 
 
 _NEW_PRODUCT_RE = re.compile(
@@ -1479,6 +1587,13 @@ async def execution_agent_node(state: GraphState) -> GraphState:
             return state
         # The resolver settled it after all; drop the stale hint.
         state["clarification_options"] = None
+
+    # --- 2b. An unambiguous stock change is a parse, not a reasoning problem ---
+    previewed = _preview_settled_write(
+        question, facts, state, company_id, session_id
+    )
+    if previewed is not None:
+        return previewed
 
     # --- 3. Ask the model which action to take ---
     client = llm_factory.get_llm(
