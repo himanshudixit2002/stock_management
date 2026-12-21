@@ -16,7 +16,15 @@ Covers the workspace-takeover paths these rules exist to close:
 - removing a member: the owner (the company's `adminUid`) cannot be removed or
   demoted by anyone else, a removed account cannot rejoin with a code it already
   knows (only an invite issued after the removal re-admits it), and expired
-  invites or retired codes no longer mint member docs.
+  invites or retired codes no longer mint member docs;
+- invite gets: knowing `companyId` is not enough to read `invites/{code}` —
+  the caller must belong to the workspace or present a code `joinCodeIndex`
+  maps there, which is what join-by-code actually does;
+- ledger integrity: `unitCostAtSale` and other historical transaction fields
+  cannot be rewritten, ledger rows cannot be deleted, issued invoices keep
+  their GST snapshot, and only draft invoices may be hard-deleted;
+- billing sequences: counters cannot roll backward; invoice allocation
+  advances by one, while a settings admin may still jump a series forward.
 
 It also pins the legitimate flows (signup, staff provisioning, workspace
 switching, join codes) so tightening the rules cannot silently break sign-in.
