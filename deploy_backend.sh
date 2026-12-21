@@ -4,6 +4,9 @@ set -euo pipefail
 PROJECT_ID="stockmanagement-27af8"
 REGION="asia-south1"
 SERVICE="rag-backend"
+# Default 0 so an idle revision does not hold a paid instance. Override with
+# MIN_INSTANCES=1 when a deploy needs to avoid cold starts.
+MIN_INSTANCES="${MIN_INSTANCES:-0}"
 
 cd "$(dirname "$0")/rag_backend"
 
@@ -11,16 +14,16 @@ echo "=== Running backend tests before deploy ==="
 ./venv/bin/python run_tests.py
 
 echo "=== Deploying $SERVICE to Cloud Run ==="
-# --min-instances=1 removes cold starts (~\$8-12/month). Without it the first
-# request after idle takes several seconds, which is why the client carried a
-# retry loop.
+# --min-instances=0 is the idle-cost default. The first request after idle
+# takes several seconds; --cpu-boost speeds that start. Set MIN_INSTANCES=1
+# to keep one instance warm (~$8-12/month).
 # --cpu-boost speeds up container start when it does have to scale up.
 gcloud run deploy "$SERVICE" \
   --source . \
   --region "$REGION" \
   --project "$PROJECT_ID" \
   --allow-unauthenticated \
-  --min-instances=1 \
+  --min-instances="${MIN_INSTANCES}" \
   --cpu-boost \
   --concurrency=40 \
   --memory=1Gi \

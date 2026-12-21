@@ -7,6 +7,8 @@ __pycache__
 .DS_Store
 .git
 .gitignore
+fly.toml
+DEPLOY_INDIA.md
 *.db
 inventory_db.json
 *.bak
