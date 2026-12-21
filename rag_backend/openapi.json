@@ -1,6 +1,556 @@
 {
   "components": {
     "schemas": {
+      "BillCandidateModel": {
+        "properties": {
+          "barcode": {
+            "default": "",
+            "title": "Barcode",
+            "type": "string"
+          },
+          "cost_price": {
+            "default": 0.0,
+            "title": "Cost Price",
+            "type": "number"
+          },
+          "current_stock": {
+            "default": 0,
+            "title": "Current Stock",
+            "type": "integer"
+          },
+          "location": {
+            "default": "",
+            "title": "Location",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "score": {
+            "default": 0.0,
+            "title": "Score",
+            "type": "number"
+          },
+          "unit": {
+            "default": "pcs",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "name"
+        ],
+        "title": "BillCandidateModel",
+        "type": "object"
+      },
+      "BillCommitLine": {
+        "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "buy_rate": {
+            "default": 0.0,
+            "title": "Buy Rate",
+            "type": "number"
+          },
+          "checked": {
+            "default": true,
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "create_new": {
+            "default": false,
+            "title": "Create New",
+            "type": "boolean"
+          },
+          "line_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Id"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "qty": {
+            "default": 0,
+            "title": "Qty",
+            "type": "number"
+          },
+          "raw_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Name"
+          },
+          "status": {
+            "default": "matched",
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "default": "pcs",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "title": "BillCommitLine",
+        "type": "object"
+      },
+      "BillCommitRequest": {
+        "properties": {
+          "bill_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Bill Date"
+          },
+          "bill_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Bill Number"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BillCommitLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Supplier Name"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "BillCommitRequest",
+        "type": "object"
+      },
+      "BillCommitResponse": {
+        "properties": {
+          "added": {
+            "default": 0,
+            "title": "Added",
+            "type": "integer"
+          },
+          "bill_number": {
+            "default": "",
+            "title": "Bill Number",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "results": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BillCommitResultLine"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "supplier_name": {
+            "default": "",
+            "title": "Supplier Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "title": "BillCommitResponse",
+        "type": "object"
+      },
+      "BillCommitResultLine": {
+        "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "buy_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buy Rate"
+          },
+          "cost_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Price"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "new_stock": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Stock"
+          },
+          "old_stock": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Stock"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "BillCommitResultLine",
+        "type": "object"
+      },
+      "BillNewItemModel": {
+        "properties": {
+          "buy_rate": {
+            "default": 0.0,
+            "title": "Buy Rate",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "qty": {
+            "default": 0,
+            "title": "Qty",
+            "type": "number"
+          },
+          "unit": {
+            "default": "pcs",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "BillNewItemModel",
+        "type": "object"
+      },
+      "BillScanLineModel": {
+        "properties": {
+          "after_stock": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Stock"
+          },
+          "before_stock": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Stock"
+          },
+          "buy_rate": {
+            "default": 0.0,
+            "title": "Buy Rate",
+            "type": "number"
+          },
+          "candidates": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BillCandidateModel"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "checked": {
+            "default": true,
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "confidence": {
+            "default": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "line_id": {
+            "title": "Line Id",
+            "type": "string"
+          },
+          "low_confidence_qty": {
+            "default": false,
+            "title": "Low Confidence Qty",
+            "type": "boolean"
+          },
+          "low_confidence_rate": {
+            "default": false,
+            "title": "Low Confidence Rate",
+            "type": "boolean"
+          },
+          "matched_product": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillCandidateModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "new_item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillNewItemModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "qty": {
+            "default": 0,
+            "title": "Qty",
+            "type": "number"
+          },
+          "qty_confidence": {
+            "default": 0.0,
+            "title": "Qty Confidence",
+            "type": "number"
+          },
+          "rate_confidence": {
+            "default": 0.0,
+            "title": "Rate Confidence",
+            "type": "number"
+          },
+          "raw_name": {
+            "title": "Raw Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "default": "pcs",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "raw_name",
+          "status"
+        ],
+        "title": "BillScanLineModel",
+        "type": "object"
+      },
+      "BillScanResponse": {
+        "properties": {
+          "bill_date": {
+            "default": "",
+            "title": "Bill Date",
+            "type": "string"
+          },
+          "bill_number": {
+            "default": "",
+            "title": "Bill Number",
+            "type": "string"
+          },
+          "line_count": {
+            "default": 0,
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "lines": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BillScanLineModel"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "mime_type": {
+            "default": "",
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "supplier_name": {
+            "default": "",
+            "title": "Supplier Name",
+            "type": "string"
+          },
+          "total_amount": {
+            "default": 0.0,
+            "title": "Total Amount",
+            "type": "number"
+          },
+          "wrote": {
+            "default": false,
+            "title": "Wrote",
+            "type": "boolean"
+          }
+        },
+        "title": "BillScanResponse",
+        "type": "object"
+      },
       "ChatMessage": {
         "properties": {
           "content": {
@@ -1010,6 +1560,142 @@
           }
         },
         "summary": "Process Voice Command Endpoint"
+      }
+    },
+    "/api/bills/commit": {
+      "post": {
+        "description": "Write confirmed bill lines to the ledger. Scan never calls this.",
+        "operationId": "commit_supplier_bill_api_bills_commit_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillCommitResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commit Supplier Bill"
+      }
+    },
+    "/api/bills/scan": {
+      "post": {
+        "description": "Read a supplier bill and match lines. Never writes stock.",
+        "operationId": "scan_supplier_bill_api_bills_scan_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillScanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scan Supplier Bill"
       }
     },
     "/api/cache/clear": {

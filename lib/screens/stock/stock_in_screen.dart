@@ -25,6 +25,7 @@ import '../../config/routes.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../utils/validators.dart';
+import '../bills/bill_scan_flow.dart';
 
 class StockInScreen extends StatefulWidget {
   final ProductModel? product;
@@ -366,6 +367,8 @@ class _StockInScreenState extends State<StockInScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const ScanSupplierBillButton(),
+                        const SizedBox(height: 12),
                         // Grouped into named sections rather than one flat
                         // Column in a single panel: this screen asks for six
                         // unrelated things and previously read as an

@@ -123,8 +123,9 @@ def _transaction_payload(
     location: str = "",
     vendor_id: str = "",
     vendor_name: str = "",
+    unit_cost: Optional[float] = None,
 ) -> Dict[str, Any]:
-    return {
+    payload = {
         "productId": product.id,
         "productName": product.name,
         "type": tx_type,
@@ -136,12 +137,17 @@ def _transaction_payload(
         "date": now,
         "vendorId": vendor_id or product.vendor_id or "",
         "vendorName": vendor_name or product.vendor_name or "",
-        **(
-            {"unitCostAtSale": float(product.cost_price)}
-            if tx_type in ("stock_out", "damage")
-            else {}
-        ),
     }
+    # Outbound rows freeze the cost at sale. Inbound rows record the purchase
+    # rate as `unitCost` so a later sale can snapshot a real number, without
+    # pretending a receipt is a sale.
+    if tx_type in ("stock_out", "damage"):
+        payload["unitCostAtSale"] = float(product.cost_price)
+    elif unit_cost is not None:
+        payload["unitCost"] = float(unit_cost)
+    elif tx_type == "stock_in" and product.cost_price:
+        payload["unitCost"] = float(product.cost_price)
+    return payload
 
 
 def _apply_delta(
@@ -154,6 +160,8 @@ def _apply_delta(
     target_stock: Optional[int] = None,
     tx_type: Optional[str] = None,
     reason: str = "",
+    unit_cost: Optional[float] = None,
+    vendor_name: str = "",
 ) -> Dict[str, Any]:
     """Atomically move stock by `delta` (or set to `target_stock` for audits)
     and write the matching transaction document in the same transaction.
@@ -269,6 +277,10 @@ def _apply_delta(
                     "error": "internal check failed: locations would not match the total",
                 }
             update["locationQuantities"] = updated_locs
+        if unit_cost is not None and unit_cost > 0:
+            update["costPrice"] = float(unit_cost)
+        if vendor_name:
+            update["lastVendorName"] = vendor_name
 
         transaction.update(ref, update)
         if tx_type:
@@ -277,6 +289,8 @@ def _apply_delta(
                 _transaction_payload(
                     product, tx_type, eff_delta, reason, now,
                     location=location or product.location,
+                    vendor_name=vendor_name,
+                    unit_cost=unit_cost,
                 ),
             )
         return {
@@ -299,6 +313,58 @@ def _offline(company_id: str, product: ProductFact, delta: int, reason: str) -> 
     )
 
 
+def _offline_cost(company_id: str, product: ProductFact, cost_price: float) -> None:
+    from inventory_db import db_instance
+
+    company = db_instance._get_company(company_id)
+    record = company["products"].get(product.barcode)
+    if not record:
+        record = db_instance.find_product_by_name(product.barcode, company_id=company_id)
+    if not record:
+        return
+    record["cost_price"] = float(cost_price)
+    company["products"][record.get("barcode") or product.barcode] = record
+    db_instance._save()
+
+
+def update_cost_price(
+    product: ProductFact,
+    cost_price: float,
+    company_id: str = "default",
+    unit_cost: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Write the purchase rate onto the product's live `costPrice`.
+
+    Sales freeze `unitCostAtSale` from this field, so a receipt that never
+    updates it leaves every later margin looking at yesterday's cost.
+    """
+    cost_price = float(cost_price or 0.0)
+    if cost_price < 0:
+        return {"success": False, "error": "cost price cannot be negative"}
+
+    client = _client()
+    if client is None or os.environ.get("OFFLINE_MODE") == "1":
+        _offline_cost(company_id, product, cost_price)
+        fact_store.bump(company_id)
+        return {"success": True, "cost_price": cost_price, "offline": True}
+
+    try:
+        ref = _company_ref(client, company_id).collection("products").document(product.id)
+        ref.update(
+            {
+                "costPrice": cost_price,
+                "updatedAt": datetime.now(timezone.utc),
+                "updatedBy": AI_ACTOR_ID,
+                "updatedByName": AI_ACTOR_NAME,
+            }
+        )
+    except Exception as exc:
+        return {"success": False, "error": f"could not update cost price: {exc}"}
+
+    fact_store.bump(company_id)
+    return {"success": True, "cost_price": cost_price, "unit_cost": unit_cost}
+
+
 # ---------------------------------------------------------------------------
 # Public operations
 # ---------------------------------------------------------------------------
@@ -309,6 +375,8 @@ def update_stock(
     reason: str = "AI adjustment",
     company_id: str = "default",
     location: Optional[str] = None,
+    unit_cost: Optional[float] = None,
+    vendor_name: str = "",
 ) -> Dict[str, Any]:
     qty_change = int(qty_change)
     if qty_change == 0:
@@ -317,6 +385,8 @@ def update_stock(
     client = _client()
     if client is None or os.environ.get("OFFLINE_MODE") == "1":
         res = _offline(company_id, product, qty_change, reason)
+        if res.get("success") and unit_cost is not None and unit_cost > 0:
+            _offline_cost(company_id, product, unit_cost)
         fact_store.bump(company_id)
         return res
 
@@ -325,7 +395,7 @@ def update_stock(
         tx_type = "damage"
     result = _apply_delta(
         client, company_id, product, qty_change, location,
-        tx_type=tx_type, reason=reason,
+        tx_type=tx_type, reason=reason, unit_cost=unit_cost, vendor_name=vendor_name,
     )
     if not result.get("ok"):
         return {"success": False, "error": result.get("error", "update failed")}
@@ -723,6 +793,7 @@ def create_product(
         db_instance.upsert_product(record, company_id=company_id)
         fact_store.bump(company_id)
         return {"success": True, "product_name": name, "barcode": record["barcode"],
+                "product_id": record["barcode"],
                 "quantity": quantity, "location": location, "offline": True}
 
     # A new product follows the workspace's unit conversion for its category,
@@ -783,6 +854,8 @@ def create_product(
                 _transaction_payload(
                     created, "stock_in", quantity,
                     "Opening stock (created via Ask AI)", now, location=location,
+                    vendor_name=vendor_name,
+                    unit_cost=float(cost_price or 0.0) or None,
                 ),
             )
         batch.commit()
