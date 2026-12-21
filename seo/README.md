@@ -45,7 +45,9 @@ would still be the Flutter shell.
 6. Writes `sitemap.xml` and `robots.txt`.
 7. Checks: every internal link resolves, titles are under 65 chars,
    descriptions are 110–175, no duplicate titles or descriptions, exactly one
-   `<h1>` per page. The build prints warnings; it does not fail on them.
+   `<h1>` per page. Link, title, description and heading failures fail the
+   build. Other warnings stay warnings locally; CI sets `SEO_STRICT=1` so they
+   fail the pull request as well.
 
 ## Layout
 

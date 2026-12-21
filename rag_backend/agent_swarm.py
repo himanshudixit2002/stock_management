@@ -10,11 +10,11 @@ from typing import Dict, Any, List, Optional
 try:
     from .inventory_db import InventoryDB
     from .guardrails import InventoryGuardrails, GuardrailResult
-    from .predictive_ml import calculate_eoq, calculate_reorder_point, predict_days_until_stockout
+    from .predictive_ml import calculate_eoq, calculate_reorder_point
 except ImportError:
     from inventory_db import InventoryDB
     from guardrails import InventoryGuardrails, GuardrailResult
-    from predictive_ml import calculate_eoq, calculate_reorder_point, predict_days_until_stockout
+    from predictive_ml import calculate_eoq, calculate_reorder_point
 
 
 

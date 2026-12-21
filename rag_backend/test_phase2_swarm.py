@@ -115,7 +115,7 @@ def test_po_approval_workflow():
         "lead_time_days": 5
     })
     
-    sweep_res = swarm.run_full_autopilot_sweep(company_id="default")
+    swarm.run_full_autopilot_sweep(company_id="default")
     pending = swarm.pending_pos_for("default")
     assert len(pending) >= 1, "High cost PO was not queued for approval"
 

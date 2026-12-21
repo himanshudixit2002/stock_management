@@ -16,7 +16,7 @@ import math
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 try:  # optional: ~10x faster on large catalogs
     from rapidfuzz.fuzz import token_set_ratio as _rf_ratio  # type: ignore
