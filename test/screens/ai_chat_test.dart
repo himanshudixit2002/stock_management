@@ -83,6 +83,8 @@ void main() {
       expect(find.byType(ChatEmptyState), findsOneWidget);
       expect(find.text('Ask about your inventory'), findsOneWidget);
       expect(find.text(chatSuggestions.first.title), findsOneWidget);
+      expect(find.text('Low stock dikhao'), findsOneWidget);
+      expect(find.textContaining('Hinglish'), findsOneWidget);
     });
 
     testWidgets('disappears once there is a conversation', (tester) async {
@@ -435,6 +437,94 @@ void main() {
 
       expect(asked, ['add 10 to all low stock items', 'confirm']);
       expect(find.text('Confirm all 2'), findsNothing);
+    });
+  });
+
+  group('follow-up chips', () {
+    testWidgets('tapping a chip sends its prompt', (tester) async {
+      final asked = <String>[];
+      Stream<Map<String, dynamic>> capture(
+        String question, {
+        String context = '',
+        List<Map<String, String>> history = const [],
+      }) async* {
+        asked.add(question);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        yield {
+          'type': 'done',
+          'response': RagResponse(
+            '2 products are low.',
+            null,
+            responseKind: 'report',
+            suggestions: asked.length == 1
+                ? const [
+                    {
+                      'label': 'What should I reorder?',
+                      'prompt': 'What should I reorder, and how much?',
+                    },
+                  ]
+                : const [],
+          ),
+        };
+      }
+
+      await tester.pumpWidget(_host(askStream: capture));
+      await _settle(tester);
+      await _ask(tester, 'what is low stock');
+      await _settle(tester);
+
+      expect(find.text('You could also ask'), findsOneWidget);
+      expect(find.text('What should I reorder?'), findsOneWidget);
+
+      await tester.tap(find.text('What should I reorder?'));
+      await _settle(tester);
+
+      expect(asked, [
+        'what is low stock',
+        'What should I reorder, and how much?',
+      ]);
+    });
+  });
+
+  group('stock-write confirm', () {
+    testWidgets('Confirm and Cancel send the decision once', (tester) async {
+      final asked = <String>[];
+      Stream<Map<String, dynamic>> capture(
+        String question, {
+        String context = '',
+        List<Map<String, String>> history = const [],
+      }) async* {
+        asked.add(question);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        yield {
+          'type': 'done',
+          'response': RagResponse(
+            asked.length == 1 ? 'Confirm this change' : 'Cancelled — nothing was changed.',
+            null,
+            responseKind: asked.length == 1 ? 'preview' : 'prose',
+            pendingAction: asked.length == 1
+                ? {
+                    'tool': 'update_stock',
+                    'product_name': 'Fresh Apples (kg)',
+                    'args': {'qty_change': 50},
+                  }
+                : null,
+          ),
+        };
+      }
+
+      await tester.pumpWidget(_host(askStream: capture));
+      await _settle(tester);
+      await _ask(tester, 'add 50 units of Fresh Apples');
+      await _settle(tester);
+
+      expect(find.text('Confirm'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await _settle(tester);
+
+      expect(asked, ['add 50 units of Fresh Apples', 'cancel']);
     });
   });
 

@@ -356,6 +356,17 @@
             ],
             "title": "Items"
           },
+          "nudge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nudge"
+          },
           "pending_action": {
             "anyOf": [
               {
@@ -384,6 +395,21 @@
             "default": 0,
             "title": "Retries",
             "type": "integer"
+          },
+          "suggestions": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestions"
           },
           "updated_catalog": {
             "anyOf": [
@@ -1054,22 +1080,6 @@
               ],
               "title": "Authorization"
             }
-          },
-          {
-            "in": "header",
-            "name": "x-company-id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Company-Id"
-            }
           }
         ],
         "responses": {
@@ -1630,7 +1640,7 @@
     },
     "/api/observability/summary": {
       "get": {
-        "description": "The same counters as JSON, for the app's own admin console.\n\nBehind the normal membership check, unlike /metrics, because this is a\nproduct surface rather than an infrastructure one.",
+        "description": "The same process-wide counters as JSON, gated on ``METRICS_TOKEN``.",
         "operationId": "observability_summary_api_observability_summary_get",
         "parameters": [
           {
@@ -1647,22 +1657,6 @@
                 }
               ],
               "title": "Authorization"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-company-id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Company-Id"
             }
           }
         ],

@@ -27,6 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 
+import language
 from facts import InventoryFacts
 
 
@@ -50,13 +51,15 @@ def _has(q: str, phrases: Sequence[str]) -> bool:
 
 GREETING_EXACT = {
     "hi", "hii", "hiii", "hey", "heya", "hello", "helo", "yo", "sup", "hola",
-    "namaste", "hi there", "hello there", "hey there", "good morning",
+    "namaste", "namaskar", "hi there", "hello there", "hey there", "good morning",
     "good afternoon", "good evening", "morning", "gm", "greetings", "howdy",
-    "hi ai", "hello ai", "hey ai",
+    "hi ai", "hello ai", "hey ai", "kaise ho", "kya haal", "kya haal hai",
+    "suno", "hello nova", "hi nova", "hey nova",
 }
 GREETING_PHRASES = (
     "how are you", "how r u", "how's it going", "hows it going", "what's up",
     "whats up", "you there", "are you there", "you awake",
+    "kaise ho", "kya haal", "sab theek", "namaste nova",
 )
 
 # Deliberately generous. "How can you help me" reaching the fallback instead of
@@ -73,6 +76,9 @@ CAPABILITY_PHRASES = (
     "examples of what you can do", "what are you for", "why should i use you",
     "what's the point of you", "how are you useful", "use of you", "your job",
     "your purpose",
+    "kya kar sakte ho", "kya kar sakti ho", "kaise help", "kya help",
+    "tum kaun ho", "aap kaun ho", "kya kya kar sakte", "help karo",
+    "kya pooch sakta", "kya puch sakta", "examples do",
 )
 
 # A bare "help me" is a request for the menu. "Help me find gauze pads" is a
@@ -98,12 +104,14 @@ THANKS_PHRASES = (
     "thank", "thanks", "thx", "ty", "appreciate", "well done", "good job",
     "nice work", "great work", "perfect", "awesome", "brilliant", "helpful",
     "you're the best", "youre the best", "love it", "good bot", "nice one",
+    "shukriya", "dhanyavad", "dhanyavaad", "thank you ji",
 )
 
 BYE_PHRASES = (
     "bye", "goodbye", "see you", "see ya", "later", "that's all", "thats all",
     "that is all", "i'm done", "im done", "nothing else", "no more questions",
     "good night", "goodnight", "catch you later",
+    "alvida", "phir milenge", "bas itna", "theek hai bye",
 )
 
 CONFUSED_PHRASES = (
@@ -112,6 +120,7 @@ CONFUSED_PHRASES = (
     "explain that", "explain this", "explain it", "in simple words",
     "simpler", "i'm lost", "im lost", "come again", "say that again",
     "what does this mean", "not clear", "unclear", "makes no sense", "lost me",
+    "samajh nahi aaya", "samajh nahi aayi", "phir se bolo", "simple mein",
 )
 
 # Whole-message only. As substrings these would swallow every "what ..."
@@ -286,18 +295,33 @@ def _next_step(facts: InventoryFacts) -> str:
 # The replies
 # ---------------------------------------------------------------------------
 
-def _greeting(facts: InventoryFacts, business_type: str, history) -> str:
+def _greeting(facts: InventoryFacts, business_type: str, history, lang: str = "english") -> str:
+    if lang == "hinglish":
+        openers = (
+            "Namaste — main Nova hoon, aapki dukaan ke numbers mere paas already open hain.",
+            "Hello! Seedha kaam ki baat karte hain.",
+            "Hi — sahi time pe aaye, shelves pe nazar hai.",
+        )
+        return (
+            f"{_pick(openers, history)}\n\n{_hook(facts)}\n\n{_next_step(facts)}"
+        )
     openers = (
-        "Hello. I'm already looking at your shelves.",
-        "Hi — good timing, I've got your numbers open.",
-        "Hey. Straight to it, then.",
+        "Hey — I'm Nova, and I've already got your shelves open.",
+        "Hi. Good timing — your live numbers are right here.",
+        "Hello. Let's get straight to what the shop needs.",
     )
     return (
         f"{_pick(openers, history)}\n\n{_hook(facts)}\n\n{_next_step(facts)}"
     )
 
 
-def _capabilities(facts: InventoryFacts, business_type: str, history, repeat: bool) -> str:
+def _capabilities(
+    facts: InventoryFacts,
+    business_type: str,
+    history,
+    repeat: bool,
+    lang: str = "english",
+) -> str:
     s = facts.summary()
     if repeat:
         # They have read the menu and are telling me it didn't help. Asking is
@@ -325,10 +349,19 @@ def _capabilities(facts: InventoryFacts, business_type: str, history, repeat: bo
         "| **Audit the whole shop** | *Run an inventory audit* |",
         "| **Explain your setup** | *How is my inventory configured?* |",
     ]
+    intro = (
+        f"Main **Nova** hoon — aapki {biz} shop ke saath. "
+        f"Main aapke **{s['total_products']}** products padh sakti hoon aur, "
+        f"aapki haan ke baad, unhe change bhi kar sakti hoon.\n\n"
+        if lang == "hinglish"
+        else (
+            f"I'm **Nova** — I keep an eye on the {biz} side of things with you. "
+            f"I can read all **{s['total_products']}** of your products and, with your "
+            f"say-so, change them.\n\n"
+        )
+    )
     return (
-        f"I'm **Ask AI** — I keep an eye on the {biz} side of things with you. "
-        f"I can read all **{s['total_products']}** of your products and, with your "
-        f"say-so, change them.\n\n"
+        intro
         + _table(["What I do", "Just say"], rows)
         + f"\n\n{_hook(facts)}\n\n"
         "Two things I'm **not**: a window on the outside world (no market trends, "
@@ -410,9 +443,9 @@ def _confused(facts: InventoryFacts, history) -> str:
 
 def _smalltalk(facts: InventoryFacts, history) -> str:
     return (
-        "I'll be honest: I'm a poor conversationalist and a decent stock clerk. "
-        "Inventory is genuinely the only thing I'm good at, and I'd rather be "
-        f"useful than charming.\n\n{_hook(facts)}\n\n{_next_step(facts)}"
+        "Happy to chat — and even happier to be useful. I'm Nova, your shop's "
+        "inventory co-pilot: stock, reorders, and the numbers behind them.\n\n"
+        f"{_hook(facts)}\n\n{_next_step(facts)}"
     )
 
 
@@ -559,13 +592,15 @@ def reply(
     if not q:
         return None
 
+    lang = language.detect(question)
+
     # Being told the answer was bad outranks everything. Running the normal
     # dispatch here is what printed the same rejected table a third time.
     if is_frustrated(q):
         return Reply(repair(question, facts, history))
 
     if q in GREETING_EXACT or _has(q, GREETING_PHRASES):
-        return Reply(_greeting(facts, business_type, history))
+        return Reply(_greeting(facts, business_type, history, lang=lang))
 
     if _has(q, IDENTITY_PHRASES):
         return Reply(_identity(facts, history))
@@ -581,7 +616,9 @@ def reply(
                 facts,
                 business_type,
                 history,
-                repeat=said_before(history, "I'm **Ask AI**"),
+                repeat=said_before(history, "I'm **Nova**")
+                or said_before(history, "Main **Nova**"),
+                lang=lang,
             )
         )
 

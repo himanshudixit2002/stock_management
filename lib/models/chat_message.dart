@@ -28,6 +28,8 @@ class ChatMessage {
     this.pendingAction,
     this.responseKind,
     this.answeredBy,
+    this.suggestions,
+    this.nudge,
     this.isActionExecuted = false,
   })  : id = id ?? '${DateTime.now().microsecondsSinceEpoch}-${role.name}',
         createdAt = createdAt ?? DateTime.now();
@@ -65,6 +67,14 @@ class ChatMessage {
   /// the backend could answer for free.
   final String? answeredBy;
 
+  /// Follow-up chips from the backend: `{label, prompt}`. Tapping one sends
+  /// [prompt] as the next question.
+  final List<Map<String, dynamic>>? suggestions;
+
+  /// A short proactive heads-up. Usually already present in [text]; kept so
+  /// history can restore it if a future client wants to render it separately.
+  final String? nudge;
+
   final bool isActionExecuted;
 
   bool get isUser => role == ChatRole.user;
@@ -81,6 +91,8 @@ class ChatMessage {
     Map<String, dynamic>? pendingAction,
     String? responseKind,
     String? answeredBy,
+    List<Map<String, dynamic>>? suggestions,
+    String? nudge,
     bool? isActionExecuted,
   }) {
     return ChatMessage(
@@ -96,6 +108,8 @@ class ChatMessage {
       pendingAction: pendingAction ?? this.pendingAction,
       responseKind: responseKind ?? this.responseKind,
       answeredBy: answeredBy ?? this.answeredBy,
+      suggestions: suggestions ?? this.suggestions,
+      nudge: nudge ?? this.nudge,
       isActionExecuted: isActionExecuted ?? this.isActionExecuted,
     );
   }
@@ -117,6 +131,8 @@ class ChatMessage {
         'pendingAction': pendingAction,
         'responseKind': responseKind,
         'answeredBy': answeredBy,
+        'suggestions': suggestions,
+        'nudge': nudge,
         'isActionExecuted': isActionExecuted,
       };
 
@@ -155,6 +171,8 @@ class ChatMessage {
       pendingAction: _map(json['pendingAction']),
       responseKind: json['responseKind'] as String?,
       answeredBy: json['answeredBy'] as String?,
+      suggestions: _list(json['suggestions']),
+      nudge: json['nudge'] as String?,
       isActionExecuted: json['isActionExecuted'] == true,
     );
   }

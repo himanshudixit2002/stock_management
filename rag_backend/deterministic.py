@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 import conversation
+import language
 # Re-exported: nodes.py routes on these before spending a model call.
 from conversation import external_topic, is_frustrated  # noqa: F401
 from facts import InventoryFacts, ProductFact
@@ -249,9 +250,11 @@ def _health_audit(facts: InventoryFacts) -> str:
     )
 
 
-def _low_stock(facts: InventoryFacts) -> str:
+def _low_stock(facts: InventoryFacts, question: str = "") -> str:
     combined = facts.out_of_stock + facts.low_stock
     if not combined:
+        if language.is_hinglish(question):
+            return "Har product apne threshold ke upar hai — kuch bhi low nahi chal raha."
         return "Every product is above its safety threshold — nothing is running low."
     rows = [
         f"| **{p.name}** | `{p.barcode}` | **{p.quantity}** | {p.min_threshold} | "
@@ -263,8 +266,17 @@ def _low_stock(facts: InventoryFacts) -> str:
         if len(combined) > MAX_TABLE_ROWS
         else ""
     )
-    return (
+    lead = (
+        f"Yeh rahe woh items jo abhi thin chal rahe hain — "
         f"**{len(facts.out_of_stock)} out of stock**, **{len(facts.low_stock)} low**:\n\n"
+        if language.is_hinglish(question)
+        else (
+            f"Here's what's running thin right now — "
+            f"**{len(facts.out_of_stock)} out of stock**, **{len(facts.low_stock)} low**:\n\n"
+        )
+    )
+    return (
+        lead
         + _table(["Product", "Barcode", "Stock", "Min", "Cover", "Status"], rows)
         + extra
     )
@@ -558,6 +570,20 @@ def _growth_plan(facts: InventoryFacts, repeat: bool = False) -> str:
     )
 
 
+def _expiry(facts: InventoryFacts) -> str:
+    """Expiry lives on batches in the app; the fact layer here does not carry
+    batch dates. Say so plainly and point at the demand signal we *can* read.
+    """
+    return (
+        "I can't see batch expiry dates from here yet — that lives on the "
+        "Batches screen, not in the live stock snapshot I reason over.\n\n"
+        "What I *can* do right now is show which products will run out first "
+        "from recorded sales, and which ones are already below threshold. "
+        "Ask *which product will run out first?* or *what's running low?*"
+        + _no_history_note(facts)
+    )
+
+
 def _setup_overview(facts: InventoryFacts) -> str:
     """What this workspace actually contains and how it is organised.
 
@@ -635,6 +661,14 @@ _LOOKUP_RE = re.compile(
     re.IGNORECASE,
 )
 
+# "Fresh Apples ka stock kitna hai" / "kitna stock hai Fresh Apples"
+_HINGLISH_LOOKUP_RE = re.compile(
+    r"(?:(.+?)\s+(?:ka|ki|ke)\s+stock(?:\s+kitna|\s+kitne|\s+kitni)?(?:\s+hai|\s+hain)?)"
+    r"|(?:(?:kitna|kitne|kitni)\s+stock(?:\s+hai|\s+hain)?\s+(.+))"
+    r"|(?:stock\s+(?:kitna|kitne)\s+(?:hai|hain)?\s*(.+))",
+    re.IGNORECASE,
+)
+
 
 def _any(question: str, phrases: List[str]) -> bool:
     return any(phrase in question for phrase in phrases)
@@ -699,6 +733,8 @@ def _dispatch(
         "order next", "what to order", "reorder next", "what to buy",
         "reorder suggestion", "reorder list", "autopilot", "should i order",
         "purchase plan", "replenish",
+        "kya order", "order karna", "kya mangwana", "reorder karna",
+        "kya order karun", "kya order karu",
     ]):
         return DeterministicAnswer(
             _reorder_list(facts), items=item_rows(facts.needs_reorder)
@@ -719,6 +755,7 @@ def _dispatch(
     if _any(q, [
         "dead stock", "deadstock", "not selling", "slow moving", "slow-moving",
         "isn't selling", "stagnant", "obsolete stock", "no movement",
+        "nahi bik raha", "nahin bik", "dead stock dikhao", "slow movers",
     ]):
         return DeterministicAnswer(
             _dead_stock(facts),
@@ -738,15 +775,24 @@ def _dispatch(
     if _any(q, [
         "best seller", "best selling", "top seller", "fastest moving",
         "most sold", "top movers", "what sells",
+        "sabse tez", "kya bik raha", "best sellers dikhao", "tez bikne",
     ]):
         return DeterministicAnswer(_best_sellers(facts, q))
 
     if _any(q, [
+        "expir", "expiry", "expire", "expiring", "expiry date",
+        "expiry wale", "khatam hone wale", "expiry soon",
+    ]):
+        return DeterministicAnswer(_expiry(facts))
+
+    if _any(q, [
         "low stock", "out of stock", "stock alert", "stockout list",
         "running low", "below threshold",
+        "kam stock", "stock kam", "low stock dikhao", "kya low stock",
+        "khatam ho gaya", "stock khatam",
     ]):
         return DeterministicAnswer(
-            _low_stock(facts),
+            _low_stock(facts, question),
             items=item_rows(facts.out_of_stock + facts.low_stock),
         )
 
@@ -784,7 +830,10 @@ def _dispatch(
     ]):
         return DeterministicAnswer(_setup_overview(facts), kind='report')
 
-    if _any(q, ["summary", "snapshot", "stats", "metrics", "overview", "dashboard"]):
+    if _any(q, [
+        "summary", "snapshot", "stats", "metrics", "overview", "dashboard",
+        "stock snapshot", "stock dikhao", "haal batao",
+    ]):
         return DeterministicAnswer(_summary(facts))
 
     if _any(q, [
@@ -798,19 +847,22 @@ def _dispatch(
 
     # Single-product lookup, resolved properly rather than by substring.
     match = _LOOKUP_RE.search(q)
-    if match:
-        phrase = match.group(1).strip().rstrip("?. ")
-        if phrase:
-            resolution = ProductResolver(facts.products).resolve(phrase)
-            if resolution.status == "resolved":
-                return DeterministicAnswer(
-                    _product_detail(resolution.product, facts), kind='product_detail'
-                )
-            if resolution.status == "ambiguous":
-                # Hand the candidates back so the client can offer them as
-                # tappable chips rather than making the user retype a name.
-                return DeterministicAnswer(
-                    resolution.clarification(), resolution.options()
-                )
+    phrase = match.group(1).strip().rstrip("?. ") if match else ""
+    if not phrase:
+        hi = _HINGLISH_LOOKUP_RE.search(q)
+        if hi:
+            phrase = next((g.strip().rstrip("?. ") for g in hi.groups() if g), "")
+    if phrase:
+        resolution = ProductResolver(facts.products).resolve(phrase)
+        if resolution.status == "resolved":
+            return DeterministicAnswer(
+                _product_detail(resolution.product, facts), kind='product_detail'
+            )
+        if resolution.status == "ambiguous":
+            # Hand the candidates back so the client can offer them as
+            # tappable chips rather than making the user retype a name.
+            return DeterministicAnswer(
+                resolution.clarification(), resolution.options()
+            )
 
     return None

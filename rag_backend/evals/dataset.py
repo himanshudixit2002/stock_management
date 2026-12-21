@@ -80,6 +80,11 @@ class Expectation:
     max_latency_ms: Optional[int] = None
     max_llm_calls: Optional[int] = None
 
+    # Follow-up chips are additive. A case that cares asserts they arrived and
+    # that a prompt the client can send is among them.
+    has_suggestions: bool = False
+    suggestion_prompt_contains: List[str] = field(default_factory=list)
+
     @classmethod
     def from_dict(cls, raw: Optional[Dict[str, Any]]) -> "Expectation":
         raw = dict(raw or {})

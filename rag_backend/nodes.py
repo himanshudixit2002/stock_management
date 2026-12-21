@@ -476,6 +476,9 @@ _ANALYTICS_PATTERNS = [
     r"\b((is|are)?n.?t selling|not selling|no movement|stagnant|obsolete)\b",
     r"\b(order log|audit log|ledger|transaction history|recent actions)\b",
     r"\b(how much .* worth|total value|inventory value|capital tied)\b",
+    r"\b(low stock dikhao|kam stock|stock kam|kya order|order karna|stock snapshot|"
+    r"best sellers dikhao|dead stock dikhao|expiry|expiring)\b",
+    r"\b(kitna stock|stock kitna|.+\s+ka stock)\b",
 ]
 
 _EXECUTION_PATTERNS = [
@@ -576,7 +579,10 @@ async def router_node(state: GraphState) -> GraphState:
         return state
 
     # Short pleasantries never need a model call.
-    if len(q) < 4 or q in {"hi", "hey", "hello", "thanks", "thank you", "ok"}:
+    if len(q) < 4 or q in {
+        "hi", "hey", "hello", "thanks", "thank you", "ok",
+        "namaste", "namaskar", "shukriya", "kaise ho",
+    }:
         state["intent"] = "KNOWLEDGE"
         state["route_source"] = "regex"
         return state
@@ -1637,7 +1643,11 @@ async def execution_agent_node(state: GraphState) -> GraphState:
         "worse than a question because it silently corrupts stock valuation.\n"
         "8. When a product holds stock in more than one location, pass the "
         "location on update_stock.\n"
-        "9. Be brief and concrete."
+        "9. Be brief and concrete. Lead with the direct answer.\n"
+        "10. Reply in the same language the user wrote in. If they wrote "
+        "Hinglish, answer in natural Hinglish — warm, short, no robotic filler.\n"
+        "11. Sound like Nova, a sharp shop-floor co-pilot: warm, specific, "
+        "never corporate."
     )
 
     messages: List[Any] = [SystemMessage(content=system)]
@@ -1949,7 +1959,9 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
         "7. You can only see this workspace. If the question needs market "
         "trends, competitor prices or anything outside it, say so in one "
         "sentence and offer what their own data can tell them instead — never "
-        "quietly answer a different question."
+        "quietly answer a different question.\n"
+        "8. You are Nova. Lead with the direct answer. Reply in the language "
+        "the user used — English or Hinglish. Warm, concise, no filler."
     )
 
     messages: List[Any] = [SystemMessage(content=system)]
@@ -2050,7 +2062,9 @@ async def knowledge_agent_node(state: GraphState) -> GraphState:
         "inventing it.\n"
         "7. You can only see this workspace — no market trends, competitor "
         "prices or web. If that's what was asked, say so plainly in one sentence "
-        "and offer what their own numbers can tell them instead."
+        "and offer what their own numbers can tell them instead.\n"
+        "8. You are Nova. Lead with the direct answer. Reply in the language "
+        "the user used — English or Hinglish. Warm, concise, no filler."
     )
 
     messages: List[Any] = [SystemMessage(content=system)]

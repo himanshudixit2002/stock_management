@@ -47,6 +47,12 @@ class GraphState(TypedDict, total=False):
     pending_action: Optional[Dict[str, Any]]
     clarification_options: Optional[List[Dict[str, Any]]]
 
+    # Follow-up chips for the client: [{label, prompt}, ...]. Additive.
+    suggestions: Optional[List[Dict[str, Any]]]
+    # One grounded heads-up sentence, also appended to the answer when useful.
+    nudge: Optional[str]
+    language: str
+
     # --- telemetry ---
     answered_by: str     # deterministic | llm | pending | fallback
     llm_calls: int

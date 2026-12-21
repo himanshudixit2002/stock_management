@@ -332,6 +332,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
           pendingAction: response.pendingAction,
           responseKind: response.responseKind,
           answeredBy: response.answeredBy,
+          suggestions: response.suggestions,
+          nudge: response.nudge,
         );
       } else if (sawDone && streamed.isNotEmpty) {
         _messages[index] =
@@ -444,6 +446,18 @@ class _AiChatScreenState extends State<AiChatScreen> {
           onSelected: (option) => _send(
             option['barcode']?.toString() ?? option['name']?.toString() ?? '',
           ),
+        ),
+      // Follow-ups sit under the latest finished answer only, so older turns
+      // stay readable and a streaming reply does not flash chips mid-sentence.
+      if (_messages.isNotEmpty &&
+          m.id == _messages.last.id &&
+          !m.isStreaming &&
+          m.pendingAction == null &&
+          m.suggestions != null &&
+          m.suggestions!.isNotEmpty)
+        ChatFollowUpChips(
+          suggestions: m.suggestions!,
+          onSelected: (prompt) => _send(prompt),
         ),
     ];
     if (cards.isEmpty) return null;

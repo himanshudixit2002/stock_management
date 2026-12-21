@@ -47,6 +47,16 @@ const chatSuggestions = <ChatSuggestion>[
     'How is my inventory set up?',
     'How is my inventory configured?',
   ),
+  ChatSuggestion(
+    Icons.translate_rounded,
+    'Low stock dikhao',
+    'low stock dikhao',
+  ),
+  ChatSuggestion(
+    Icons.receipt_long_rounded,
+    'Kya order karna hai?',
+    'kya order karna hai',
+  ),
 ];
 
 /// The greeting shown on an empty conversation.
@@ -98,8 +108,8 @@ class ChatEmptyState extends StatelessWidget {
             FadeSlideIn(
               index: 1,
               child: Text(
-                'Answers come from your live stock and transaction history, so '
-                'the numbers match your Reports.',
+                'I\'m Nova — your shop co-pilot. Ask in English or Hinglish. '
+                'Answers come from your live stock, so the numbers match Reports.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
