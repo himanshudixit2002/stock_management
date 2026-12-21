@@ -8,7 +8,7 @@ import '../models/invoice_model.dart';
 import '../models/product_model.dart';
 import '../models/purchase_order_model.dart';
 import 'currency.dart';
-import 'gst_helpers.dart';
+import 'upi_payment_helper.dart';
 
 /// English or Hinglish copy for a WhatsApp share.
 enum WhatsAppShareLanguage { english, hinglish }
@@ -156,15 +156,11 @@ class WhatsAppShare {
             ? 'Due date: ${_dateFmt.format(invoice.dueDate)}'
             : 'Due Date: ${_dateFmt.format(invoice.dueDate)}',
       );
-      if (bs.upiId.trim().isNotEmpty &&
-          !invoice.isVendorSide &&
-          !invoice.isCreditNote) {
-        final upi = GstHelpers.buildUpiPaymentUri(
-          upiId: bs.upiId,
-          payeeName: business,
-          amount: invoice.outstanding,
-          transactionNote: invoice.invoiceNumber,
-        );
+      final upi = UpiPaymentHelper.payloadForInvoice(
+        invoice: invoice,
+        settings: bs,
+      );
+      if (upi.isNotEmpty) {
         buf.writeln(hinglish ? 'UPI se pay karein: $upi' : 'Pay via UPI: $upi');
       }
     }
@@ -245,7 +241,14 @@ class WhatsAppShare {
           '$due (due ${_dateFmt.format(invoice.dueDate)}).',
         );
     }
-    if (bs.upiId.trim().isNotEmpty) {
+    final upi = UpiPaymentHelper.payloadForInvoice(
+      invoice: invoice,
+      settings: bs,
+    );
+    if (upi.isNotEmpty) {
+      buf.writeln(
+        hinglish ? 'UPI se $due pay karein: $upi' : 'Pay $due via UPI: $upi',
+      );
       buf.writeln('UPI ID: ${bs.upiId.trim()}');
     }
     buf.writeln(
@@ -284,12 +287,16 @@ class WhatsAppShare {
           '$due$overdueNote.',
         );
     }
-    if (bs.upiId.trim().isNotEmpty) {
+    final upi = UpiPaymentHelper.payloadForCustomerDue(
+      settings: bs,
+      amount: totalDue,
+      transactionNote: customerName,
+    );
+    if (upi.isNotEmpty) {
       buf.writeln(
-        hinglish
-            ? 'UPI se pay karein: ${bs.upiId.trim()}'
-            : 'Pay easily via UPI: ${bs.upiId.trim()}',
+        hinglish ? 'UPI se $due pay karein: $upi' : 'Pay $due via UPI: $upi',
       );
+      buf.writeln('UPI ID: ${bs.upiId.trim()}');
     }
     buf.writeln(hinglish ? 'Dhanyavaad!' : 'Thank you!');
     return withReferralFooter(buf.toString(), language: language);

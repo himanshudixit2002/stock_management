@@ -30,6 +30,11 @@ class BillingSettings {
   final String debitNotePrefix;
   final int nextDebitNoteNumber;
   final String defaultNotes;
+
+  /// Shop UPI VPA printed on invoices and used for collect QR codes.
+  ///
+  /// Optional. Older company docs may omit this field or store null; both
+  /// read as empty so existing workspaces keep loading.
   final String upiId;
   final String bankName;
   final String bankAccountNumber;

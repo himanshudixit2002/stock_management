@@ -9,6 +9,7 @@ import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
+import '../../models/billing_settings_model.dart';
 import '../../models/invoice_model.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/product_provider.dart';
@@ -24,8 +25,10 @@ import '../../services/integrations_payload_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/responsive.dart';
+import '../../utils/upi_payment_helper.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/upi_qr_view.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animations.dart';
@@ -321,6 +324,13 @@ class InvoiceDetailScreen extends StatelessWidget {
                   _buildItemsCard(context, invoice, bs, sym),
                   const SizedBox(height: 12),
                   _buildTotalsCard(context, invoice, bs, sym),
+                  if (_shouldShowUpiQr(invoice, bs)) ...[
+                    const SizedBox(height: 12),
+                    _buildUpiPaymentCard(context, invoice, bs, sym),
+                  ] else if (_shouldShowPaymentReminder(invoice)) ...[
+                    const SizedBox(height: 12),
+                    _buildPaymentReminderCard(context, invoice, bs),
+                  ],
                   if (invoice.irn.isNotEmpty ||
                       invoice.eWayBillNumber.isNotEmpty ||
                       invoice.vehicleNumber.isNotEmpty ||
@@ -898,6 +908,123 @@ class InvoiceDetailScreen extends StatelessWidget {
                   : AppTheme.successColor,
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  bool _shouldShowUpiQr(InvoiceModel invoice, BillingSettings bs) =>
+      UpiPaymentHelper.payloadForInvoice(
+        invoice: invoice,
+        settings: bs,
+      ).isNotEmpty;
+
+  bool _shouldShowPaymentReminder(InvoiceModel invoice) =>
+      invoice.outstanding > 0 &&
+      !invoice.isVendorSide &&
+      !invoice.isCreditNote &&
+      !invoice.isNonTaxDocument;
+
+  Widget _buildPaymentReminderCard(
+    BuildContext context,
+    InvoiceModel invoice,
+    BillingSettings bs,
+  ) {
+    return GlassPanel(
+      borderRadius: 14,
+      useContentVariant: true,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Payment still due. Send a WhatsApp reminder in one tap.',
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () =>
+                sharePaymentNudgeOnWhatsApp(context, invoice, settings: bs),
+            icon: const Icon(Icons.chat_rounded, size: 16),
+            label: const Text('WhatsApp Reminder'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUpiPaymentCard(
+    BuildContext context,
+    InvoiceModel invoice,
+    BillingSettings bs,
+    String sym,
+  ) {
+    final payload = UpiPaymentHelper.payloadForInvoice(
+      invoice: invoice,
+      settings: bs,
+    );
+    final due = invoice.outstanding;
+    return GlassPanel(
+      key: const Key('upi-payment-qr'),
+      borderRadius: 14,
+      useContentVariant: true,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        children: [
+          Text(
+            'Scan to pay',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Ask the customer to scan with any UPI app',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+          ),
+          const SizedBox(height: 12),
+          UpiQrView(data: payload),
+          const SizedBox(height: 10),
+          Text(
+            bs.upiId.trim(),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Amount due $sym${_numFormat.format(due)}',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.danger(context),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.center,
+            children: [
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: bs.upiId.trim()));
+                  if (context.mounted) {
+                    showSuccessSnackBar(context, 'UPI ID copied');
+                  }
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16),
+                label: const Text('Copy UPI ID'),
+              ),
+              TextButton.icon(
+                onPressed: () =>
+                    sharePaymentNudgeOnWhatsApp(context, invoice, settings: bs),
+                icon: const Icon(Icons.chat_rounded, size: 16),
+                label: const Text('WhatsApp Reminder'),
+              ),
+            ],
+          ),
         ],
       ),
     );
