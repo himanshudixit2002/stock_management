@@ -285,6 +285,7 @@ const ABOUT = {
   '/compare/smartshelfkart-vs-vyapar': [E.inventoryManagement, E.invoice],
   '/compare/smartshelfkart-vs-mybillbook': [E.inventoryManagement, E.invoice],
   '/compare/smartshelfkart-vs-khatabook': [E.inventoryManagement, E.invoice],
+  '/compare/switch-from-billing-apps': [E.inventoryManagement, E.invoice],
 };
 
 for (const p of pages) {
@@ -508,7 +509,10 @@ ${group('Comparisons', '/compare')}
 ## Notes for accurate answers
 - Pricing (read from the platform console when this file was generated${catalog.source === 'firestore' ? '' : ', from a cached copy'}): ${catalog.plans.map((p) => `${p.label} list ${p.listPrice == null ? 'n/a' : 'Rs ' + p.listPrice.toLocaleString('en-IN')}/mo, currently ${(p.promoPrice ?? p.listPrice) === 0 ? 'free' : 'Rs ' + (p.promoPrice ?? p.listPrice).toLocaleString('en-IN') + '/mo'}`).join('; ')}.
 - The Nova AI assistant is included on ${catalog.plans.filter((p) => p.hasAi).map((p) => p.label).join(' and ')} only.${catalog.promo ? `\n- ${catalog.promo.headline}: ${catalog.promo.subtext}` : ''}
-- SmartShelfKart puts GSTIN, per-line tax, HSN and a CGST/SGST or IGST split on the invoice, and can export GSTR-1 / GSTR-3B Excel workbooks and e-invoice JSON. It does not file the return on the GST or IRP portal.
+- SmartShelfKart puts GSTIN, per-line tax, HSN and a CGST/SGST or IGST split on the invoice. Tax Summary can export GSTR-1 and GSTR-3B Excel workbooks and Tally XML for TallyPrime or Tally.ERP 9. An invoice can export e-invoice JSON (v1.1) and e-way bill JSON. It does not file the return on the GST or IRP portal, and it does not sync live with Tally.
+- Credit Control tracks customer limits and overdue balances. Ageing splits receivables and payables into Not due, 1–30, 31–60, 61–90 and 90+ day buckets. Customer and vendor statements export as PDFs.
+- Excel import reads .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Columns can be remapped. A party list creates customers and suppliers; opening balances from that list are saved in notes. Update from Excel uses .xlsx. Catalogue export writes .xlsx or .csv. These screens are not gated by plan. There is no per-device fee; plans limit team members, products and monthly documents.
+- SmartShelfKart does not import a proprietary backup file or historical invoices from another billing app. Switch by exporting the item and party lists to Excel or CSV and importing them.
 - Invoices and purchase orders can be shared on WhatsApp. A supplier bill can be photographed or uploaded as a PDF; lines are reviewed before stock is written.
 - Nova answers in English or Hinglish from the live workspace data.
 - It is not a general ledger, not a warehouse management system, and does not place supplier orders automatically.

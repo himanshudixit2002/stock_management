@@ -115,6 +115,8 @@ export const softwareLd = () => ({
     'Low stock alerts and reorder suggestions',
     'Purchase orders and sales orders',
     'GST invoicing with CGST/SGST or IGST, payments and credit notes',
+    'GSTR-1 and GSTR-3B Excel export, Tally XML, e-invoice and e-way bill JSON',
+    'Credit control, party ageing, and customer and vendor statements',
     'WhatsApp share for invoices and purchase orders',
     'Supplier bill photo and PDF scan with review before stock is written',
     'Batch and expiry tracking',
