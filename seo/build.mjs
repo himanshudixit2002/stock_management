@@ -132,61 +132,74 @@ const swPath = path.join(OUT, 'flutter_service_worker.js');
 if (fs.existsSync(swPath)) {
   let sw = fs.readFileSync(swPath, 'utf8');
   const before = sw;
-  const patches = [
-    // The shell's cache key becomes "app" — the canonical URL. It must not be
-    // "app.html": cleanUrls 301s that to /app, and the Cache API refuses to
-    // store a redirected response, which fails the whole install.
-    [/^"index\.html": ("[0-9a-f]+",)$/m, '"app": $1'],
-    // Stop claiming "/". That is the marketing homepage now, and it should
-    // always come from the network.
-    [/^"\/": "[0-9a-f]+",\n/m, ''],
-    [/const CORE = \["main\.dart\.js",\n"index\.html",/, 'const CORE = ["main.dart.js",\n"app",'],
-    // A request for /app already yields key "app" on its own; this only covers
-    // the app's hash routes, e.g. /app#/products.
-    [
-      /if \(event\.request\.url == origin \|\| event\.request\.url\.startsWith\(origin \+ '\/#'\) \|\| key == ''\) \{\s*\n\s*key = '\/';\s*\n\s*\}/,
-      "if (event.request.url.startsWith(origin + '/app#') || event.request.url.startsWith(origin + '/app?')) {\n    key = 'app';\n  }",
-    ],
-    [/if \(key == '\/'\) \{\s*\n\s*return onlineFirst\(event\);/, "if (key == 'app') {\n    return onlineFirst(event);"],
-  ];
-  let applied = 0;
-  for (const [re, to] of patches) {
-    if (re.test(sw)) { sw = sw.replace(re, to); applied++; }
-  }
+  // Flutter 3.41 replaced the caching worker with a stub that unregisters
+  // itself on activate. There is no resource manifest to rewrite, and the
+  // worker no longer claims "/" or serves a cached app shell over the
+  // marketing homepage.
+  const isUnregisterStub =
+    sw.includes('self.registration.unregister()') &&
+    !sw.includes('const CORE') &&
+    !/^"index\.html":/m.test(sw);
 
-  // Flutter builds RESOURCES by scanning build/web, so a build that ran without
-  // `flutter clean` picks up whatever this generator left behind last time.
-  // Strip those entries so the worker's manifest is the app's assets and
-  // nothing else, whether or not the tree was clean.
-  const generated = new Set([
-    'robots.txt', 'sitemap.xml', '404.html',
-    ...pages.map((p) => p.file),
-  ]);
-  let pruned = 0;
-  sw = sw
-    .split('\n')
-    .filter((line) => {
-      const m = line.match(/^"([^"]+)": "[0-9a-f]+",?$/);
-      if (!m) return true;
-      if (generated.has(m[1]) || m[1].startsWith('static/')) { pruned++; return false; }
-      return true;
-    })
-    .join('\n');
-
-  const changed = sw !== before;
-  const repointed = applied === patches.length;
-  const alreadyRepointed = applied === 0 && before.includes('\n"app": ');
-
-  if (repointed || alreadyRepointed) {
-    if (changed) fs.writeFileSync(swPath, sw);
-    const bits = [repointed ? 'repointed to /app' : 'already repointed'];
-    if (pruned) bits.push(`${pruned} generated file(s) pruned from its manifest`);
-    say(`sw       flutter_service_worker.js ${bits.join(', ')}`);
+  if (isUnregisterStub) {
+    say('sw       flutter_service_worker.js is the Flutter 3.41+ unregister stub; no /app repoint needed');
   } else {
-    uhoh(
-      `service worker patch applied only ${applied}/${patches.length} times — Flutter may have ` +
-        `changed its template. Check build/web/flutter_service_worker.js.`
-    );
+    const patches = [
+      // The shell's cache key becomes "app" — the canonical URL. It must not be
+      // "app.html": cleanUrls 301s that to /app, and the Cache API refuses to
+      // store a redirected response, which fails the whole install.
+      [/^"index\.html": ("[0-9a-f]+",)$/m, '"app": $1'],
+      // Stop claiming "/". That is the marketing homepage now, and it should
+      // always come from the network.
+      [/^"\/": "[0-9a-f]+",\n/m, ''],
+      [/const CORE = \["main\.dart\.js",\n"index\.html",/, 'const CORE = ["main.dart.js",\n"app",'],
+      // A request for /app already yields key "app" on its own; this only covers
+      // the app's hash routes, e.g. /app#/products.
+      [
+        /if \(event\.request\.url == origin \|\| event\.request\.url\.startsWith\(origin \+ '\/#'\) \|\| key == ''\) \{\s*\n\s*key = '\/';\s*\n\s*\}/,
+        "if (event.request.url.startsWith(origin + '/app#') || event.request.url.startsWith(origin + '/app?')) {\n    key = 'app';\n  }",
+      ],
+      [/if \(key == '\/'\) \{\s*\n\s*return onlineFirst\(event\);/, "if (key == 'app') {\n    return onlineFirst(event);"],
+    ];
+    let applied = 0;
+    for (const [re, to] of patches) {
+      if (re.test(sw)) { sw = sw.replace(re, to); applied++; }
+    }
+
+    // Flutter builds RESOURCES by scanning build/web, so a build that ran without
+    // `flutter clean` picks up whatever this generator left behind last time.
+    // Strip those entries so the worker's manifest is the app's assets and
+    // nothing else, whether or not the tree was clean.
+    const generated = new Set([
+      'robots.txt', 'sitemap.xml', '404.html',
+      ...pages.map((p) => p.file),
+    ]);
+    let pruned = 0;
+    sw = sw
+      .split('\n')
+      .filter((line) => {
+        const m = line.match(/^"([^"]+)": "[0-9a-f]+",?$/);
+        if (!m) return true;
+        if (generated.has(m[1]) || m[1].startsWith('static/')) { pruned++; return false; }
+        return true;
+      })
+      .join('\n');
+
+    const changed = sw !== before;
+    const repointed = applied === patches.length;
+    const alreadyRepointed = applied === 0 && before.includes('\n"app": ');
+
+    if (repointed || alreadyRepointed) {
+      if (changed) fs.writeFileSync(swPath, sw);
+      const bits = [repointed ? 'repointed to /app' : 'already repointed'];
+      if (pruned) bits.push(`${pruned} generated file(s) pruned from its manifest`);
+      say(`sw       flutter_service_worker.js ${bits.join(', ')}`);
+    } else {
+      uhoh(
+        `service worker patch applied only ${applied}/${patches.length} times — Flutter may have ` +
+          `changed its template. Check build/web/flutter_service_worker.js.`
+      );
+    }
   }
 }
 
