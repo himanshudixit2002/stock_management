@@ -25,6 +25,7 @@ import blog1 from './pages/blog.mjs';
 import blog2 from './pages/blog2.mjs';
 import misc from './pages/misc.mjs';
 import glossary from './pages/glossary.mjs';
+import compare from './pages/compare.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /* Written to seo/assets/og, not build/, because `flutter clean` wipes build/
@@ -32,7 +33,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'seo', 'assets', 'og');
 fs.mkdirSync(OUT, { recursive: true });
 
-const pages = [...home, ...features, ...tools, ...blog1, ...blog2, ...misc, ...glossary];
+const pages = [...home, ...features, ...tools, ...blog1, ...blog2, ...misc, ...glossary, ...compare];
 
 const ogSlug = (p) => (p === '/' ? 'default' : p.replace(/^\/|\/$/g, '').replace(/\//g, '-'));
 
