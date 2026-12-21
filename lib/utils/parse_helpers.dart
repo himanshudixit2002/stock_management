@@ -16,6 +16,19 @@ double safeDouble(dynamic v, [double fallback = 0.0]) {
   return fallback;
 }
 
+/// Parses a stored number without inventing a default.
+///
+/// Missing and unparseable values stay null so callers can tell "unknown"
+/// apart from a genuine zero — used for historical cost-at-sale, where
+/// treating a legacy blank as ₹0 would invent a 100% margin.
+double? safeNullableDouble(dynamic v) {
+  if (v == null) return null;
+  if (v is double) return v;
+  if (v is num) return v.toDouble();
+  if (v is String) return double.tryParse(v);
+  return null;
+}
+
 String safeString(dynamic v, [String fallback = '']) {
   if (v == null) return fallback;
   if (v is String) return v;

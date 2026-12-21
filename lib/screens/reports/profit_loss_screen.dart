@@ -4,10 +4,12 @@ import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../config/theme.dart';
 import '../../utils/dialogs.dart';
+import '../../providers/billing_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../services/cost_at_sale.dart';
 import '../../services/expense_summary_service.dart';
 import '../../models/stock_transaction_model.dart';
 import '../../models/product_model.dart';
@@ -118,40 +120,94 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
   Widget build(BuildContext context) {
     final stockProv = context.watch<StockProvider>();
     final productProv = context.watch<ProductProvider>();
+    final billing = context.watch<BillingProvider>();
 
     final stockOuts = _stockOutInRange(stockProv);
     final pMap = _productMap(productProv);
+    final range = _effectiveRange;
+    final invoicesInRange = billing.salesInvoices.where((inv) {
+      if (inv.isDraft || inv.isCancelled) return false;
+      return !inv.invoiceDate.isBefore(range.start) &&
+          !inv.invoiceDate.isAfter(range.end);
+    }).toList();
 
     double totalRevenue = 0;
     double totalCost = 0;
+    var excludedLegacy = 0;
     final byCategory = <String, _PnLEntry>{};
     final byProduct = <String, _PnLEntry>{};
     final byDay = <String, _PnLEntry>{};
     final dayFmt = AppDates.isoDay;
 
-    for (final t in stockOuts) {
-      final product = pMap[t.productId];
-      final sp = product?.sellingPrice ?? 0;
-      final cp = product?.costPrice ?? 0;
-      final rev = sp * t.quantity;
-      final cost = cp * t.quantity;
-      totalRevenue += rev;
+    void addSale({
+      required String productId,
+      required String productName,
+      required DateTime date,
+      required double revenue,
+      required double cost,
+    }) {
+      totalRevenue += revenue;
       totalCost += cost;
-
+      final product = pMap[productId];
       final cat = product?.categoryName ?? 'Uncategorized';
       byCategory.putIfAbsent(cat, () => _PnLEntry(cat));
-      byCategory[cat]!.revenue += rev;
+      byCategory[cat]!.revenue += revenue;
       byCategory[cat]!.cost += cost;
 
-      final pName = t.productName.isNotEmpty ? t.productName : t.productId;
+      final pName = productName.isNotEmpty ? productName : productId;
       byProduct.putIfAbsent(pName, () => _PnLEntry(pName));
-      byProduct[pName]!.revenue += rev;
+      byProduct[pName]!.revenue += revenue;
       byProduct[pName]!.cost += cost;
 
-      final dayKey = dayFmt.format(t.date);
+      final dayKey = dayFmt.format(date);
       byDay.putIfAbsent(dayKey, () => _PnLEntry(dayKey));
-      byDay[dayKey]!.revenue += rev;
+      byDay[dayKey]!.revenue += revenue;
       byDay[dayKey]!.cost += cost;
+    }
+
+    if (invoicesInRange.isNotEmpty) {
+      for (final invoice in invoicesInRange) {
+        for (final item in invoice.items) {
+          if (item.quantity <= 0) continue;
+          final marginLine = CostAtSale.lineMargin(
+            unitPrice: item.unitPrice,
+            unitCostAtSale: item.unitCostAtSale,
+            quantity: item.quantity,
+            discountPercent: item.discountPercent,
+          );
+          if (marginLine == null) {
+            excludedLegacy++;
+            continue;
+          }
+          final sell =
+              item.unitPrice *
+              (1 - (item.discountPercent.clamp(0, 100) / 100)) *
+              item.quantity;
+          addSale(
+            productId: item.productId,
+            productName: item.productName,
+            date: invoice.invoiceDate,
+            revenue: sell,
+            cost: item.unitCostAtSale! * item.quantity,
+          );
+        }
+      }
+    } else {
+      for (final t in stockOuts) {
+        if (t.unitCostAtSale == null) {
+          excludedLegacy++;
+          continue;
+        }
+        final product = pMap[t.productId];
+        final sp = product?.sellingPrice ?? 0;
+        addSale(
+          productId: t.productId,
+          productName: t.productName,
+          date: t.date,
+          revenue: sp * t.quantity,
+          cost: t.unitCostAtSale! * t.quantity,
+        );
+      }
     }
 
     final grossProfit = totalRevenue - totalCost;
@@ -160,7 +216,6 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
     // Operating spend over the same window. Until this existed the screen was
     // a gross margin wearing the word "profit": it saw what stock cost and what
     // it sold for, and nothing about rent, wages or freight out.
-    final range = _effectiveRange;
     final expenses = ExpenseSummaryService.summarise(
       context.watch<ExpenseProvider>().expenses,
       from: range.start,
@@ -201,11 +256,11 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
             constraints: BoxConstraints(
               maxWidth: Responsive.contentMaxWidth(context),
             ),
-            child: stockOuts.isEmpty
+                    child: invoicesInRange.isEmpty && stockOuts.isEmpty
                 ? const EmptyStateWidget(
                     icon: Icons.receipt_long_rounded,
                     title: 'No Sales Data',
-                    subtitle: 'No stock-out transactions found in this period.',
+                    subtitle: 'No invoices or stock-out transactions found in this period.',
                   )
                 : SingleChildScrollView(
                     padding: EdgeInsets.symmetric(
@@ -222,6 +277,20 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
                             margin,
                           ),
                         ),
+                        if (excludedLegacy > 0) ...[
+                          const SizedBox(height: 12),
+                          FadeSlideIn(
+                            child: Text(
+                              '$excludedLegacy older sale line${excludedLegacy == 1 ? '' : 's'} '
+                              'had no cost recorded at the time of sale, so '
+                              '${excludedLegacy == 1 ? 'it is' : 'they are'} left out of this margin.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textSec(context),
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 20),
                         FadeSlideIn(
                           index: 1,

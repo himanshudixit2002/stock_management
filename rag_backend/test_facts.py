@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, ".")
 
-from facts import InventoryFacts, derive_product_fact
+from facts import InventoryFacts, derive_product_fact, realized_margin_from_invoices
 
 NOW = datetime(2026, 6, 1, tzinfo=timezone.utc)
 WINDOW = 90
@@ -237,6 +237,32 @@ check("total_products", s["total_products"], 3)
 check("out_of_stock_count", s["out_of_stock_count"], 1)
 check("low_stock_count", s["low_stock_count"], 1)
 check("has_sales_history (product c moved)", s["has_sales_history"], True)
+
+print("\n== Realized margin uses cost frozen at sale ==")
+margin = realized_margin_from_invoices([
+    {
+        "invoiceType": "sales",
+        "status": "paid",
+        "items": [
+            {"productId": "legacy", "quantity": 2, "unitPrice": 50},
+            {"productId": "free", "quantity": 1, "unitPrice": 20, "unitCostAtSale": 0},
+            {"productId": "p1", "quantity": 2, "unitPrice": 30, "unitCostAtSale": 10},
+        ],
+    },
+    {
+        "invoiceType": "sales",
+        "status": "cancelled",
+        "items": [
+            {"productId": "p1", "quantity": 9, "unitPrice": 30, "unitCostAtSale": 10},
+        ],
+    },
+])
+check("legacy lines excluded", margin["realized_margin_excluded_legacy_lines"], 1)
+check("known-cost lines included", margin["realized_margin_lines"], 2)
+close("realized revenue", margin["realized_revenue"], 80.0)
+close("realized cogs includes genuine zero", margin["realized_cogs"], 20.0)
+close("realized margin", margin["realized_margin"], 60.0)
+check("note explains unknown is not zero", "unknown, not zero" in margin["realized_margin_note"], True)
 
 print("\n" + "=" * 60)
 if _failures:

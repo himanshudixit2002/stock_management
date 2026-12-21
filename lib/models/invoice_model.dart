@@ -38,6 +38,10 @@ class InvoiceItem {
   /// when product cost prices are edited later.
   final double costPrice;
 
+  /// Product cost frozen when this line was written. Null on legacy invoices
+  /// recorded before cost-at-sale existed — unknown, not ₹0.
+  final double? unitCostAtSale;
+
   InvoiceItem({
     required this.productId,
     this.productName = '',
@@ -49,6 +53,7 @@ class InvoiceItem {
     this.location = '',
     this.hsnCode = '',
     this.costPrice = 0,
+    this.unitCostAtSale,
   });
 
   double get lineSubtotal => quantity * unitPrice;
@@ -69,6 +74,7 @@ class InvoiceItem {
       location: safeString(map['location']),
       hsnCode: safeString(map['hsnCode']),
       costPrice: safeDouble(map['costPrice']),
+      unitCostAtSale: _unitCostAtSaleFromMap(map),
     );
   }
 
@@ -83,6 +89,7 @@ class InvoiceItem {
     'location': location,
     if (hsnCode.isNotEmpty) 'hsnCode': hsnCode,
     if (costPrice > 0) 'costPrice': costPrice,
+    if (unitCostAtSale != null) 'unitCostAtSale': unitCostAtSale,
   };
 
   InvoiceItem copyWith({
@@ -96,6 +103,7 @@ class InvoiceItem {
     String? location,
     String? hsnCode,
     double? costPrice,
+    double? unitCostAtSale,
   }) {
     return InvoiceItem(
       productId: productId ?? this.productId,
@@ -108,8 +116,18 @@ class InvoiceItem {
       location: location ?? this.location,
       hsnCode: hsnCode ?? this.hsnCode,
       costPrice: costPrice ?? this.costPrice,
+      unitCostAtSale: unitCostAtSale ?? this.unitCostAtSale,
     );
   }
+}
+
+double? _unitCostAtSaleFromMap(Map<String, dynamic> map) {
+  if (!map.containsKey('unitCostAtSale') || map['unitCostAtSale'] == null) {
+    return null;
+  }
+  final parsed = safeNullableDouble(map['unitCostAtSale']);
+  if (parsed == null) return null;
+  return parsed < 0 ? 0 : parsed;
 }
 
 class PaymentRecord {

@@ -46,6 +46,11 @@ class StockTransactionModel {
   final String toUnit;
   final int? factor;
 
+  /// Product cost frozen on an outbound / sale (or a reversing return) row.
+  /// Null on inbound rows and on legacy ledger entries written before this
+  /// field existed — unknown, not ₹0.
+  final double? unitCostAtSale;
+
   StockTransactionModel({
     required this.id,
     required this.productId,
@@ -63,6 +68,7 @@ class StockTransactionModel {
     this.fromUnit = '',
     this.toUnit = '',
     this.factor,
+    this.unitCostAtSale,
   });
 
   /// Signed effect of this row on stock, or null when it cannot be determined
@@ -166,6 +172,7 @@ class StockTransactionModel {
       fromUnit: safeString(map['fromUnit']),
       toUnit: safeString(map['toUnit']),
       factor: map['factor'] == null ? null : safeInt(map['factor']),
+      unitCostAtSale: _unitCostAtSaleFromMap(map),
     );
   }
 
@@ -186,6 +193,7 @@ class StockTransactionModel {
       if (fromUnit.isNotEmpty) 'fromUnit': fromUnit,
       if (toUnit.isNotEmpty) 'toUnit': toUnit,
       if (factor != null) 'factor': factor,
+      if (unitCostAtSale != null) 'unitCostAtSale': unitCostAtSale,
     };
   }
 
@@ -206,6 +214,7 @@ class StockTransactionModel {
     String? fromUnit,
     String? toUnit,
     int? factor,
+    double? unitCostAtSale,
   }) {
     return StockTransactionModel(
       id: id ?? this.id,
@@ -224,6 +233,16 @@ class StockTransactionModel {
       fromUnit: fromUnit ?? this.fromUnit,
       toUnit: toUnit ?? this.toUnit,
       factor: factor ?? this.factor,
+      unitCostAtSale: unitCostAtSale ?? this.unitCostAtSale,
     );
   }
+}
+
+double? _unitCostAtSaleFromMap(Map<String, dynamic> map) {
+  if (!map.containsKey('unitCostAtSale') || map['unitCostAtSale'] == null) {
+    return null;
+  }
+  final parsed = safeNullableDouble(map['unitCostAtSale']);
+  if (parsed == null) return null;
+  return parsed < 0 ? 0 : parsed;
 }

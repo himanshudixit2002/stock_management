@@ -173,8 +173,9 @@ def reorder_plan(limit: int = 50) -> Dict[str, Any]:
 
 @server.tool(
     description=(
-        "Inventory valuation: retail value, cost basis and the unrealised "
-        "margin between them."
+        "Inventory valuation: retail value, cost basis, unrealised margin, "
+        "and realized sales margin from cost frozen at the time of sale. "
+        "Legacy lines with unknown historical cost are excluded, not treated as zero."
     )
 )
 def valuation() -> Dict[str, Any]:
@@ -184,6 +185,12 @@ def valuation() -> Dict[str, Any]:
         "retail_value": summary.get("total_inventory_value", 0.0),
         "cost_value": summary.get("total_cost_value", 0.0),
         "unrealised_margin": summary.get("unrealized_margin", 0.0),
+        "realized_margin": summary.get("realized_margin", 0.0),
+        "realized_cogs": summary.get("realized_cogs", 0.0),
+        "realized_revenue": summary.get("realized_revenue", 0.0),
+        "realized_margin_excluded_legacy_lines": summary.get(
+            "realized_margin_excluded_legacy_lines", 0
+        ),
         "products": summary.get("total_products", 0),
     }
 

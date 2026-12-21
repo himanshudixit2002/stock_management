@@ -144,6 +144,26 @@ class InvoiceProjectorTest {
         }
 
         @Test
+        @DisplayName("cost at sale is copied from the line, including a genuine zero")
+        void frozenCostAtSale() {
+            Map<String, Object> frozen = item(2, 30, 0, 0);
+            frozen.put("unitCostAtSale", 10.0);
+            Map<String, Object> zero = item(1, 20, 0, 0);
+            zero.put("unitCostAtSale", 0);
+            Map<String, Object> legacy = item(1, 50, 0, 0);
+
+            InvoiceProjector.Projected projected = InvoiceProjector.project(
+                    COMPANY,
+                    List.of(doc("id", "inv1", "invoiceDate", "2026-03-01",
+                            "items", List.of(frozen, zero, legacy))),
+                    SYNCED);
+
+            assertThat(projected.lines())
+                    .extracting(InvoiceLine::getCostPriceMinor)
+                    .containsExactly(1000L, 0L, 0L);
+        }
+
+        @Test
         @DisplayName("the tax rate is kept per line, because one invoice mixes rates")
         void ratesArePerLine() {
             InvoiceProjector.Projected projected = InvoiceProjector.project(

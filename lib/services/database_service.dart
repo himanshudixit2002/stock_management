@@ -35,6 +35,7 @@ import '../models/commission_plan_model.dart';
 import '../models/budget_model.dart';
 import '../models/service_job_model.dart';
 import '../models/job_work_model.dart';
+import 'cost_at_sale.dart';
 import 'landed_cost_allocator.dart';
 import 'notification_engine.dart';
 import 'unit_conversion_service.dart' show UnitConversionException;
@@ -320,6 +321,96 @@ class DatabaseService {
     return null;
   }
 
+  Future<Map<String, ProductModel>> _productsByIds(Iterable<String> ids) async {
+    final map = <String, ProductModel>{};
+    for (final id in ids.toSet()) {
+      if (id.isEmpty) continue;
+      final product = await getProduct(id);
+      if (product != null) map[id] = product;
+    }
+    return map;
+  }
+
+  /// Freeze live cost onto new sales-order lines that do not already carry one.
+  Future<SalesOrderModel> withSalesOrderCostsSnapshotted(
+    SalesOrderModel order,
+  ) async {
+    final products = await _productsByIds(order.items.map((i) => i.productId));
+    return order.copyWith(
+      items: CostAtSale.snapshotSOItems(order.items, products),
+    );
+  }
+
+  /// Freeze live cost onto new invoice lines that do not already carry one.
+  Future<InvoiceModel> withInvoiceCostsSnapshotted(InvoiceModel invoice) async {
+    if (!invoice.isSales) return invoice;
+    final products = await _productsByIds(
+      invoice.items.map((i) => i.productId),
+    );
+    return invoice.copyWith(
+      items: CostAtSale.snapshotInvoiceItems(invoice.items, products),
+    );
+  }
+
+  Future<SalesOrderModel> _salesOrderForWrite(
+    SalesOrderModel order, {
+    required bool isCreate,
+  }) async {
+    if (isCreate || order.id.isEmpty) {
+      return withSalesOrderCostsSnapshotted(order);
+    }
+    final existing = await getSalesOrderById(order.id);
+    if (existing == null) return withSalesOrderCostsSnapshotted(order);
+    final products = await _productsByIds(order.items.map((i) => i.productId));
+    return order.copyWith(
+      items: CostAtSale.preserveSOItems(
+        incoming: order.items,
+        existing: existing.items,
+        products: products,
+      ),
+    );
+  }
+
+  Future<InvoiceModel> _invoiceForWrite(
+    InvoiceModel invoice, {
+    required bool isCreate,
+  }) async {
+    if (!invoice.isSales && !invoice.isCreditNote) return invoice;
+    if (isCreate || invoice.id.isEmpty) {
+      var next = invoice;
+      if (invoice.linkedSalesOrderId.isNotEmpty) {
+        final order = await getSalesOrderById(invoice.linkedSalesOrderId);
+        if (order != null) {
+          next = invoice.copyWith(
+            items: CostAtSale.carrySOCostsOntoInvoice(
+              invoiceItems: invoice.items,
+              orderItems: order.items,
+            ),
+          );
+        }
+      }
+      return withInvoiceCostsSnapshotted(next);
+    }
+    final existing = await getInvoiceById(invoice.id);
+    if (existing == null) return withInvoiceCostsSnapshotted(invoice);
+    final products = await _productsByIds(
+      invoice.items.map((i) => i.productId),
+    );
+    return invoice.copyWith(
+      items: CostAtSale.preserveInvoiceItems(
+        incoming: invoice.items,
+        existing: existing.items,
+        products: products,
+        allowSnapshot: invoice.isSales,
+      ),
+    );
+  }
+
+  double? _liveCostFromProductData(Map<String, dynamic>? data) {
+    if (data == null) return null;
+    return CostAtSale.snapshotFromCostPrice(safeDouble(data['costPrice']));
+  }
+
   Future<String> addProduct(ProductModel product) async {
     await _enforcePlanLimit(PlanLimitKeys.products, 'products');
     final docRef = await _products.add(product.toMap());
@@ -595,6 +686,7 @@ class DatabaseService {
     String vendorName = '',
     String? expectedBaseUnit,
     DateTime? documentDate,
+    double? unitCostAtSale,
   }) async {
     if (quantity <= 0) throw ArgumentError('quantity must be > 0');
     location = location.trim();
@@ -611,6 +703,7 @@ class DatabaseService {
       date: DateTime.now(),
       vendorId: vendorId,
       vendorName: vendorName,
+      unitCostAtSale: unitCostAtSale,
     );
 
     await _firestore.runTransaction((txn) async {
@@ -681,6 +774,8 @@ class DatabaseService {
     String vendorName = '',
     String? expectedBaseUnit,
     DateTime? documentDate,
+    double? unitCostAtSale,
+    bool snapshotLiveCost = true,
   }) async {
     // Matches addStock. Without it a negative quantity sailed through: the
     // availability check below reads `availableLocQty < quantity`, which is
@@ -730,6 +825,9 @@ class DatabaseService {
         );
       }
 
+      final frozenCost =
+          unitCostAtSale ??
+          (snapshotLiveCost ? _liveCostFromProductData(data) : null);
       final stockTransaction = StockTransactionModel(
         id: '',
         productId: productId,
@@ -743,6 +841,7 @@ class DatabaseService {
         date: DateTime.now(),
         vendorId: vendorId,
         vendorName: vendorName,
+        unitCostAtSale: frozenCost,
       );
 
       final txnRef = _transactions.doc();
@@ -1245,6 +1344,7 @@ class DatabaseService {
     required String userName,
     String location = '',
     String reason = '',
+    double? unitCostAtSale,
   }) async {
     if (quantity <= 0) throw ArgumentError('quantity must be > 0');
     location = location.trim();
@@ -1337,6 +1437,8 @@ class DatabaseService {
           userId: userId,
           userName: userName,
           date: now,
+          unitCostAtSale:
+              unitCostAtSale ?? _liveCostFromProductData(data),
         ).toMap(),
       );
     });
@@ -1352,6 +1454,8 @@ class DatabaseService {
     String sourceType = 'sales_order',
     String sourceId = '',
     String reason = '',
+    double? unitCostAtSale,
+    bool snapshotLiveCost = true,
   }) async {
     if (quantity <= 0) return 0;
     location = _normalizeLocation(location);
@@ -1510,6 +1614,9 @@ class DatabaseService {
           userId: userId,
           userName: userName,
           date: now,
+          unitCostAtSale:
+              unitCostAtSale ??
+              (snapshotLiveCost ? _liveCostFromProductData(data) : null),
         ).toMap(),
       );
       return actualConsumed;
@@ -2056,6 +2163,7 @@ class DatabaseService {
         userId: userId,
         userName: userName,
         date: DateTime.now(),
+        unitCostAtSale: _liveCostFromProductData(data),
       );
 
       final txnRef = _transactions.doc();
@@ -3048,12 +3156,14 @@ class DatabaseService {
 
   Future<String> addSalesOrder(SalesOrderModel so) async {
     await _enforcePlanLimit(PlanLimitKeys.salesOrders, 'salesOrders');
-    final ref = await _salesOrders.add(so.toMap());
+    final snapshotted = await _salesOrderForWrite(so, isCreate: true);
+    final ref = await _salesOrders.add(snapshotted.toMap());
     return ref.id;
   }
 
   Future<void> updateSalesOrder(SalesOrderModel so) async {
-    await _salesOrders.doc(so.id).update(so.toMap());
+    final preserved = await _salesOrderForWrite(so, isCreate: false);
+    await _salesOrders.doc(so.id).update(preserved.toMap());
   }
 
   Future<void> deleteSalesOrder(String id) async {
@@ -3447,11 +3557,12 @@ class DatabaseService {
 
   Future<String> addInvoice(InvoiceModel invoice) async {
     await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
+    final snapshotted = await _invoiceForWrite(invoice, isCreate: true);
     final ref = _invoices.doc();
     final id = ref.id;
     
     await _firestore.runTransaction((txn) async {
-      txn.set(ref, invoice.toMap());
+      txn.set(ref, snapshotted.toMap());
       
       if (invoice.linkedSalesOrderId.isNotEmpty) {
         txn.update(_salesOrders.doc(invoice.linkedSalesOrderId), {'invoiceId': id});
@@ -3506,11 +3617,21 @@ class DatabaseService {
     final batch = _firestore.batch();
     final soRef = _salesOrders.doc();
     final now = DateTime.now();
-    final so = orderWithoutDocId.copyWith(
+    var so = orderWithoutDocId.copyWith(
       id: soRef.id,
       invoiceId: invoiceId,
       updatedAt: now,
     );
+    final invoice = await getInvoiceById(invoiceId);
+    if (invoice != null) {
+      so = so.copyWith(
+        items: CostAtSale.carryInvoiceCostsOntoSO(
+          orderItems: so.items,
+          invoiceItems: invoice.items,
+        ),
+      );
+    }
+    so = await withSalesOrderCostsSnapshotted(so);
     batch.set(soRef, so.toMap());
     batch.update(_invoices.doc(invoiceId), {
       'linkedSalesOrderId': soRef.id,
@@ -3551,7 +3672,8 @@ class DatabaseService {
   }
 
   Future<void> updateInvoice(InvoiceModel invoice) async {
-    await _invoices.doc(invoice.id).update(invoice.toMap());
+    final preserved = await _invoiceForWrite(invoice, isCreate: false);
+    await _invoices.doc(invoice.id).update(preserved.toMap());
   }
 
   /// Flags an invoice overdue without touching anything else.
@@ -3747,11 +3869,28 @@ class DatabaseService {
       final newCredited = existingCredit + creditNote.grandTotal;
       final newDue = grandTotal - amountPaid - newCredited;
 
+      final sourceInvoice = InvoiceModel.fromMap(data, sourceInvoiceId);
+      final creditedItems = creditNote.items.isEmpty
+          ? creditNote.items
+          : CostAtSale.carrySOCostsOntoInvoice(
+              invoiceItems: creditNote.items,
+              orderItems: [
+                for (final line in sourceInvoice.items)
+                  SOItem(
+                    productId: line.productId,
+                    productName: line.productName,
+                    quantity: line.quantity,
+                    unitPrice: line.unitPrice,
+                    unitCostAtSale: line.unitCostAtSale,
+                  ),
+              ],
+            );
       txn.set(
         noteRef,
         creditNote
             .copyWith(
               invoiceType: InvoiceType.creditNote,
+              items: creditedItems,
               // Reuse linkedSalesOrderId as the back-reference; see
               // InvoiceModel.creditedInvoiceId.
               linkedSalesOrderId: sourceInvoiceId,
@@ -3962,6 +4101,7 @@ class DatabaseService {
           userId: userId,
           userName: userName,
           date: now,
+          unitCostAtSale: delta < 0 ? _liveCostFromProductData(data) : null,
         );
         txn.set(_transactions.doc(), movement.toMap());
       }
@@ -4641,6 +4781,13 @@ class DatabaseService {
     final now = DateTime.now();
     final invoiceRef = _invoices.doc();
     String? issuedId;
+    // Freeze cost before the transaction, the same way addInvoice does.
+    // Product reads inside the transaction would have to be transactional,
+    // and a later costPrice edit must not rewrite this generated sale.
+    final snapshotted = await _invoiceForWrite(
+      build(schedule.nextRunAt, invoiceNumber).copyWith(id: invoiceRef.id),
+      isCreate: true,
+    );
 
     await _firestore.runTransaction((txn) async {
       final scheduleRef = _recurringInvoices.doc(schedule.id);
@@ -4654,7 +4801,10 @@ class DatabaseService {
       }
 
       final issueDate = current.nextRunAt;
-      final invoice = build(issueDate, invoiceNumber);
+      final invoice = build(issueDate, invoiceNumber).copyWith(
+        id: invoiceRef.id,
+        items: snapshotted.items,
+      );
       txn.set(invoiceRef, invoice.toMap());
 
       final nextRun = current.advanceFrom(issueDate);
@@ -5046,6 +5196,17 @@ class DatabaseService {
         throw Exception('Choose a customer before converting this quotation.');
       }
 
+      final costByProduct = <String, double?>{};
+      for (final line in current.lines) {
+        if (line.productId.isEmpty || costByProduct.containsKey(line.productId)) {
+          continue;
+        }
+        final productSnap = await txn.get(_products.doc(line.productId));
+        costByProduct[line.productId] = productSnap.exists
+            ? _liveCostFromProductData(productSnap.data())
+            : null;
+      }
+
       final order = SalesOrderModel(
         id: orderRef.id,
         customerId: current.customerId,
@@ -5063,6 +5224,7 @@ class DatabaseService {
                 unitPrice: line.quantity <= 0
                     ? line.unitPrice
                     : line.taxable / line.quantity,
+                unitCostAtSale: costByProduct[line.productId],
               ),
         ],
         totalAmount: current.grandTotal,
@@ -5637,6 +5799,7 @@ class DatabaseService {
             userId: userId,
             userName: userName,
             date: now,
+            unitCostAtSale: _liveCostFromProductData(data),
           ).toMap(),
         );
         issuedUnits += entry.value;
@@ -6040,6 +6203,7 @@ class DatabaseService {
             userId: userId,
             userName: userName,
             date: now,
+            unitCostAtSale: _liveCostFromProductData(data),
           ).toMap(),
         );
 
