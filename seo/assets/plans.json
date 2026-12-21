@@ -12,11 +12,11 @@
         "aiAssistant"
       ],
       "rawLimits": {
-        "purchaseOrders": 100,
+        "salesOrders": 100,
+        "products": 250,
         "users": 3,
         "invoices": 100,
-        "products": 250,
-        "salesOrders": 100
+        "purchaseOrders": 100
       },
       "limits": {
         "Team members": "3",
@@ -40,10 +40,10 @@
       ],
       "rawLimits": {
         "salesOrders": 1000,
-        "purchaseOrders": 1000,
         "users": 10,
-        "invoices": 1000,
-        "products": 2000
+        "purchaseOrders": 1000,
+        "products": 2000,
+        "invoices": 1000
       },
       "limits": {
         "Team members": "10",
@@ -104,5 +104,5 @@
     "isFull": false,
     "grantPlanId": "max"
   },
-  "fetchedAt": "2026-12-20T19:58:52.414Z"
+  "fetchedAt": "2026-12-21T12:20:50.696Z"
 }

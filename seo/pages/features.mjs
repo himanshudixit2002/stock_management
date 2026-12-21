@@ -27,7 +27,7 @@ function featurePage({ slug, title, h1, description, lead, sections, faqs, links
   <h1 style="max-width:22ch">${h1}</h1>
   <p class="hero__lead">${lead}</p>
   <div class="btnrow" style="margin-top:24px">
-    <a class="btn" href="${site.appUrl}" data-app-link>Open the web app</a>
+    <a class="btn" href="${site.appUrl}" data-app-link>Start Free in 30 Seconds</a>
     <a class="btn btn--ghost" href="/features">All features</a>
   </div>
 `)}</section>
@@ -68,17 +68,17 @@ const indexPage = {
 <section class="hero">${wrap(`
   <p class="eyebrow">Features</p>
   <h1 style="max-width:20ch">Everything SmartShelfKart does, in one list</h1>
-  <p class="hero__lead">Forty-three features across six areas of the business — grouped the way the app groups them, so what you read here is what you find when you open it. Nothing on this page is a roadmap item.</p>
+  <p class="hero__lead">The screens grouped the way the app groups them, so what you read here is what you find when you open it. Nothing on this page is a roadmap item.</p>
 `)}</section>
 
 ${section({
   tight: true,
   body: cards([
     { icon: 'barcode', title: 'Barcode inventory management', body: 'Camera scanning on mobile, keyboard-wedge scanners on the web, SKU and barcode on every product.', href: '/features/barcode-inventory-management', more: 'How it works' },
-    { icon: 'alert', title: 'Low-stock alerts &amp; reorder points', body: 'A threshold per product, a live low-stock list, and reorder quantities derived from real movement.', href: '/features/low-stock-alerts-and-reorder-points', more: 'How it works' },
-    { icon: 'orders', title: 'Purchase &amp; sales orders', body: 'Both sides of the order book, with part-receipts, allocation, despatch and returns.', href: '/features/purchase-orders-and-sales-orders', more: 'How it works' },
-    { icon: 'invoice', title: 'Billing &amp; GST invoicing', body: 'Invoices from the same catalogue as your stock, with per-line tax, payments and credit notes.', href: '/features/gst-billing-and-invoicing', more: 'How it works' },
-    { icon: 'chart', title: 'Reports &amp; analytics', body: 'P&amp;L, ABC analysis, valuation, ageing and the stock ledger — all derived from transactions.', href: '/features/inventory-reports-and-analytics', more: 'How it works' },
+    { icon: 'alert', title: 'Low-stock alerts & reorder points', body: 'A threshold per product, a live low-stock list, and reorder quantities derived from real movement.', href: '/features/low-stock-alerts-and-reorder-points', more: 'How it works' },
+    { icon: 'orders', title: 'Purchase & sales orders', body: 'Both sides of the order book, with part-receipts, allocation, despatch and returns.', href: '/features/purchase-orders-and-sales-orders', more: 'How it works' },
+    { icon: 'invoice', title: 'Billing & GST invoicing', body: 'GST invoices from the same catalogue as your stock, with CGST/SGST or IGST, WhatsApp share, payments and credit notes.', href: '/features/gst-billing-and-invoicing', more: 'How it works' },
+    { icon: 'chart', title: 'Reports & analytics', body: 'P&amp;L, ABC analysis, valuation, ageing and the stock ledger — all derived from transactions.', href: '/features/inventory-reports-and-analytics', more: 'How it works' },
     { icon: 'spark', title: 'Nova AI assistant', body: 'Ask your inventory a question in English or Hinglish and get an answer that matches the reports.', href: '/features/ai-inventory-assistant', more: 'How it works' },
   ]),
 })}
@@ -290,7 +290,7 @@ const billing = featurePage({
   title: 'Billing & GST Invoicing From Your Inventory — SmartShelfKart',
   h1: 'Invoicing built on the same catalogue as your stock',
   description:
-    'Create invoices from sales orders or POS sales, with per-line tax rates, your GSTIN on the document, payments, part-payments, credit notes and customer statements.',
+    'Create GST invoices from sales orders or POS sales, with per-line tax, CGST/SGST or IGST, GSTIN, WhatsApp share, payments, credit notes and customer statements.',
   lead: 'When billing and stock are separate systems, somebody spends every month reconciling them. Here an invoice line is a catalogue line, so what you billed and what left the shelf cannot drift apart.',
   sections: `
 <h2 id="where-from">Three ways an invoice starts</h2>
@@ -300,9 +300,10 @@ const billing = featurePage({
 <li><b>Standalone</b> — for the case where there was no order, which happens more often than order-first software likes to admit.</li>
 </ul>
 
-<h2 id="tax">Tax, honestly described</h2>
-<p>SmartShelfKart supports a <b>tax rate per invoice line</b>, a configurable tax label that defaults to <code>GST</code>, your <b>GSTIN</b> stored in billing settings and printed on the document, and a billing report that breaks collected tax down <b>by rate</b>. For most small businesses selling at a handful of standard rates, that covers day-to-day invoicing.</p>
-<div class="callout callout--warn"><p><b>What it is not.</b> This is not a GST return-filing tool. It does not split a line into CGST/SGST/IGST components, maintain an HSN/SAC master, or generate GSTR filings or e-invoices. If you need those, keep filing where you file today and use the by-rate tax report as the input to it. We would rather say this plainly than have you discover it in the last week of a quarter.</p></div>
+<h2 id="tax">Tax on the invoice</h2>
+<p>SmartShelfKart supports a <b>tax rate per invoice line</b>, a configurable tax label that defaults to <code>GST</code>, your <b>GSTIN</b> stored in billing settings and printed on the document, and <b>HSN</b> on a product or invoice line when you have entered it. A sale inside your state is split into <b>CGST and SGST</b>; a sale outside it is charged as <b>IGST</b>. Tax Summary reports output and input tax by rate, and can export <b>GSTR-1</b> and <b>GSTR-3B</b> Excel workbooks plus e-invoice JSON for you to upload.</p>
+<div class="callout callout--warn"><p><b>What it is not.</b> This is not a GST portal filing tool. It prepares the invoice, the tax split, the Excel workbooks and the e-invoice JSON. You (or your CA) still upload and file on the GST and IRP portals. We would rather say this plainly than have you discover it in the last week of a quarter.</p></div>
+<p>From the invoice you can also <b>share the bill on WhatsApp</b>, with the total, amount due, and a UPI pay link when a UPI ID is saved.</p>
 
 <h2 id="money">Payments, part-payments and what is actually owed</h2>
 <p>An invoice is not settled by being sent. Payments are recorded against it — including part-payments, which are the normal case in wholesale — and the balance is what remains. From that, three things follow without any extra bookkeeping:</p>
@@ -330,7 +331,7 @@ ${table(
 <h2 id="stock">The link back to stock</h2>
 <p>Because invoice lines come from the catalogue, billing and inventory reconcile by construction. <a href="/features/inventory-reports-and-analytics">Profit &amp; Loss</a> can compute margin per product because it holds the cost from the <a href="/features/purchase-orders-and-sales-orders">purchase side</a> and the price from the billing side against the same units. No export, no matching step, no month-end reconciliation.</p>`,
   faqs: [
-    { q: 'Does SmartShelfKart file GST returns?', a: 'No. It records per-line tax rates, stores your GSTIN on the invoice, and reports tax collected by rate. Filing itself — GSTR forms, e-invoicing, HSN masters — is out of scope, and the by-rate report is intended as an input to whatever you file with.' },
+    { q: 'Does SmartShelfKart file GST returns?', a: 'No. It puts GSTIN, per-line tax, HSN and the CGST/SGST or IGST split on the invoice, reports tax by rate, and can export GSTR-1 and GSTR-3B Excel workbooks plus e-invoice JSON. Filing on the GST or IRP portal is still done by you or your CA.' },
     { q: 'Can I set a different tax rate per line?', a: 'Yes. The rate is a field on the invoice line, with a workspace default you can set once in billing settings so most invoices need no adjustment.' },
     { q: 'Can I record a part-payment?', a: 'Yes. Payments are recorded against an invoice and the balance is what remains, so an invoice paid in three instalments is represented correctly rather than being flipped from unpaid to paid.' },
     { q: 'How do I correct an invoice I have already sent?', a: 'Issue a credit note. The original stays intact, the credit reduces what is owed, and both documents remain in the record — which is what an auditor, and your own future self, needs to see.' },
