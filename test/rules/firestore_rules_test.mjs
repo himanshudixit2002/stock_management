@@ -3,7 +3,7 @@ import {
   initializeTestEnvironment, assertFails, assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, setDoc, updateDoc, getDoc, collection, getDocs, deleteDoc, writeBatch, serverTimestamp, increment,
+  doc, setDoc, updateDoc, getDoc, collection, getDocs, deleteDoc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 
 const RULES = new URL('../../firestore.rules', import.meta.url).pathname;
@@ -813,6 +813,168 @@ for (const col of ['categories','batches','stockTakes','billingSequences','notif
   await check(`suspended workspace rejects creating ${col}`, () =>
     assertFails(setDoc(doc(as('staffS'),`companies/companyS/${col}/new1`),{name:'blocked'})));
 }
+
+console.log('\n--- INVITE GET IS NOT A COMPANY-ID ORACLE ---');
+await check('an outsider cannot read an invite by guessing companyId and inviteId', async () => {
+  await seedRemoval();
+  return assertFails(getDoc(doc(as('x'),'companies/companyA/invites/i1')));
+});
+await check('an outsider cannot read an indexed invite under the wrong company', async () => {
+  await seedRemoval();
+  return assertFails(getDoc(doc(as('x'),'companies/companyB/invites/PRE001')));
+});
+await check('a member can still read an invite in their own workspace', async () => {
+  await seedRemoval();
+  return assertSucceeds(getDoc(doc(as('staffA'),'companies/companyA/invites/i1')));
+});
+await check('a newcomer can read a missing invite doc for a permanent join code', async () => {
+  await seedRemoval();
+  // joinCompany always gets invites/{code} after the index lookup, including
+  // when the code is the permanent one and no invite document exists.
+  return assertSucceeds(getDoc(doc(as('x'),'companies/companyA/invites/ABC123')));
+});
+
+console.log('\n--- LEDGER SNAPSHOTS AND INVOICE DELETES ---');
+async function seedLedger() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'companies/companyA/roles/biller'),{name:'Biller',permissions:{
+      canViewInvoices:true, canCreateInvoices:true, canEditInvoices:true,
+      canRecordPayments:true, canDeleteInvoices:true,
+    }});
+    await setDoc(doc(db,'users/billerA'),{uid:'billerA',email:'bill@a.com',role:'staff',roleId:'biller',companyId:'companyA',permissions:{},companyMemberships:[{companyId:'companyA'}]});
+    await setDoc(doc(db,'companies/companyA/transactions/tSale'),{
+      productId:'p1', productName:'Widget', type:'stock_out', quantity:2,
+      location:'Main', reason:'INV-0001', userId:'staffA', userName:'Staff',
+      date:new Date(), unitCostAtSale:12.5,
+    });
+    await setDoc(doc(db,'companies/companyA/invoices/draft1'),{
+      invoiceType:'sales', invoiceNumber:'INV-DRAFT', status:'draft',
+      customerId:'cust1', items:[{productId:'p1', quantity:1, unitPrice:100, unitCostAtSale:12.5}],
+      subtotal:100, totalTax:18, grandTotal:118, cgstTotal:9, sgstTotal:9, igstTotal:0,
+      amountPaid:0, amountDue:118, createdBy:'ownerA',
+    });
+    await setDoc(doc(db,'companies/companyA/invoices/sent1'),{
+      invoiceType:'sales', invoiceNumber:'INV-0001', status:'sent',
+      customerId:'cust1', items:[{productId:'p1', quantity:1, unitPrice:100, unitCostAtSale:12.5}],
+      subtotal:100, totalTax:18, grandTotal:118, cgstTotal:9, sgstTotal:9, igstTotal:0,
+      amountPaid:0, amountDue:118, createdBy:'ownerA', payments:[],
+    });
+    await setDoc(doc(db,'companies/companyA/billingSequences/default'),{
+      nextInvoiceNumber:5, nextPurchaseNumber:3, nextCreditNoteNumber:1,
+    });
+  });
+}
+
+await check('an admin may correct a transaction location', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA/transactions/tSale'),{location:'Back'}));
+});
+await check('an admin cannot rewrite unitCostAtSale on a ledger row', async () => {
+  await seedLedger();
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/transactions/tSale'),{unitCostAtSale:1}));
+});
+await check('an admin cannot rewrite quantity on a ledger row', async () => {
+  await seedLedger();
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/transactions/tSale'),{quantity:99}));
+});
+await check('ledger rows cannot be deleted', async () => {
+  await seedLedger();
+  return assertFails(deleteDoc(doc(as('ownerA'),'companies/companyA/transactions/tSale')));
+});
+await check('a draft invoice may still change amounts', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/draft1'),{grandTotal:120, amountDue:120}));
+});
+await check('marking a draft sent is allowed', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/draft1'),{status:'sent'}));
+});
+await check('an issued invoice cannot change grandTotal', async () => {
+  await seedLedger();
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{grandTotal:1}));
+});
+await check('an issued invoice cannot rewrite unitCostAtSale on a line', async () => {
+  await seedLedger();
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{
+    items:[{productId:'p1', quantity:1, unitPrice:100, unitCostAtSale:1}],
+  }));
+});
+await check('an issued invoice cannot change GST totals', async () => {
+  await seedLedger();
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{cgstTotal:0, sgstTotal:0, totalTax:0}));
+});
+await check('recording a payment on an issued invoice is allowed', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('billerA'),'companies/companyA/invoices/sent1'),{
+    payments:[{id:'pmt1', amount:118, method:'cash'}],
+    amountPaid:118, amountDue:0, status:'paid',
+  }));
+});
+await check('cancelling an issued invoice is allowed', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1'),{status:'cancelled'}));
+});
+await check('a draft invoice may be deleted', async () => {
+  await seedLedger();
+  return assertSucceeds(deleteDoc(doc(as('ownerA'),'companies/companyA/invoices/draft1')));
+});
+await check('an issued invoice cannot be deleted', async () => {
+  await seedLedger();
+  return assertFails(deleteDoc(doc(as('ownerA'),'companies/companyA/invoices/sent1')));
+});
+await check('a biller cannot delete an issued invoice either', async () => {
+  await seedLedger();
+  return assertFails(deleteDoc(doc(as('billerA'),'companies/companyA/invoices/sent1')));
+});
+
+console.log('\n--- BILLING SEQUENCE MONOTONICITY ---');
+await check('creating the sequence document is allowed', async () => {
+  await seedLedger();
+  return assertSucceeds(setDoc(doc(as('billerA'),'companies/companyA/billingSequences/fresh'),{
+    nextInvoiceNumber:1, nextPurchaseNumber:1,
+  }));
+});
+await check('allocating the next invoice number advances by one', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('billerA'),'companies/companyA/billingSequences/default'),{
+    nextInvoiceNumber:6, nextPurchaseNumber:3,
+  }));
+});
+await check('allocating a credit note number from a missing counter starts at 2', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('billerA'),'companies/companyA/billingSequences/default'),{
+    nextCreditNoteNumber:2,
+  }));
+});
+await check('rewriting the same sequence numbers is allowed', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA/billingSequences/default'),{
+    nextInvoiceNumber:5, nextPurchaseNumber:3,
+  }));
+});
+await check('a sequence cannot roll backward', async () => {
+  await seedLedger();
+  return assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/billingSequences/default'),{
+    nextInvoiceNumber:4,
+  }));
+});
+await check('an invoice creator cannot skip the sequence forward', async () => {
+  await seedLedger();
+  return assertFails(updateDoc(doc(as('billerA'),'companies/companyA/billingSequences/default'),{
+    nextInvoiceNumber:20,
+  }));
+});
+await check('a settings admin may start a series at a migrated number', async () => {
+  await seedLedger();
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA/billingSequences/default'),{
+    nextInvoiceNumber:100, nextPurchaseNumber:3,
+  }));
+});
+await check('billing sequences cannot be deleted', async () => {
+  await seedLedger();
+  return assertFails(deleteDoc(doc(as('ownerA'),'companies/companyA/billingSequences/default')));
+});
 
 console.log('\n--- PLAN LIMITS ---');
 async function seedPlanCompany(fields) {

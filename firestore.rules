@@ -442,6 +442,105 @@ service cloud.firestore {
         && invite.createdAt > removal.removedAt;
     }
 
+    // Invite docs are keyed by the join/invite code. A newcomer is not a
+    // member yet, and joinCompany reads companies/{id}/invites/{code} after
+    // resolving the code through joinCodeIndex — including when the code is
+    // the permanent one and no invite doc exists. Knowing companyId alone
+    // must not be enough: the caller has to present a code the index maps
+    // to this workspace, or already belong here.
+    function canGetInvite(companyId, inviteId) {
+      return isAuthenticated() && (
+        belongsToCompany(companyId) ||
+        (exists(/databases/$(database)/documents/joinCodeIndex/$(inviteId))
+          && get(/databases/$(database)/documents/joinCodeIndex/$(inviteId))
+               .data.companyId == companyId)
+      );
+    }
+
+    // Ledger rows are historical. The only client update is a location
+    // correction (updateTransactionLocation); quantity, type, cost snapshot
+    // and the rest of the row stay as written.
+    function transactionLedgerUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['productId', 'productName', 'type', 'quantity', 'reason',
+                 'userId', 'userName', 'date', 'vendorId', 'vendorName',
+                 'quantityDelta', 'fromUnit', 'toUnit', 'factor',
+                 'unitCostAtSale']);
+    }
+
+    function invoiceIsDraft() {
+      return resource.data.get('status', 'draft') == 'draft';
+    }
+
+    // Once an invoice leaves draft, GST amounts, tax splits, line items
+    // (including unitCostAtSale) and the document number are a filed
+    // snapshot. Payments, credit notes, overdue, cancel, e-invoice fields
+    // and stockDeducted still update; rewriting the snapshot does not.
+    // Drafts stay fully editable, including the park-as-draft recovery
+    // path after a failed stock leg.
+    function issuedInvoiceSnapshotUnchanged() {
+      return invoiceIsDraft()
+        || !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['invoiceType', 'invoiceNumber', 'items',
+                   'discountPercent', 'discountAmount', 'taxLabel',
+                   'subtotal', 'totalDiscount', 'invoiceDiscount',
+                   'totalTax', 'roundOff', 'grandTotal',
+                   'placeOfSupply', 'customerGstin', 'vendorGstin',
+                   'isInterState', 'cgstTotal', 'sgstTotal', 'igstTotal',
+                   'reverseCharge', 'currencyCode', 'exchangeRate',
+                   'invoiceDate', 'createdBy', 'createdAt',
+                   'customerId', 'vendorId']);
+    }
+
+    // Missing counters read as 1, matching the Flutter allocator.
+    function billingCounterBefore(field) {
+      return resource.data.get(field, 1);
+    }
+
+    function billingCounterAfter(field) {
+      return request.resource.data.get(field, billingCounterBefore(field));
+    }
+
+    function billingCounterPlusOneOrSame(field) {
+      let before = billingCounterBefore(field);
+      let after = billingCounterAfter(field);
+      return after is number && before is number
+        && (after == before || after == before + 1);
+    }
+
+    function billingCounterNonDecreasing(field) {
+      let before = billingCounterBefore(field);
+      let after = billingCounterAfter(field);
+      return after is number && before is number && after >= before;
+    }
+
+    function billingCountersPlusOneOrSame() {
+      return billingCounterPlusOneOrSame('nextInvoiceNumber')
+        && billingCounterPlusOneOrSame('nextPurchaseNumber')
+        && billingCounterPlusOneOrSame('nextCreditNoteNumber')
+        && billingCounterPlusOneOrSame('nextChallanNumber')
+        && billingCounterPlusOneOrSame('nextProformaNumber')
+        && billingCounterPlusOneOrSame('nextDebitNoteNumber');
+    }
+
+    function billingCountersNonDecreasing() {
+      return billingCounterNonDecreasing('nextInvoiceNumber')
+        && billingCounterNonDecreasing('nextPurchaseNumber')
+        && billingCounterNonDecreasing('nextCreditNoteNumber')
+        && billingCounterNonDecreasing('nextChallanNumber')
+        && billingCounterNonDecreasing('nextProformaNumber')
+        && billingCounterNonDecreasing('nextDebitNoteNumber');
+    }
+
+    // Allocation writes (getNextInvoiceNumber and friends) advance exactly
+    // one step. Billing settings may start a series at a migrated number,
+    // so a settings manager may jump a counter forward — never backward.
+    function billingSequencesUpdateAllowed(companyId) {
+      return billingCountersPlusOneOrSame()
+        || ((isAdmin() || hasPermission(companyId, 'canManageCompanySettings'))
+            && billingCountersNonDecreasing());
+    }
+
     // Super admin allowlist. Readable only by the subject (so the app can ask
     // "am I one?"), never listable, and never writable from a client.
     match /superAdmins/{uid} {
@@ -791,8 +890,10 @@ service cloud.firestore {
            hasPermission(companyId, 'canConfirmSalesOrders') ||
            hasPermission(companyId, 'canDispatchSalesOrders') ||
            hasPermission(companyId, 'canCancelSalesOrders')));
-        allow update, delete: if companyActive(companyId) &&
-          (belongsToCompany(companyId) && isAdmin());
+        allow update: if companyActive(companyId) &&
+          (belongsToCompany(companyId) && isAdmin()) &&
+          transactionLedgerUnchanged();
+        allow delete: if false;
       }
 
       // Stock Holds subcollection
@@ -944,11 +1045,17 @@ service cloud.firestore {
       // Billing sequence counters (invoice # generation; writable by invoice creators)
       match /billingSequences/{seqId} {
         allow read: if belongsToCompany(companyId);
-        allow create, update: if companyActive(companyId) &&
+        allow create: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
           (isAdmin() ||
            hasPermission(companyId, 'canCreateInvoices') ||
            hasPermission(companyId, 'canManageCompanySettings'));
+        allow update: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
+          (isAdmin() ||
+           hasPermission(companyId, 'canCreateInvoices') ||
+           hasPermission(companyId, 'canManageCompanySettings')) &&
+          billingSequencesUpdateAllowed(companyId);
         allow delete: if false;
       }
 
@@ -964,10 +1071,14 @@ service cloud.firestore {
         allow update: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canEditInvoices') ||
-           hasPermission(companyId, 'canRecordPayments')));
+           hasPermission(companyId, 'canRecordPayments'))) &&
+          issuedInvoiceSnapshotUnchanged();
+        // The app only hard-deletes drafts. Issued documents are cancelled
+        // or credited; they stay on the GST ledger.
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canDeleteInvoices')));
+          (isAdmin() || hasPermission(companyId, 'canDeleteInvoices'))) &&
+          invoiceIsDraft();
       }
 
       // Audit Logs subcollection (append-only, no edits/deletes)
@@ -1242,7 +1353,7 @@ service cloud.firestore {
 
       // Invite codes subcollection
       match /invites/{inviteId} {
-        allow get: if isAuthenticated();
+        allow get: if canGetInvite(companyId, inviteId);
         allow list: if belongsToCompany(companyId) && (isAdmin() || hasPermission(companyId, 'canManageUsers'));
         allow create: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
