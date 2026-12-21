@@ -276,7 +276,7 @@ async def chat_endpoint(
             intent=intent,
             executed_actions=executed,
             analytics_data=state.get("analytics_data"),
-            updated_catalog=_catalog_if_mutated(state, company_id),
+            updated_catalog=await asyncio.to_thread(_catalog_if_mutated, state, company_id),
             answered_by=state.get("answered_by"),
             clarification_options=state.get("clarification_options"),
             pending_action=state.get("pending_action"),
@@ -426,7 +426,7 @@ async def stream_chat_endpoint(
                 "intent": intent,
                 "executed_actions": executed,
                 "analytics_data": state.get("analytics_data"),
-                "updated_catalog": _catalog_if_mutated(state, company_id),
+                "updated_catalog": await asyncio.to_thread(_catalog_if_mutated, state, company_id),
                 "answered_by": state.get("answered_by"),
                 "clarification_options": state.get("clarification_options"),
                 "pending_action": state.get("pending_action"),
@@ -471,7 +471,7 @@ async def ingest_endpoint(
 ):
     products = [p.model_dump() for p in request.products]
     for product in products:
-        db_instance.upsert_product(product, company_id=company_id)
+        await asyncio.to_thread(db_instance.upsert_product, product, company_id)
     fact_store.bump(company_id)
     answer_cache.clear(company_id)
     return {
@@ -492,7 +492,7 @@ async def sync_inventory_endpoint(
     company_id: str = Depends(auth.require_permission("canEditProducts")),
 ):
     if request.products:
-        db_instance.replace_user_inventory(request.products, company_id=company_id)
+        await asyncio.to_thread(db_instance.replace_user_inventory, request.products, company_id)
     fact_store.bump(company_id)
     answer_cache.clear(company_id)
     facts = await asyncio.to_thread(fact_store.get, company_id, True)
@@ -803,6 +803,7 @@ async def process_visual_audit(
             }
         )
 
+    fact_store.bump(company_id)
     answer_cache.clear(company_id)
     return {
         "status": "success",
@@ -879,18 +880,16 @@ def run_swarm_autopilot(company_id: str = Depends(auth.verified_company_id_rate_
     return {
         "status": "success",
         "sweep_results": swarm_instance.run_full_autopilot_sweep(company_id=company_id),
-        "pending_pos": swarm_instance.pending_pos,
+        "pending_pos": swarm_instance.pending_pos_for(company_id),
     }
 
 
 @app.get("/api/swarm/logs")
 def get_swarm_logs(company_id: str = Depends(auth.verified_company_id)):
-    # Was completely unscoped: it returned the swarm's episodic memory and every
-    # pending PO to any caller, across all tenants.
     return {
         "status": "success",
-        "episodic_memory": list(swarm_instance.episodic_memory),
-        "pending_pos": swarm_instance.pending_pos,
+        "episodic_memory": list(swarm_instance.episodic_memory_for(company_id)),
+        "pending_pos": swarm_instance.pending_pos_for(company_id),
     }
 
 
@@ -901,8 +900,7 @@ def approve_pending_po_endpoint(
     # to raise one. It was previously open to any member of the workspace.
     company_id: str = Depends(auth.require_permission("canCreatePurchaseOrders")),
 ):
-    # Was unauthenticated: anyone could approve any tenant's purchase order by id.
-    return swarm_instance.approve_pending_po(request.po_id)
+    return swarm_instance.approve_pending_po(request.po_id, company_id=company_id)
 
 
 @app.post("/api/swarm/query")
@@ -949,7 +947,8 @@ def clear_cache(company_id: str = Depends(auth.verified_company_id)):
 
 
 @app.get("/api/cache/stats")
-def get_cache_stats(company_id: str = Depends(auth.verified_company_id)):
+def get_cache_stats(_: None = Depends(auth.verified_metrics_scrape)):
+    # Process-wide counters across every tenant, so gate on METRICS_TOKEN like /metrics.
     return {
         "status": "success",
         "answer_cache": answer_cache.stats(),
@@ -988,13 +987,9 @@ async def metrics_endpoint(_: None = Depends(auth.verified_metrics_scrape)):
 
 @app.get("/api/observability/summary")
 async def observability_summary(
-    company_id: str = Depends(auth.verified_company_id),
+    _: None = Depends(auth.verified_metrics_scrape),
 ):
-    """The same counters as JSON, for the app's own admin console.
-
-    Behind the normal membership check, unlike /metrics, because this is a
-    product surface rather than an infrastructure one.
-    """
+    """The same process-wide counters as JSON, gated on ``METRICS_TOKEN``."""
     snapshot = telemetry.metrics.snapshot()
     counters = snapshot["counters"]
     turns = counters.get("agent.turns", 0)

@@ -290,8 +290,6 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
                     )
                   : const Icon(Icons.picture_as_pdf_rounded),
               label: const Text('Generate PDF'),
-              backgroundColor: AppTheme.primaryColor,
-              foregroundColor: Colors.white,
             )
           : null,
     );

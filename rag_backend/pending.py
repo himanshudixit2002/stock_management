@@ -165,11 +165,50 @@ class PendingActionStore:
                 self._store[key] = {"action": action, "created_at": time.time()}
         return action
 
+    def _remote_pop(self, company_id: str, session_id: str) -> Optional[Dict[str, Any]]:
+        """Atomically read and delete the remote pending action so only one instance executes it."""
+        client = _firestore()
+        if client is None:
+            return None
+        from firebase_admin import firestore
+
+        ref = self._doc(client, company_id, session_id)
+
+        @firestore.transactional
+        def _txn(transaction):
+            snap = ref.get(transaction=transaction)
+            if not snap.exists:
+                return None
+            data = snap.to_dict() or {}
+            transaction.delete(ref)
+            created = data.get("created_at")
+            if created is not None:
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                if (datetime.now(timezone.utc) - created).total_seconds() > self.ttl:
+                    return None
+            return data.get("action")
+
+        try:
+            return _txn(client.transaction())
+        except Exception as exc:
+            print(f"[pending] could not claim persisted action: {exc}")
+            return None
+
     def pop(self, company_id: str, session_id: str) -> Optional[Dict[str, Any]]:
-        action = self.get(company_id, session_id)
-        if action is not None:
-            self.clear(company_id, session_id)
-        return action
+        key = self._key(company_id, session_id)
+        if _firestore() is not None:
+            # Firestore transaction arbitrates across Cloud Run instances;
+            # shortcut: if _remote_put failed, confirm returns None rather than
+            # risking double-execution across instances.
+            with self._lock:
+                self._store.pop(key, None)
+            return self._remote_pop(company_id, session_id)
+        with self._lock:
+            entry = self._store.pop(key, None)
+        if not entry or time.time() - entry["created_at"] > self.ttl:
+            return None
+        return entry["action"]
 
     def clear(self, company_id: str, session_id: str) -> None:
         with self._lock:

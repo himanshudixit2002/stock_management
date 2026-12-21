@@ -70,7 +70,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ),
       );
     }
-    final stockColor = AppTheme.getStockColor(
+    final stockColor = AppTheme.stockColorFor(
+      context,
       product.quantity,
       threshold: product.lowStockThreshold,
     );
@@ -115,11 +116,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     dense: true,
                     leading: Icon(
                       Icons.delete_rounded,
-                      color: AppTheme.dangerColor,
+                      color: AppTheme.danger(context),
                     ),
                     title: Text(
                       'Delete Product',
-                      style: TextStyle(color: AppTheme.dangerColor),
+                      style: TextStyle(color: AppTheme.danger(context)),
                     ),
                     contentPadding: EdgeInsets.zero,
                   ),
@@ -132,7 +133,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: RefreshIndicator(
-        color: AppTheme.primaryColor,
+        color: AppTheme.primary(context),
         onRefresh: () async {
           final companyId = context.read<ProductProvider>().companyId;
           context.read<ProductProvider>().initialize(companyId: companyId);
@@ -176,7 +177,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                               ),
                             ),
                             const SizedBox(width: 12),
-                            Flexible(
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 160),
                               child: Hero(
                                 tag: 'product_qty_${product.id}',
                                 flightShuttleBuilder:
@@ -256,20 +258,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                               _DetailTag(
                                 icon: Icons.business_rounded,
                                 label: product.company,
-                                color: AppTheme.indigoColor,
+                                color: AppTheme.indigo(context),
                               ),
                             if (product.size.isNotEmpty)
                               _DetailTag(
                                 icon: Icons.straighten_rounded,
                                 label: product.size,
-                                color: AppTheme.infoColor,
+                                color: AppTheme.info(context),
                               ),
                             if (product.locations.isNotEmpty)
                               _DetailTag(
                                 icon: Icons.location_on_rounded,
                                 label:
                                     '${product.locations.length} location${product.locations.length > 1 ? 's' : ''}',
-                                color: AppTheme.primaryColor,
+                                color: AppTheme.primary(context),
                               ),
                             Consumer<SettingsProvider>(
                               builder: (context, settings, _) {
@@ -282,7 +284,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                     _DetailTag(
                                       icon: Icons.local_shipping_rounded,
                                       label: product.preferredVendorName,
-                                      color: AppTheme.indigoColor,
+                                      color: AppTheme.indigo(context),
                                     ),
                                   );
                                 }
@@ -293,7 +295,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                     _DetailTag(
                                       icon: Icons.update_rounded,
                                       label: 'Last: ${product.lastVendorName}',
-                                      color: AppTheme.warningColor,
+                                      color: AppTheme.warning(context),
                                     ),
                                   );
                                 }
@@ -393,7 +395,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                               label: 'Held Stock',
                               value: product.formatQuantity(product.heldQuantity),
                               valueColor: product.heldQuantity > 0
-                                  ? AppTheme.warningColor
+                                  ? AppTheme.warning(context)
                                   : AppTheme.textPri(context),
                             ),
                             const Padding(
@@ -406,7 +408,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                               value: product.formatQuantity(
                                 product.availableQuantity,
                               ),
-                              valueColor: AppTheme.primaryColor,
+                              valueColor: AppTheme.primaryText(context),
                             ),
                             const Padding(
                               padding: EdgeInsets.symmetric(vertical: 10),
@@ -447,7 +449,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                       label: 'Selling Price',
                                       value:
                                           Money.of(context, product.sellingPrice),
-                                      valueColor: AppTheme.successColor,
+                                      valueColor: AppTheme.success(context),
                                     ),
                                     if (product.profit != 0) ...[
                                       const Padding(
@@ -462,8 +464,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                         value:
                                             Money.of(context, product.profit),
                                         valueColor: product.profit >= 0
-                                            ? AppTheme.successColor
-                                            : AppTheme.dangerColor,
+                                            ? AppTheme.success(context)
+                                            : AppTheme.danger(context),
                                       ),
                                     ],
                                     if (product.quantity > 0 &&
@@ -502,7 +504,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                               child: GlassSectionCard(
                                 title: 'Stock by Location',
                                 icon: Icons.location_on_rounded,
-                                iconColor: AppTheme.primaryColor,
+                                iconColor: AppTheme.primary(context),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -540,7 +542,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                                     vertical: 4,
                                                   ),
                                               decoration: BoxDecoration(
-                                                color: AppTheme.getStockColor(
+                                                color: AppTheme.stockColorFor(
+                                                  context,
                                                   entry.value,
                                                   threshold:
                                                       product.lowStockThreshold,
@@ -554,7 +557,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                                 style: TextStyle(
                                                   fontSize: 13,
                                                   fontWeight: FontWeight.w600,
-                                                  color: AppTheme.getStockColor(
+                                                  color: AppTheme.stockColorFor(
+                                                    context,
                                                     entry.value,
                                                     threshold: product
                                                         .lowStockThreshold,
@@ -584,7 +588,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     GlassSectionCard(
                       title: 'Stock by Location',
                       icon: Icons.location_on_rounded,
-                      iconColor: AppTheme.primaryColor,
+                      iconColor: AppTheme.primary(context),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -612,7 +616,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                     style: TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,
-                                      color: AppTheme.getStockColor(
+                                      color: AppTheme.stockColorFor(
+                                        context,
                                         entry.value,
                                         threshold: product.lowStockThreshold,
                                       ),
@@ -751,7 +756,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.primaryColor,
+                            color: AppTheme.primaryText(context),
                           ),
                         ),
                       ),
@@ -807,35 +812,35 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
                           switch (t.type) {
                             case TransactionType.stockIn:
-                              typeColor = AppTheme.successColor;
+                              typeColor = AppTheme.success(context);
                               typeIcon = Icons.add_circle_rounded;
                               break;
                             case TransactionType.stockOut:
-                              typeColor = AppTheme.primaryColor;
+                              typeColor = AppTheme.primary(context);
                               typeIcon = Icons.remove_circle_rounded;
                               break;
                             case TransactionType.damage:
-                              typeColor = AppTheme.dangerColor;
+                              typeColor = AppTheme.danger(context);
                               typeIcon = Icons.report_problem_rounded;
                               break;
                             case TransactionType.transfer:
-                              typeColor = AppTheme.indigoColor;
+                              typeColor = AppTheme.indigo(context);
                               typeIcon = Icons.swap_horiz_rounded;
                               break;
                             case TransactionType.adjustment:
-                              typeColor = AppTheme.warningColor;
+                              typeColor = AppTheme.warning(context);
                               typeIcon = Icons.tune_rounded;
                               break;
                             case TransactionType.hold:
-                              typeColor = AppTheme.warningColor;
+                              typeColor = AppTheme.warning(context);
                               typeIcon = Icons.pause_circle_rounded;
                               break;
                             case TransactionType.holdRelease:
-                              typeColor = AppTheme.successColor;
+                              typeColor = AppTheme.success(context);
                               typeIcon = Icons.play_circle_rounded;
                               break;
                             case TransactionType.unitConversion:
-                              typeColor = AppTheme.violetColor;
+                              typeColor = AppTheme.violet(context);
                               typeIcon = Icons.autorenew_rounded;
                               break;
                           }
@@ -898,9 +903,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                           if (t.vendorName.isNotEmpty)
                                             Text(
                                               'Vendor: ${t.vendorName}',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 12,
-                                                color: AppTheme.indigoColor,
+                                                color: AppTheme.indigo(context),
                                               ),
                                             ),
                                           if (t.reason.isNotEmpty)
@@ -916,23 +921,30 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                         ],
                                       ),
                                     ),
-                                    Text(
-                                      t.type == TransactionType.unitConversion
-                                          ? t.conversionSummary
-                                          : t.type == TransactionType.stockIn
-                                          ? '+${t.quantity}'
-                                          : t.type ==
-                                                    TransactionType.transfer ||
-                                                t.type ==
-                                                    TransactionType.hold ||
-                                                t.type ==
-                                                    TransactionType.holdRelease
-                                          ? '${t.quantity}'
-                                          : '-${t.quantity}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 17,
-                                        color: typeColor,
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 140,
+                                      ),
+                                      child: Text(
+                                        t.type == TransactionType.unitConversion
+                                            ? t.conversionSummary
+                                            : t.type == TransactionType.stockIn
+                                            ? '+${t.quantity}'
+                                            : t.type ==
+                                                      TransactionType.transfer ||
+                                                  t.type ==
+                                                      TransactionType.hold ||
+                                                  t.type ==
+                                                      TransactionType.holdRelease
+                                            ? '${t.quantity}'
+                                            : '-${t.quantity}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 17,
+                                          color: typeColor,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -1030,14 +1042,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(88, 44),
                 backgroundColor: AppTheme.dangerColor,
+                foregroundColor: Colors.white,
               ),
               child: isDeleting
-                  ? SizedBox(
+                  ? const SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppTheme.surface(context),
+                        color: Colors.white,
                       ),
                     )
                   : const Text('Delete'),
@@ -1258,12 +1271,14 @@ class _BarcodeCardState extends State<_BarcodeCard> {
                 child: ElevatedButton.icon(
                   onPressed: _saving ? null : _saveAndShare,
                   icon: _saving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: AppTheme.isDark(context)
+                                ? AppTheme.bg(context)
+                                : Colors.white,
                           ),
                         )
                       : const Icon(Icons.download_rounded, size: 16),
@@ -1296,23 +1311,25 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final adapted = AppTheme.adaptiveAccent(context, color);
+    final fg = AppTheme.isDark(context) ? AppTheme.bg(context) : Colors.white;
     return PlayfulPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: color,
+          color: adapted,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
           children: [
-            Icon(icon, color: AppTheme.surface(context), size: 22),
+            Icon(icon, color: fg, size: 22),
             const SizedBox(height: 4),
             Text(
               label,
               style: TextStyle(
-                color: AppTheme.surface(context),
+                color: fg,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),

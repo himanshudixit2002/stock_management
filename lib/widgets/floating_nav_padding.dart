@@ -14,12 +14,12 @@ const double kFloatingNavBarBottomGap = 16;
 /// Extra breathing room so the last scrollable item clears the pill.
 const double kFloatingNavExtraGap = 32;
 
-/// Height of the shell's Ask-AI button: the round button above the pill on
-/// phones, the labelled pill in the corner on wide layouts (52 px, rounded up).
-const double kAskAiButtonHeight = 56;
+/// Height of the shell's Ask-AI button: the compact round button above the pill
+/// on phones, the sleek pill in the corner on wide layouts.
+const double kAskAiButtonHeight = 46;
 
 /// Gap above and below the Ask-AI button.
-const double kAskAiButtonGap = 12;
+const double kAskAiButtonGap = 10;
 
 /// Tells the tab bodies whether the shell is showing its floating Ask-AI
 /// button, so their bottom inset can clear it as well as the pill.

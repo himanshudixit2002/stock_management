@@ -26,7 +26,8 @@ Future<ProductModel?> showProductPicker({
           if (p.company.isNotEmpty) p.company,
         ].join(' · '),
         icon: Icons.inventory_2_rounded,
-        iconColor: AppTheme.getStockColor(
+        iconColor: AppTheme.stockColorFor(
+          context,
           p.quantity,
           threshold: p.lowStockThreshold,
         ),

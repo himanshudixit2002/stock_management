@@ -5,12 +5,13 @@ import '../../utils/responsive.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../widgets/animations.dart';
-import '../../widgets/custom_text_field.dart';
+import '../../widgets/branded_splash.dart';
+import '../../widgets/neumorphic.dart';
 import '../../widgets/promo_banner.dart';
-import '../../widgets/glass_panel.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/validators.dart';
-import '../../widgets/branded_splash.dart';
+
+const double _kAuthHeaderMaxWidth = 1180;
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -35,214 +36,14 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showForgotPasswordDialog() {
-    final resetEmailController = TextEditingController(
-      text: _emailController.text.trim(),
-    );
-    final resetFormKey = GlobalKey<FormState>();
-    bool isSending = false;
-
     showModalBottomSheet<void>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surface(context),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
-              ),
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 10, bottom: 4),
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppTheme.dividerC(context),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.lock_reset_rounded,
-                            color: AppTheme.primaryColor,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Text(
-                          'Reset Password',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPri(context),
-                          ),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          onPressed: () => Navigator.pop(sheetCtx),
-                          icon: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: AppTheme.surface(context),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                    child: Form(
-                      key: resetFormKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Enter your email address and we\'ll send you a link to reset your password.',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          TextFormField(
-                            controller: resetEmailController,
-                            decoration: const InputDecoration(
-                              labelText: 'Email Address',
-                              prefixIcon: Icon(Icons.email_outlined),
-                            ),
-                            keyboardType: TextInputType.emailAddress,
-                            autofillHints: const [AutofillHints.email],
-                            validator: validateEmail,
-                          ),
-                          const SizedBox(height: 24),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: isSending
-                                      ? null
-                                      : () => Navigator.pop(sheetCtx),
-                                  style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
-                                    side: BorderSide(
-                                      color: AppTheme.dividerC(context),
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'Cancel',
-                                    style: TextStyle(
-                                      color: AppTheme.textSec(context),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: ElevatedButton(
-                                  onPressed: isSending
-                                      ? null
-                                      : () async {
-                                          if (!resetFormKey.currentState!
-                                              .validate()) {
-                                            return;
-                                          }
-                                          setSheetState(() => isSending = true);
-                                          final authProvider = context
-                                              .read<AuthProvider>();
-                                          final success = await authProvider
-                                              .resetPassword(
-                                                resetEmailController.text
-                                                    .trim(),
-                                              );
-                                          if (sheetCtx.mounted) {
-                                            Navigator.pop(sheetCtx);
-                                          }
-                                          if (mounted) {
-                                            if (success) {
-                                              showSuccessSnackBar(
-                                                context,
-                                                'Password reset email sent! Check your inbox.',
-                                              );
-                                            } else {
-                                              showErrorSnackBar(
-                                                context,
-                                                authProvider.errorMessage ??
-                                                    'Failed to send reset email',
-                                              );
-                                            }
-                                            authProvider.clearError();
-                                          }
-                                        },
-                                  style: ElevatedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    elevation: 0,
-                                  ),
-                                  child: isSending
-                                      ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Text(
-                                          'Send Reset Link',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      builder: (_) => _ForgotPasswordSheet(
+        initialEmail: _emailController.text.trim(),
+        hostContext: context,
       ),
     );
   }
@@ -261,8 +62,19 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _openRegister() {
+    context.read<AuthProvider>().clearError();
+    Navigator.pushReplacementNamed(context, AppRoutes.register);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isSplitDesktop = screenW >= 920;
+    final hPad = Responsive.horizontalPadding(context);
+
+    final formCard = _buildFormCard(context, compact: !isSplitDesktop);
+
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
@@ -270,330 +82,544 @@ class _LoginScreenState extends State<LoginScreen> {
         body: Container(
           decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
           child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.formMaxWidth(context),
-                ),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.all(
-                    Responsive.horizontalPadding(context),
-                  ),
-                  child: AutofillGroup(
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Column(
+              children: [
+                // Unified header bar matching Landing & Register
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: _kAuthHeaderMaxWidth,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // Back button
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: GlassPanel(
-                              borderRadius: 14,
-                              padding: EdgeInsets.zero,
-                              useContentVariant: true,
-                              child: IconButton(
-                                tooltip: 'Back',
-                                onPressed: () => Navigator.pop(context),
-                                icon: const Icon(
-                                  Icons.arrow_back_rounded,
-                                  size: 20,
-                                ),
-                                padding: const EdgeInsets.all(10),
-                                constraints: const BoxConstraints(),
-                              ),
+                          NeumorphicCircleButton(
+                            size: 42,
+                            tooltip: 'Back',
+                            onPressed: () => Navigator.pop(context),
+                            child: Icon(
+                              Icons.arrow_back_rounded,
+                              size: 19,
+                              color: AppTheme.textPri(context),
                             ),
                           ),
-                          const SizedBox(height: 28),
-
-                          ScaleFadeIn(
-                            child: GlassPanel(
-                              borderRadius: 24,
-                              padding: const EdgeInsets.all(16),
-                              useContentVariant: true,
-                              child: const BrandLogo(size: 64),
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 120),
-                            child: Text(
-                              'Welcome back',
-                              style: TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.textPri(context),
-                                letterSpacing: -0.5,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 180),
-                            child: Text(
-                              'Sign in to manage your inventory',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: AppTheme.textTer(context),
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          const SizedBox(height: 32),
-
-                          // Compact here: on the login screen the offer is
-                          // context for the "Create Account" link at the
-                          // bottom, not the main event.
-                          const PromoBanner(compact: true),
-
-                          // Error message
-                          Consumer<AuthProvider>(
-                            builder: (context, auth, _) {
-                              if (auth.errorMessage != null) {
-                                return Container(
-                                  margin: const EdgeInsets.only(bottom: 16),
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.dangerColor.withValues(
-                                      alpha: 0.1,
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: AppTheme.dangerColor.withValues(
-                                        alpha: 0.3,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.error_outline_rounded,
-                                        color: AppTheme.dangerColor,
-                                        size: 20,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          auth.errorMessage!,
-                                          style: const TextStyle(
-                                            color: AppTheme.dangerColor,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-                              return const SizedBox.shrink();
-                            },
-                          ),
-
-                          // Form fields in a card
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 240),
-                            child: GlassPanel(
-                            borderRadius: 16,
-                            padding: const EdgeInsets.all(20),
-                            useContentVariant: true,
-                            child: Column(
-                              children: [
-                                CustomTextField(
-                                  controller: _emailController,
-                                  label: 'Email Address',
-                                  hint: 'Enter your email',
-                                  prefixIcon: Icons.email_rounded,
-                                  keyboardType: TextInputType.emailAddress,
-                                  autofillHints: const [AutofillHints.email],
-                                  validator: validateEmail,
-                                  textInputAction: TextInputAction.next,
-                                  onSubmitted: (_) =>
-                                      _passwordFocus.requestFocus(),
-                                ),
-
-                                CustomTextField(
-                                  controller: _passwordController,
-                                  label: 'Password',
-                                  hint: 'Enter your password',
-                                  prefixIcon: Icons.lock_rounded,
-                                  obscureText: !_showPassword,
-                                  autofillHints: const [AutofillHints.password],
-                                  focusNode: _passwordFocus,
-                                  // Enter submits from the password field:
-                                  // previously the keyboard had to be dismissed
-                                  // before Sign In could be tapped.
-                                  textInputAction: TextInputAction.done,
-                                  onSubmitted: (_) => _login(),
-                                  suffix: IconButton(
-                                    // Without a label a screen reader reads
-                                    // this only as "button"; the state has to
-                                    // be in the label for it to be useful.
-                                    tooltip: _showPassword
-                                        ? 'Hide password'
-                                        : 'Show password',
-                                    icon: Icon(
-                                      _showPassword
-                                          ? Icons.visibility_off_rounded
-                                          : Icons.visibility_rounded,
-                                      size: 20,
-                                      color: AppTheme.textSec(context),
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _showPassword = !_showPassword;
-                                      });
-                                    },
-                                  ),
-                                  validator: (value) {
-                                    if (value == null || value.isEmpty) {
-                                      return 'Please enter your password';
-                                    }
-                                    if (value.length < 6) {
-                                      return 'Password must be at least 6 characters';
-                                    }
-                                    return null;
-                                  },
-                                ),
-
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: () =>
-                                        _showForgotPasswordDialog(),
-                                    style: TextButton.styleFrom(
-                                      padding: EdgeInsets.zero,
-                                      minimumSize: const Size(0, 36),
-                                    ),
-                                    child: const Text(
-                                      'Forgot Password?',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          ),
-
-                          const SizedBox(height: 20),
-
-                          // Login button
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 320),
-                            child: Container(
-                            decoration: BoxDecoration(
-                              gradient: AppTheme.primaryGrad(context),
-                              borderRadius: BorderRadius.circular(14),
-                              boxShadow: AppTheme.coloredShadow(
-                                AppTheme.primaryColor,
-                              ),
-                            ),
-                            child: Consumer<AuthProvider>(
-                              builder: (context, auth, _) {
-                                return ElevatedButton(
-                                  onPressed: auth.isLoading ? null : _login,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    shadowColor: Colors.transparent,
-                                    disabledBackgroundColor: Colors.transparent,
-                                  ),
-                                  child: auth.isLoading
-                                      ? const SizedBox(
-                                          height: 20,
-                                          width: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Text('Sign In'),
-                                );
-                              },
-                            ),
-                          ),
-                          ),
-
-                          const SizedBox(height: 24),
-
-                          // Divider
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Divider(
-                                  color: AppTheme.dividerStrongC(context),
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Text(
-                                  'or',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: AppTheme.textTer(context),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Divider(
-                                  color: AppTheme.dividerStrongC(context),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          // Wraps onto two lines when it has to; as a Row it
-                          // overflowed a phone at 1.26x text.
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                "Don't have an account? ",
-                                style: TextStyle(
-                                  color: AppTheme.textSec(context),
-                                  fontSize: 14,
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () {
-                                  context.read<AuthProvider>().clearError();
-                                  Navigator.pushReplacementNamed(
-                                    context,
-                                    AppRoutes.register,
-                                  );
-                                },
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                  minimumSize: const Size(0, 44),
-                                ),
-                                child: const Text(
-                                  'Create Account',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                          const NeumorphicThemeToggle(),
                         ],
                       ),
                     ),
                   ),
                 ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, viewport) => SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 20),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (viewport.maxHeight - 32).clamp(
+                            0.0,
+                            double.infinity,
+                          ),
+                        ),
+                        child: Center(
+                          child: isSplitDesktop
+                              ? ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 920,
+                                  ),
+                                  child: _buildSplitDesktopCard(
+                                    context,
+                                    formCard,
+                                  ),
+                                )
+                              : ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 420,
+                                  ),
+                                  child: formCard,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSplitDesktopCard(BuildContext context, Widget formCard) {
+    final isDark = AppTheme.isDark(context);
+    return FadeSlideIn(
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.surface(context),
+          borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+          border: Border.all(
+            color: isDark ? const Color(0xFF233040) : const Color(0xFFD5DDE7),
+          ),
+          boxShadow: AppTheme.neuShadow(context, level: 3),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: Container(
+                    padding: const EdgeInsets.all(36),
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.heroGrad(context),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const NeumorphicEmblem(
+                          outerSize: 72,
+                          innerSize: 58,
+                          circular: false,
+                          darkCore: true,
+                          onDarkSurface: true,
+                          child: BrandLogo(size: 44),
+                        ),
+                        const SizedBox(height: 22),
+                        const Text(
+                          'SmartShelfKart',
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            letterSpacing: -0.7,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Precision stock control, counter-speed billing, and live business analytics in one calm workspace.',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            color: Colors.white.withValues(alpha: 0.86),
+                            height: 1.55,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        const _BrandBullet('Real-time multi-location tracking'),
+                        const SizedBox(height: 12),
+                        const _BrandBullet('Fast POS and GST-ready invoices'),
+                        const SizedBox(height: 12),
+                        const _BrandBullet('Role-based security & audit trail'),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: formCard,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFormCard(BuildContext context, {required bool compact}) {
+    final isDark = AppTheme.isDark(context);
+    final innerForm = AutofillGroup(
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            NeumorphicSegmentedPill(
+              labels: const ['Sign in', 'Join'],
+              selectedIndex: 0,
+              height: compact ? 44 : 46,
+              onChanged: (i) {
+                if (i == 1) _openRegister();
+              },
+            ),
+            SizedBox(height: compact ? 18 : 24),
+            if (compact) ...[
+              const Center(
+                child: ScaleFadeIn(
+                  child: NeumorphicEmblem(
+                    outerSize: 72,
+                    innerSize: 58,
+                    circular: false,
+                    darkCore: true,
+                    child: BrandLogo(size: 44),
+                  ),
+                ),
               ),
+              const SizedBox(height: 14),
+            ],
+            Text(
+              'Welcome back',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: compact ? 24 : 26,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.textPri(context),
+                letterSpacing: -0.6,
+                height: 1.15,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Sign in to your workspace',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: AppTheme.textTer(context),
+              ),
+            ),
+            SizedBox(height: compact ? 14 : 18),
+            const PromoBanner(compact: true),
+            Consumer<AuthProvider>(
+              builder: (context, auth, _) {
+                if (auth.errorMessage == null) {
+                  return const SizedBox.shrink();
+                }
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.danger(context).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                    border: Border.all(
+                      color: AppTheme.danger(context).withValues(alpha: 0.28),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        color: AppTheme.danger(context),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          auth.errorMessage!,
+                          style: TextStyle(
+                            color: AppTheme.danger(context),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            NeumorphicTextField(
+              controller: _emailController,
+              label: 'Email address',
+              hint: 'you@company.com',
+              prefixIcon: Icons.mail_outline_rounded,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => _passwordFocus.requestFocus(),
+              validator: validateEmail,
+            ),
+            const SizedBox(height: 12),
+            NeumorphicTextField(
+              controller: _passwordController,
+              focusNode: _passwordFocus,
+              label: 'Password',
+              hint: 'Enter your password',
+              prefixIcon: Icons.lock_outline_rounded,
+              obscureText: !_showPassword,
+              autofillHints: const [AutofillHints.password],
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _login(),
+              suffix: IconButton(
+                tooltip: _showPassword ? 'Hide password' : 'Show password',
+                icon: Icon(
+                  _showPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 19,
+                  color: AppTheme.textTer(context),
+                ),
+                onPressed: () {
+                  setState(() => _showPassword = !_showPassword);
+                },
+              ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Please enter your password';
+                }
+                if (value.length < 6) {
+                  return 'Password must be at least 6 characters';
+                }
+                return null;
+              },
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _showForgotPasswordDialog,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.primaryText(context),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  minimumSize: const Size(0, 44),
+                ),
+                child: const Text(
+                  'Forgot password?',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Consumer<AuthProvider>(
+              builder: (context, auth, _) {
+                return ShimmerButton(
+                  label: auth.isLoading ? 'Signing in…' : 'Sign in',
+                  icon: auth.isLoading ? null : Icons.arrow_forward_rounded,
+                  trailingIcon: true,
+                  height: 50,
+                  onPressed: auth.isLoading ? null : _login,
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  "New to SmartShelfKart? ",
+                  style: TextStyle(
+                    color: AppTheme.textSec(context),
+                    fontSize: 13,
+                  ),
+                ),
+                TextButton(
+                  onPressed: _openRegister,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 44),
+                  ),
+                  child: Text(
+                    'Create Account',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: AppTheme.primaryText(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!compact) return innerForm;
+
+    return FadeSlideIn(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+        decoration: BoxDecoration(
+          color: AppTheme.surface(context),
+          borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+          border: Border.all(
+            color: isDark ? const Color(0xFF233040) : const Color(0xFFD5DDE7),
+          ),
+          boxShadow: AppTheme.neuShadow(context, level: 3),
+        ),
+        child: innerForm,
+      ),
+    );
+  }
+}
+
+class _BrandBullet extends StatelessWidget {
+  final String text;
+  const _BrandBullet(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            color: const Color(0xFF22D3EE).withValues(alpha: 0.18),
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: const Icon(
+            Icons.check_rounded,
+            size: 14,
+            color: Color(0xFF67E8F9),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13.5,
+              color: Colors.white.withValues(alpha: 0.92),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ForgotPasswordSheet extends StatefulWidget {
+  final String initialEmail;
+  final BuildContext hostContext;
+
+  const _ForgotPasswordSheet({
+    required this.initialEmail,
+    required this.hostContext,
+  });
+
+  @override
+  State<_ForgotPasswordSheet> createState() => _ForgotPasswordSheetState();
+}
+
+class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
+  late final TextEditingController _emailController = TextEditingController(
+    text: widget.initialEmail,
+  );
+  final _formKey = GlobalKey<FormState>();
+  bool _isSending = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSending = true);
+    final authProvider = widget.hostContext.read<AuthProvider>();
+    final success = await authProvider.resetPassword(
+      _emailController.text.trim(),
+    );
+    if (mounted) Navigator.pop(context);
+    if (!widget.hostContext.mounted) return;
+    if (success) {
+      showSuccessSnackBar(
+        widget.hostContext,
+        'Password reset email sent! Check your inbox.',
+      );
+    } else {
+      showErrorSnackBar(
+        widget.hostContext,
+        authProvider.errorMessage ?? 'Failed to send reset email',
+      );
+    }
+    authProvider.clearError();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SlideUpSheet(
+        title: 'Reset Password',
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Enter your email address and we\'ll send you a link to reset your password.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.textSec(context),
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                NeumorphicTextField(
+                  controller: _emailController,
+                  label: 'Email address',
+                  hint: 'you@company.com',
+                  prefixIcon: Icons.mail_outline_rounded,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submit(),
+                  validator: validateEmail,
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _isSending
+                            ? null
+                            : () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 14,
+                          ),
+                        ),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: _isSending ? null : _submit,
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 14,
+                          ),
+                        ),
+                        child: _isSending
+                            ? SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppTheme.isDark(context)
+                                      ? AppTheme.bg(context)
+                                      : Colors.white,
+                                ),
+                              )
+                            : const Text('Send Reset Link'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

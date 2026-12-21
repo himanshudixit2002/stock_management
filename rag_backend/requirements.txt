@@ -13,7 +13,6 @@ python-dotenv>=1.0.1
 
 # --- Data ---
 firebase-admin>=6.0.0             # Firestore: products, transactions, vendors
-pandas>=2.0.0                     # vectorised queries in the swarm code engine
 rapidfuzz>=3.6.0                  # fast product-name resolution
 
 # Vector search was removed from the request path: inventory is structured,

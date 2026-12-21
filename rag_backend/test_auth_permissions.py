@@ -31,13 +31,19 @@ def _with_docs(monkeypatch, docs):
 
 
 def test_admin_role_short_circuits_to_everything(monkeypatch):
-    _with_docs(monkeypatch, {"users/u1": {"role": "admin", "roleId": "admin"}})
+    _with_docs(
+        monkeypatch,
+        {"companies/c1/members/u1": {"role": "admin", "roleId": "admin"}},
+    )
     assert auth.Principal(uid="u1", company_id="c1").has("canStockIn")
     assert auth.Principal(uid="u1", company_id="c1").has("canCreatePurchaseOrders")
 
 
 def test_owner_role_short_circuits_to_everything(monkeypatch):
-    _with_docs(monkeypatch, {"users/u1": {"role": "owner", "roleId": "owner"}})
+    _with_docs(
+        monkeypatch,
+        {"companies/c1/members/u1": {"role": "owner", "roleId": "owner"}},
+    )
     assert auth.Principal(uid="u1", company_id="c1").has("canAdjustStock")
 
 
@@ -45,7 +51,7 @@ def test_viewer_is_denied_writes(monkeypatch):
     _with_docs(
         monkeypatch,
         {
-            "users/u2": {"role": "viewer", "roleId": "viewer"},
+            "companies/c1/members/u2": {"role": "viewer", "roleId": "viewer"},
             "companies/c1/roles/viewer": {
                 "permissions": {"canViewProducts": True, "canStockIn": False}
             },
@@ -61,7 +67,7 @@ def test_role_document_grants_are_honoured(monkeypatch):
     _with_docs(
         monkeypatch,
         {
-            "users/u3": {"role": "staff", "roleId": "custom"},
+            "companies/c1/members/u3": {"role": "staff", "roleId": "custom"},
             "companies/c1/roles/custom": {"permissions": {"canStockIn": True}},
         },
     )
@@ -74,9 +80,9 @@ def test_per_user_override_grants(monkeypatch):
     _with_docs(
         monkeypatch,
         {
+            "companies/c1/members/u4": {"role": "staff", "roleId": "viewer"},
             "users/u4": {
-                "role": "staff",
-                "roleId": "viewer",
+                "permissionsCompanyId": "c1",
                 "permissions": {"canAdjustStock": True},
             },
             "companies/c1/roles/viewer": {"permissions": {}},
@@ -85,8 +91,58 @@ def test_per_user_override_grants(monkeypatch):
     assert auth.Principal(uid="u4", company_id="c1").has("canAdjustStock")
 
 
+def test_per_user_override_revokes_role_grant(monkeypatch):
+    _with_docs(
+        monkeypatch,
+        {
+            "companies/c1/members/u4": {"role": "staff", "roleId": "editor"},
+            "users/u4": {
+                "permissionsCompanyId": "c1",
+                "permissions": {"canAdjustStock": False},
+            },
+            "companies/c1/roles/editor": {"permissions": {"canAdjustStock": True, "canStockIn": True}},
+        },
+    )
+    principal = auth.Principal(uid="u4", company_id="c1")
+    assert not principal.has("canAdjustStock")
+    assert principal.has("canStockIn")
+
+
+def test_override_does_not_bleed_across_companies(monkeypatch):
+    _with_docs(
+        monkeypatch,
+        {
+            "companies/c1/members/u4": {"role": "staff", "roleId": "viewer"},
+            "companies/c2/members/u4": {"role": "staff", "roleId": "viewer"},
+            "users/u4": {
+                "permissionsCompanyId": "c1",
+                "permissions": {"canAdjustStock": True},
+            },
+            "companies/c1/roles/viewer": {"permissions": {}},
+            "companies/c2/roles/viewer": {"permissions": {}},
+        },
+    )
+    assert auth.Principal(uid="u4", company_id="c1").has("canAdjustStock")
+    assert not auth.Principal(uid="u4", company_id="c2").has("canAdjustStock")
+
+
+def test_admin_in_one_company_is_not_admin_in_another(monkeypatch):
+    _with_docs(
+        monkeypatch,
+        {
+            "users/u1": {"role": "admin", "roleId": "admin", "companyId": "c1"},
+            "companies/c1/members/u1": {"role": "admin", "roleId": "admin"},
+            "companies/c2/members/u1": {"role": "staff", "roleId": "viewer"},
+            "companies/c2/roles/viewer": {"permissions": {"canViewProducts": True}},
+        },
+    )
+    assert auth.Principal(uid="u1", company_id="c1").has("canAdjustStock")
+    assert not auth.Principal(uid="u1", company_id="c2").has("canAdjustStock")
+    assert auth.Principal(uid="u1", company_id="c2").has("canViewProducts")
+
+
 def test_missing_user_document_grants_nothing(monkeypatch):
-    _with_docs(monkeypatch, {})
+    _with_docs(monkeypatch, {"users/ghost": {"role": "admin", "roleId": "admin"}})
     principal = auth.Principal(uid="ghost", company_id="c1")
     assert not principal.has("canStockIn")
     assert principal.granted() == set()
@@ -98,7 +154,8 @@ def test_permissions_are_scoped_per_company(monkeypatch):
     _with_docs(
         monkeypatch,
         {
-            "users/u5": {"role": "staff", "roleId": "r"},
+            "companies/c1/members/u5": {"role": "staff", "roleId": "r"},
+            "companies/c2/members/u5": {"role": "staff", "roleId": "r"},
             "companies/c1/roles/r": {"permissions": {"canStockIn": True}},
             "companies/c2/roles/r": {"permissions": {}},
         },

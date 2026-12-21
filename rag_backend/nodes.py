@@ -1543,12 +1543,21 @@ async def execution_agent_node(state: GraphState) -> GraphState:
             state["response_kind"] = "prose"
             return state
         if is_confirmation(question):
-            pending_actions.clear(company_id, session_id)
+            claimed = await asyncio.to_thread(pending_actions.pop, company_id, session_id)
+            if not claimed:
+                state["generation"] = (
+                    "That action was already handled or has expired. "
+                    "Ask again if you still want to make the change."
+                )
+                state["executed_actions"] = []
+                state["answered_by"] = "pending"
+                state["response_kind"] = "prose"
+                return state
             fresh = await asyncio.to_thread(fact_store.get, company_id, True)
             state["facts"] = fresh
             message, record = await asyncio.to_thread(
                 _execute_pending,
-                pending,
+                claimed,
                 fresh,
                 company_id,
                 state.get("permissions"),
@@ -1630,16 +1639,6 @@ async def execution_agent_node(state: GraphState) -> GraphState:
         "location on update_stock.\n"
         "9. Be brief and concrete."
     )
-
-    draft = state.get("new_product_draft")
-    if draft:
-        system += (
-            "\n\nYou are part-way through adding a new product. Collected so far: "
-            + json.dumps(draft)
-            + ". The user's message answers whichever field is still missing. "
-            "Call create_product again with everything you now know — including "
-            "the values already collected — and do not ask for what you already have."
-        )
 
     messages: List[Any] = [SystemMessage(content=system)]
     messages.extend(sanitize_history(state.get("history")))
@@ -1725,10 +1724,7 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                     state["response_kind"] = "clarification"
                     wrote_preview = True
                     break
-                draft = dict(state.get("new_product_draft") or {})
-                # Later turns supply one field at a time; keep everything
-                # already gathered rather than starting over.
-                draft.update({k: v for k, v in args.items() if v not in ("", None)})
+                draft = {k: v for k, v in args.items() if v not in ("", None)}
                 args = draft
                 generation, ready = _vet_new_product(args, facts)
                 if not ready:
@@ -1955,16 +1951,6 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
         "sentence and offer what their own data can tell them instead — never "
         "quietly answer a different question."
     )
-
-    draft = state.get("new_product_draft")
-    if draft:
-        system += (
-            "\n\nYou are part-way through adding a new product. Collected so far: "
-            + json.dumps(draft)
-            + ". The user's message answers whichever field is still missing. "
-            "Call create_product again with everything you now know — including "
-            "the values already collected — and do not ask for what you already have."
-        )
 
     messages: List[Any] = [SystemMessage(content=system)]
     messages.extend(sanitize_history(state.get("history")))

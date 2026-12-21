@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import '../../../config/routes.dart';
 import '../../../config/theme.dart';
 import '../../../providers/stock_provider.dart';
 import '../../../providers/product_provider.dart';
@@ -211,8 +212,11 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
               insights: aiInsights,
               anomalies: anomalies,
               onAnomalyAction: (anomalyId) {
-                if (anomalyId == 'critical_stockout' || anomalyId == 'dead_stock_accumulation') {
+                if (anomalyId == 'critical_stockout' ||
+                    anomalyId == 'dead_stock_accumulation') {
                   widget.onNavigateTab?.call(3);
+                } else if (anomalyId == 'high_damage_rate') {
+                  Navigator.pushNamed(context, AppRoutes.damageHistory);
                 }
               },
             ),
@@ -237,8 +241,8 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                     value: currency.format(totalAssetValuation),
                     icon: Icons.account_balance_wallet_rounded,
                     gradientColors: const [
-                      AppTheme.indigoColor,
-                      AppTheme.violetColor,
+                      Color(0xFF0F172A),
+                      Color(0xFF1E3A5F),
                     ],
                   ),
                 ),
@@ -249,10 +253,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                     title: 'Est. Outbound Sales',
                     value: currency.format(totalRevenue),
                     icon: Icons.trending_up_rounded,
-                    gradientColors: const [
-                      AppTheme.primaryColor,
-                      AppTheme.primaryDark,
-                    ],
+                    gradientColors: AppTheme.primaryGrad(context).colors,
                   ),
                 ),
               ],
@@ -268,7 +269,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                     title: 'Stock In Units',
                     value: '$totalIn',
                     icon: Icons.download_rounded,
-                    color: AppTheme.successColor,
+                    color: AppTheme.success(context),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -278,7 +279,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                     title: 'Stock Out Units',
                     value: '$totalOut',
                     icon: Icons.upload_rounded,
-                    color: AppTheme.warningColor,
+                    color: AppTheme.warning(context),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -288,7 +289,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                     title: 'Damaged Units',
                     value: '$totalDamage',
                     icon: Icons.warning_rounded,
-                    color: AppTheme.dangerColor,
+                    color: AppTheme.danger(context),
                   ),
                 ),
               ],
@@ -370,6 +371,11 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppTheme.isDark(context)
+              ? const Color(0xFF22D3EE).withValues(alpha: 0.22)
+              : Colors.transparent,
+        ),
         boxShadow: [
           BoxShadow(
             color: gradientColors.first.withValues(alpha: 0.3),
@@ -492,10 +498,13 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
       return ListTile(
         contentPadding: EdgeInsets.zero,
         leading: CircleAvatar(
-          backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.15),
+          backgroundColor: AppTheme.primaryTint(context),
           child: Text(
             name.isNotEmpty ? name[0].toUpperCase() : 'P',
-            style: TextStyle(color: AppTheme.primaryColor, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: AppTheme.primaryText(context),
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         title: Text(
@@ -511,12 +520,15 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
           children: [
             Text(
               '${e.value} sold',
-              style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryColor),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppTheme.primaryText(context),
+              ),
             ),
             // The workspace's currency, not a hard-coded rupee sign.
             if (showMoney && price > 0)
               Text(
-                '${Money.symbolOf(context)}${totalPrice.toStringAsFixed(0)}',
+                Money.of(context, totalPrice, decimals: 0),
                 style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
               ),
           ],

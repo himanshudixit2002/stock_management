@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/motion.dart';
 import '../config/theme.dart';
 
 class LoadingWidget extends StatefulWidget {
@@ -21,11 +22,22 @@ class _LoadingWidgetState extends State<LoadingWidget>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
+    );
     _pulseAnim = Tween<double>(
       begin: 0.85,
       end: 1.0,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduceMotion(context)) {
+      _controller.stop();
+      _controller.value = 1.0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
@@ -45,15 +57,15 @@ class _LoadingWidgetState extends State<LoadingWidget>
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                color: AppTheme.primaryTint(context),
                 shape: BoxShape.circle,
               ),
-              child: const SizedBox(
+              child: SizedBox(
                 width: 32,
                 height: 32,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
-                  color: AppTheme.primaryColor,
+                  color: AppTheme.primary(context),
                 ),
               ),
             ),

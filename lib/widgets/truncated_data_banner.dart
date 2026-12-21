@@ -33,10 +33,10 @@ class TruncatedDataBanner extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: AppTheme.warningColor.withValues(alpha: 0.10),
+          color: AppTheme.warning(context).withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppTheme.warningColor.withValues(alpha: 0.35),
+            color: AppTheme.warning(context).withValues(alpha: 0.35),
           ),
         ),
         child: Row(
@@ -45,7 +45,7 @@ class TruncatedDataBanner extends StatelessWidget {
             Icon(
               Icons.info_outline_rounded,
               size: 18,
-              color: AppTheme.warningColor,
+              color: AppTheme.warning(context),
             ),
             const SizedBox(width: 8),
             Expanded(

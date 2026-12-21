@@ -3,6 +3,7 @@ package com.smartshelfkart.reporting.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.smartshelfkart.reporting.security.CallerPrincipal;
+import com.smartshelfkart.reporting.security.TenantAccess;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -149,6 +150,40 @@ class TenantIsolationTest {
         assertThat(new CallerPrincipal("u", ACME, Set.of("canViewReports"))
                 .has("canViewReports")).isTrue();
         assertThat(new CallerPrincipal("u", ACME, Set.of("*")).has("canViewReports")).isTrue();
+    }
+
+    @Test
+    @DisplayName("per-user overrides on users/{uid} are scoped and can revoke role grants")
+    void scopedUserOverrides() {
+        java.lang.reflect.Method apply;
+        try {
+            apply = TenantAccess.class.getDeclaredMethod(
+                    "applyScopedOverrides", Set.class, Map.class, String.class);
+            apply.setAccessible(true);
+
+            Set<String> granted = new java.util.HashSet<>(Set.of("canViewReports"));
+            apply.invoke(null, granted, Map.of(
+                    "permissionsCompanyId", ACME,
+                    "permissions", Map.of("canViewReports", false, "canViewTaxReports", true)),
+                    ACME);
+            assertThat(granted).containsExactly("canViewTaxReports");
+
+            Set<String> otherCo = new java.util.HashSet<>(Set.of("canViewReports"));
+            apply.invoke(null, otherCo, Map.of(
+                    "permissionsCompanyId", ACME,
+                    "permissions", Map.of("canViewTaxReports", true)),
+                    RIVAL);
+            assertThat(otherCo).containsExactly("canViewReports");
+
+            Set<String> legacyMulti = new java.util.HashSet<>();
+            apply.invoke(null, legacyMulti, Map.of(
+                    "companyMemberships", List.of(Map.of("companyId", ACME), Map.of("companyId", RIVAL)),
+                    "permissions", Map.of("canViewReports", true)),
+                    ACME);
+            assertThat(legacyMulti).isEmpty();
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     // ------------------------------------------------------------------

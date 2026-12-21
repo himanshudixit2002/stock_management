@@ -78,15 +78,18 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
   Widget build(BuildContext context) {
     final hPad = Responsive.horizontalPadding(context);
     final reduce = reduceMotion(context);
-    final badgeColor = widget.badgeColor ?? AppTheme.primaryColor;
+    final badgeColor = widget.badgeColor ?? AppTheme.primary(context);
 
     final leadingIcon = Container(
-      padding: const EdgeInsets.all(8),
+      width: 38,
+      height: 38,
       decoration: BoxDecoration(
-        color: AppTheme.primaryColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
+        color: AppTheme.surface(context),
+        shape: BoxShape.circle,
+        boxShadow: AppTheme.neuShadow(context, level: 1),
       ),
-      child: Icon(widget.icon, color: AppTheme.primaryColor, size: 18),
+      alignment: Alignment.center,
+      child: Icon(widget.icon, color: AppTheme.primary(context), size: 18),
     );
 
     final row = SizedBox(
@@ -98,10 +101,14 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
           else if (widget.onLeadingTap != null)
             Semantics(
               button: true,
+              label: widget.title,
               child: InkWell(
                 onTap: widget.onLeadingTap,
-                borderRadius: BorderRadius.circular(10),
-                child: leadingIcon,
+                borderRadius: BorderRadius.circular(22),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  child: Center(widthFactor: 1, heightFactor: 1, child: leadingIcon),
+                ),
               ),
             )
           else
@@ -189,11 +196,12 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
             ),
           if (widget.shortcuts.isNotEmpty)
             SizedBox(
-              // Follows the text size: a fixed 34 px clipped the chips' labels
-              // at 1.3x and larger.
-              height: MediaQuery.textScalerOf(context).scale(12.5) * 1.3 + 18,
+              // Ensures >=44dp chip targets without clipping at 1.4x text scale.
+              height: (MediaQuery.textScalerOf(context).scale(12.5) * 1.3 + 18)
+                  .clamp(44.0, double.infinity),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
                 physics: Responsive.scrollPhysics(context),
                 itemCount: widget.shortcuts.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
@@ -236,33 +244,42 @@ class _ShortcutChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: () => Navigator.pushNamed(context, entry.route),
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: AppTheme.surface(context),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppTheme.dividerC(context)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(entry.icon, size: 15, color: AppTheme.primaryColor),
-              const SizedBox(width: 6),
-              Text(
-                entry.label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPri(context),
-                ),
+    final radius = BorderRadius.circular(AppTheme.radiusPill);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.surface(context),
+        borderRadius: radius,
+        border: Border.all(
+          color: AppTheme.isDark(context)
+              ? Colors.white.withValues(alpha: 0.08)
+              : AppTheme.dividerC(context),
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => Navigator.pushNamed(context, entry.route),
+          borderRadius: radius,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(entry.icon, size: 15, color: AppTheme.primary(context)),
+                  const SizedBox(width: 6),
+                  Text(
+                    entry.label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPri(context),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

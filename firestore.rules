@@ -389,7 +389,9 @@ service cloud.firestore {
       allow read: if isSuperAdmin() ||
         (isAuthenticated() &&
         (request.auth.uid == userId ||
-         (userDocExists() && getUserData().companyId == resource.data.companyId)));
+         (userDocExists() &&
+          resource.data.companyId != '' &&
+          getUserData().companyId == resource.data.companyId)));
 
       // A user bootstraps their own doc. They may claim a privileged role only
       // for a workspace the company doc already says they created (adminUid is
@@ -614,12 +616,15 @@ service cloud.firestore {
       // Roles subcollection
       match /roles/{roleId} {
         allow read: if belongsToCompany(companyId) || isCompanyCreator(companyId);
-        allow create: if isCompanyCreator(companyId) ||
+        allow create: if companyActive(companyId) &&
+          (isCompanyCreator(companyId) ||
           (belongsToCompany(companyId) &&
-           (isAdmin() || hasPermission(companyId, 'canManageRoles')));
-        allow update: if belongsToCompany(companyId) &&
+           (isAdmin() || hasPermission(companyId, 'canManageRoles'))));
+        allow update: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageRoles'));
-        allow delete: if belongsToCompany(companyId) &&
+        allow delete: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageRoles')) &&
           resource.data.isSystem != true;
       }
@@ -656,7 +661,8 @@ service cloud.firestore {
       // Categories subcollection
       match /categories/{categoryId} {
         allow read: if belongsToCompany(companyId);
-        allow create, update, delete: if belongsToCompany(companyId) &&
+        allow create, update, delete: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageCategories'));
       }
 
@@ -794,25 +800,30 @@ service cloud.firestore {
       // Batches subcollection
       match /batches/{batchId} {
         allow read: if belongsToCompany(companyId);
-        allow create, update: if belongsToCompany(companyId) &&
+        allow create, update: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageBatches'));
-        allow delete: if belongsToCompany(companyId) &&
+        allow delete: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageBatches'));
       }
 
       // Stock Takes subcollection
       match /stockTakes/{stockTakeId} {
         allow read: if belongsToCompany(companyId);
-        allow create, update: if belongsToCompany(companyId) &&
+        allow create, update: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageStockTakes'));
-        allow delete: if belongsToCompany(companyId) &&
+        allow delete: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageStockTakes'));
       }
 
       // Billing sequence counters (invoice # generation; writable by invoice creators)
       match /billingSequences/{seqId} {
         allow read: if belongsToCompany(companyId);
-        allow create, update: if belongsToCompany(companyId) &&
+        allow create, update: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() ||
            hasPermission(companyId, 'canCreateInvoices') ||
            hasPermission(companyId, 'canManageCompanySettings'));
@@ -845,11 +856,11 @@ service cloud.firestore {
       // In-app Notifications subcollection
       match /notifications/{notifId} {
         allow read: if belongsToCompany(companyId);
-        allow create: if belongsToCompany(companyId);
+        allow create: if companyActive(companyId) && belongsToCompany(companyId);
         // Company-wide alerts with no per-user owner: any member may mark one
         // read. Deleting is destructive, so keep that to admins.
-        allow update: if belongsToCompany(companyId);
-        allow delete: if belongsToCompany(companyId) && isAdmin();
+        allow update: if companyActive(companyId) && belongsToCompany(companyId);
+        allow delete: if companyActive(companyId) && belongsToCompany(companyId) && isAdmin();
       }
 
       // Price History subcollection (append-only)
@@ -862,9 +873,11 @@ service cloud.firestore {
       // Warehouse Zones subcollection
       match /warehouseZones/{zoneId} {
         allow read: if belongsToCompany(companyId);
-        allow create, update: if belongsToCompany(companyId) &&
+        allow create, update: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageWarehouseZones'));
-        allow delete: if belongsToCompany(companyId) &&
+        allow delete: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageWarehouseZones'));
       }
 
@@ -1107,9 +1120,11 @@ service cloud.firestore {
       match /invites/{inviteId} {
         allow get: if isAuthenticated();
         allow list: if belongsToCompany(companyId) && (isAdmin() || hasPermission(companyId, 'canManageUsers'));
-        allow create: if belongsToCompany(companyId) &&
+        allow create: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageUsers'));
-        allow update, delete: if belongsToCompany(companyId) &&
+        allow update, delete: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageUsers'));
       }
 
@@ -1135,7 +1150,7 @@ service cloud.firestore {
       // only admins/owners may review).
       match /feedback/{feedbackId} {
         allow read: if belongsToCompany(companyId) && isAdmin();
-        allow create: if belongsToCompany(companyId);
+        allow create: if companyActive(companyId) && belongsToCompany(companyId);
         allow update, delete: if false;
       }
     }

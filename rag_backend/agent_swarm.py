@@ -22,8 +22,24 @@ class AutonomousSwarm:
     def __init__(self, db: Optional[InventoryDB] = None):
         self.db = db or InventoryDB()
         self.guardrails = InventoryGuardrails()
-        self.episodic_memory: collections.deque = collections.deque(maxlen=200)
-        self.pending_pos: Dict[str, Dict[str, Any]] = {}
+        self._episodic_memory: Dict[str, collections.deque] = {}
+        self._pending_pos: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+    @staticmethod
+    def _cid(company_id: Optional[str]) -> str:
+        return (company_id or "default").strip() or "default"
+
+    def episodic_memory_for(self, company_id: str = "default") -> collections.deque:
+        cid = self._cid(company_id)
+        if cid not in self._episodic_memory:
+            self._episodic_memory[cid] = collections.deque(maxlen=200)
+        return self._episodic_memory[cid]
+
+    def pending_pos_for(self, company_id: str = "default") -> Dict[str, Dict[str, Any]]:
+        cid = self._cid(company_id)
+        if cid not in self._pending_pos:
+            self._pending_pos[cid] = {}
+        return self._pending_pos[cid]
 
     def refresh_engine(self, company_id: str = "default") -> List[Dict[str, Any]]:
         """Load the swarm's working set from the fact layer.
@@ -69,6 +85,9 @@ class AutonomousSwarm:
             "supplier_alerts": []
         }
 
+        memory = self.episodic_memory_for(company_id)
+        pending = self.pending_pos_for(company_id)
+
         # 1. BATCH AUTO-REORDER AGENT
         low_stock_items = [p for p in all_prods if p.get('stock', 0) <= p.get('min_threshold', 10)]
         for product in low_stock_items:
@@ -94,11 +113,12 @@ class AutonomousSwarm:
                     self.db.add_action_log(
                         action_type="AUTONOMOUS_REORDER_PO",
                         details=guardrail_res.sanitized_payload,
-                        user="AI_SWARM_AGENT"
+                        user="AI_SWARM_AGENT",
+                        company_id=company_id,
                     )
                     msg = f"Autonomous PO of {eoq} units created automatically for '{product.get('name')}'."
                 else:
-                    self.pending_pos[po_id] = {
+                    pending[po_id] = {
                         "po_id": po_id,
                         "product_name": product.get("name"),
                         "barcode": product.get("barcode"),
@@ -118,7 +138,7 @@ class AutonomousSwarm:
                 "requires_approval": guardrail_res.requires_human_approval
             }
             sweep_log["reorders_processed"].append(log_item)
-            self.episodic_memory.append(log_item)
+            memory.append(log_item)
 
         # 2. STOCK DECAY & IDLE CLEARANCE AGENT
         for p in all_prods:
@@ -138,7 +158,7 @@ class AutonomousSwarm:
                     "action": f"Apply {rec_discount}% discount on '{p.get('name')}' to accelerate slow-moving inventory."
                 }
                 sweep_log["clearance_recommendations"].append(rec_item)
-                self.episodic_memory.append({"event": "CLEARANCE_RECOMMENDATION", "details": rec_item})
+                memory.append({"event": "CLEARANCE_RECOMMENDATION", "details": rec_item})
 
         # 3. SUPPLIER COST & VARIANCE WATCH AGENT
         for p in all_prods:
@@ -154,7 +174,7 @@ class AutonomousSwarm:
                     "recommendation": f"Low margin alert on '{p.get('name')}'. Negotiate vendor discount or raise price."
                 }
                 sweep_log["supplier_alerts"].append(sup_alert)
-                self.episodic_memory.append({"event": "SUPPLIER_MARGIN_ALERT", "details": sup_alert})
+                memory.append({"event": "SUPPLIER_MARGIN_ALERT", "details": sup_alert})
 
         return sweep_log
 
@@ -162,27 +182,29 @@ class AutonomousSwarm:
         """
         1-Click Human Approval for queued high-value Purchase Orders.
         """
-        if po_id not in self.pending_pos:
+        pending = self.pending_pos_for(company_id)
+        if po_id not in pending:
             return {"status": "ERROR", "message": f"PO ID '{po_id}' not found in pending queue."}
-        
-        po_data = self.pending_pos[po_id]
-        
+
+        po_data = pending[po_id]
+
         # Pre-validation check: Does the product still exist?
         barcode = po_data.get("barcode")
         if barcode:
             product = self.db.get_product(barcode, company_id=company_id)
             if not product:
                 return {"status": "ERROR", "message": f"Cannot approve PO '{po_id}': Product '{barcode}' no longer exists in inventory."}
-                
-        self.pending_pos.pop(po_id)
-        
+
+        pending.pop(po_id)
+
         self.db.add_action_log(
             action_type="APPROVED_REORDER_PO",
             details=po_data,
-            user="MANAGER_HUMAN_APPROVAL"
+            user="MANAGER_HUMAN_APPROVAL",
+            company_id=company_id,
         )
         log_entry = {"event": "PO_APPROVED", "po_id": po_id, "po_data": po_data}
-        self.episodic_memory.append(log_entry)
+        self.episodic_memory_for(company_id).append(log_entry)
         return {"status": "APPROVED", "message": f"Purchase Order '{po_id}' approved & executed.", "po_data": po_data}
 
     def process_event_trigger(self, event_name: str, payload: Dict[str, Any], company_id: str = "default") -> Dict[str, Any]:

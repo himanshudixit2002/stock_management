@@ -116,16 +116,38 @@ def test_po_approval_workflow():
     })
     
     sweep_res = swarm.run_full_autopilot_sweep()
-    assert len(swarm.pending_pos) >= 1, "High cost PO was not queued for approval"
-    
-    po_id = list(swarm.pending_pos.keys())[0]
-    print(f"✅ PO Queued for Approval: {po_id} (Details: {swarm.pending_pos[po_id]})")
-    
+    pending = swarm.pending_pos_for("default")
+    assert len(pending) >= 1, "High cost PO was not queued for approval"
+
+    po_id = list(pending.keys())[0]
+    print(f"✅ PO Queued for Approval: {po_id} (Details: {pending[po_id]})")
+
+    # Another company must not see or approve default's queued PO.
+    assert po_id not in swarm.pending_pos_for("other_co")
+    denied = swarm.approve_pending_po(po_id, company_id="other_co")
+    assert denied["status"] == "ERROR", "Cross-tenant PO approval should be rejected"
+
     # Test approval
     approval_res = swarm.approve_pending_po(po_id)
     assert approval_res["status"] == "APPROVED", "PO approval failed"
-    assert po_id not in swarm.pending_pos, "PO remained in pending queue after approval"
+    assert po_id not in swarm.pending_pos_for("default"), "PO remained in pending queue after approval"
     print(f"✅ PO Approved successfully: {approval_res['message']}")
+
+
+def test_upsert_and_ledger_tenant_isolation():
+    db_instance.upsert_product(
+        {"barcode": "ISO-1", "name": "Tenant A Item", "stock": 5},
+        company_id="tenant_iso_a",
+    )
+    assert db_instance.get_product("ISO-1", company_id="tenant_iso_a") is not None
+    assert db_instance.get_product("ISO-1", company_id="tenant_iso_b") is None
+    db_instance.add_action_log("TEST_LOG", {"ok": True}, company_id="tenant_iso_a")
+    assert len(db_instance._get_company("tenant_iso_a")["action_ledger"]) >= 1
+    assert all(
+        e.get("action") != "TEST_LOG"
+        for e in db_instance._get_company("tenant_iso_b")["action_ledger"]
+    )
+    print("✅ upsert_product and add_action_log are tenant-scoped.")
 
 def test_swarm_rest_endpoints():
     print("--- 3. Testing Swarm REST API Endpoints ---")
@@ -152,5 +174,6 @@ def test_swarm_rest_endpoints():
 if __name__ == "__main__":
     test_swarm_autopilot_sweep()
     test_po_approval_workflow()
+    test_upsert_and_ledger_tenant_isolation()
     test_swarm_rest_endpoints()
     print("\n🎉 ALL PHASE 2 SWARM TESTS PASSED SUCCESSFULLY!")

@@ -13,7 +13,7 @@ export const site = {
   origin: 'https://smartshelfkart.com',
   locale: 'en_IN',
   lang: 'en',
-  themeColor: '#0D9488',
+  themeColor: '#0E7490',
   email: 'support@smartshelfkart.com',
   appUrl: '/app',
   playStoreUrl:

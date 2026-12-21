@@ -164,7 +164,7 @@ class LocalNotificationService {
       channelDescription: _channelDescription,
       importance: critical ? Importance.high : Importance.defaultImportance,
       priority: critical ? Priority.high : Priority.defaultPriority,
-      color: const Color(0xFF0D9488),
+      color: const Color(0xFF0E7490),
       // Long titles are the norm here ("Blue Widget 500ml is running low"), so
       // let the tray expand rather than truncate.
       styleInformation: BigTextStyleInformation(

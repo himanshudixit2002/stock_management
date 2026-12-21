@@ -1,4 +1,5 @@
 import '../models/invoice_model.dart';
+import '../utils/gst_helpers.dart';
 
 /// A period the tax summary can be run for.
 enum TaxPeriodKind { month, quarter, financialYear, custom }
@@ -107,19 +108,35 @@ class TaxSlab {
     required this.taxableValue,
     required this.taxAmount,
     required this.documentCount,
+    this.cgst = 0,
+    this.sgst = 0,
+    this.igst = 0,
   });
 
   final double rate;
   final double taxableValue;
   final double taxAmount;
   final int documentCount;
+  final double cgst;
+  final double sgst;
+  final double igst;
 
-  TaxSlab _plus(double taxable, double tax) => TaxSlab(
-    rate: rate,
-    taxableValue: taxableValue + taxable,
-    taxAmount: taxAmount + tax,
-    documentCount: documentCount + 1,
-  );
+  TaxSlab _plus(
+    double taxable,
+    double tax, {
+    required bool isInterState,
+  }) {
+    final split = GstHelpers.splitTax(tax, isInterState: isInterState);
+    return TaxSlab(
+      rate: rate,
+      taxableValue: taxableValue + taxable,
+      taxAmount: taxAmount + tax,
+      documentCount: documentCount + 1,
+      cgst: cgst + split.cgst,
+      sgst: sgst + split.sgst,
+      igst: igst + split.igst,
+    );
+  }
 }
 
 /// One side of the return: sales (output) or purchases (input).
@@ -138,6 +155,9 @@ class TaxSide {
   final int documentCount;
 
   double get total => taxableValue + taxAmount;
+  double get cgst => slabs.fold(0.0, (s, slab) => s + slab.cgst);
+  double get sgst => slabs.fold(0.0, (s, slab) => s + slab.sgst);
+  double get igst => slabs.fold(0.0, (s, slab) => s + slab.igst);
 
   static const TaxSide empty = TaxSide(
     slabs: [],
@@ -154,6 +174,7 @@ class TaxSummary {
     required this.output,
     required this.input,
     required this.credits,
+    this.debits = TaxSide.empty,
     required this.excludedCount,
   });
 
@@ -168,22 +189,26 @@ class TaxSummary {
   /// Credit notes, which reduce output tax.
   final TaxSide credits;
 
-  /// Documents in the period that were skipped: drafts and cancellations owe
-  /// nothing, so counting them would overstate the liability. Surfaced rather
-  /// than silently dropped so the figure can be reconciled against the invoice
-  /// list.
+  /// Supplier debit notes, which reduce input tax.
+  final TaxSide debits;
+
+  /// Documents in the period that were skipped (drafts, cancelled, challans, proformas).
   final int excludedCount;
 
   /// Output tax less credits — what was actually collected.
   double get netOutputTax => output.taxAmount - credits.taxAmount;
 
-  /// What is owed after offsetting input tax. Negative means a refund position.
-  double get netPayable => netOutputTax - input.taxAmount;
+  /// Input tax less supplier debit notes — net eligible ITC.
+  double get netInputTax => input.taxAmount - debits.taxAmount;
+
+  /// What is owed after offsetting net input tax. Negative means a refund position.
+  double get netPayable => netOutputTax - netInputTax;
 
   bool get isEmpty =>
       output.documentCount == 0 &&
       input.documentCount == 0 &&
-      credits.documentCount == 0;
+      credits.documentCount == 0 &&
+      debits.documentCount == 0;
 }
 
 /// Builds a period tax summary from invoices.
@@ -205,14 +230,17 @@ class TaxSummaryService {
     final output = <double, TaxSlab>{};
     final input = <double, TaxSlab>{};
     final credits = <double, TaxSlab>{};
+    final debits = <double, TaxSlab>{};
     var outputDocs = 0;
     var inputDocs = 0;
     var creditDocs = 0;
+    var debitDocs = 0;
     var excluded = 0;
 
     for (final invoice in invoices) {
       if (!period.contains(invoice.invoiceDate)) continue;
-      if (_excludedStatuses.contains(invoice.status)) {
+      if (_excludedStatuses.contains(invoice.status) ||
+          invoice.isNonTaxDocument) {
         excluded++;
         continue;
       }
@@ -224,6 +252,8 @@ class TaxSummaryService {
         InvoiceType.sales => output,
         InvoiceType.purchase => input,
         InvoiceType.creditNote => credits,
+        InvoiceType.debitNote => debits,
+        InvoiceType.deliveryChallan || InvoiceType.proforma => output,
       };
       switch (invoice.invoiceType) {
         case InvoiceType.sales:
@@ -232,6 +262,11 @@ class TaxSummaryService {
           inputDocs++;
         case InvoiceType.creditNote:
           creditDocs++;
+        case InvoiceType.debitNote:
+          debitDocs++;
+        case InvoiceType.deliveryChallan:
+        case InvoiceType.proforma:
+          continue;
       }
 
       // One entry per rate per invoice, so every rate this document touches
@@ -246,7 +281,11 @@ class TaxSummaryService {
               taxAmount: 0,
               documentCount: 0,
             );
-        target[rate] = existing._plus(entry.value.taxable, entry.value.tax);
+        target[rate] = existing._plus(
+          entry.value.taxable,
+          entry.value.tax,
+          isInterState: invoice.isInterState,
+        );
       }
     }
 
@@ -255,6 +294,7 @@ class TaxSummaryService {
       output: _sideOf(output, outputDocs),
       input: _sideOf(input, inputDocs),
       credits: _sideOf(credits, creditDocs),
+      debits: _sideOf(debits, debitDocs),
       excludedCount: excluded,
     );
   }

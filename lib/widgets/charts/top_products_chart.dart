@@ -42,7 +42,7 @@ class TopProductsChart extends StatelessWidget {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: idx < 3
-                        ? AppTheme.primaryColor
+                        ? AppTheme.primaryText(context)
                         : AppTheme.textSec(context),
                   ),
                 ),
@@ -72,7 +72,10 @@ class TopProductsChart extends StatelessWidget {
                       child: Container(
                         height: 18,
                         decoration: BoxDecoration(
-                          color: barColor.withValues(
+                          color: AppTheme.adaptiveAccent(
+                            context,
+                            barColor,
+                          ).withValues(
                             alpha: 0.7 + 0.3 * (1 - idx / data.length),
                           ),
                           borderRadius: BorderRadius.circular(4),

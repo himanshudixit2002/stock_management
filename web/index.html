@@ -20,7 +20,7 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Simple, powerful inventory management for your business">
-  <meta name="theme-color" content="#0D9488">
+  <meta name="theme-color" content="#E9EEF3">
 
   <!-- Preconnect to Firebase / Google APIs so DNS+TLS happens in parallel with Flutter engine download -->
   <link rel="preconnect" href="https://firebaseinstallations.googleapis.com" crossorigin>
@@ -65,7 +65,7 @@
   <style>
     html, body { height: 100%; margin: 0; }
     body {
-      background: linear-gradient(160deg, #0f766e 0%, #0d9488 45%, #0891b2 100%);
+      background: linear-gradient(160deg, #eef2f6 0%, #e9eef3 50%, #e3e9f0 100%);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
     #flutter-loading {
@@ -83,7 +83,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(160deg, #0f766e 0%, #0d9488 45%, #0891b2 100%);
+      background: linear-gradient(160deg, #eef2f6 0%, #e9eef3 50%, #e3e9f0 100%);
       transition: opacity 0.35s ease-out;
     }
     #flutter-loading.flutter-loading--hide {
@@ -91,34 +91,54 @@
       pointer-events: none;
     }
     #flutter-loading img {
-      width: 96px;
-      height: 96px;
-      border-radius: 20px;
-      box-shadow: 0 12px 40px rgba(0,0,0,0.2);
+      width: 92px;
+      height: 92px;
+      border-radius: 22px;
+      background: #0b0f14;
+      padding: 10px;
+      box-sizing: border-box;
+      border: 1px solid rgba(34,211,238,0.28);
+      box-shadow: 0 12px 32px rgba(15,23,42,0.16);
     }
     #flutter-loading h1 {
-      margin: 20px 0 6px;
-      font-size: 1.6rem;
-      font-weight: 700;
-      color: #fff;
-      letter-spacing: -0.02em;
+      margin: 22px 0 6px;
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.03em;
     }
     #flutter-loading p {
-      margin: 0 24px 28px;
+      margin: 0 24px 26px;
       font-size: 0.9rem;
-      color: rgba(255,255,255,0.88);
+      color: #526071;
       text-align: center;
     }
     .flutter-loading__spinner {
-      width: 32px;
-      height: 32px;
-      border: 3px solid rgba(255,255,255,0.35);
-      border-top-color: #fff;
+      width: 28px;
+      height: 28px;
+      border: 3px solid rgba(14,116,144,0.18);
+      border-top-color: #0e7490;
       border-radius: 50%;
       animation: flutter-loading-spin 0.75s linear infinite;
     }
     @keyframes flutter-loading-spin {
       to { transform: rotate(360deg); }
+    }
+    @media (prefers-color-scheme: dark) {
+      body, #flutter-loading {
+        background: linear-gradient(160deg, #0d131a 0%, #0b0f14 50%, #090c10 100%);
+      }
+      #flutter-loading img {
+        background: #0b0f14;
+        border-color: rgba(34,211,238,0.32);
+        box-shadow: 0 0 28px rgba(34,211,238,0.16), 0 12px 30px rgba(0,0,0,0.6);
+      }
+      #flutter-loading h1 { color: #f1f5f9; }
+      #flutter-loading p { color: #94a3b8; }
+      .flutter-loading__spinner {
+        border-color: rgba(34,211,238,0.20);
+        border-top-color: #22d3ee;
+      }
     }
   </style>
 </head>

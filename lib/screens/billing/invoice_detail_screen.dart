@@ -1,4 +1,5 @@
 // ignore_for_file: use_build_context_synchronously
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -14,8 +15,14 @@ import '../../providers/product_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/billing_pdf_service.dart';
+import '../../services/escpos_receipt_service.dart';
+import '../../services/file_helper.dart' as file_helper;
+import '../../services/gst_compliance_service.dart';
+import '../../services/integrations_payload_service.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/gst_helpers.dart';
 import '../../utils/responsive.dart';
+import '../../utils/whatsapp_share.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/shimmer_loading.dart';
@@ -161,6 +168,8 @@ class InvoiceDetailScreen extends StatelessWidget {
               if (!invoice.isPaid &&
                   !invoice.isCancelled &&
                   !invoice.isCreditNote &&
+                  !invoice.isDebitNote &&
+                  !invoice.isNonTaxDocument &&
                   canRecordPayments)
                 const PopupMenuItem(
                   value: 'payment',
@@ -169,19 +178,67 @@ class InvoiceDetailScreen extends StatelessWidget {
               const PopupMenuItem(value: 'print', child: Text('Print Invoice')),
               const PopupMenuItem(
                 value: 'receipt',
-                child: Text('Print Receipt'),
+                child: Text('Print Receipt (80mm)'),
+              ),
+              const PopupMenuItem(
+                value: 'receipt_58',
+                child: Text('Print Receipt (58mm)'),
+              ),
+              const PopupMenuItem(
+                value: 'escpos_58',
+                child: Text('Export ESC/POS (58mm)'),
+              ),
+              const PopupMenuItem(
+                value: 'escpos_80',
+                child: Text('Export ESC/POS (80mm)'),
               ),
               const PopupMenuItem(value: 'share', child: Text('Share PDF')),
+              const PopupMenuItem(
+                value: 'whatsapp',
+                child: Text('Share on WhatsApp'),
+              ),
+              if (invoice.outstanding > 0 &&
+                  !invoice.isVendorSide &&
+                  !invoice.isCreditNote &&
+                  !invoice.isNonTaxDocument)
+                const PopupMenuItem(
+                  value: 'whatsapp_remind',
+                  child: Text('WhatsApp Reminder'),
+                ),
+              if ((invoice.isDeliveryChallan || invoice.isProforma) &&
+                  canCreate)
+                const PopupMenuItem(
+                  value: 'convert_to_invoice',
+                  child: Text('Convert to Tax Invoice'),
+                ),
+              if (canEdit && !invoice.isNonTaxDocument)
+                const PopupMenuItem(
+                  value: 'gst_compliance',
+                  child: Text('E-Invoice / E-Way Bill'),
+                ),
+              if (!invoice.isVendorSide && !invoice.isCreditNote) ...[
+                if (invoice.outstanding > 0 && !invoice.isNonTaxDocument)
+                  const PopupMenuItem(
+                    value: 'export_razorpay',
+                    child: Text('Export Razorpay Link JSON'),
+                  ),
+                const PopupMenuItem(
+                  value: 'export_shiprocket',
+                  child: Text('Export Shiprocket Order JSON'),
+                ),
+              ],
               if (canCreate)
                 const PopupMenuItem(
                   value: 'duplicate',
-                  child: Text('Duplicate Invoice'),
+                  child: Text('Duplicate Document'),
                 ),
               // Cancelling is blocked once money has been taken (the cash
               // would vanish from reports), so offer the credit note that
               // actually unwinds the balance instead.
               if (!invoice.isCancelled &&
                   !invoice.isCreditNote &&
+                  !invoice.isDebitNote &&
+                  !invoice.isNonTaxDocument &&
                   invoice.amountPaid > 0.01 &&
                   canEdit)
                 const PopupMenuItem(
@@ -221,7 +278,7 @@ class InvoiceDetailScreen extends StatelessWidget {
             children: [
               _buildStatusBanner(context, invoice, sym),
               const SizedBox(height: 16),
-              invoice.isPurchase
+              invoice.isVendorSide
                   ? _buildVendorCard(context, invoice)
                   : _buildCustomerCard(context, invoice),
               const SizedBox(height: 12),
@@ -232,6 +289,13 @@ class InvoiceDetailScreen extends StatelessWidget {
               _buildItemsCard(context, invoice, bs, sym),
               const SizedBox(height: 12),
               _buildTotalsCard(context, invoice, bs, sym),
+              if (invoice.irn.isNotEmpty ||
+                  invoice.eWayBillNumber.isNotEmpty ||
+                  invoice.vehicleNumber.isNotEmpty ||
+                  invoice.transporterName.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildComplianceCard(context, invoice),
+              ],
               if (bs.enablePaymentTracking && invoice.payments.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 _buildPaymentsCard(context, invoice, sym),
@@ -257,6 +321,8 @@ class InvoiceDetailScreen extends StatelessWidget {
           (!invoice.isPaid &&
               !invoice.isCancelled &&
               !invoice.isCreditNote &&
+              !invoice.isDebitNote &&
+              !invoice.isNonTaxDocument &&
               bs.enablePaymentTracking &&
               canRecordPayments)
           ? SafeArea(
@@ -343,6 +409,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                   color: color,
+                  fontFeatures: AppTheme.tabular,
                 ),
               ),
             ),
@@ -362,12 +429,12 @@ class InvoiceDetailScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppTheme.primaryColor.withValues(alpha: 0.1),
+              color: AppTheme.tint(context, AppTheme.primary(context)),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.person_rounded,
-              color: AppTheme.primaryColor,
+              color: AppTheme.primary(context),
               size: 22,
             ),
           ),
@@ -402,6 +469,22 @@ class InvoiceDetailScreen extends StatelessWidget {
                       color: AppTheme.textSec(context),
                     ),
                   ),
+                if (invoice.customerGstin.isNotEmpty)
+                  Text(
+                    'GSTIN: ${invoice.customerGstin}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+                if (invoice.placeOfSupply.isNotEmpty)
+                  Text(
+                    'Place of Supply: ${GstHelpers.stateLabel(invoice.placeOfSupply)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -420,12 +503,12 @@ class InvoiceDetailScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppTheme.warningColor.withValues(alpha: 0.1),
+              color: AppTheme.tint(context, AppTheme.warning(context)),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.store_rounded,
-              color: AppTheme.warningColor,
+              color: AppTheme.warning(context),
               size: 22,
             ),
           ),
@@ -456,20 +539,36 @@ class InvoiceDetailScreen extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.warningColor.withValues(alpha: 0.1),
+                        color: AppTheme.tint(context, AppTheme.warning(context)),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text(
-                        'Purchase',
+                      child: Text(
+                        invoice.typeLabel,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.warningColor,
+                          color: AppTheme.warning(context),
                         ),
                       ),
                     ),
                   ],
                 ),
+                if (invoice.vendorGstin.isNotEmpty)
+                  Text(
+                    'GSTIN: ${invoice.vendorGstin}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+                if (invoice.placeOfSupply.isNotEmpty)
+                  Text(
+                    'Place of Supply: ${GstHelpers.stateLabel(invoice.placeOfSupply)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -690,26 +789,38 @@ class InvoiceDetailScreen extends StatelessWidget {
                 'Line Discount',
                 '- $sym${_numFormat.format(invoice.totalDiscount - invoice.invoiceDiscount)}',
                 context,
-                color: AppTheme.dangerColor,
+                color: AppTheme.danger(context),
               ),
               _row(
                 'Invoice Discount',
                 '- $sym${_numFormat.format(invoice.invoiceDiscount)}',
                 context,
-                color: AppTheme.dangerColor,
+                color: AppTheme.danger(context),
               ),
             ] else ...[
               _row(
                 'Total Discount',
                 '- $sym${_numFormat.format(invoice.totalDiscount)}',
                 context,
-                color: AppTheme.dangerColor,
+                color: AppTheme.danger(context),
               ),
             ],
           if (invoice.totalTax > 0)
+            if (invoice.igstTotal > 0)
+              _row('IGST', '$sym${_numFormat.format(invoice.igstTotal)}', context)
+            else if (invoice.cgstTotal > 0 || invoice.sgstTotal > 0) ...[
+              _row('CGST', '$sym${_numFormat.format(invoice.cgstTotal)}', context),
+              _row('SGST', '$sym${_numFormat.format(invoice.sgstTotal)}', context),
+            ] else
+              _row(
+                invoice.taxLabel,
+                '$sym${_numFormat.format(invoice.totalTax)}',
+                context,
+              ),
+          if (invoice.roundOff.abs() >= 0.005)
             _row(
-              invoice.taxLabel,
-              '$sym${_numFormat.format(invoice.totalTax)}',
+              'Round Off',
+              '${invoice.roundOff > 0 ? '+' : '-'} $sym${_numFormat.format(invoice.roundOff.abs())}',
               context,
             ),
           const Divider(height: 16),
@@ -720,7 +831,7 @@ class InvoiceDetailScreen extends StatelessWidget {
             bold: true,
             size: 16,
           ),
-          if (bs.enablePaymentTracking) ...[
+          if (bs.enablePaymentTracking && !invoice.isNonTaxDocument) ...[
             const SizedBox(height: 4),
             _row(
               'Paid',
@@ -730,10 +841,10 @@ class InvoiceDetailScreen extends StatelessWidget {
             ),
             _row(
               'Due',
-              '$sym${_numFormat.format(invoice.amountDue)}',
+              '$sym${_numFormat.format(invoice.outstanding)}',
               context,
               bold: true,
-              color: invoice.amountDue > 0
+              color: invoice.outstanding > 0
                   ? AppTheme.dangerColor
                   : AppTheme.successColor,
             ),
@@ -776,6 +887,7 @@ class InvoiceDetailScreen extends StatelessWidget {
               fontSize: size,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
               color: color ?? AppTheme.textPri(context),
+              fontFeatures: AppTheme.tabular,
             ),
           ),
         ],
@@ -847,6 +959,53 @@ class InvoiceDetailScreen extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComplianceCard(BuildContext context, InvoiceModel invoice) {
+    return GlassPanel(
+      borderRadius: 14,
+      useContentVariant: true,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'GST Compliance / Dispatch',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textTer(context),
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (invoice.irn.isNotEmpty)
+            Text('IRN: ${invoice.irn}', style: const TextStyle(fontSize: 12)),
+          if (invoice.ackNumber.isNotEmpty)
+            Text(
+              'Ack: ${invoice.ackNumber}'
+              '${invoice.ackDate.isNotEmpty ? ' (${invoice.ackDate})' : ''}',
+              style: const TextStyle(fontSize: 12),
+            ),
+          if (invoice.eWayBillNumber.isNotEmpty)
+            Text(
+              'E-Way Bill: ${invoice.eWayBillNumber}'
+              '${invoice.eWayBillDate.isNotEmpty ? ' (${invoice.eWayBillDate})' : ''}',
+              style: const TextStyle(fontSize: 12),
+            ),
+          if (invoice.transporterName.isNotEmpty ||
+              invoice.vehicleNumber.isNotEmpty)
+            Text(
+              [
+                if (invoice.transporterName.isNotEmpty) invoice.transporterName,
+                if (invoice.vehicleNumber.isNotEmpty)
+                  'Vehicle: ${invoice.vehicleNumber}',
+                if (invoice.distanceKm > 0) '${invoice.distanceKm} km',
+              ].join(' · '),
+              style: const TextStyle(fontSize: 12),
+            ),
         ],
       ),
     );
@@ -933,10 +1092,10 @@ class InvoiceDetailScreen extends StatelessWidget {
     final outline = Theme.of(context).colorScheme.outline;
     return switch (s) {
       InvoiceStatus.draft => outline,
-      InvoiceStatus.sent => AppTheme.infoColor,
-      InvoiceStatus.partiallyPaid => AppTheme.warningColor,
-      InvoiceStatus.paid => AppTheme.successColor,
-      InvoiceStatus.overdue => AppTheme.dangerColor,
+      InvoiceStatus.sent => AppTheme.info(context),
+      InvoiceStatus.partiallyPaid => AppTheme.warning(context),
+      InvoiceStatus.paid => AppTheme.success(context),
+      InvoiceStatus.overdue => AppTheme.danger(context),
       InvoiceStatus.cancelled => outline,
       InvoiceStatus.refunded => AppTheme.indigoColor,
     };
@@ -987,10 +1146,168 @@ class InvoiceDetailScreen extends StatelessWidget {
         break;
       case 'receipt':
         try {
-          await pdfService.printReceipt(invoice, bs);
+          await pdfService.printReceipt(invoice, bs, widthMm: 80);
         } catch (e) {
           if (context.mounted) {
             showErrorSnackBar(context, 'Print failed: $e');
+          }
+        }
+        break;
+      case 'receipt_58':
+        try {
+          await pdfService.printReceipt(invoice, bs, widthMm: 58);
+        } catch (e) {
+          if (context.mounted) {
+            showErrorSnackBar(context, 'Print failed: $e');
+          }
+        }
+        break;
+      case 'escpos_58':
+      case 'escpos_80':
+        try {
+          final width = action == 'escpos_58'
+              ? EscPosReceiptService.width58mm
+              : EscPosReceiptService.width80mm;
+          final bytes = EscPosReceiptService.buildReceipt(
+            invoice,
+            bs,
+            lineWidth: width,
+          );
+          await file_helper.saveAndShareFile(
+            'escpos_${invoice.invoiceNumber}_${width == 32 ? '58mm' : '80mm'}.bin',
+            bytes,
+          );
+          if (context.mounted) {
+            showSuccessSnackBar(context, 'ESC/POS receipt exported');
+          }
+        } catch (e) {
+          if (context.mounted) {
+            showErrorSnackBar(context, 'ESC/POS export failed: $e');
+          }
+        }
+        break;
+      case 'whatsapp':
+        await WhatsAppShare.open(
+          phone: invoice.customerPhone,
+          message: WhatsAppShare.buildInvoiceMessage(invoice, bs),
+        );
+        break;
+      case 'whatsapp_remind':
+        await WhatsAppShare.open(
+          phone: invoice.customerPhone,
+          message: WhatsAppShare.buildOverdueReminderMessage(invoice, bs),
+        );
+        break;
+      case 'convert_to_invoice':
+        if (user == null) {
+          if (context.mounted) {
+            showErrorSnackBar(context, 'Please sign in again to continue.');
+          }
+          return;
+        }
+        final nextNum = await billing.getNextInvoiceNumber(
+          bs.invoicePrefix as String,
+          type: InvoiceType.sales,
+        );
+        if (nextNum == null || !context.mounted) return;
+        final now = DateTime.now();
+        final converted = InvoiceModel(
+          id: '',
+          invoiceType: InvoiceType.sales,
+          invoiceNumber: nextNum,
+          customerId: invoice.customerId,
+          customerName: invoice.customerName,
+          customerPhone: invoice.customerPhone,
+          customerAddress: invoice.customerAddress,
+          customerGstin: invoice.customerGstin,
+          placeOfSupply: invoice.placeOfSupply,
+          isInterState: invoice.isInterState,
+          cgstTotal: invoice.cgstTotal,
+          sgstTotal: invoice.sgstTotal,
+          igstTotal: invoice.igstTotal,
+          reverseCharge: invoice.reverseCharge,
+          currencyCode: invoice.currencyCode,
+          exchangeRate: invoice.exchangeRate,
+          status: InvoiceStatus.draft,
+          items: invoice.items,
+          discountPercent: invoice.discountPercent,
+          discountAmount: invoice.discountAmount,
+          taxLabel: invoice.taxLabel,
+          subtotal: invoice.subtotal,
+          totalDiscount: invoice.totalDiscount,
+          invoiceDiscount: invoice.invoiceDiscount,
+          totalTax: invoice.totalTax,
+          roundOff: invoice.roundOff,
+          grandTotal: invoice.grandTotal,
+          amountDue: invoice.grandTotal,
+          invoiceDate: now,
+          dueDate: now.add(Duration(days: bs.defaultPaymentTermDays as int)),
+          notes: invoice.notes,
+          termsText: invoice.termsText,
+          linkedSalesOrderId: invoice.linkedSalesOrderId,
+          createdBy: user.uid,
+          createdByName: user.name,
+          createdAt: now,
+          updatedAt: now,
+        );
+        final locs = context.read<SettingsProvider>().locations;
+        final defLoc = locs.isNotEmpty ? locs.first : 'Main';
+        final newId = await billing.addInvoice(
+          converted,
+          userId: user.uid,
+          userName: user.name,
+          defaultLocation: defLoc,
+          autoCreateStandaloneSalesOrder: false,
+          autoCreateStandalonePurchaseOrder: false,
+        );
+        if (newId != null && context.mounted) {
+          showSuccessSnackBar(context, 'Converted to Tax Invoice $nextNum');
+          Navigator.pushReplacementNamed(
+            context,
+            AppRoutes.invoiceDetail,
+            arguments: newId,
+          );
+        }
+        break;
+      case 'gst_compliance':
+        await _showComplianceSheet(context, invoice, bs, billing);
+        break;
+      case 'export_razorpay':
+        try {
+          final json = IntegrationsPayloadService.toPrettyJson(
+            IntegrationsPayloadService.buildRazorpayPaymentLinkPayload(
+              invoice,
+              bs,
+            ),
+          );
+          await file_helper.saveAndShareFile(
+            'razorpay_${invoice.invoiceNumber}.json',
+            utf8.encode(json),
+          );
+          if (context.mounted) {
+            showSuccessSnackBar(context, 'Razorpay payload exported');
+          }
+        } catch (e) {
+          if (context.mounted) {
+            showErrorSnackBar(context, 'Export failed: $e');
+          }
+        }
+        break;
+      case 'export_shiprocket':
+        try {
+          final json = IntegrationsPayloadService.toPrettyJson(
+            IntegrationsPayloadService.buildShiprocketOrderPayload(invoice),
+          );
+          await file_helper.saveAndShareFile(
+            'shiprocket_${invoice.invoiceNumber}.json',
+            utf8.encode(json),
+          );
+          if (context.mounted) {
+            showSuccessSnackBar(context, 'Shiprocket payload exported');
+          }
+        } catch (e) {
+          if (context.mounted) {
+            showErrorSnackBar(context, 'Export failed: $e');
           }
         }
         break;
@@ -1014,9 +1331,13 @@ class InvoiceDetailScreen extends StatelessWidget {
         );
         break;
       case 'duplicate':
-        final prefix = invoice.isPurchase
-            ? bs.purchasePrefix
-            : bs.invoicePrefix;
+        final prefix = switch (invoice.invoiceType) {
+          InvoiceType.purchase => bs.purchasePrefix,
+          InvoiceType.deliveryChallan => bs.challanPrefix,
+          InvoiceType.proforma => bs.proformaPrefix,
+          InvoiceType.debitNote => bs.debitNotePrefix,
+          _ => bs.invoicePrefix,
+        };
         final num = await billing.getNextInvoiceNumber(
           prefix,
           type: invoice.invoiceType,
@@ -1116,6 +1437,246 @@ class InvoiceDetailScreen extends StatelessWidget {
           }
         }
         break;
+    }
+  }
+
+  Future<void> _showComplianceSheet(
+    BuildContext context,
+    InvoiceModel invoice,
+    dynamic bs,
+    BillingProvider billing,
+  ) async {
+    final irnCtrl = TextEditingController(text: invoice.irn);
+    final ackNoCtrl = TextEditingController(text: invoice.ackNumber);
+    final ackDateCtrl = TextEditingController(text: invoice.ackDate);
+    final qrCtrl = TextEditingController(text: invoice.signedQrCode);
+    final ewbNoCtrl = TextEditingController(text: invoice.eWayBillNumber);
+    final ewbDateCtrl = TextEditingController(text: invoice.eWayBillDate);
+    final vehicleCtrl = TextEditingController(text: invoice.vehicleNumber);
+    final transpNameCtrl = TextEditingController(text: invoice.transporterName);
+    final transpIdCtrl = TextEditingController(text: invoice.transporterId);
+    final distCtrl = TextEditingController(
+      text: invoice.distanceKm > 0 ? '${invoice.distanceKm}' : '',
+    );
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      constraints: Responsive.sheetConstraints(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'E-Invoice & E-Way Bill',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Export portal-ready JSON for IRP / EWB upload, or record the '
+                'returned IRN and E-Way Bill details here.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSec(sheetCtx),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: irnCtrl,
+                decoration: const InputDecoration(labelText: 'IRN'),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: ackNoCtrl,
+                      decoration: const InputDecoration(labelText: 'Ack No'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: ackDateCtrl,
+                      decoration: const InputDecoration(labelText: 'Ack Date'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: qrCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Signed QR String',
+                ),
+                maxLines: 2,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: ewbNoCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'E-Way Bill No',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: ewbDateCtrl,
+                      decoration: const InputDecoration(labelText: 'EWB Date'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: vehicleCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Vehicle No',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: distCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Distance (km)',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: transpNameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Transporter Name',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: transpIdCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Transporter ID',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(sheetCtx, 'einvoice_json'),
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: const Text('E-Invoice JSON'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(sheetCtx, 'ewb_json'),
+                    icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                    label: const Text('E-Way Bill JSON'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: () => Navigator.pop(sheetCtx, 'save'),
+                child: const Text('Save Compliance Details'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final updated = invoice.copyWith(
+      irn: irnCtrl.text.trim(),
+      ackNumber: ackNoCtrl.text.trim(),
+      ackDate: ackDateCtrl.text.trim(),
+      signedQrCode: qrCtrl.text.trim(),
+      eWayBillNumber: ewbNoCtrl.text.trim(),
+      eWayBillDate: ewbDateCtrl.text.trim(),
+      vehicleNumber: vehicleCtrl.text.trim().toUpperCase(),
+      transporterName: transpNameCtrl.text.trim(),
+      transporterId: transpIdCtrl.text.trim(),
+      distanceKm: int.tryParse(distCtrl.text.trim()) ?? 0,
+      updatedAt: DateTime.now(),
+    );
+
+    irnCtrl.dispose();
+    ackNoCtrl.dispose();
+    ackDateCtrl.dispose();
+    qrCtrl.dispose();
+    ewbNoCtrl.dispose();
+    ewbDateCtrl.dispose();
+    vehicleCtrl.dispose();
+    transpNameCtrl.dispose();
+    transpIdCtrl.dispose();
+    distCtrl.dispose();
+
+    if (action == null || !context.mounted) return;
+    if (action == 'save') {
+      final ok = await billing.updateInvoice(updated);
+      if (context.mounted) {
+        if (ok) {
+          showSuccessSnackBar(context, 'Compliance details saved');
+        } else {
+          showErrorSnackBar(context, 'Could not save compliance details');
+        }
+      }
+      return;
+    }
+    if (action == 'einvoice_json') {
+      final issues = GstComplianceService.validateForEinvoice(updated, bs);
+      if (issues.isNotEmpty) {
+        showErrorSnackBar(context, issues.first);
+        return;
+      }
+      final json = GstComplianceService.buildEinvoiceJson(updated, bs);
+      await file_helper.saveAndShareFile(
+        'einvoice_${updated.invoiceNumber}.json',
+        utf8.encode(json),
+      );
+      if (context.mounted) {
+        showSuccessSnackBar(context, 'E-Invoice JSON exported');
+      }
+      return;
+    }
+    if (action == 'ewb_json') {
+      final json = GstComplianceService.buildEWayBillJson(updated, bs);
+      await file_helper.saveAndShareFile(
+        'ewaybill_${updated.invoiceNumber}.json',
+        utf8.encode(json),
+      );
+      if (context.mounted) {
+        showSuccessSnackBar(context, 'E-Way Bill JSON exported');
+      }
     }
   }
 

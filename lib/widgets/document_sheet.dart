@@ -46,7 +46,10 @@ class _DocumentSheet extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.card(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusXL),
+        ),
+        boxShadow: AppTheme.neuShadow(context, level: 3),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -130,7 +133,7 @@ class _CopyIdButtonState extends State<_CopyIdButton> {
       icon: Icon(
         _copied ? Icons.check_rounded : Icons.copy_rounded,
         size: 18,
-        color: _copied ? AppTheme.successColor : null,
+        color: _copied ? AppTheme.success(context) : null,
       ),
       onPressed: () async {
         await Clipboard.setData(ClipboardData(text: widget.id));

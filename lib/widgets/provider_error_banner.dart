@@ -18,8 +18,11 @@ class ProviderErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.dangerColor.withValues(alpha: 0.12),
+    final danger = AppTheme.danger(context);
+    return Semantics(
+      liveRegion: true,
+      child: Material(
+        color: danger.withValues(alpha: 0.12),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
@@ -27,7 +30,7 @@ class ProviderErrorBanner extends StatelessWidget {
           children: [
             Icon(
               Icons.error_outline_rounded,
-              color: AppTheme.dangerColor,
+              color: danger,
               size: 22,
             ),
             const SizedBox(width: 10),
@@ -49,11 +52,12 @@ class ProviderErrorBanner extends StatelessWidget {
                 onPressed: onDismiss,
                 tooltip: 'Dismiss',
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
           ],
         ),
       ),
+    ),
     );
   }
 }

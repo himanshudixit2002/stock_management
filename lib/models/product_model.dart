@@ -45,6 +45,15 @@ class ProductModel {
   final Map<String, double> vendorPrices;
   final String barcode;
 
+  /// GST HSN/SAC classification code (4, 6, or 8 digits for Indian GST).
+  final String hsnCode;
+
+  /// Optional parent item-group id linking product variants (e.g. Size x Color).
+  final String itemGroupId;
+
+  /// Attribute map for this variant SKU, e.g. `{'Size': 'M', 'Color': 'Blue'}`.
+  final Map<String, String> variantAttributes;
+
   /// The pack conversion was set by hand for this product, so the rules in
   /// Settings › Unit conversions leave it alone.
   final bool customConversion;
@@ -88,6 +97,9 @@ class ProductModel {
     this.lastVendorName = '',
     this.vendorPrices = const {},
     this.barcode = '',
+    this.hsnCode = '',
+    this.itemGroupId = '',
+    this.variantAttributes = const {},
     this.customConversion = false,
     this.unitsConvertedAt,
   });
@@ -213,6 +225,13 @@ class ProductModel {
       lastVendorName: safeString(map['lastVendorName']),
       vendorPrices: vPrices,
       barcode: safeString(map['barcode']),
+      hsnCode: safeString(map['hsnCode']),
+      itemGroupId: safeString(map['itemGroupId']),
+      variantAttributes: map['variantAttributes'] is Map
+          ? (map['variantAttributes'] as Map).map(
+              (k, v) => MapEntry(safeString(k), safeString(v)),
+            )
+          : const {},
       customConversion: safeBool(map['customConversion']),
       unitsConvertedAt: map['unitsConvertedAt'] == null
           ? null
@@ -251,6 +270,9 @@ class ProductModel {
       'lastVendorName': lastVendorName,
       'vendorPrices': vendorPrices,
       'barcode': barcode,
+      'hsnCode': hsnCode,
+      'itemGroupId': itemGroupId,
+      'variantAttributes': variantAttributes,
       'customConversion': customConversion,
       'unitsConvertedAt': unitsConvertedAt == null
           ? null
@@ -323,6 +345,9 @@ class ProductModel {
     String? lastVendorName,
     Map<String, double>? vendorPrices,
     String? barcode,
+    String? hsnCode,
+    String? itemGroupId,
+    Map<String, String>? variantAttributes,
     bool? customConversion,
     DateTime? unitsConvertedAt,
   }) {
@@ -358,6 +383,9 @@ class ProductModel {
       lastVendorName: lastVendorName ?? this.lastVendorName,
       vendorPrices: vendorPrices ?? this.vendorPrices,
       barcode: barcode ?? this.barcode,
+      hsnCode: hsnCode ?? this.hsnCode,
+      itemGroupId: itemGroupId ?? this.itemGroupId,
+      variantAttributes: variantAttributes ?? this.variantAttributes,
       customConversion: customConversion ?? this.customConversion,
       unitsConvertedAt: unitsConvertedAt ?? this.unitsConvertedAt,
     );

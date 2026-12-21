@@ -78,7 +78,7 @@ class InventoryDB:
             print(f"[Firestore Sync Error] Failed to fetch products for company '{company_id}': {e}")
 
     def _sync_to_firestore(self, company_id: str, action_type: str, product_data: Dict[str, Any], qty_change: int = 0, from_loc: str = None, to_loc: str = None):
-        if not db_firestore or not company_id:
+        if os.environ.get("OFFLINE_MODE") == "1" or not db_firestore or not company_id:
             return
         try:
             from firebase_admin import firestore
@@ -100,16 +100,20 @@ class InventoryDB:
 
             if action_type in ["update_stock", "voice_add", "voice_deduct"] and qty_change != 0:
                 update_data["quantity"] = firestore.Increment(qty_change)
-                update_data[f"locationQuantities.{loc}"] = firestore.Increment(qty_change)
+                # Nested map, not a dotted key: set(..., merge=True) treats
+                # "locationQuantities.X" as a literal field name with a dot.
+                update_data["locationQuantities"] = {loc: firestore.Increment(qty_change)}
                 update_data["location"] = loc
             elif action_type == "transfer_stock" and from_loc and to_loc:
-                update_data[f"locationQuantities.{from_loc}"] = firestore.Increment(-qty_change)
-                update_data[f"locationQuantities.{to_loc}"] = firestore.Increment(qty_change)
+                update_data["locationQuantities"] = {
+                    from_loc: firestore.Increment(-qty_change),
+                    to_loc: firestore.Increment(qty_change),
+                }
                 update_data["location"] = to_loc
             elif action_type == "audit_inventory" or (action_type == "replace_user_inventory"):
                 # Complete override for audit and generic replacements
                 update_data["quantity"] = product_data.get("stock")
-                update_data[f"locationQuantities.{loc}"] = product_data.get("stock")
+                update_data["locationQuantities"] = {loc: product_data.get("stock")}
                 update_data["location"] = loc
             
             prod_ref.set(update_data, merge=True)
@@ -281,13 +285,14 @@ class InventoryDB:
 
         if not barcode:
             raise ValueError("Barcode is required for upserting a product.")
-        
-        existing = self.products.get(barcode, {})
+
+        company = self._get_company(company_id)
+        existing = company["products"].get(barcode, {})
         existing.update(product_data)
         existing["last_updated_timestamp"] = datetime.now().isoformat()
-        self.products[barcode] = existing
-        
-        self.action_ledger.append({
+        company["products"][barcode] = existing
+
+        company["action_ledger"].append({
             "action": "upsert_product",
             "barcode": barcode,
             "timestamp": datetime.now().isoformat(),
@@ -296,14 +301,15 @@ class InventoryDB:
         self._save()
         return existing
 
-    def add_action_log(self, action_type: str, details: Dict[str, Any], user: str = "AI_AGENT"):
+    def add_action_log(self, action_type: str, details: Dict[str, Any], user: str = "AI_AGENT", company_id: str = "default"):
+        company = self._get_company(company_id)
         log_entry = {
             "action": action_type,
             "user": user,
             "timestamp": datetime.now().isoformat(),
             "details": details
         }
-        self.action_ledger.append(log_entry)
+        company["action_ledger"].append(log_entry)
         self._save()
         return log_entry
 

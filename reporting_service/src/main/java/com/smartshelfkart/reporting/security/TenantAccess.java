@@ -51,6 +51,7 @@ public class TenantAccess {
     private static final long MEMBERSHIP_TTL_MILLIS = 300_000L;
 
     private static final long PERMISSION_TTL_MILLIS = 30_000L;
+    private static final int MAX_CACHE_ENTRIES = 2_000;
 
     private record Cached<T>(T value, long expiresAt) {
         boolean live() {
@@ -60,6 +61,18 @@ public class TenantAccess {
 
     private final Map<String, Cached<Boolean>> memberships = new ConcurrentHashMap<>();
     private final Map<String, Cached<Set<String>>> grants = new ConcurrentHashMap<>();
+
+    private static <T> void pruneExpired(Map<String, Cached<T>> cache) {
+        if (cache.size() <= MAX_CACHE_ENTRIES) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        cache.entrySet().removeIf(e -> now >= e.getValue().expiresAt());
+        if (cache.size() > MAX_CACHE_ENTRIES) {
+            // Bounded fallback if every entry is still live.
+            cache.clear();
+        }
+    }
 
     private final Firestore firestore;
     private final boolean offline;
@@ -96,6 +109,7 @@ public class TenantAccess {
             log.warn("membership lookup failed for company={}: {}", companyId, e.toString());
             return false;
         }
+        pruneExpired(memberships);
         memberships.put(
                 key, new Cached<>(member, System.currentTimeMillis() + MEMBERSHIP_TTL_MILLIS));
         return member;
@@ -147,8 +161,12 @@ public class TenantAccess {
                         addTrueKeys(resolved, roleDoc.get("permissions"));
                     }
                 }
-                // Per-user overrides live on the member document and win.
-                addTrueKeys(resolved, member.get("permissions"));
+                // Per-user overrides live on users/{uid}, scoped by permissionsCompanyId,
+                // matching firestore.rules and rag_backend/auth.py (false revokes role grants).
+                DocumentSnapshot user = firestore.collection("users").document(uid).get().get();
+                if (user.exists()) {
+                    applyScopedOverrides(resolved, user.getData(), companyId);
+                }
             }
         } catch (Exception e) {
             log.warn("permission lookup failed for company={}: {}", companyId, e.toString());
@@ -156,8 +174,34 @@ public class TenantAccess {
         }
 
         Set<String> frozen = Set.copyOf(resolved);
+        pruneExpired(grants);
         grants.put(key, new Cached<>(frozen, System.currentTimeMillis() + PERMISSION_TTL_MILLIS));
         return frozen;
+    }
+
+    static void applyScopedOverrides(
+            Set<String> resolved, Map<String, Object> userData, String companyId) {
+        if (userData == null) {
+            return;
+        }
+        String scope = asString(userData.get("permissionsCompanyId"));
+        boolean scoped = companyId.equals(scope);
+        boolean legacySingle = (scope == null || scope.isBlank())
+                && (!(userData.get("companyMemberships") instanceof java.util.List<?> list)
+                    || list.size() <= 1);
+        if (!scoped && !legacySingle) {
+            return;
+        }
+        if (userData.get("permissions") instanceof Map<?, ?> overrides) {
+            for (Map.Entry<?, ?> entry : overrides.entrySet()) {
+                String key = String.valueOf(entry.getKey());
+                if (Boolean.TRUE.equals(entry.getValue())) {
+                    resolved.add(key);
+                } else {
+                    resolved.remove(key);
+                }
+            }
+        }
     }
 
     private static void addTrueKeys(Set<String> into, Object raw) {

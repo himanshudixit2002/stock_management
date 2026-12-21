@@ -7,10 +7,12 @@ import '../../config/theme.dart';
 import '../../models/customer_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/billing_settings_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../services/credit_control_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/whatsapp_share.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -245,6 +247,36 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
                 child: _ExposureCard(
                   exposure: exposures[i],
                   symbol: symbol,
+                  onRemind: () {
+                    final idx = customers.indexWhere(
+                      (c) => c.id == exposures[i].customerId,
+                    );
+                    if (idx == -1) return;
+                    final c = customers[idx];
+                    if (c.phone.trim().isEmpty) {
+                      showInfoSnackBar(context, 'No phone number on file.');
+                      return;
+                    }
+                    final bs = context.read<BillingSettingsProvider>().settings;
+                    final overdueCount = invoices
+                        .where(
+                          (inv) =>
+                              inv.customerId == c.id &&
+                              !inv.isVendorSide &&
+                              !inv.isCreditNote &&
+                              !inv.isNonTaxDocument &&
+                              inv.outstanding > 0 &&
+                              inv.overdueDays > 0,
+                        )
+                        .length;
+                    final msg = WhatsAppShare.buildCustomerReminderMessage(
+                      customerName: c.name,
+                      totalDue: exposures[i].outstanding,
+                      overdueCount: overdueCount,
+                      bs: bs,
+                    );
+                    WhatsAppShare.open(phone: c.phone, message: msg);
+                  },
                   onEdit: canManage
                       ? () {
                           final idx = customers.indexWhere(
@@ -267,21 +299,24 @@ class _ExposureCard extends StatelessWidget {
     required this.exposure,
     required this.symbol,
     this.onEdit,
+    this.onRemind,
   });
 
   final CreditExposure exposure;
   final String symbol;
   final VoidCallback? onEdit;
+  final VoidCallback? onRemind;
 
-  static Color verdictColor(CreditVerdict verdict) => switch (verdict) {
-    CreditVerdict.ok => AppTheme.successColor,
-    CreditVerdict.warning => AppTheme.warningColor,
-    CreditVerdict.blocked => AppTheme.dangerColor,
-  };
+  static Color verdictColor(BuildContext context, CreditVerdict verdict) =>
+      switch (verdict) {
+        CreditVerdict.ok => AppTheme.success(context),
+        CreditVerdict.warning => AppTheme.warning(context),
+        CreditVerdict.blocked => AppTheme.danger(context),
+      };
 
   @override
   Widget build(BuildContext context) {
-    final color = verdictColor(exposure.verdict);
+    final color = verdictColor(context, exposure.verdict);
     final utilisation = exposure.utilisation;
 
     return GlassCard(
@@ -386,6 +421,20 @@ class _ExposureCard extends StatelessWidget {
                   ),
                 ),
               ),
+            if (exposure.outstanding > 0 && onRemind != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: onRemind,
+                  icon: const Icon(Icons.chat_rounded, size: 16),
+                  label: const Text('WhatsApp Reminder'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

@@ -39,6 +39,9 @@ public class Invoice {
     @Column(name = "invoice_number", length = 64)
     private String invoiceNumber;
 
+    @Column(name = "invoice_type", nullable = false, length = 24)
+    private String invoiceType = "sales";
+
     @Column(name = "customer_id", length = 128)
     private String customerId;
 

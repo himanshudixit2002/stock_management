@@ -332,8 +332,8 @@ class _Metric extends StatelessWidget {
           Text(
             caption!,
             style: TextStyle(
-              fontSize: 10,
-              color: warn ? AppTheme.warningColor : AppTheme.textSec(context),
+              fontSize: 11,
+              color: warn ? AppTheme.warning(context) : AppTheme.textSec(context),
             ),
           ),
       ],

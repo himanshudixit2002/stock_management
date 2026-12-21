@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'config/feature_visibility.dart';
+import 'config/motion.dart';
 import 'config/permissions.dart';
 import 'config/routes.dart';
 import 'config/router.dart' as app_router;
@@ -37,7 +38,8 @@ import 'providers/promo_provider.dart';
 import 'providers/super_admin_provider.dart';
 import 'models/company_model.dart';
 import 'screens/super_admin/inspection_banner.dart';
-import 'screens/super_admin/super_admin_shell.dart';
+import 'screens/super_admin/super_admin_shell.dart'
+    deferred as super_admin_shell;
 import 'providers/billing_provider.dart';
 import 'providers/billing_settings_provider.dart';
 import 'providers/role_provider.dart';
@@ -98,6 +100,24 @@ class SoftScrollBehavior extends MaterialScrollBehavior {
   ) => child;
 }
 
+class _RootHashObserver extends NavigatorObserver {
+  void _syncIfRoot(Route<dynamic>? previousRoute) {
+    if (kIsWeb && (previousRoute?.isFirst ?? false)) {
+      syncWebUrlHash(previousRoute?.settings.name ?? '/');
+    }
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _syncIfRoot(previousRoute);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _syncIfRoot(previousRoute);
+  }
+}
+
 class StockManagementApp extends StatelessWidget {
   const StockManagementApp({super.key});
 
@@ -105,6 +125,7 @@ class StockManagementApp extends StatelessWidget {
   /// Android tray notification, which arrives with no BuildContext of its own.
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
+  static final _RootHashObserver _rootHashObserver = _RootHashObserver();
 
   @override
   Widget build(BuildContext context) {
@@ -155,10 +176,14 @@ class StockManagementApp extends StatelessWidget {
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) => MaterialApp(
           navigatorKey: navigatorKey,
+          navigatorObservers: [_rootHashObserver],
           title: 'SmartShelfKart',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: themeProvider.themeMode,
+          // Custom containers and gradients snap on rebuild; match them so
+          // ElevatedButton/input fills never flash mismatched contrast mid-lerp.
+          themeAnimationDuration: Duration.zero,
           scrollBehavior: const SoftScrollBehavior(),
           debugShowCheckedModeBanner: false,
           // Always boot into the AuthWrapper, ignoring any deep path the
@@ -170,7 +195,10 @@ class StockManagementApp extends StatelessWidget {
           // Booting at the AuthWrapper lets the normal auth flow decide where
           // to land (home when signed in, landing otherwise).
           onGenerateInitialRoutes: (_) => [
-            MaterialPageRoute(builder: (_) => const AuthWrapper()),
+            MaterialPageRoute(
+              settings: const RouteSettings(name: '/'),
+              builder: (_) => const AuthWrapper(),
+            ),
           ],
           onGenerateRoute: (settings) =>
               app_router.onGenerateRoute(settings, context),
@@ -222,6 +250,9 @@ class _AuthWrapperState extends State<AuthWrapper>
 
   /// Delays the post-login alert scan until the data streams have landed.
   Timer? _firstScanTimer;
+  Timer? _backgroundProvidersTimer;
+  Future<void>? _superAdminLoad;
+  Future<void>? _companySwitchLoad;
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
   late Animation<double> _scaleAnim;
@@ -231,11 +262,14 @@ class _AuthWrapperState extends State<AuthWrapper>
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
+      duration: const Duration(milliseconds: 320),
     );
-    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _scaleAnim = Tween<double>(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(parent: _animController, curve: Curves.easeOutBack),
+    _fadeAnim = CurvedAnimation(
+      parent: _animController,
+      curve: Curves.easeOutCubic,
+    );
+    _scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
+      CurvedAnimation(parent: _animController, curve: Curves.easeOutQuart),
     );
     if (!kIsWeb) {
       _animController.forward();
@@ -396,6 +430,7 @@ class _AuthWrapperState extends State<AuthWrapper>
   @override
   void dispose() {
     _firstScanTimer?.cancel();
+    _backgroundProvidersTimer?.cancel();
     if (!kIsWeb) WidgetsBinding.instance.removeObserver(this);
     _animController.dispose();
     super.dispose();
@@ -477,6 +512,10 @@ class _AuthWrapperState extends State<AuthWrapper>
   /// workspace (signed out, or in no workspace), or a platform admin back on
   /// the console from an inspection ([keepPlatformSession]).
   void _releaseProviders({bool keepPlatformSession = false}) {
+    _firstScanTimer?.cancel();
+    _backgroundProvidersTimer?.cancel();
+    _superAdminLoad = null;
+    _companySwitchLoad = null;
     if (_providersBoundCompanyId == null && _activeCompanyId == null) return;
     _providersBoundCompanyId = null;
     _activeCompanyId = null;
@@ -528,6 +567,8 @@ class _AuthWrapperState extends State<AuthWrapper>
   /// back to the console with the next workspace's data streaming behind it
   /// and its inspection never logged as ended.
   void _resetAllProviders({bool keepPlatformSession = false}) {
+    _firstScanTimer?.cancel();
+    _backgroundProvidersTimer?.cancel();
     _onboardingChecked = false;
     context.read<SettingsProvider>().reset();
     context.read<CategoryProvider>().reset();
@@ -680,36 +721,32 @@ class _AuthWrapperState extends State<AuthWrapper>
   /// above-the-fold Home render. All are companyId-scoped stream listeners or
   /// non-blocking fetches; nothing here gates the initial shell.
   void _startBackgroundProviders(String companyId) {
+    _backgroundProvidersTimer?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _providersBoundCompanyId != companyId) return;
+      // Core relational streams start immediately after first paint.
       context.read<VendorProvider>().initialize(companyId: companyId);
       context.read<PurchaseOrderProvider>().initialize(companyId: companyId);
       context.read<SalesOrderProvider>().initialize(companyId: companyId);
-      context.read<ReturnProvider>().initialize(companyId: companyId);
       context.read<CustomerProvider>().initialize(companyId: companyId);
-      context.read<BatchProvider>().initialize(companyId: companyId);
-      context.read<StockTakeProvider>().initialize(companyId: companyId);
-      context.read<NotificationProvider>().initialize(companyId: companyId);
-      context.read<PriceHistoryProvider>().initialize(companyId: companyId);
-      // AuditLogProvider and WarehouseZoneProvider are deliberately absent:
-      // each is read by exactly one screen, and that screen initializes it
-      // itself, so opening their listeners for every session bought nothing.
-      // The rest stay here because several screens read them without
-      // initializing (e.g. create_invoice_screen reads customers, vendors and
-      // sales orders), and those are reachable directly by route.
       context.read<BillingProvider>().initialize(companyId: companyId);
-      // Price lists and billing schedules start here rather than lazily: the
-      // invoice and POS screens price through PriceListProvider without
-      // initializing it, and the schedules banner has to be able to say
-      // something is due before anyone opens its screen. The other five new
-      // providers each have exactly one screen, which starts them itself.
       context.read<PriceListProvider>().initialize(companyId: companyId);
-      context.read<RecurringInvoiceProvider>().initialize(
-        companyId: companyId,
-      );
-      // Full-catalog analytics fills in the dashboard/report numbers; the Home
-      // shell already shows cached/first-page stats until this lands.
-      context.read<ProductProvider>().loadAnalytics();
+      // Secondary listeners and full-catalog analytics yield briefly so the
+      // opening frame and first user interactions stay completely fluid.
+      _backgroundProvidersTimer = Timer(const Duration(milliseconds: 250), () {
+        if (!mounted || _providersBoundCompanyId != companyId) return;
+        context.read<ReturnProvider>().initialize(companyId: companyId);
+        context.read<BatchProvider>().initialize(companyId: companyId);
+        context.read<StockTakeProvider>().initialize(companyId: companyId);
+        context.read<NotificationProvider>().initialize(companyId: companyId);
+        context.read<PriceHistoryProvider>().initialize(companyId: companyId);
+        context.read<RecurringInvoiceProvider>().initialize(
+          companyId: companyId,
+        );
+        // Full-catalog analytics fills in the dashboard/report numbers; the Home
+        // shell already shows cached/first-page stats until this lands.
+        context.read<ProductProvider>().loadAnalytics();
+      });
 
       // The scan reads whatever the providers above have streamed in, so it
       // waits for them rather than racing them. Scanning early would look at
@@ -734,67 +771,70 @@ class _AuthWrapperState extends State<AuthWrapper>
       if (kIsWeb) {
         // Matches [web/index.html] body gradient so the handoff is invisible
         // once the HTML overlay is removed (no second branded loading page).
-        return const Scaffold(
+        return Scaffold(
           body: DecoratedBox(
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment(-0.85, -1),
                 end: Alignment(0.85, 1),
                 colors: [
-                  // Matches web/index.html's splash gradient so the handoff
-                  // from the HTML shell to the Flutter app is seamless.
-                  Color(0xFF0F766E),
-                  Color(0xFF0D9488),
-                  Color(0xFF0891B2),
+                  // Matches web/index.html's cool porcelain splash.
+                  Color(0xFFEEF2F6),
+                  Color(0xFFE9EEF3),
+                  Color(0xFFE3E9F0),
                 ],
-                stops: [0.0, 0.45, 1.0],
+                stops: [0.0, 0.5, 1.0],
               ),
             ),
-            child: SizedBox.expand(),
+            child: const SizedBox.expand(),
           ),
         );
       }
-      return Scaffold(
-        body: Center(
-          child: FadeTransition(
-            opacity: _fadeAnim,
-            child: ScaleTransition(
-              scale: _scaleAnim,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const BrandedSplashLogo(size: 120),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'SmartShelfKart',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.primaryColor,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Simple Inventory Management',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  const SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: AppTheme.primaryColor,
-                    ),
-                  ),
-                ],
-              ),
+      final reduced = reduceMotion(context);
+      final splashContent = Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const BrandedSplashLogo(size: 120),
+          const SizedBox(height: 20),
+          const Text(
+            'SmartShelfKart',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.primaryColor,
+              letterSpacing: -0.5,
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            'Simple Inventory Management',
+            style: TextStyle(
+              fontSize: 14,
+              color: AppTheme.textSec(context),
+            ),
+          ),
+          const SizedBox(height: 32),
+          const SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              color: AppTheme.primaryColor,
+            ),
+          ),
+        ],
+      );
+      return Scaffold(
+        body: Center(
+          child: reduced
+              ? splashContent
+              : FadeTransition(
+                  opacity: _fadeAnim,
+                  child: ScaleTransition(
+                    scale: _scaleAnim,
+                    child: splashContent,
+                  ),
+                ),
         ),
       );
     }
@@ -882,7 +922,14 @@ class _AuthWrapperState extends State<AuthWrapper>
             if (mounted) context.read<AuthProvider>().endInspection();
           });
         }
-        return const SuperAdminShell();
+        _superAdminLoad ??= super_admin_shell.loadLibrary();
+        return DeferredScreenLoader(
+          future: _superAdminLoad!,
+          builder: (_) => super_admin_shell.SuperAdminShell(),
+          onRetry: () => setState(() {
+            _superAdminLoad = super_admin_shell.loadLibrary();
+          }),
+        );
       }
 
       // Signed in, but in no workspace. An admin removed them from the one
@@ -895,11 +942,15 @@ class _AuthWrapperState extends State<AuthWrapper>
         _handleAccessNotice(authProvider, clearAfter: false);
         // Like Home below: this is the root route, and popping it on web
         // throws the user off the site.
+        _companySwitchLoad ??= company_switch.loadLibrary();
         return PopScope(
           canPop: false,
           child: DeferredScreenLoader(
-            future: company_switch.loadLibrary(),
+            future: _companySwitchLoad!,
             builder: (_) => company_switch.CompanySwitcherScreen(),
+            onRetry: () => setState(() {
+              _companySwitchLoad = company_switch.loadLibrary();
+            }),
           ),
         );
       }

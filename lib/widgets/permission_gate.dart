@@ -63,10 +63,10 @@ class _NoPermissionScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(featureName ?? 'Access Denied')),
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppTheme.bg(context),
       body: AnimatedGradientBackground(
         colors: [
-          AppTheme.dangerColor.withValues(alpha: 0.06),
+          AppTheme.danger(context).withValues(alpha: 0.08),
           AppTheme.bg(context),
         ],
         child: Center(
@@ -103,7 +103,10 @@ class _NoPermissionScaffold extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () {
+                  final nav = Navigator.of(context);
+                  if (nav.canPop()) nav.maybePop();
+                },
                 icon: const Icon(Icons.arrow_back_rounded),
                 label: const Text('Go Back'),
               ),

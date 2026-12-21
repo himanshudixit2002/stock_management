@@ -1,10 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
 
-/// A credit note is a third document type rather than a negative invoice, so
-/// it never lands in receivables/payables totals by accident. It reduces the
-/// balance of the invoice it references instead.
-enum InvoiceType { sales, purchase, creditNote }
+/// Credit/debit notes are separate document types so they never land in
+/// receivables/payables totals by accident. Delivery challans and proforma
+/// invoices are non-tax operational documents that can convert to sales invoices.
+enum InvoiceType {
+  sales,
+  purchase,
+  creditNote,
+  deliveryChallan,
+  proforma,
+  debitNote,
+}
 
 enum InvoiceStatus {
   draft,
@@ -25,6 +32,11 @@ class InvoiceItem {
   final double discountPercent;
   final double taxRate;
   final String location;
+  final String hsnCode;
+
+  /// Cost per unit snapshotted at sale time so historical COGS does not shift
+  /// when product cost prices are edited later.
+  final double costPrice;
 
   InvoiceItem({
     required this.productId,
@@ -35,6 +47,8 @@ class InvoiceItem {
     this.discountPercent = 0,
     this.taxRate = 0,
     this.location = '',
+    this.hsnCode = '',
+    this.costPrice = 0,
   });
 
   double get lineSubtotal => quantity * unitPrice;
@@ -53,6 +67,8 @@ class InvoiceItem {
       discountPercent: safeDouble(map['discountPercent']),
       taxRate: safeDouble(map['taxRate']),
       location: safeString(map['location']),
+      hsnCode: safeString(map['hsnCode']),
+      costPrice: safeDouble(map['costPrice']),
     );
   }
 
@@ -65,6 +81,8 @@ class InvoiceItem {
     'discountPercent': discountPercent,
     'taxRate': taxRate,
     'location': location,
+    if (hsnCode.isNotEmpty) 'hsnCode': hsnCode,
+    if (costPrice > 0) 'costPrice': costPrice,
   };
 
   InvoiceItem copyWith({
@@ -76,6 +94,8 @@ class InvoiceItem {
     double? discountPercent,
     double? taxRate,
     String? location,
+    String? hsnCode,
+    double? costPrice,
   }) {
     return InvoiceItem(
       productId: productId ?? this.productId,
@@ -86,6 +106,8 @@ class InvoiceItem {
       discountPercent: discountPercent ?? this.discountPercent,
       taxRate: taxRate ?? this.taxRate,
       location: location ?? this.location,
+      hsnCode: hsnCode ?? this.hsnCode,
+      costPrice: costPrice ?? this.costPrice,
     );
   }
 }
@@ -156,7 +178,30 @@ class InvoiceModel {
   final double totalDiscount;
   final double invoiceDiscount;
   final double totalTax;
+  final double roundOff;
   final double grandTotal;
+  final String placeOfSupply;
+  final String customerGstin;
+  final String vendorGstin;
+  final bool isInterState;
+  final double cgstTotal;
+  final double sgstTotal;
+  final double igstTotal;
+  final bool reverseCharge;
+  // E-Invoice (IRP) and E-Way Bill fields
+  final String irn;
+  final String ackNumber;
+  final String ackDate;
+  final String signedQrCode;
+  final String eWayBillNumber;
+  final String eWayBillDate;
+  final String vehicleNumber;
+  final String transporterName;
+  final String transporterId;
+  final int distanceKm;
+  // Multi-currency metadata (empty currencyCode means workspace default)
+  final String currencyCode;
+  final double exchangeRate;
   final double amountPaid;
   final double amountDue;
   final List<PaymentRecord> payments;
@@ -204,7 +249,28 @@ class InvoiceModel {
     this.totalDiscount = 0,
     this.invoiceDiscount = 0,
     this.totalTax = 0,
+    this.roundOff = 0,
     this.grandTotal = 0,
+    this.placeOfSupply = '',
+    this.customerGstin = '',
+    this.vendorGstin = '',
+    this.isInterState = false,
+    this.cgstTotal = 0,
+    this.sgstTotal = 0,
+    this.igstTotal = 0,
+    this.reverseCharge = false,
+    this.irn = '',
+    this.ackNumber = '',
+    this.ackDate = '',
+    this.signedQrCode = '',
+    this.eWayBillNumber = '',
+    this.eWayBillDate = '',
+    this.vehicleNumber = '',
+    this.transporterName = '',
+    this.transporterId = '',
+    this.distanceKm = 0,
+    this.currencyCode = '',
+    this.exchangeRate = 1.0,
     this.amountPaid = 0,
     this.amountDue = 0,
     this.payments = const [],
@@ -227,11 +293,26 @@ class InvoiceModel {
   bool get isSales => invoiceType == InvoiceType.sales;
   bool get isPurchase => invoiceType == InvoiceType.purchase;
   bool get isCreditNote => invoiceType == InvoiceType.creditNote;
+  bool get isDeliveryChallan => invoiceType == InvoiceType.deliveryChallan;
+  bool get isProforma => invoiceType == InvoiceType.proforma;
+  bool get isDebitNote => invoiceType == InvoiceType.debitNote;
+  bool get isNonTaxDocument => isDeliveryChallan || isProforma;
+  bool get isVendorSide => isPurchase || isDebitNote;
+  double get grandTotalInBaseCurrency => grandTotal * (exchangeRate <= 0 ? 1.0 : exchangeRate);
 
-  /// Credit notes are always customer-side, so they read their party from the
-  /// customer fields like a sales invoice does.
-  String get partyName => isPurchase ? vendorName : customerName;
-  String get partyId => isPurchase ? vendorId : customerId;
+  String get typeLabel => switch (invoiceType) {
+    InvoiceType.sales => 'Tax Invoice',
+    InvoiceType.purchase => 'Purchase Bill',
+    InvoiceType.creditNote => 'Credit Note',
+    InvoiceType.deliveryChallan => 'Delivery Challan',
+    InvoiceType.proforma => 'Proforma Invoice',
+    InvoiceType.debitNote => 'Debit Note',
+  };
+
+  /// Credit notes are customer-side; debit notes are supplier-side.
+  String get partyName => isVendorSide ? vendorName : customerName;
+  String get partyId => isVendorSide ? vendorId : customerId;
+  String get partyGstin => isVendorSide ? vendorGstin : customerGstin;
 
   /// The invoice this credit note was raised against, if any.
   String get creditedInvoiceId => linkedSalesOrderId;
@@ -284,6 +365,9 @@ class InvoiceModel {
   static InvoiceType _typeFromString(String s) => switch (s) {
     'purchase' => InvoiceType.purchase,
     'creditNote' => InvoiceType.creditNote,
+    'deliveryChallan' => InvoiceType.deliveryChallan,
+    'proforma' => InvoiceType.proforma,
+    'debitNote' => InvoiceType.debitNote,
     _ => InvoiceType.sales,
   };
 
@@ -291,6 +375,9 @@ class InvoiceModel {
     InvoiceType.sales => 'sales',
     InvoiceType.purchase => 'purchase',
     InvoiceType.creditNote => 'creditNote',
+    InvoiceType.deliveryChallan => 'deliveryChallan',
+    InvoiceType.proforma => 'proforma',
+    InvoiceType.debitNote => 'debitNote',
   };
 
   static InvoiceStatus _statusFromString(String s) => switch (s) {
@@ -345,7 +432,30 @@ class InvoiceModel {
       totalDiscount: safeDouble(map['totalDiscount']),
       invoiceDiscount: safeDouble(map['invoiceDiscount']),
       totalTax: safeDouble(map['totalTax']),
+      roundOff: safeDouble(map['roundOff']),
       grandTotal: safeDouble(map['grandTotal']),
+      placeOfSupply: safeString(map['placeOfSupply']),
+      customerGstin: safeString(map['customerGstin']),
+      vendorGstin: safeString(map['vendorGstin']),
+      isInterState: map['isInterState'] == true,
+      cgstTotal: safeDouble(map['cgstTotal']),
+      sgstTotal: safeDouble(map['sgstTotal']),
+      igstTotal: safeDouble(map['igstTotal']),
+      reverseCharge: map['reverseCharge'] == true,
+      irn: safeString(map['irn']),
+      ackNumber: safeString(map['ackNumber']),
+      ackDate: safeString(map['ackDate']),
+      signedQrCode: safeString(map['signedQrCode']),
+      eWayBillNumber: safeString(map['eWayBillNumber']),
+      eWayBillDate: safeString(map['eWayBillDate']),
+      vehicleNumber: safeString(map['vehicleNumber']),
+      transporterName: safeString(map['transporterName']),
+      transporterId: safeString(map['transporterId']),
+      distanceKm: safeInt(map['distanceKm']),
+      currencyCode: safeString(map['currencyCode']),
+      exchangeRate: safeDouble(map['exchangeRate'], 1.0) <= 0
+          ? 1.0
+          : safeDouble(map['exchangeRate'], 1.0),
       amountPaid: safeDouble(map['amountPaid']),
       amountDue: safeDouble(map['amountDue']),
       payments: payments,
@@ -384,7 +494,28 @@ class InvoiceModel {
     'totalDiscount': totalDiscount,
       'invoiceDiscount': invoiceDiscount,
     'totalTax': totalTax,
+    if (roundOff != 0) 'roundOff': roundOff,
     'grandTotal': grandTotal,
+    if (placeOfSupply.isNotEmpty) 'placeOfSupply': placeOfSupply,
+    if (customerGstin.isNotEmpty) 'customerGstin': customerGstin,
+    if (vendorGstin.isNotEmpty) 'vendorGstin': vendorGstin,
+    if (isInterState) 'isInterState': isInterState,
+    if (cgstTotal > 0) 'cgstTotal': cgstTotal,
+    if (sgstTotal > 0) 'sgstTotal': sgstTotal,
+    if (igstTotal > 0) 'igstTotal': igstTotal,
+    if (reverseCharge) 'reverseCharge': reverseCharge,
+    if (irn.isNotEmpty) 'irn': irn,
+    if (ackNumber.isNotEmpty) 'ackNumber': ackNumber,
+    if (ackDate.isNotEmpty) 'ackDate': ackDate,
+    if (signedQrCode.isNotEmpty) 'signedQrCode': signedQrCode,
+    if (eWayBillNumber.isNotEmpty) 'eWayBillNumber': eWayBillNumber,
+    if (eWayBillDate.isNotEmpty) 'eWayBillDate': eWayBillDate,
+    if (vehicleNumber.isNotEmpty) 'vehicleNumber': vehicleNumber,
+    if (transporterName.isNotEmpty) 'transporterName': transporterName,
+    if (transporterId.isNotEmpty) 'transporterId': transporterId,
+    if (distanceKm > 0) 'distanceKm': distanceKm,
+    if (currencyCode.isNotEmpty) 'currencyCode': currencyCode,
+    if (exchangeRate != 1.0) 'exchangeRate': exchangeRate,
     'amountPaid': amountPaid,
     'amountDue': amountDue,
     'payments': payments.map((e) => e.toMap()).toList(),
@@ -423,7 +554,28 @@ class InvoiceModel {
     double? totalDiscount,
     double? invoiceDiscount,
     double? totalTax,
+    double? roundOff,
     double? grandTotal,
+    String? placeOfSupply,
+    String? customerGstin,
+    String? vendorGstin,
+    bool? isInterState,
+    double? cgstTotal,
+    double? sgstTotal,
+    double? igstTotal,
+    bool? reverseCharge,
+    String? irn,
+    String? ackNumber,
+    String? ackDate,
+    String? signedQrCode,
+    String? eWayBillNumber,
+    String? eWayBillDate,
+    String? vehicleNumber,
+    String? transporterName,
+    String? transporterId,
+    int? distanceKm,
+    String? currencyCode,
+    double? exchangeRate,
     double? amountPaid,
     double? amountDue,
     List<PaymentRecord>? payments,
@@ -461,7 +613,28 @@ class InvoiceModel {
       totalDiscount: totalDiscount ?? this.totalDiscount,
       invoiceDiscount: invoiceDiscount ?? this.invoiceDiscount,
       totalTax: totalTax ?? this.totalTax,
+      roundOff: roundOff ?? this.roundOff,
       grandTotal: grandTotal ?? this.grandTotal,
+      placeOfSupply: placeOfSupply ?? this.placeOfSupply,
+      customerGstin: customerGstin ?? this.customerGstin,
+      vendorGstin: vendorGstin ?? this.vendorGstin,
+      isInterState: isInterState ?? this.isInterState,
+      cgstTotal: cgstTotal ?? this.cgstTotal,
+      sgstTotal: sgstTotal ?? this.sgstTotal,
+      igstTotal: igstTotal ?? this.igstTotal,
+      reverseCharge: reverseCharge ?? this.reverseCharge,
+      irn: irn ?? this.irn,
+      ackNumber: ackNumber ?? this.ackNumber,
+      ackDate: ackDate ?? this.ackDate,
+      signedQrCode: signedQrCode ?? this.signedQrCode,
+      eWayBillNumber: eWayBillNumber ?? this.eWayBillNumber,
+      eWayBillDate: eWayBillDate ?? this.eWayBillDate,
+      vehicleNumber: vehicleNumber ?? this.vehicleNumber,
+      transporterName: transporterName ?? this.transporterName,
+      transporterId: transporterId ?? this.transporterId,
+      distanceKm: distanceKm ?? this.distanceKm,
+      currencyCode: currencyCode ?? this.currencyCode,
+      exchangeRate: exchangeRate ?? this.exchangeRate,
       amountPaid: amountPaid ?? this.amountPaid,
       amountDue: amountDue ?? this.amountDue,
       payments: payments ?? this.payments,

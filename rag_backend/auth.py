@@ -43,6 +43,21 @@ _member_cache: Dict[str, float] = {}
 _PERMISSION_CACHE_TTL_SECONDS = 30
 _permission_cache: Dict[str, Tuple[float, Dict[str, bool]]] = {}
 
+_MAX_CACHE_ENTRIES = 2000
+
+
+def _prune_cache(cache: Dict[str, Any], ttl: float, now: float, ts_of) -> None:
+    """Drop expired entries, then oldest if still above _MAX_CACHE_ENTRIES."""
+    if len(cache) <= _MAX_CACHE_ENTRIES:
+        return
+    expired = [k for k, v in cache.items() if now - ts_of(v) >= ttl]
+    for k in expired:
+        del cache[k]
+    if len(cache) > _MAX_CACHE_ENTRIES:
+        oldest = sorted(cache.items(), key=lambda kv: ts_of(kv[1]))
+        for k, _ in oldest[: len(cache) - _MAX_CACHE_ENTRIES]:
+            del cache[k]
+
 
 def _bearer(authorization: Optional[str]) -> str:
     if not authorization:
@@ -115,6 +130,7 @@ def _is_member(uid: str, company_id: str) -> bool:
         return False
 
     if snap.exists:
+        _prune_cache(_member_cache, _MEMBER_CACHE_TTL_SECONDS, now, lambda v: v)
         _member_cache[key] = now
         return True
     return False
@@ -141,16 +157,19 @@ def _doc(*path: str) -> Optional[Dict[str, Any]]:
 def _permissions_for(uid: str, company_id: str) -> Dict[str, bool]:
     """The caller's effective permission map, mirroring rules' hasPermission().
 
-    Resolution order matches `firestore.rules` exactly, because the two must
-    agree — anywhere they diverge is a way to do through the assistant something
-    the app itself forbids:
+    Resolution order matches `firestore.rules` and `TenantAccess.java`:
 
-      1. role 'admin'/'owner' short-circuits to everything;
-      2. otherwise the role document at companies/{cid}/roles/{roleId};
-      3. plus any per-user overrides on the user document.
+      1. role/roleId come from `companies/{cid}/members/{uid}` (never the
+         user's active-workspace fields on `users/{uid}`, which bleed across
+         tenants when a caller is admin in A and viewer in B);
+      2. role 'admin'/'owner' short-circuits to everything;
+      3. otherwise the role document at `companies/{cid}/roles/{roleId}`;
+      4. per-user overrides on `users/{uid}` apply only when scoped to
+         `company_id` (or legacy single-workspace accounts) and override in
+         both directions (`False` revokes a role grant).
 
-    An unreadable user document yields no permissions rather than raising, so a
-    Firestore hiccup denies writes instead of allowing them.
+    An unreadable document yields no permissions so a Firestore hiccup denies
+    writes instead of allowing them.
     """
     key = f"{company_id}/{uid}"
     now = time.time()
@@ -158,14 +177,17 @@ def _permissions_for(uid: str, company_id: str) -> Dict[str, bool]:
     if hit is not None and now - hit[0] < _PERMISSION_CACHE_TTL_SECONDS:
         return hit[1]
 
-    user = _doc("users", uid) or {}
+    member = _doc("companies", company_id, "members", uid)
     resolved: Dict[str, bool] = {}
 
-    role = str(user.get("role") or "")
+    if not member:
+        return resolved
+
+    role = str(member.get("role") or "")
     if role in ("admin", "owner"):
         resolved["*"] = True
     else:
-        role_id = str(user.get("roleId") or "")
+        role_id = str(member.get("roleId") or "")
         if role_id:
             role_doc = _doc("companies", company_id, "roles", role_id) or {}
             granted = role_doc.get("permissions")
@@ -173,12 +195,21 @@ def _permissions_for(uid: str, company_id: str) -> Dict[str, bool]:
                 for k, v in granted.items():
                     if v is True:
                         resolved[str(k)] = True
+        user = _doc("users", uid) or {}
+        scope = str(user.get("permissionsCompanyId") or "")
+        memberships = user.get("companyMemberships")
+        overrides_apply = scope == company_id or (
+            scope == "" and (not isinstance(memberships, list) or len(memberships) <= 1)
+        )
         overrides = user.get("permissions")
-        if isinstance(overrides, dict):
+        if overrides_apply and isinstance(overrides, dict):
             for k, v in overrides.items():
                 if v is True:
                     resolved[str(k)] = True
+                else:
+                    resolved.pop(str(k), None)
 
+    _prune_cache(_permission_cache, _PERMISSION_CACHE_TTL_SECONDS, now, lambda v: v[0])
     _permission_cache[key] = (now, resolved)
     return resolved
 
@@ -304,8 +335,12 @@ def rate_limit(company_id: str) -> None:
     runaway loop, not a quota; real enforcement needs shared state.
     """
     now = time.time()
-    window = _hits[company_id]
     cutoff = now - _RATE_LIMIT_WINDOW_SECONDS
+    if company_id not in _hits and len(_hits) > _MAX_CACHE_ENTRIES:
+        stale = [k for k, dq in _hits.items() if not dq or dq[-1] < cutoff]
+        for k in stale:
+            del _hits[k]
+    window = _hits[company_id]
     while window and window[0] < cutoff:
         window.popleft()
     if len(window) >= _RATE_LIMIT_MAX_REQUESTS:

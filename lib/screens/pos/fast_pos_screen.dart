@@ -1190,7 +1190,9 @@ class _FastPosScreenState extends State<FastPosScreen> {
           stockShortcuts: false,
           onTap: () => _addProduct(product),
         );
-        return index < 15 ? FadeSlideIn(index: index, child: card) : card;
+        // No staggered entrance fade in Fast POS: a counter screen must show
+        // every product immediately without blank mid-fade slots.
+        return card;
       },
     );
   }
@@ -1304,7 +1306,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
               size: 14,
               color: session == null
                   ? AppTheme.textSec(context)
-                  : AppTheme.successColor,
+                  : AppTheme.success(context),
             ),
             const SizedBox(width: 6),
             Expanded(
@@ -1317,7 +1319,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
                   fontWeight: FontWeight.w600,
                   color: session == null
                       ? AppTheme.textSec(context)
-                      : AppTheme.successColor,
+                      : AppTheme.success(context),
                 ),
               ),
             ),
@@ -1386,16 +1388,14 @@ class _FastPosScreenState extends State<FastPosScreen> {
           const SizedBox(width: 12),
           SizedBox(
             width: 360,
-            child: FadeSlideIn(
-              direction: Axis.horizontal,
-              child: GlassPanel(
-                borderRadius: 20,
-                padding: const EdgeInsets.all(14),
-                useContentVariant: true,
-                // On a short window the fixed parts of the panel left the cart
-                // list no height at all and the totals overflowed, so below
-                // that the whole panel scrolls around a fixed-height list.
-                child: LayoutBuilder(
+            child: GlassPanel(
+              borderRadius: 20,
+              padding: const EdgeInsets.all(14),
+              useContentVariant: true,
+              // On a short window the fixed parts of the panel left the cart
+              // list no height at all and the totals overflowed, so below
+              // that the whole panel scrolls around a fixed-height list.
+              child: LayoutBuilder(
                   builder: (context, constraints) {
                     final tight = constraints.maxHeight < 560;
                     final cartArea = _cart.isEmpty
@@ -1437,7 +1437,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
                           child: Text(
                             'Outstanding: $symbol${_numFmt.format(customerDue)}',
                             style: TextStyle(
-                              color: AppTheme.warningColor,
+                              color: AppTheme.warning(context),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -1471,7 +1471,6 @@ class _FastPosScreenState extends State<FastPosScreen> {
                   },
                 ),
               ),
-            ),
           ),
         ],
       ),
@@ -1555,7 +1554,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
                     child: Text(
                       'Outstanding: $symbol${_numFmt.format(customerDue)}',
                       style: TextStyle(
-                        color: AppTheme.warningColor,
+                        color: AppTheme.warning(context),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -2065,7 +2064,7 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
                         child: Text(
                           '$_addedCount added',
                           style: TextStyle(
-                            color: AppTheme.successColor,
+                            color: AppTheme.success(context),
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -2186,8 +2185,10 @@ class _PickerProductCard extends StatelessWidget {
                     ),
                   ),
                   if (singleLocation)
-                    Icon(Icons.add_circle_rounded,
-                        color: AppTheme.primaryColor),
+                    Icon(
+                      Icons.add_circle_rounded,
+                      color: AppTheme.primary(context),
+                    ),
                 ],
               ),
               if (outOfStock) ...[
@@ -2195,7 +2196,7 @@ class _PickerProductCard extends StatelessWidget {
                 Text(
                   'Out of stock',
                   style: TextStyle(
-                    color: AppTheme.dangerColor,
+                    color: AppTheme.danger(context),
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),

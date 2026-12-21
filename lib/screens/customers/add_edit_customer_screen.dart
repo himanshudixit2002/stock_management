@@ -8,6 +8,7 @@ import '../../models/customer_model.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/gst_helpers.dart';
 import '../../utils/validators.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
@@ -30,9 +31,11 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   late final TextEditingController _phoneController;
   late final TextEditingController _addressController;
   late final TextEditingController _companyController;
+  late final TextEditingController _gstinController;
   late final TextEditingController _notesController;
   late final TextEditingController _creditLimitController;
   late final TextEditingController _paymentTermsController;
+  String _stateCode = '';
   bool _creditHold = false;
   bool _isLoading = false;
   bool _isActive = true;
@@ -55,6 +58,10 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     _companyController = TextEditingController(
       text: widget.customer?.company ?? '',
     );
+    _gstinController = TextEditingController(
+      text: widget.customer?.gstin ?? '',
+    );
+    _stateCode = GstHelpers.stateCodeOf(widget.customer?.state ?? '');
     _notesController = TextEditingController(
       text: widget.customer?.notes ?? '',
     );
@@ -81,6 +88,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     _phoneController.dispose();
     _addressController.dispose();
     _companyController.dispose();
+    _gstinController.dispose();
     _notesController.dispose();
     _creditLimitController.dispose();
     _paymentTermsController.dispose();
@@ -110,6 +118,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       phone: _phoneController.text.trim(),
       address: _addressController.text.trim(),
       company: _companyController.text.trim(),
+      gstin: _gstinController.text.trim().toUpperCase(),
+      state: _stateCode,
       notes: _notesController.text.trim(),
       totalOrders: widget.customer?.totalOrders ?? 0,
       totalSpent: widget.customer?.totalSpent ?? 0,
@@ -260,6 +270,55 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                           prefixIcon: Icon(Icons.location_on_rounded),
                         ),
                         maxLines: 2,
+                      ),
+                      const SizedBox(height: 16),
+                      ResponsiveFormRow(
+                        children: [
+                          TextFormField(
+                            controller: _gstinController,
+                            decoration: const InputDecoration(
+                              labelText: 'GSTIN (optional)',
+                              prefixIcon: Icon(Icons.badge_rounded),
+                            ),
+                            textCapitalization: TextCapitalization.characters,
+                            onChanged: (v) {
+                              final code = GstHelpers.stateCodeOf(v);
+                              if (code.isNotEmpty && _stateCode.isEmpty) {
+                                setState(() => _stateCode = code);
+                              }
+                            },
+                            validator: (v) {
+                              final trimmed = v?.trim().toUpperCase() ?? '';
+                              if (trimmed.isEmpty) return null;
+                              return GstHelpers.isValidGstin(trimmed)
+                                  ? null
+                                  : 'Enter a valid 15-character GSTIN';
+                            },
+                          ),
+                          DropdownButtonFormField<String>(
+                            initialValue:
+                                GstHelpers.stateCodes.containsKey(_stateCode)
+                                ? _stateCode
+                                : '',
+                            decoration: const InputDecoration(
+                              labelText: 'State (Place of Supply)',
+                              prefixIcon: Icon(Icons.map_rounded),
+                            ),
+                            items: [
+                              const DropdownMenuItem(
+                                value: '',
+                                child: Text('Not set'),
+                              ),
+                              for (final entry in GstHelpers.stateCodes.entries)
+                                DropdownMenuItem(
+                                  value: entry.key,
+                                  child: Text('${entry.key} - ${entry.value}'),
+                                ),
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _stateCode = v ?? ''),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 16),
                       TextFormField(

@@ -8,16 +8,7 @@ SERVICE="rag-backend"
 cd "$(dirname "$0")/rag_backend"
 
 echo "=== Running backend tests before deploy ==="
-for suite in test_auth test_stock_math test_verify test_facts test_resolver test_cache test_pipeline test_create_product test_api_server test_swarm; do
-  printf '  %-20s' "$suite"
-  if ./venv/bin/python "$suite.py" >/dev/null 2>&1; then
-    echo "PASS"
-  else
-    echo "FAIL — aborting deploy"
-    ./venv/bin/python "$suite.py"
-    exit 1
-  fi
-done
+./venv/bin/python run_tests.py
 
 echo "=== Deploying $SERVICE to Cloud Run ==="
 # --min-instances=1 removes cold starts (~\$8-12/month). Without it the first

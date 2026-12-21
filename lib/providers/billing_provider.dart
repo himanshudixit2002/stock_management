@@ -827,10 +827,28 @@ class BillingProvider extends ChangeNotifier {
       if (type == InvoiceType.purchase) {
         return await _databaseService.getNextPurchaseInvoiceNumber(prefix);
       }
-      // Credit notes have their own counter. Drawing from the sales sequence
-      // left a permanent gap in it, which most tax regimes do not allow.
+      // Credit notes, challans, proformas, and debit notes each get their own
+      // counter so the sales-invoice series stays gapless.
       if (type == InvoiceType.creditNote) {
         return await _databaseService.getNextCreditNoteNumber(prefix);
+      }
+      if (type == InvoiceType.deliveryChallan) {
+        return await _databaseService.getNextTypedDocumentNumber(
+          'nextChallanNumber',
+          prefix,
+        );
+      }
+      if (type == InvoiceType.proforma) {
+        return await _databaseService.getNextTypedDocumentNumber(
+          'nextProformaNumber',
+          prefix,
+        );
+      }
+      if (type == InvoiceType.debitNote) {
+        return await _databaseService.getNextTypedDocumentNumber(
+          'nextDebitNoteNumber',
+          prefix,
+        );
       }
       return await _databaseService.getNextInvoiceNumber(prefix);
     } catch (e) {

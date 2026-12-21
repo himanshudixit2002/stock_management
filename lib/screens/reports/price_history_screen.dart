@@ -341,40 +341,40 @@ class _PriceHistoryScreenState extends State<PriceHistoryScreen> {
                     LineChartBarData(
                       spots: costSpots,
                       isCurved: true,
-                      color: AppTheme.dangerColor,
+                      color: AppTheme.danger(context),
                       barWidth: 2.5,
                       dotData: FlDotData(
                         show: costSpots.length <= 20,
                         getDotPainter: (s, d, b, i) => FlDotCirclePainter(
                           radius: 3,
-                          color: AppTheme.dangerColor,
+                          color: AppTheme.danger(context),
                           strokeWidth: 1.5,
-                          strokeColor: Colors.white,
+                          strokeColor: AppTheme.surface(context),
                         ),
                       ),
                       belowBarData: BarAreaData(
                         show: true,
-                        color: AppTheme.dangerColor.withValues(alpha: 0.08),
+                        color: AppTheme.danger(context).withValues(alpha: 0.08),
                       ),
                     ),
                   if (sellingSpots.isNotEmpty)
                     LineChartBarData(
                       spots: sellingSpots,
                       isCurved: true,
-                      color: AppTheme.successColor,
+                      color: AppTheme.success(context),
                       barWidth: 2.5,
                       dotData: FlDotData(
                         show: sellingSpots.length <= 20,
                         getDotPainter: (s, d, b, i) => FlDotCirclePainter(
                           radius: 3,
-                          color: AppTheme.successColor,
+                          color: AppTheme.success(context),
                           strokeWidth: 1.5,
-                          strokeColor: Colors.white,
+                          strokeColor: AppTheme.surface(context),
                         ),
                       ),
                       belowBarData: BarAreaData(
                         show: true,
-                        color: AppTheme.successColor.withValues(alpha: 0.08),
+                        color: AppTheme.success(context).withValues(alpha: 0.08),
                       ),
                     ),
                 ],

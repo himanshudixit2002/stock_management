@@ -245,7 +245,7 @@ class _ModuleCategoryState extends State<_ModuleCategory> {
   @override
   Widget build(BuildContext context) {
     final meta = FeatureMap.categoryMeta[widget.category]!;
-    final accent = FeatureMap.categoryColor(widget.category);
+    final accent = FeatureMap.categoryColor(widget.category, context);
     final shown = widget.entries
         .where((e) => !widget.gates.hiddenFeatures.contains(e.id))
         .length;
@@ -283,7 +283,7 @@ class _ModuleCategoryState extends State<_ModuleCategory> {
     final blocked = widget.gates.blockedGatesFor(e);
     return AppSwitchRow(
       icon: e.icon,
-      accent: FeatureMap.categoryColor(e.category),
+      accent: FeatureMap.categoryColor(e.category, context),
       title: e.label,
       subtitle: e.subtitle,
       value: !widget.gates.hiddenFeatures.contains(e.id),

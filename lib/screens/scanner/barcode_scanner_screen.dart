@@ -187,7 +187,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     _applyLookupState(rawValue, matches);
 
     if (!mounted) return;
-    if (matches.length == 1) {
+    if (matches.length == 1 && (ModalRoute.of(context)?.isCurrent ?? false)) {
       context.pushAppRoute(AppRoutes.productDetail, extra: matches.first);
     }
   }
@@ -511,17 +511,17 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.infoColor.withValues(alpha: 0.1),
+                    color: AppTheme.info(context).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: AppTheme.infoColor.withValues(alpha: 0.3),
+                      color: AppTheme.info(context).withValues(alpha: 0.3),
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.info_outline_rounded,
-                        color: AppTheme.infoColor,
+                        color: AppTheme.info(context),
                         size: 20,
                       ),
                       const SizedBox(width: 10),
@@ -555,6 +555,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                               tooltip: 'Clear search',
                               icon: const Icon(Icons.clear_rounded, size: 18),
                               onPressed: () {
+                                _searchDebounce.cancel();
                                 _controller.clear();
                                 setState(() {
                                   _results = [];
@@ -572,12 +573,12 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                   ElevatedButton.icon(
                     onPressed: isLoading ? null : _lookup,
                     icon: isLoading
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: AppTheme.textSec(context),
                             ),
                           )
                         : const Icon(Icons.search_rounded),
@@ -606,10 +607,10 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                     direction: DismissDirection.up,
                     onDismissed: (_) => _removeRecentScan(query),
                     child: ActionChip(
-                      avatar: const Icon(
+                      avatar: Icon(
                         Icons.history_rounded,
                         size: 18,
-                        color: AppTheme.primaryColor,
+                        color: AppTheme.primary(context),
                       ),
                       label: Text(query),
                       onPressed: () => _onRecentScanTap(query),
@@ -655,14 +656,12 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: AppTheme.primaryColor.withValues(
-                                alpha: 0.1,
-                              ),
+                              color: AppTheme.primaryTint(context),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.inventory_2_rounded,
-                              color: AppTheme.primaryColor,
+                              color: AppTheme.primary(context),
                               size: 22,
                             ),
                           ),
@@ -705,10 +704,11 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.getStockColor(
+                              color: AppTheme.stockColorFor(
+                                context,
                                 product.quantity,
                                 threshold: product.lowStockThreshold,
-                              ).withValues(alpha: 0.12),
+                              ).withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
@@ -716,7 +716,8 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: AppTheme.getStockColor(
+                                color: AppTheme.stockColorFor(
+                                  context,
                                   product.quantity,
                                   threshold: product.lowStockThreshold,
                                 ),
@@ -763,7 +764,10 @@ class _ViewfinderOverlayState extends State<_ViewfinderOverlay>
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Static reticle under reduce-motion; gentle sweep otherwise.
-    if (!reduceMotion(context) && !_anim.isAnimating) {
+    if (reduceMotion(context)) {
+      _anim.stop();
+      _anim.value = 0.5;
+    } else if (!_anim.isAnimating) {
       _anim.repeat(reverse: true);
     }
   }

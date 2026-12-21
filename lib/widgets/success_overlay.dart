@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../config/motion.dart';
 import '../config/theme.dart';
 
 class _CheckPainter extends CustomPainter {
@@ -11,6 +12,7 @@ class _CheckPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     final paint = Paint()
       ..color = color
       ..strokeWidth = 4
@@ -22,7 +24,9 @@ class _CheckPainter extends CustomPainter {
       ..lineTo(size.width * 0.45, size.height * 0.7)
       ..lineTo(size.width * 0.8, size.height * 0.3);
 
-    final metrics = path.computeMetrics().first;
+    final metricsIterator = path.computeMetrics().iterator;
+    if (!metricsIterator.moveNext()) return;
+    final metrics = metricsIterator.current;
     final drawPath = metrics.extractPath(0, metrics.length * progress);
     canvas.drawPath(drawPath, paint);
   }
@@ -39,14 +43,15 @@ Future<void> showSuccessOverlay(
   Object? popResult,
 }) async {
   final overlay = Overlay.of(context);
+  final originRoute = ModalRoute.of(context);
   late final OverlayEntry entry;
 
   entry = OverlayEntry(
     builder: (ctx) => _SuccessOverlayWidget(
       message: message,
       onDone: () {
-        entry.remove();
-        if (popAfter && context.mounted) {
+        if (entry.mounted) entry.remove();
+        if (popAfter && context.mounted && (originRoute?.isCurrent ?? false)) {
           Navigator.of(context).pop(popResult);
         }
       },
@@ -92,33 +97,53 @@ class _SuccessOverlayWidgetState extends State<_SuccessOverlayWidget>
     (7 * math.pi) / 4,
   ];
 
+  bool _started = false;
+
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 280),
     );
     _checkController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 600),
+      duration: const Duration(milliseconds: 360),
     );
     _scale = Tween<double>(
-      begin: 0.5,
+      begin: 0.86,
       end: 1.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.elasticOut));
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutQuart));
     _opacity = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
       ),
     );
-    _controller.forward();
-    _checkController.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final reduced = reduceMotion(context);
+    if (reduced) {
+      _controller.value = 1.0;
+      _checkController.value = 1.0;
+    } else {
+      _controller.forward();
+      _checkController.forward();
+    }
 
     _dismissTimer = Timer(widget.displayDuration, () {
-      if (mounted) {
-        _controller.reverse().then((_) => widget.onDone());
+      if (!mounted) return;
+      if (reduceMotion(context)) {
+        widget.onDone();
+      } else {
+        _controller.reverse().then((_) {
+          if (mounted) widget.onDone();
+        });
       }
     });
   }
@@ -168,6 +193,8 @@ class _SuccessOverlayWidgetState extends State<_SuccessOverlayWidget>
                         _checkController,
                       ]),
                       builder: (context, _) {
+                        final success = AppTheme.success(context);
+                        final reduced = reduceMotion(context);
                         return SizedBox(
                           width: 64,
                           height: 64,
@@ -175,51 +202,49 @@ class _SuccessOverlayWidgetState extends State<_SuccessOverlayWidget>
                             alignment: Alignment.center,
                             clipBehavior: Clip.none,
                             children: [
-                              // Subtle particle effects
-                              ..._particleAngles.asMap().entries.map((e) {
-                                final delay = e.key * 0.08;
-                                final t =
-                                    ((_checkController.value - delay) /
-                                            (1 - delay))
-                                        .clamp(0.0, 1.0);
-                                final scale = Curves.easeOut.transform(t);
-                                final opacity = (1 - t) * 0.5;
-                                final r = 22.0 + t * 8;
-                                final dx = r * math.cos(e.value);
-                                final dy = r * math.sin(e.value);
-                                return Positioned(
-                                  left: 32 + dx - 4,
-                                  top: 32 + dy - 4,
-                                  child: Opacity(
-                                    opacity: opacity,
-                                    child: Transform.scale(
-                                      scale: scale,
-                                      child: Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.successColor,
-                                          shape: BoxShape.circle,
+                              if (!reduced)
+                                ..._particleAngles.asMap().entries.map((e) {
+                                  final delay = e.key * 0.08;
+                                  final t =
+                                      ((_checkController.value - delay) /
+                                              (1 - delay))
+                                          .clamp(0.0, 1.0);
+                                  final scale = Curves.easeOut.transform(t);
+                                  final opacity = (1 - t) * 0.5;
+                                  final r = 22.0 + t * 8;
+                                  final dx = r * math.cos(e.value);
+                                  final dy = r * math.sin(e.value);
+                                  return Positioned(
+                                    left: 32 + dx - 4,
+                                    top: 32 + dy - 4,
+                                    child: Opacity(
+                                      opacity: opacity,
+                                      child: Transform.scale(
+                                        scale: scale,
+                                        child: Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            color: success,
+                                            shape: BoxShape.circle,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              }),
+                                  );
+                                }),
                               // Animated checkmark
                               Container(
                                 width: 64,
                                 height: 64,
                                 decoration: BoxDecoration(
-                                  color: AppTheme.successColor.withValues(
-                                    alpha: 0.12,
-                                  ),
+                                  color: success.withValues(alpha: 0.12),
                                   shape: BoxShape.circle,
                                 ),
                                 child: CustomPaint(
                                   painter: _CheckPainter(
                                     progress: _checkController.value,
-                                    color: AppTheme.successColor,
+                                    color: success,
                                   ),
                                   size: const Size(64, 64),
                                 ),

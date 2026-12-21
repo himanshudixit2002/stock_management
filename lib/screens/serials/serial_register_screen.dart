@@ -369,7 +369,7 @@ class _SerialRow extends StatelessWidget {
                     Text(
                       'Warranty to ${dateFormat.format(serial.warrantyUntil!)}',
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         color: AppTheme.textSec(context),
                       ),
                     ),

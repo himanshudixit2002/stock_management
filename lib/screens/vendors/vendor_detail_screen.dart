@@ -839,8 +839,6 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                     style: TextStyle(fontSize: 12),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    foregroundColor: Colors.white,
                     visualDensity: VisualDensity.compact,
                   ),
                 ),

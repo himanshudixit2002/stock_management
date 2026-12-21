@@ -25,7 +25,7 @@ class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
     required this.child,
-    this.borderRadius = 16,
+    this.borderRadius = AppTheme.radiusLG,
     this.padding,
     this.border,
     this.useContentVariant = false,
@@ -36,21 +36,20 @@ class GlassPanel extends StatelessWidget {
     final surface = useContentVariant
         ? AppTheme.glassContent(context)
         : AppTheme.surface(context);
-    final borderColor = useContentVariant
-        ? AppTheme.glassBorderCont(context)
-        : AppTheme.dividerC(context);
+    final defaultBorder = Border.all(
+      color: AppTheme.glassBorderCont(context),
+      width: 1,
+    );
 
-    // No ClipRRect/BackdropFilter: an opaque, rounded DecoratedBox paints in a
-    // single draw call with no saveLayer, where the blurred version cost a
-    // full-region backdrop read + blur every frame the panel was dirty.
+    // Crisp machined porcelain/graphite panel — zero BackdropFilter overhead.
     return RepaintBoundary(
       child: Container(
         padding: padding,
         decoration: BoxDecoration(
           color: surface,
           borderRadius: BorderRadius.circular(borderRadius),
-          border: border ?? Border.all(color: borderColor, width: 1),
-          boxShadow: AppTheme.shadowFor(context),
+          border: border ?? defaultBorder,
+          boxShadow: AppTheme.shadowFor(context, level: 1),
         ),
         child: child,
       ),
@@ -74,7 +73,7 @@ class GlassCard extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
-    this.borderRadius = 16,
+    this.borderRadius = AppTheme.radiusLG,
     this.useContentVariant = true,
     this.semanticLabel,
   });
@@ -101,45 +100,48 @@ class _GlassCardState extends State<GlassCard> {
 
   @override
   Widget build(BuildContext context) {
+    final reduce = reduceMotion(context);
     final surface = widget.useContentVariant
         ? AppTheme.glassContent(context)
         : AppTheme.surface(context);
-    final baseBorderColor = widget.useContentVariant
-        ? AppTheme.glassBorderCont(context)
-        : AppTheme.dividerC(context);
+    final hovering = kIsWeb && _isHovered && widget.onTap != null;
+    final Border border = hovering
+        ? Border.all(
+            color: AppTheme.primary(context).withValues(alpha: 0.55),
+            width: 1.2,
+          )
+        : Border.all(
+            color: AppTheme.glassBorderCont(context),
+            width: 1,
+          );
 
-    final borderColor = (kIsWeb && _isHovered && widget.onTap != null)
-        ? AppTheme.primaryColor.withValues(alpha: 0.5)
-        : baseBorderColor;
+    final innerContent = widget.onTap != null
+        ? Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                widget.onTap!();
+              },
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+              child: widget.child,
+            ),
+          )
+        : widget.child;
 
     final container = AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         color: surface,
         borderRadius: BorderRadius.circular(widget.borderRadius),
-        border: Border.all(
-          color: borderColor,
-          width: _isHovered && kIsWeb ? 1.5 : 1,
-        ),
-        boxShadow: (kIsWeb && _isHovered && widget.onTap != null)
-            ? [
-                BoxShadow(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.08),
-                  blurRadius: 12,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : AppTheme.shadowFor(context),
+        border: border,
+        boxShadow: hovering
+            ? AppTheme.neuShadow(context, level: 2)
+            : AppTheme.shadowFor(context, level: _isPressed ? 0 : 1),
       ),
-      child: widget.child,
+      child: innerContent,
     );
-
-    // Opaque surface on every platform — see [GlassPanel] for why the web
-    // BackdropFilter was removed. Cards are the worst case for it: they appear
-    // many-per-screen inside scrolling lists, so every scroll frame re-blurred
-    // the backdrop once per visible card.
-    final Widget panel = container;
 
     if (widget.onTap != null) {
       final interactive = Semantics(
@@ -150,20 +152,10 @@ class _GlassCardState extends State<GlassCard> {
           onTapUp: _handleTapUp,
           onTapCancel: _handleTapCancel,
           child: AnimatedScale(
-            scale: _isPressed ? 0.97 : 1.0,
-            duration: kPressDuration,
+            scale: !reduce && _isPressed ? 0.97 : 1.0,
+            duration: reduce ? Duration.zero : kPressDuration,
             curve: kPressCurve,
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  widget.onTap!();
-                },
-                borderRadius: BorderRadius.circular(widget.borderRadius),
-                child: panel,
-              ),
-            ),
+            child: container,
           ),
         ),
       );
@@ -179,8 +171,8 @@ class _GlassCardState extends State<GlassCard> {
       return interactive;
     }
     return widget.semanticLabel != null
-        ? Semantics(label: widget.semanticLabel, child: panel)
-        : panel;
+        ? Semantics(label: widget.semanticLabel, child: container)
+        : container;
   }
 }
 
@@ -206,14 +198,13 @@ class GlassSectionCard extends StatelessWidget {
 
     final content = Container(
       decoration: BoxDecoration(
-        color: kIsWeb
-            ? AppTheme.glassContent(context)
-            : AppTheme.surface(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.glassBorderCont(context), width: 1),
-        boxShadow: kIsWeb
-            ? null
-            : AppTheme.shadowFor(context),
+        color: AppTheme.glassContent(context),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+        border: Border.all(
+          color: AppTheme.glassBorderCont(context),
+          width: 1,
+        ),
+        boxShadow: AppTheme.shadowFor(context, level: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,7 +224,9 @@ class GlassSectionCard extends StatelessWidget {
                     Icon(
                       icon,
                       size: 20,
-                      color: iconColor ?? AppTheme.primaryColor,
+                      color: iconColor == null
+                          ? AppTheme.primary(context)
+                          : AppTheme.adaptiveAccent(context, iconColor!),
                     ),
                     const SizedBox(width: 10),
                   ],

@@ -40,12 +40,12 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     final outline = Theme.of(context).colorScheme.outline;
     return switch (status) {
       InvoiceStatus.draft => outline,
-      InvoiceStatus.sent => AppTheme.infoColor,
-      InvoiceStatus.partiallyPaid => AppTheme.warningColor,
-      InvoiceStatus.paid => AppTheme.successColor,
-      InvoiceStatus.overdue => AppTheme.dangerColor,
+      InvoiceStatus.sent => AppTheme.info(context),
+      InvoiceStatus.partiallyPaid => AppTheme.warning(context),
+      InvoiceStatus.paid => AppTheme.success(context),
+      InvoiceStatus.overdue => AppTheme.danger(context),
       InvoiceStatus.cancelled => outline,
-      InvoiceStatus.refunded => AppTheme.indigoColor,
+      InvoiceStatus.refunded => AppTheme.indigo(context),
     };
   }
 
@@ -99,6 +99,38 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       icon: Icons.receipt_long_rounded,
       title: 'Billing',
       actions: [
+        if (user?.hasPermission(AppPermissions.createInvoices) ?? false)
+          PopupMenuButton<InvoiceType>(
+            tooltip: 'New document',
+            icon: const Icon(Icons.note_add_rounded),
+            onSelected: (type) => Navigator.pushNamed(
+              context,
+              AppRoutes.createInvoice,
+              arguments: <String, dynamic>{'type': type},
+            ),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: InvoiceType.sales,
+                child: Text('New Tax Invoice'),
+              ),
+              PopupMenuItem(
+                value: InvoiceType.purchase,
+                child: Text('New Purchase Bill'),
+              ),
+              PopupMenuItem(
+                value: InvoiceType.deliveryChallan,
+                child: Text('New Delivery Challan'),
+              ),
+              PopupMenuItem(
+                value: InvoiceType.proforma,
+                child: Text('New Proforma Invoice'),
+              ),
+              PopupMenuItem(
+                value: InvoiceType.debitNote,
+                child: Text('New Debit Note'),
+              ),
+            ],
+          ),
         IconButton(
           icon: const Icon(Icons.bar_chart_rounded),
           tooltip: 'Billing Reports',
@@ -135,7 +167,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
               _buildSearchAndFilters(),
               Expanded(
                 child: RefreshIndicator(
-                  color: AppTheme.primaryColor,
+                  color: AppTheme.primary(context),
                   onRefresh: _onRefreshInvoices,
                   child: _buildInvoiceScrollable(
                     context,
@@ -159,8 +191,6 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                     Navigator.pushNamed(context, AppRoutes.createInvoice),
                 icon: const Icon(Icons.add),
                 label: const Text('New Invoice'),
-                backgroundColor: AppTheme.primaryColor,
-                foregroundColor: Colors.white,
               ),
             )
           : null,
@@ -276,14 +306,25 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
         Responsive.horizontalPadding(context),
         0,
       ),
-      child: Row(
-        children: [
-          _typeChip('All', null),
-          const SizedBox(width: 6),
-          _typeChip('Sales', InvoiceType.sales),
-          const SizedBox(width: 6),
-          _typeChip('Purchase', InvoiceType.purchase),
-        ],
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _typeChip('All', null),
+            const SizedBox(width: 6),
+            _typeChip('Sales', InvoiceType.sales),
+            const SizedBox(width: 6),
+            _typeChip('Purchase', InvoiceType.purchase),
+            const SizedBox(width: 6),
+            _typeChip('Challan', InvoiceType.deliveryChallan),
+            const SizedBox(width: 6),
+            _typeChip('Proforma', InvoiceType.proforma),
+            const SizedBox(width: 6),
+            _typeChip('Credit Note', InvoiceType.creditNote),
+            const SizedBox(width: 6),
+            _typeChip('Debit Note', InvoiceType.debitNote),
+          ],
+        ),
       ),
     );
   }
@@ -294,27 +335,29 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     final unselectedBg = isDark
         ? AppTheme.card(context)
         : AppTheme.primaryColor.withValues(alpha: 0.06);
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _typeFilter = type),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: selected
-                ? null
-                : Border.all(color: AppTheme.dividerC(context), width: 1),
-            color: selected ? AppTheme.primaryColor : unselectedBg,
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : AppTheme.textPri(context),
-            ),
+    return GestureDetector(
+      onTap: () => setState(() => _typeFilter = type),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: selected
+              ? null
+              : Border.all(color: AppTheme.dividerC(context), width: 1),
+          color: selected ? AppTheme.primary(context) : unselectedBg,
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected
+                ? (AppTheme.isDark(context)
+                      ? const Color(0xFF101214)
+                      : Colors.white)
+                : AppTheme.textPri(context),
           ),
         ),
       ),
@@ -344,19 +387,19 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
           _StatChip(
             label: 'Invoiced',
             value: '$sym${_numFormat.format(invoiced)}',
-            color: AppTheme.primaryColor,
+            color: AppTheme.primary(context),
           ),
           const SizedBox(width: 8),
           _StatChip(
             label: 'Received',
             value: '$sym${_numFormat.format(received)}',
-            color: AppTheme.successColor,
+            color: AppTheme.success(context),
           ),
           const SizedBox(width: 8),
           _StatChip(
             label: 'Outstanding',
             value: '$sym${_numFormat.format(outstanding)}',
-            color: AppTheme.dangerColor,
+            color: AppTheme.danger(context),
           ),
         ],
       ),
@@ -454,7 +497,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                 ),
                 selected: isSelected,
                 onSelected: (_) => setState(() => _statusFilter = s),
-                selectedColor: AppTheme.primaryColor.withValues(alpha: 0.16),
+                selectedColor: AppTheme.tint(context, AppTheme.primary(context)),
                 backgroundColor: AppTheme.card(context),
                 checkmarkColor: selectedFg,
                 side: BorderSide(
@@ -509,6 +552,7 @@ class _StatChip extends StatelessWidget {
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: color,
+                  fontFeatures: AppTheme.tabular,
                 ),
               ),
             ),
@@ -563,7 +607,7 @@ class _InvoiceCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      invoice.isPurchase
+                      invoice.isVendorSide
                           ? Icons.shopping_bag_rounded
                           : Icons.receipt_long_rounded,
                       color: statusColor,
@@ -599,6 +643,7 @@ class _InvoiceCard extends StatelessWidget {
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
                                 color: AppTheme.textPri(context),
+                                fontFeatures: AppTheme.tabular,
                               ),
                             ),
                           ],
@@ -623,10 +668,11 @@ class _InvoiceCard extends StatelessWidget {
                               const SizedBox(width: 8),
                               Text(
                                 'Due $symbol${numFormat.format(invoice.amountDue)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: AppTheme.dangerColor,
+                                  color: AppTheme.danger(context),
                                   fontWeight: FontWeight.w600,
+                                  fontFeatures: AppTheme.tabular,
                                 ),
                               ),
                             ],
@@ -639,7 +685,7 @@ class _InvoiceCard extends StatelessWidget {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             _Pill(
-                              label: invoice.isPurchase ? 'Purchase' : 'Sales',
+                              label: invoice.typeLabel,
                               color: AppTheme.textSec(context),
                               fill: AppTheme.textTer(
                                 context,

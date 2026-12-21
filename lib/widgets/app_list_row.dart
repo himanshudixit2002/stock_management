@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
 import '../utils/dialogs.dart';
+import '../utils/responsive.dart';
 import 'animations.dart';
 import 'glass_panel.dart';
 
@@ -79,17 +80,23 @@ class _AppListRowState extends State<AppListRow> {
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.accent ?? AppTheme.primary(context);
+    final color = widget.accent == null
+        ? AppTheme.primary(context)
+        : AppTheme.adaptiveAccent(context, widget.accent!);
     final reduce = reduceMotion(context);
     final tappable = widget.enabled && widget.onTap != null;
 
+    final allowHover = kIsWeb && !Responsive.isMobile(context);
+
     Widget row = AnimatedContainer(
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 100),
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         color: widget.highlighted
             ? AppTheme.tint(context, color)
-            : (_hover ? AppTheme.hoverTint(context) : Colors.transparent),
+            : (allowHover && _hover
+                  ? AppTheme.hoverTint(context)
+                  : Colors.transparent),
         borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         border: Border.all(
           color: widget.highlighted
@@ -160,7 +167,7 @@ class _AppListRowState extends State<AppListRow> {
       ),
     );
 
-    if (kIsWeb && tappable) {
+    if (allowHover && tappable) {
       row = MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
@@ -180,9 +187,9 @@ class _AppListRowState extends State<AppListRow> {
           child: Opacity(
             opacity: widget.enabled ? 1 : 0.5,
             child: GlassPanel(
-              borderRadius: AppTheme.radiusMD,
+              borderRadius: AppTheme.radiusLG,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                borderRadius: BorderRadius.circular(AppTheme.radiusLG),
                 child: row,
               ),
             ),
@@ -258,7 +265,9 @@ class _AppSwitchRowState extends State<AppSwitchRow> {
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.accent ?? AppTheme.primary(context);
+    final color = widget.accent == null
+        ? AppTheme.primary(context)
+        : AppTheme.adaptiveAccent(context, widget.accent!);
     final interactive = widget.enabled && !_pending;
     final subtitle = widget.disabledReason ?? widget.subtitle;
 
@@ -267,9 +276,9 @@ class _AppSwitchRowState extends State<AppSwitchRow> {
       child: Padding(
         padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
         child: GlassPanel(
-          borderRadius: AppTheme.radiusMD,
+          borderRadius: AppTheme.radiusLG,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+            borderRadius: BorderRadius.circular(AppTheme.radiusLG),
             child: AnimatedContainer(
               duration: reduceMotion(context)
                   ? Duration.zero
@@ -346,8 +355,8 @@ class _AppSwitchRowState extends State<AppSwitchRow> {
                           ),
                           const SizedBox(width: AppTheme.spacingSM),
                           SizedBox(
-                            width: 44,
-                            height: 32,
+                            width: 52,
+                            height: 36,
                             child: Center(
                               child: _pending
                                   ? const SizedBox(
@@ -390,14 +399,18 @@ class _RowChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 36,
-      height: 36,
+      width: 38,
+      height: 38,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppTheme.tint(context, color),
-        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+        color: AppTheme.well(context),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: color.withValues(alpha: AppTheme.isDark(context) ? 0.25 : 0.14),
+          width: 1,
+        ),
       ),
-      child: Icon(icon, size: 19, color: iconColor ?? color),
+      child: Icon(icon, size: 18, color: iconColor ?? color),
     );
   }
 }

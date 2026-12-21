@@ -34,12 +34,7 @@ class AiInsightsCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppTheme.primaryColor.withValues(alpha: 0.8),
-                        AppTheme.violetColor.withValues(alpha: 0.8),
-                      ],
-                    ),
+                    gradient: AppTheme.primaryGrad(context),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(Icons.auto_awesome_rounded, color: AppTheme.onPrimary(context), size: 18),
@@ -81,12 +76,12 @@ class AiInsightsCard extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '• ',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryColor,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, right: 8),
+                        child: Icon(
+                          Icons.insights_rounded,
+                          size: 15,
+                          color: AppTheme.primary(context),
                         ),
                       ),
                       Expanded(
@@ -115,18 +110,21 @@ class AiInsightsCard extends StatelessWidget {
 
     switch (anomaly.severity) {
       case AnomalySeverity.danger:
-        bg = AppTheme.dangerColor.withValues(alpha: 0.12);
-        border = AppTheme.dangerColor.withValues(alpha: 0.5);
+        final c = AppTheme.danger(context);
+        bg = c.withValues(alpha: 0.12);
+        border = c.withValues(alpha: 0.5);
         icon = Icons.warning_amber_rounded;
         break;
       case AnomalySeverity.warning:
-        bg = AppTheme.warningColor.withValues(alpha: 0.12);
-        border = AppTheme.warningColor.withValues(alpha: 0.5);
+        final c = AppTheme.warning(context);
+        bg = c.withValues(alpha: 0.12);
+        border = c.withValues(alpha: 0.5);
         icon = Icons.error_outline_rounded;
         break;
       case AnomalySeverity.info:
-        bg = AppTheme.infoColor.withValues(alpha: 0.12);
-        border = AppTheme.infoColor.withValues(alpha: 0.5);
+        final c = AppTheme.info(context);
+        bg = c.withValues(alpha: 0.12);
+        border = c.withValues(alpha: 0.5);
         icon = Icons.info_outline_rounded;
         break;
     }
@@ -168,23 +166,42 @@ class AiInsightsCard extends StatelessWidget {
           ),
           if (onAnomalyAction != null) ...[
             const SizedBox(width: 8),
-            InkWell(
-              onTap: () => onAnomalyAction!(anomaly.id),
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  anomaly.actionLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryColor,
+            Semantics(
+              button: true,
+              label: anomaly.actionLabel,
+              child: InkWell(
+                onTap: () => onAnomalyAction!(anomaly.id),
+                borderRadius: BorderRadius.circular(8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryTint(context),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: AppTheme.primary(
+                            context,
+                          ).withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        anomaly.actionLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primaryText(context),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),

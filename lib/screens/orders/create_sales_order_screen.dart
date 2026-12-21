@@ -267,7 +267,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                                           ? c.email
                                           : null,
                                       icon: Icons.person_rounded,
-                                      iconColor: AppTheme.primaryColor,
+                                      iconColor: AppTheme.primary(context),
                                     ),
                                   )
                                   .toList(),
@@ -433,7 +433,8 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                                                     style: TextStyle(
                                                       fontSize: 12,
                                                       color:
-                                                          AppTheme.getStockColor(
+                                                          AppTheme.stockColorFor(
+                                                            context,
                                                             item.availableStock,
                                                           ),
                                                       fontWeight:
@@ -448,9 +449,9 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                                       if (_items.length > 1) ...[
                                         const SizedBox(width: 8),
                                         IconButton(
-                                          icon: const Icon(
+                                          icon: Icon(
                                             Icons.remove_circle_rounded,
-                                            color: AppTheme.dangerColor,
+                                            color: AppTheme.danger(context),
                                           ),
                                           onPressed: () => _removeItem(index),
                                         ),
@@ -565,10 +566,10 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                         const Spacer(),
                         Text(
                           currencyFormat.format(_totalAmount),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.primaryColor,
+                            color: AppTheme.primaryText(context),
                           ),
                         ),
                       ],

@@ -41,9 +41,9 @@ class AppScreenScaffold extends StatelessWidget {
   final bool isEmpty;
   final Widget? emptyState;
 
-  /// When true (default), a subtle drifting gradient background is used (falls
-  /// back to a static gradient under reduce-motion). Set false for a flat
-  /// [AppTheme.scaffoldGrad] background.
+  /// When true, a subtle drifting gradient background is used (falls back to a
+  /// static gradient under reduce-motion). Defaults to false so operational
+  /// screens stay calm and avoid continuous background repaints.
   final bool animatedBackground;
 
   final Widget body;
@@ -65,13 +65,13 @@ class AppScreenScaffold extends StatelessWidget {
     this.header,
     this.isEmpty = false,
     this.emptyState,
-    this.animatedBackground = true,
+    this.animatedBackground = false,
     required this.body,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = iconColor ?? AppTheme.primaryColor;
+    final color = iconColor ?? AppTheme.primary(context);
 
     final Widget titleWidget = subtitle == null
         ? AppBarTitleRow(icon: icon, color: color, title: title)
@@ -113,9 +113,9 @@ class AppScreenScaffold extends StatelessWidget {
     if (isLoading) {
       content = ShimmerLoading(layout: shimmerLayout);
     } else if (isEmpty && emptyState != null) {
-      content = FadeSlideIn(child: emptyState!);
+      content = emptyState!;
     } else {
-      content = FadeSlideIn(child: body);
+      content = body;
     }
 
     Widget inner = content;
@@ -125,12 +125,10 @@ class AppScreenScaffold extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: ScaleFadeIn(
-              child: GlassPanel(
-                padding: const EdgeInsets.all(14),
-                useContentVariant: true,
-                child: header!,
-              ),
+            child: GlassPanel(
+              padding: const EdgeInsets.all(14),
+              useContentVariant: true,
+              child: header!,
             ),
           ),
           Expanded(child: content),
@@ -149,14 +147,13 @@ class AppScreenScaffold extends StatelessWidget {
       );
     }
 
-    final Widget? fab = floatingActionButton == null
-        ? null
-        : ScaleFadeIn(child: floatingActionButton!);
+    final Widget? fab = floatingActionButton;
 
     final scaffold = Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         leading: leading,
         title: titleWidget,
         actions: actions,

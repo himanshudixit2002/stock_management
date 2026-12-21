@@ -9,9 +9,9 @@ import '../providers/product_provider.dart';
 import '../providers/stock_provider.dart';
 import 'floating_nav_padding.dart';
 
-/// Corner radius of the floating bar. Close to a stadium at this height, which
-/// is what Apple's floating bars read as.
-const double _kNavRadius = 26;
+/// Corner radius of the floating bar — full stadium pill to echo the
+/// reference soft-clay segmented controls.
+const double _kNavRadius = 32;
 
 /// Identifies a tab so the floating nav can attach the right live badge.
 enum FloatingNavTabKind { home, products, reports, ai, settings }
@@ -123,31 +123,15 @@ class FloatingBottomNav extends StatelessWidget {
     final isDark = AppTheme.isDark(context);
 
     final decoration = BoxDecoration(
-      color: AppTheme.surface(context),
+      color: AppTheme.card(context),
       borderRadius: BorderRadius.circular(_kNavRadius),
-      // A hairline, not a 1px line: at 0.5 logical pixels the border reads as
-      // an edge rather than as a drawn stroke, which is what makes an Apple
-      // bar look like a material rather than a widget.
       border: Border.all(
-        color: AppTheme.dividerC(context),
-        width: 0.5,
+        color: isDark
+            ? const Color(0xFF263445)
+            : const Color(0xFFD5DDE7),
+        width: 1,
       ),
-      // Neutral and soft. In dark mode a drop shadow is invisible against the
-      // ground, so the hairline carries the separation on its own.
-      boxShadow: isDark
-          ? const []
-          : const [
-              BoxShadow(
-                color: Color(0x1A000000),
-                blurRadius: 24,
-                offset: Offset(0, 8),
-              ),
-              BoxShadow(
-                color: Color(0x0F000000),
-                blurRadius: 6,
-                offset: Offset(0, 2),
-              ),
-            ],
+      boxShadow: AppTheme.neuShadow(context, level: 2),
     );
 
     // No Stack and no travelling indicator: just the row. See the class doc.
@@ -176,16 +160,9 @@ class FloatingBottomNav extends StatelessWidget {
 
     final container = DecoratedBox(decoration: decoration, child: inner);
 
-    // The web build used to wrap this in a sigma-16 BackdropFilter. The nav is
-    // a persistent overlay above scrolling content, so that re-blurred a full
-    // pill-sized region of the backdrop on every scroll frame — the most
-    // expensive thing on screen, permanently. Opaque on every platform now.
-    return RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(_kNavRadius),
-        child: container,
-      ),
-    );
+    // Opaque on every platform — outer DecoratedBox carries the dual soft-clay
+    // shadow without clipping it off.
+    return RepaintBoundary(child: container);
   }
 
   /// Live badge for a tab. Products: red out-of-stock count takes priority over
@@ -200,15 +177,25 @@ class FloatingBottomNav extends StatelessWidget {
     switch (kind) {
       case FloatingNavTabKind.products:
         if (outOfStock > 0) {
-          return _CountBadge(count: outOfStock, color: AppTheme.dangerColor);
+          return _CountBadge(
+            count: outOfStock,
+            color: AppTheme.danger(context),
+            textColor: AppTheme.isDark(context)
+                ? AppTheme.bg(context)
+                : Colors.white,
+          );
         }
         if (lowStock > 0) {
-          return _CountBadge(count: lowStock, color: AppTheme.warningColor);
+          return _CountBadge(
+            count: lowStock,
+            color: AppTheme.warning(context),
+            textColor: AppTheme.onWarning(context),
+          );
         }
         return null;
       case FloatingNavTabKind.reports:
         if (todayTxns > 0) {
-          return const _DotBadge(color: AppTheme.infoColor);
+          return _DotBadge(color: AppTheme.info(context));
         }
         return null;
       case FloatingNavTabKind.ai:
@@ -245,19 +232,16 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
     final selected = widget.selected;
     // The two signals Apple uses, and only those: fill and colour.
     final color = selected
-        ? AppTheme.primary(context)
+        ? AppTheme.primaryText(context)
         : AppTheme.textTer(context);
 
     final iconWithBadge = Stack(
       clipBehavior: Clip.none,
       children: [
-        // A restrained lift, not a bounce. The old 1.15/easeOutBack overshoot
-        // made the whole row visibly jump on every tap.
         AnimatedScale(
           scale: selected ? 1.06 : 1.0,
           duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          // Cross-fades outlined into filled rather than swapping abruptly.
           child: AnimatedSwitcher(
             duration:
                 reduce ? Duration.zero : const Duration(milliseconds: 180),
@@ -266,7 +250,9 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
             child: Icon(
               selected ? widget.tab.icon : widget.tab.inactiveIcon,
               key: ValueKey(selected),
-              color: color,
+              color: selected
+                  ? AppTheme.primary(context)
+                  : AppTheme.textTer(context),
               size: 25,
             ),
           ),
@@ -276,15 +262,23 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
       ],
     );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onTap();
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
       },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
         scale: !reduce && _pressed ? 0.94 : 1.0,
         duration: kPressDuration,
         curve: kPressCurve,
@@ -311,7 +305,7 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
                         : const Duration(milliseconds: 180),
                     curve: Curves.easeOut,
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 11,
                       height: 1.1,
                       letterSpacing: 0.1,
                       fontWeight:
@@ -333,6 +327,7 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -340,19 +335,24 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
 class _CountBadge extends StatelessWidget {
   final int count;
   final Color color;
+  final Color textColor;
 
-  const _CountBadge({required this.count, required this.color});
+  const _CountBadge({
+    required this.count,
+    required this.color,
+    this.textColor = Colors.white,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(minWidth: 16),
-      height: 16,
+      constraints: const BoxConstraints(minWidth: 17),
+      height: 17,
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.surface(context), width: 1.5),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: AppTheme.card(context), width: 1.5),
       ),
       alignment: Alignment.center,
       // A count glyph inside a fixed-height pill: stays small and opts out of
@@ -360,9 +360,9 @@ class _CountBadge extends StatelessWidget {
       child: Text(
         count > 99 ? '99+' : '$count',
         textScaler: TextScaler.noScaling,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 9,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 10,
           fontWeight: FontWeight.w700,
           height: 1,
         ),
@@ -384,7 +384,7 @@ class _DotBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
-        border: Border.all(color: AppTheme.surface(context), width: 1.5),
+        border: Border.all(color: AppTheme.card(context), width: 1.5),
       ),
     );
   }

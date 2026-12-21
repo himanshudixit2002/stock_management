@@ -68,6 +68,20 @@ print("\n== Unknown products are refused ==")
 res = voice.process_voice_command("add 5 zzz widget", CO)
 check("refused", res["status"] != "success", res.get("audio_response_text", "")[:70])
 
+print("\n== Non-action phrases and embedded barcodes/sizes do not corrupt stock ==")
+testkit.seed([
+    {"id": "k1", "barcode": "89010001", "name": "Coke 500ml", "stock": 20, "min_threshold": 5},
+])
+res = voice.process_voice_command("check SKU 89010001", CO)
+check("non-action refused", res["status"] != "success", res.get("audio_response_text", "")[:70])
+check("stock unchanged on check", stock_of("89010001") == 20, str(stock_of("89010001")))
+res = voice.process_voice_command("add Coke 500ml", CO)
+check("missing qty refused", res["status"] != "success", res.get("audio_response_text", "")[:70])
+check("stock unchanged without qty", stock_of("89010001") == 20, str(stock_of("89010001")))
+res = voice.process_voice_command("add 5 units of Coke 500ml", CO)
+check("uses marked qty not size", res["status"] == "success" and stock_of("89010001") == 25,
+      str(stock_of("89010001")))
+
 print("\n== Visual audit ==")
 testkit.seed()
 res = client.post(

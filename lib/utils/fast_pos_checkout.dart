@@ -2,6 +2,7 @@ import '../models/billing_settings_model.dart';
 import '../models/customer_model.dart';
 import '../models/invoice_model.dart';
 import '../models/product_model.dart';
+import 'gst_helpers.dart';
 import 'invoice_totals.dart';
 
 enum FastCheckoutMode { paidNow, credit }
@@ -57,7 +58,18 @@ FastPosCheckoutPayload buildFastPosInvoice({
     lines: lineInputs,
     taxEnabled: billingSettings.enableTax,
     discountEnabled: billingSettings.enableDiscounts,
+    taxInclusive: billingSettings.taxInclusive,
+    enableRoundOff: billingSettings.enableRoundOff,
   );
+  final customerGstin = customer?.gstin ?? '';
+  final placeOfSupply = customer?.state ?? '';
+  final interState = GstHelpers.isInterStateSupply(
+    sellerGstin: billingSettings.taxId,
+    sellerState: billingSettings.businessState,
+    partyGstin: customerGstin,
+    placeOfSupply: placeOfSupply,
+  );
+  final gst = GstHelpers.splitTax(totals.totalTax, isInterState: interState);
 
   final items = cartEntries
       .map(
@@ -72,6 +84,8 @@ FastPosCheckoutPayload buildFastPosInvoice({
               : 0,
           taxRate: billingSettings.enableTax ? billingSettings.defaultTaxRate : 0,
           location: entry.location,
+          hsnCode: entry.product.hsnCode,
+          costPrice: entry.product.costPrice,
         ),
       )
       .toList();
@@ -110,7 +124,15 @@ FastPosCheckoutPayload buildFastPosInvoice({
       totalDiscount: totals.totalDiscount,
       invoiceDiscount: totals.invoiceDiscount,
       totalTax: totals.totalTax,
+      roundOff: totals.roundOff,
       grandTotal: totals.grandTotal,
+      placeOfSupply: placeOfSupply,
+      customerGstin: customerGstin,
+      isInterState: interState,
+      cgstTotal: gst.cgst,
+      sgstTotal: gst.sgst,
+      igstTotal: gst.igst,
+      currencyCode: billingSettings.baseCurrencyCode,
       amountPaid: paidAmount,
       amountDue: dueAmount,
       payments: payments,
