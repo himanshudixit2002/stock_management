@@ -102,12 +102,21 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
     if (_enablePoPComparison) {
       final now = DateTime.now();
       final currentEnd = end ?? now;
-      final currentStart = start ?? currentEnd.subtract(const Duration(days: 30));
+      final currentStart =
+          start ?? currentEnd.subtract(const Duration(days: 30));
       final duration = currentEnd.difference(currentStart);
       final prevEnd = currentStart.subtract(const Duration(days: 1));
       final prevStart = prevEnd.subtract(duration);
-      final prevStartDay = DateTime(prevStart.year, prevStart.month, prevStart.day);
-      final prevEndExcl = DateTime(prevEnd.year, prevEnd.month, prevEnd.day + 1);
+      final prevStartDay = DateTime(
+        prevStart.year,
+        prevStart.month,
+        prevStart.day,
+      );
+      final prevEndExcl = DateTime(
+        prevEnd.year,
+        prevEnd.month,
+        prevEnd.day + 1,
+      );
 
       final previousTx = stockProvider.allTransactions.where((t) {
         return !t.date.isBefore(prevStartDay) && t.date.isBefore(prevEndExcl);
@@ -158,8 +167,12 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
       totalProfit += r.profit;
     }
 
-    final avgMargin = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0.0;
-    final legacyExcluded = stockProvider.recentTransactions.where((t) {
+    final avgMargin = totalRevenue > 0
+        ? (totalProfit / totalRevenue) * 100
+        : 0.0;
+    final legacyExcluded = (_memoTx ?? const <StockTransactionModel>[]).where((
+      t,
+    ) {
       if (t.type != TransactionType.stockOut) return false;
       return t.unitCostAtSale == null;
     }).length;
@@ -196,7 +209,11 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.tune_rounded, color: AppTheme.primaryColor, size: 20),
+                            Icon(
+                              Icons.tune_rounded,
+                              color: AppTheme.primaryColor,
+                              size: 20,
+                            ),
                             const SizedBox(width: 8),
                             // Flexible, so at larger text it wraps inside the
                             // card instead of running off it.
@@ -216,9 +233,13 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                           selected: _enablePoPComparison,
                           label: const Text('Compare PoP'),
                           avatar: Icon(
-                            _enablePoPComparison ? Icons.check_circle_rounded : Icons.circle_outlined,
+                            _enablePoPComparison
+                                ? Icons.check_circle_rounded
+                                : Icons.circle_outlined,
                             size: 16,
-                            color: _enablePoPComparison ? Colors.white : AppTheme.textSec(context),
+                            color: _enablePoPComparison
+                                ? Colors.white
+                                : AppTheme.textSec(context),
                           ),
                           onSelected: (val) {
                             setState(() => _enablePoPComparison = val);
@@ -243,11 +264,16 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                 },
                               )
                             : null,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         isDense: true,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.3)),
+                          borderSide: BorderSide(
+                            color: Colors.grey.withValues(alpha: 0.3),
+                          ),
                         ),
                       ),
                     ),
@@ -270,15 +296,27 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
               Row(
                 children: [
                   Expanded(
-                    child: _statBox('Est. Revenue', currency.format(totalRevenue), AppTheme.primaryColor),
+                    child: _statBox(
+                      'Est. Revenue',
+                      currency.format(totalRevenue),
+                      AppTheme.primaryColor,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _statBox('Est. Profit', currency.format(totalProfit), Colors.teal),
+                    child: _statBox(
+                      'Est. Profit',
+                      currency.format(totalProfit),
+                      Colors.teal,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _statBox('Avg Margin', '${avgMargin.toStringAsFixed(1)}%', Colors.purpleAccent),
+                    child: _statBox(
+                      'Avg Margin',
+                      '${avgMargin.toStringAsFixed(1)}%',
+                      Colors.purpleAccent,
+                    ),
                   ),
                 ],
               ),
@@ -288,7 +326,10 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                   '$legacyExcluded older stock-out${legacyExcluded == 1 ? '' : 's'} '
                   'had no cost recorded at sale, so ${legacyExcluded == 1 ? 'it is' : 'they are'} '
                   'left out of revenue and margin.',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textSec(context),
+                  ),
                 ),
               ],
               const SizedBox(height: 14),
@@ -311,7 +352,10 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
                           child: GlassPanel(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             borderRadius: 12,
                             child: ExpansionTile(
                               tilePadding: EdgeInsets.zero,
@@ -319,15 +363,19 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                               leading: Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.primaryColor.withValues(alpha: 0.12),
+                                  color: AppTheme.primaryColor.withValues(
+                                    alpha: 0.12,
+                                  ),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Icon(
                                   _groupBy == 'category'
                                       ? Icons.category_rounded
                                       : (_groupBy == 'user'
-                                          ? Icons.person_rounded
-                                          : (_groupBy == 'vendor' ? Icons.store_rounded : Icons.swap_horiz_rounded)),
+                                            ? Icons.person_rounded
+                                            : (_groupBy == 'vendor'
+                                                  ? Icons.store_rounded
+                                                  : Icons.swap_horiz_rounded)),
                                   color: AppTheme.primaryColor,
                                   size: 20,
                                 ),
@@ -336,7 +384,10 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                 row.groupName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.5,
+                                ),
                               ),
                               subtitle: Padding(
                                 padding: const EdgeInsets.only(top: 2),
@@ -348,17 +399,28 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                       'Rev: ${currency.format(row.salesRevenue)} • Profit: ${currency.format(row.profit)} (${row.profitMarginPct.toStringAsFixed(1)}%)',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppTheme.textSec(context),
+                                      ),
                                     ),
-                                    if (_enablePoPComparison && prevRowMap != null) ...[
+                                    if (_enablePoPComparison &&
+                                        prevRowMap != null) ...[
                                       const SizedBox(height: 2),
                                       Builder(
                                         builder: (context) {
-                                          final prevRow = prevRowMap[row.groupName];
-                                          final prevRevenue = prevRow?.salesRevenue ?? 0.0;
+                                          final prevRow =
+                                              prevRowMap[row.groupName];
+                                          final prevRevenue =
+                                              prevRow?.salesRevenue ?? 0.0;
                                           final revChangePct = prevRevenue > 0
-                                              ? ((row.salesRevenue - prevRevenue) / prevRevenue) * 100
-                                              : (row.salesRevenue > 0 ? 100.0 : 0.0);
+                                              ? ((row.salesRevenue -
+                                                            prevRevenue) /
+                                                        prevRevenue) *
+                                                    100
+                                              : (row.salesRevenue > 0
+                                                    ? 100.0
+                                                    : 0.0);
                                           final isPositive = revChangePct >= 0;
                                           final trend = isPositive
                                               ? AppTheme.success(context)
@@ -366,7 +428,10 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                           return Row(
                                             children: [
                                               Icon(
-                                                isPositive ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                                                isPositive
+                                                    ? Icons.arrow_upward_rounded
+                                                    : Icons
+                                                          .arrow_downward_rounded,
                                                 size: 11,
                                                 color: trend,
                                               ),
@@ -377,7 +442,8 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                                 child: Text(
                                                   '${isPositive ? "+" : ""}${revChangePct.toStringAsFixed(1)}% revenue vs previous period',
                                                   maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     fontWeight: FontWeight.bold,
@@ -394,9 +460,14 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                 ),
                               ),
                               trailing: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: row.profit >= 0 ? Colors.green.withValues(alpha: 0.15) : Colors.red.withValues(alpha: 0.15),
+                                  color: row.profit >= 0
+                                      ? Colors.green.withValues(alpha: 0.15)
+                                      : Colors.red.withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -404,18 +475,30 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: row.profit >= 0 ? Colors.green : Colors.red,
+                                    color: row.profit >= 0
+                                        ? Colors.green
+                                        : Colors.red,
                                   ),
                                 ),
                               ),
                               children: [
                                 const Divider(),
                                 Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceAround,
                                   children: [
-                                    _detailItem('Stock In', '${row.stockInQty} pcs'),
-                                    _detailItem('Stock Out', '${row.stockOutQty} pcs'),
-                                    _detailItem('Damaged', '${row.damageQty} pcs (${currency.format(row.damageValue)})'),
+                                    _detailItem(
+                                      'Stock In',
+                                      '${row.stockInQty} pcs',
+                                    ),
+                                    _detailItem(
+                                      'Stock Out',
+                                      '${row.stockOutQty} pcs',
+                                    ),
+                                    _detailItem(
+                                      'Damaged',
+                                      '${row.damageQty} pcs (${currency.format(row.damageValue)})',
+                                    ),
                                   ],
                                 ),
                               ],
@@ -448,13 +531,20 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
       borderRadius: 10,
       child: Column(
         children: [
-          Text(title, style: TextStyle(fontSize: 12, color: AppTheme.textSec(context))),
+          Text(
+            title,
+            style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+          ),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               val,
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: col),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: col,
+              ),
             ),
           ),
         ],
@@ -465,9 +555,15 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
   Widget _detailItem(String label, String val) {
     return Column(
       children: [
-        Text(label, style: TextStyle(fontSize: 12, color: AppTheme.textSec(context))),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+        ),
         const SizedBox(height: 2),
-        Text(val, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+        Text(
+          val,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+        ),
       ],
     );
   }

@@ -43,7 +43,10 @@ class ChatStatsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Inventory health', style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            'Inventory health',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
           const SizedBox(height: AppTheme.spacingMD),
           if (total > 0)
             ClipRRect(
@@ -104,10 +107,10 @@ class _Stat extends StatelessWidget {
       children: [
         Text(
           '$value',
-          style: Theme.of(context)
-              .textTheme
-              .titleLarge
-              ?.copyWith(color: color, fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         Text(label, style: Theme.of(context).textTheme.labelMedium),
       ],
@@ -198,8 +201,8 @@ class _ItemRow extends StatelessWidget {
     final color = out
         ? AppTheme.danger(context)
         : low
-            ? AppTheme.warning(context)
-            : AppTheme.textTer(context);
+        ? AppTheme.warning(context)
+        : AppTheme.textTer(context);
 
     // Everything after the stock figure is optional: a row for a product with
     // no threshold or no reorder suggestion still has to read correctly.
@@ -225,8 +228,8 @@ class _ItemRow extends StatelessWidget {
             out
                 ? Icons.error_outline_rounded
                 : low
-                    ? Icons.warning_amber_rounded
-                    : Icons.inventory_2_outlined,
+                ? Icons.warning_amber_rounded
+                : Icons.inventory_2_outlined,
             size: 17,
             color: color,
           ),
@@ -272,11 +275,15 @@ class ChatBulkConfirmCard extends StatefulWidget {
     required this.action,
     required this.onDecision,
     this.enabled = true,
+    this.busy = false,
+    this.decision,
   });
 
   final Map<String, dynamic> action;
   final ValueChanged<bool> onDecision;
   final bool enabled;
+  final bool busy;
+  final bool? decision;
 
   @override
   State<ChatBulkConfirmCard> createState() => _ChatBulkConfirmCardState();
@@ -284,17 +291,11 @@ class ChatBulkConfirmCard extends StatefulWidget {
 
 class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
   static const _collapsed = 4;
-  bool _decided = false;
-  bool _confirmed = false;
   bool _expanded = false;
 
   void _decide(bool confirmed) {
-    if (_decided) return;
+    if (!widget.enabled || widget.busy || widget.decision != null) return;
     HapticFeedback.mediumImpact();
-    setState(() {
-      _decided = true;
-      _confirmed = confirmed;
-    });
     widget.onDecision(confirmed);
   }
 
@@ -344,9 +345,11 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
   Widget build(BuildContext context) {
     final accent = AppTheme.primary(context);
 
-    if (_decided) {
-      final done = _confirmed;
-      final color = done ? AppTheme.success(context) : AppTheme.textTer(context);
+    if (widget.decision != null) {
+      final done = widget.decision!;
+      final color = done
+          ? AppTheme.success(context)
+          : AppTheme.textTer(context);
       return Row(
         children: [
           Icon(
@@ -356,8 +359,10 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
           ),
           const SizedBox(width: AppTheme.spacingSM),
           Text(
-            done ? 'Applying to all of them…' : 'Cancelled',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(color: color),
+            done ? 'Confirmed' : 'Cancelled',
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(color: color),
           ),
         ],
       );
@@ -366,10 +371,9 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
     if (!widget.enabled) {
       return Text(
         'This preview is no longer active.',
-        style: Theme.of(context)
-            .textTheme
-            .titleSmall
-            ?.copyWith(color: AppTheme.textTer(context)),
+        style: Theme.of(
+          context,
+        ).textTheme.titleSmall?.copyWith(color: AppTheme.textTer(context)),
       );
     }
 
@@ -421,12 +425,12 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
           Row(
             children: [
               FilledButton(
-                onPressed: () => _decide(true),
+                onPressed: widget.busy ? null : () => _decide(true),
                 child: Text('Confirm all ${targets.length}'),
               ),
               const SizedBox(width: AppTheme.spacingSM),
               TextButton(
-                onPressed: () => _decide(false),
+                onPressed: widget.busy ? null : () => _decide(false),
                 child: const Text('Cancel'),
               ),
             ],
@@ -445,8 +449,9 @@ class _TargetRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stock = target['stock'] is num ? (target['stock'] as num).toInt() : 0;
-    final change =
-        target['change'] is num ? (target['change'] as num).toInt() : 0;
+    final change = target['change'] is num
+        ? (target['change'] as num).toInt()
+        : 0;
     final style = Theme.of(context).textTheme.bodySmall;
 
     return Row(
@@ -488,7 +493,10 @@ class ChatFollowUpChips extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('You could also ask', style: Theme.of(context).textTheme.titleSmall),
+        Text(
+          'You could also ask',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
         const SizedBox(height: AppTheme.spacingSM),
         Wrap(
           spacing: AppTheme.spacingSM,
@@ -554,7 +562,8 @@ class ChatClarificationChips extends StatelessWidget {
                   [
                     option['name']?.toString() ?? 'Unknown',
                     if (option['barcode'] != null) '· ${option['barcode']}',
-                    if (option['stock'] != null) '· ${option['stock']} in stock',
+                    if (option['stock'] != null)
+                      '· ${option['stock']} in stock',
                   ].join(' '),
                 ),
               ),
@@ -573,28 +582,25 @@ class ChatConfirmCard extends StatefulWidget {
     required this.onDecision,
     this.onEdit,
     this.enabled = true,
+    this.busy = false,
+    this.decision,
   });
 
   final Map<String, dynamic> action;
   final ValueChanged<bool> onDecision;
   final VoidCallback? onEdit;
   final bool enabled;
+  final bool busy;
+  final bool? decision;
 
   @override
   State<ChatConfirmCard> createState() => _ChatConfirmCardState();
 }
 
 class _ChatConfirmCardState extends State<ChatConfirmCard> {
-  bool _decided = false;
-  bool _confirmed = false;
-
   void _decide(bool confirmed) {
-    if (_decided || !widget.enabled) return;
+    if (!widget.enabled || widget.busy || widget.decision != null) return;
     HapticFeedback.mediumImpact();
-    setState(() {
-      _decided = true;
-      _confirmed = confirmed;
-    });
     widget.onDecision(confirmed);
   }
 
@@ -628,10 +634,11 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
   Widget build(BuildContext context) {
     final accent = AppTheme.primary(context);
 
-    if (_decided) {
-      final done = _confirmed;
-      final color =
-          done ? AppTheme.success(context) : AppTheme.textTer(context);
+    if (widget.decision != null) {
+      final done = widget.decision!;
+      final color = done
+          ? AppTheme.success(context)
+          : AppTheme.textTer(context);
       return Row(
         children: [
           Icon(
@@ -642,7 +649,9 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
           const SizedBox(width: AppTheme.spacingSM),
           Text(
             done ? 'Confirmed' : 'Cancelled',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(color: color),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(color: color),
           ),
         ],
       );
@@ -651,10 +660,9 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
     if (!widget.enabled) {
       return Text(
         'This preview is no longer active.',
-        style: Theme.of(context)
-            .textTheme
-            .titleSmall
-            ?.copyWith(color: AppTheme.textTer(context)),
+        style: Theme.of(
+          context,
+        ).textTheme.titleSmall?.copyWith(color: AppTheme.textTer(context)),
       );
     }
 
@@ -695,16 +703,16 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
             runSpacing: AppTheme.spacingSM,
             children: [
               FilledButton(
-                onPressed: () => _decide(true),
+                onPressed: widget.busy ? null : () => _decide(true),
                 child: const Text('Confirm'),
               ),
               TextButton(
-                onPressed: () => _decide(false),
+                onPressed: widget.busy ? null : () => _decide(false),
                 child: const Text('Cancel'),
               ),
               if (widget.onEdit != null)
                 TextButton(
-                  onPressed: widget.onEdit,
+                  onPressed: widget.busy ? null : widget.onEdit,
                   child: const Text('Edit'),
                 ),
             ],

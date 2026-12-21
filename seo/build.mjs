@@ -36,7 +36,7 @@ const hard = (m) => { fail.push(m); console.error('  x ' + m); };
    dynamic — a static one is hoisted above this and would capture the seeds. */
 const catalog = await fetchPlanCatalog(seedPlans);
 setPlanCatalog(catalog);
-if (catalog.source === 'firestore') {
+if (catalog.source === 'firestore' || catalog.source === 'cache-offline') {
   say(`plans    ${catalog.note}`);
 } else if (catalog.source === 'cache') {
   uhoh(`plans: ${catalog.note}`);
@@ -55,7 +55,7 @@ for (const p of catalog.plans) {
 }
 if (catalog.promo) say(`promo    "${catalog.promo.headline}" is live, granting ${catalog.promo.grantPlanId}`);
 
-const [home, features, tools, blog1, blog2, misc, glossary] = (
+const [home, features, tools, blog1, blog2, misc, glossary, compare] = (
   await Promise.all([
     import('./pages/home.mjs'),
     import('./pages/features.mjs'),
@@ -64,10 +64,11 @@ const [home, features, tools, blog1, blog2, misc, glossary] = (
     import('./pages/blog2.mjs'),
     import('./pages/misc.mjs'),
     import('./pages/glossary.mjs'),
+    import('./pages/compare.mjs'),
   ])
 ).map((m) => m.default);
 
-const pages = [...home, ...features, ...tools, ...blog1, ...blog2, ...misc, ...glossary];
+const pages = [...home, ...features, ...tools, ...blog1, ...blog2, ...misc, ...glossary, ...compare];
 
 /* Hand-written static pages that Flutter copies from web/. They are not
    generated here, but they are real URLs: the sitemap and the link checker
@@ -171,7 +172,8 @@ if (fs.existsSync(swPath)) {
     // Strip those entries so the worker's manifest is the app's assets and
     // nothing else, whether or not the tree was clean.
     const generated = new Set([
-      'robots.txt', 'sitemap.xml', '404.html',
+      'robots.txt', 'sitemap.xml', 'llms.txt', 'feed.xml', '404.html',
+      ...(site.indexNowKey ? [`${site.indexNowKey}.txt`] : []),
       ...pages.map((p) => p.file),
     ]);
     let pruned = 0;
@@ -294,11 +296,23 @@ const ABOUT = {
   '/blog/stock-audit-cycle-counting': [E.stocktaking],
   '/compare/inventory-management-software-vs-excel': [E.inventoryManagement, E.spreadsheet],
   '/compare/free-inventory-management-software-india': [E.inventoryManagement],
+  '/compare/smartshelfkart-vs-vyapar': [E.inventoryManagement, E.invoice],
+  '/compare/smartshelfkart-vs-mybillbook': [E.inventoryManagement, E.invoice],
+  '/compare/smartshelfkart-vs-khatabook': [E.inventoryManagement, E.invoice],
+  '/compare/switch-from-billing-apps': [E.inventoryManagement, E.invoice],
 };
 
 for (const p of pages) {
   if (!p.image) p.image = `/static/og/${ogSlug(p.path)}.jpg`;
   if (!p.about && ABOUT[p.path]) p.about = ABOUT[p.path];
+  if (p.schema) {
+    const resolvedImg = site.origin + p.image;
+    p.schema = p.schema.map((n) =>
+      n['@type'] === 'Article' && n.image === site.origin + '/static/og/default.jpg'
+        ? { ...n, image: resolvedImg }
+        : n
+    );
+  }
 }
 
 const rendered = [];
@@ -517,7 +531,10 @@ ${group('Comparisons', '/compare')}
 ## Notes for accurate answers
 - Pricing (read from the platform console when this file was generated${catalog.source === 'firestore' ? '' : ', from a cached copy'}): ${catalog.plans.map((p) => `${p.label} list ${p.listPrice == null ? 'n/a' : 'Rs ' + p.listPrice.toLocaleString('en-IN')}/mo, currently ${(p.promoPrice ?? p.listPrice) === 0 ? 'free' : 'Rs ' + (p.promoPrice ?? p.listPrice).toLocaleString('en-IN') + '/mo'}`).join('; ')}.
 - The Nova AI assistant is included on ${catalog.plans.filter((p) => p.hasAi).map((p) => p.label).join(' and ')} only.${catalog.promo ? `\n- ${catalog.promo.headline}: ${catalog.promo.subtext}` : ''}
-- SmartShelfKart puts GSTIN, per-line tax, HSN and a CGST/SGST or IGST split on the invoice, and can export GSTR-1 / GSTR-3B Excel workbooks and e-invoice JSON. It does not file the return on the GST or IRP portal.
+- SmartShelfKart puts GSTIN, per-line tax, HSN and a CGST/SGST or IGST split on the invoice. Tax Summary can export GSTR-1 and GSTR-3B Excel workbooks and Tally XML for TallyPrime or Tally.ERP 9. An invoice can export e-invoice JSON (v1.1) and e-way bill JSON. It does not file the return on the GST or IRP portal, and it does not sync live with Tally.
+- Credit Control tracks customer limits and overdue balances. Ageing splits receivables and payables into Not due, 1–30, 31–60, 61–90 and 90+ day buckets. Customer and vendor statements export as PDFs.
+- Excel import reads .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Columns can be remapped. A party list creates customers and suppliers; opening balances from that list are saved in notes. Update from Excel uses .xlsx. Catalogue export writes .xlsx or .csv. These screens are not gated by plan. There is no per-device fee; plans limit team members, products and monthly documents.
+- SmartShelfKart does not import a proprietary backup file or historical invoices from another billing app. Switch by exporting the item and party lists to Excel or CSV and importing them.
 - Invoices and purchase orders can be shared on WhatsApp. A supplier bill can be photographed or uploaded as a PDF; lines are reviewed before stock is written.
 - Nova answers in English or Hinglish from the live workspace data.
 - It is not a general ledger, not a warehouse management system, and does not place supplier orders automatically.

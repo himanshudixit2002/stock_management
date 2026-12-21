@@ -5,8 +5,7 @@ import '../models/return_model.dart';
 import '../utils/error_helpers.dart';
 import '../utils/order_return_sync.dart';
 import '../services/database_service.dart';
-import '../services/unit_conversion_service.dart'
-    show UnitConversionException;
+import '../services/unit_conversion_service.dart' show UnitConversionException;
 
 class ReturnProvider extends ChangeNotifier {
   final DatabaseService _databaseService = DatabaseService();
@@ -96,14 +95,13 @@ class ReturnProvider extends ChangeNotifier {
   /// read in the wrong unit, so the return has to be handled by hand.
   Future<void> _refuseIfConvertedSinceOrder(ReturnModel returnModel) async {
     if (returnModel.relatedOrderId.isEmpty) return;
-    final DateTime? orderDate =
-        returnModel.type == ReturnType.customerReturn
-            ? (await _databaseService.getSalesOrderById(
-                returnModel.relatedOrderId,
-              ))?.createdAt
-            : (await _databaseService.getPurchaseOrderById(
-                returnModel.relatedOrderId,
-              ))?.createdAt;
+    final DateTime? orderDate = returnModel.type == ReturnType.customerReturn
+        ? (await _databaseService.getSalesOrderById(
+            returnModel.relatedOrderId,
+          ))?.createdAt
+        : (await _databaseService.getPurchaseOrderById(
+            returnModel.relatedOrderId,
+          ))?.createdAt;
     if (orderDate == null) return;
     final converted = await _databaseService.productsConvertedSince(
       returnModel.items.map((i) => i.productId),
@@ -328,20 +326,40 @@ class ReturnProvider extends ChangeNotifier {
       final invoice = await db.getInvoiceById(invoiceId);
       if (invoice == null || invoice.isCancelled || invoice.isDraft) return 0;
 
-      final priceByProduct = <String, double>{};
-      final costByProduct = <String, double?>{};
+      final taxableByProduct = <String, double>{};
+      final qtyByProduct = <String, int>{};
+      final costSumByProduct = <String, double>{};
+      final costQtyByProduct = <String, int>{};
       for (final line in invoice.items) {
         if (line.quantity <= 0) continue;
-        // Per unit, after the line's own discount — what this customer paid.
-        priceByProduct[line.productId] = line.lineTaxable / line.quantity;
-        costByProduct[line.productId] = line.unitCostAtSale;
+        // Accumulate across duplicate-SKU rows so weighted averages preserve
+        // mixed prices/costs instead of overwriting earlier lines.
+        taxableByProduct[line.productId] =
+            (taxableByProduct[line.productId] ?? 0) + line.lineTaxable;
+        qtyByProduct[line.productId] =
+            (qtyByProduct[line.productId] ?? 0) + line.quantity;
+        final unitCost = line.unitCostAtSale;
+        if (unitCost != null) {
+          costSumByProduct[line.productId] =
+              (costSumByProduct[line.productId] ?? 0) +
+              unitCost * line.quantity;
+          costQtyByProduct[line.productId] =
+              (costQtyByProduct[line.productId] ?? 0) + line.quantity;
+        }
       }
 
       var amount = 0.0;
-      final creditItems = <InvoiceItem>[];
+      var creditItems = <InvoiceItem>[];
       for (final item in returnModel.items) {
-        final unit = priceByProduct[item.productId];
-        if (unit == null || unit <= 0) continue;
+        final totalQty = qtyByProduct[item.productId];
+        final totalTaxable = taxableByProduct[item.productId];
+        if (totalQty == null || totalQty <= 0 || totalTaxable == null) continue;
+        final unit = totalTaxable / totalQty;
+        if (unit <= 0) continue;
+        final costQty = costQtyByProduct[item.productId] ?? 0;
+        final avgCost = costQty > 0
+            ? (costSumByProduct[item.productId]! / costQty)
+            : null;
         amount += unit * item.quantity;
         creditItems.add(
           InvoiceItem(
@@ -349,7 +367,7 @@ class ReturnProvider extends ChangeNotifier {
             productName: item.productName,
             quantity: item.quantity,
             unitPrice: unit,
-            unitCostAtSale: costByProduct[item.productId],
+            unitCostAtSale: avgCost,
           ),
         );
       }
@@ -357,11 +375,17 @@ class ReturnProvider extends ChangeNotifier {
       if (amount <= 0) return 0;
 
       // Never credit more than is still outstanding on the invoice.
-      final creditable = invoice.grandTotal -
-          invoice.amountPaid -
-          invoice.creditedAmount;
+      final creditable =
+          invoice.grandTotal - invoice.amountPaid - invoice.creditedAmount;
       if (creditable <= 0.01) return 0;
-      if (amount > creditable) amount = creditable;
+      if (amount > creditable) {
+        final scale = creditable / amount;
+        amount = (creditable * 100).roundToDouble() / 100;
+        creditItems = [
+          for (final ci in creditItems)
+            ci.copyWith(unitPrice: ci.unitPrice * scale),
+        ];
+      }
 
       final number = await db.getNextCreditNoteNumber('CN');
       await db.issueCreditNote(

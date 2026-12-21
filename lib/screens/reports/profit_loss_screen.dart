@@ -11,8 +11,10 @@ import '../../providers/stock_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../services/cost_at_sale.dart';
 import '../../services/expense_summary_service.dart';
+import '../../models/invoice_model.dart';
 import '../../models/stock_transaction_model.dart';
 import '../../models/product_model.dart';
+import '../../utils/invoice_search.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -130,85 +132,30 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
       return !inv.invoiceDate.isBefore(range.start) &&
           !inv.invoiceDate.isAfter(range.end);
     }).toList();
-
-    double totalRevenue = 0;
-    double totalCost = 0;
-    var excludedLegacy = 0;
-    final byCategory = <String, _PnLEntry>{};
-    final byProduct = <String, _PnLEntry>{};
-    final byDay = <String, _PnLEntry>{};
-    final dayFmt = AppDates.isoDay;
-
-    void addSale({
-      required String productId,
-      required String productName,
-      required DateTime date,
-      required double revenue,
-      required double cost,
-    }) {
-      totalRevenue += revenue;
-      totalCost += cost;
-      final product = pMap[productId];
-      final cat = product?.categoryName ?? 'Uncategorized';
-      byCategory.putIfAbsent(cat, () => _PnLEntry(cat));
-      byCategory[cat]!.revenue += revenue;
-      byCategory[cat]!.cost += cost;
-
-      final pName = productName.isNotEmpty ? productName : productId;
-      byProduct.putIfAbsent(pName, () => _PnLEntry(pName));
-      byProduct[pName]!.revenue += revenue;
-      byProduct[pName]!.cost += cost;
-
-      final dayKey = dayFmt.format(date);
-      byDay.putIfAbsent(dayKey, () => _PnLEntry(dayKey));
-      byDay[dayKey]!.revenue += revenue;
-      byDay[dayKey]!.cost += cost;
-    }
-
-    if (invoicesInRange.isNotEmpty) {
-      for (final invoice in invoicesInRange) {
-        for (final item in invoice.items) {
-          if (item.quantity <= 0) continue;
-          final marginLine = CostAtSale.lineMargin(
-            unitPrice: item.unitPrice,
-            unitCostAtSale: item.unitCostAtSale,
-            quantity: item.quantity,
-            discountPercent: item.discountPercent,
-          );
-          if (marginLine == null) {
-            excludedLegacy++;
-            continue;
-          }
-          final sell =
-              item.unitPrice *
-              (1 - (item.discountPercent.clamp(0, 100) / 100)) *
-              item.quantity;
-          addSale(
-            productId: item.productId,
-            productName: item.productName,
-            date: invoice.invoiceDate,
-            revenue: sell,
-            cost: item.unitCostAtSale! * item.quantity,
-          );
-        }
-      }
-    } else {
-      for (final t in stockOuts) {
-        if (t.unitCostAtSale == null) {
-          excludedLegacy++;
-          continue;
-        }
-        final product = pMap[t.productId];
-        final sp = product?.sellingPrice ?? 0;
-        addSale(
-          productId: t.productId,
-          productName: t.productName,
-          date: t.date,
-          revenue: sp * t.quantity,
-          cost: t.unitCostAtSale! * t.quantity,
-        );
-      }
-    }
+    final creditNotesInRange = billing.creditNotes.where((cn) {
+      if (cn.isDraft || cn.isCancelled) return false;
+      return !cn.invoiceDate.isBefore(range.start) &&
+          !cn.invoiceDate.isAfter(range.end);
+    }).toList();
+    final allSalesInvoiceNumbers = <String>{
+      for (final inv in billing.salesInvoices)
+        if (inv.invoiceNumber.trim().isNotEmpty)
+          inv.invoiceNumber.trim().toLowerCase(),
+    };
+    final summary = computeProfitLossSummary(
+      invoicesInRange: invoicesInRange,
+      creditNotesInRange: creditNotesInRange,
+      stockOutsInRange: stockOuts,
+      knownSalesInvoiceNumbers: allSalesInvoiceNumbers,
+      productsById: pMap,
+    );
+    final totalRevenue = summary.revenue;
+    final totalCost = summary.cost;
+    final excludedLegacy = summary.excludedLegacyLines;
+    final byCategory = summary.byCategory;
+    final byProduct = summary.byProduct;
+    final byDay = summary.byDay;
+    final hasAnyData = summary.hasActivity;
 
     final grossProfit = totalRevenue - totalCost;
     final margin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0.0;
@@ -234,8 +181,8 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
         actions: [
           IconButton(
             icon: const Icon(Icons.ios_share_rounded, size: 20),
-            tooltip: stockOuts.isEmpty ? 'No data to export' : 'Export',
-            onPressed: stockOuts.isEmpty
+            tooltip: !hasAnyData ? 'No data to export' : 'Export',
+            onPressed: !hasAnyData
                 ? null
                 : () {
                     showInfoSnackBar(context, 'Export coming soon');
@@ -248,19 +195,18 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
         ),
       ),
       body: Container(
-        decoration: BoxDecoration(
-          gradient: AppTheme.scaffoldGrad(context),
-        ),
+        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: Responsive.contentMaxWidth(context),
             ),
-                    child: invoicesInRange.isEmpty && stockOuts.isEmpty
+            child: !hasAnyData
                 ? const EmptyStateWidget(
                     icon: Icons.receipt_long_rounded,
                     title: 'No Sales Data',
-                    subtitle: 'No invoices or stock-out transactions found in this period.',
+                    subtitle:
+                        'No invoices or stock-out transactions found in this period.',
                   )
                 : SingleChildScrollView(
                     padding: EdgeInsets.symmetric(
@@ -522,7 +468,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
     );
   }
 
-  Widget _buildTrendChart(Map<String, _PnLEntry> byDay) {
+  Widget _buildTrendChart(Map<String, PnLEntry> byDay) {
     final sortedKeys = byDay.keys.toList()..sort();
     if (sortedKeys.isEmpty) return const SizedBox.shrink();
 
@@ -533,6 +479,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
 
     final revSpots = <FlSpot>[];
     final costSpots = <FlSpot>[];
+    double minY = 0;
     double maxY = 0;
 
     for (int i = 0; i < sortedKeys.length; i++) {
@@ -541,8 +488,10 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
       costSpots.add(FlSpot(i.toDouble(), e.cost));
       if (e.revenue > maxY) maxY = e.revenue;
       if (e.cost > maxY) maxY = e.cost;
+      if (e.revenue < minY) minY = e.revenue;
+      if (e.cost < minY) minY = e.cost;
     }
-    if (maxY == 0) maxY = 100;
+    if (maxY == 0 && minY == 0) maxY = 100;
 
     return GlassSectionCard(
       title: 'Revenue vs Cost Trend',
@@ -561,7 +510,10 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
-                  horizontalInterval: (maxY / 4).ceilToDouble().clamp(1, 99999),
+                  horizontalInterval: ((maxY - minY) / 4).ceilToDouble().clamp(
+                    1,
+                    99999,
+                  ),
                   getDrawingHorizontalLine: (v) =>
                       FlLine(color: AppTheme.dividerC(context), strokeWidth: 1),
                 ),
@@ -616,8 +568,8 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
                 borderData: FlBorderData(show: false),
                 minX: 0,
                 maxX: (sortedKeys.length - 1).toDouble().clamp(0, 99999),
-                minY: 0,
-                maxY: maxY * 1.15,
+                minY: minY < 0 ? minY * 1.15 : 0,
+                maxY: maxY > 0 ? maxY * 1.15 : 0,
                 lineBarsData: [
                   _line(revSpots, AppTheme.successColor),
                   _line(costSpots, AppTheme.dangerColor),
@@ -659,9 +611,9 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
   }
 
   Widget _buildBreakdownTabs(
-    Map<String, _PnLEntry> byCategory,
-    Map<String, _PnLEntry> byProduct,
-    Map<String, _PnLEntry> byDay,
+    Map<String, PnLEntry> byCategory,
+    Map<String, PnLEntry> byProduct,
+    Map<String, PnLEntry> byDay,
   ) {
     return GlassSectionCard(
       title: 'Breakdown',
@@ -698,7 +650,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
     );
   }
 
-  Widget _buildBreakdownList(Map<String, _PnLEntry> data) {
+  Widget _buildBreakdownList(Map<String, PnLEntry> data) {
     final sorted = data.values.toList()
       ..sort((a, b) => b.revenue.compareTo(a.revenue));
     if (sorted.isEmpty) {
@@ -766,7 +718,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
     );
   }
 
-  Widget _buildPeriodList(Map<String, _PnLEntry> byDay) {
+  Widget _buildPeriodList(Map<String, PnLEntry> byDay) {
     final sortedKeys = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
     if (sortedKeys.isEmpty) {
       return Center(
@@ -926,11 +878,184 @@ class _PnLLine extends StatelessWidget {
   }
 }
 
-class _PnLEntry {
+class PnLEntry {
   final String name;
   double revenue = 0;
   double cost = 0;
-  _PnLEntry(this.name);
+  PnLEntry(this.name);
+}
+
+class ProfitLossSummary {
+  const ProfitLossSummary({
+    required this.revenue,
+    required this.cost,
+    required this.excludedLegacyLines,
+    required this.byCategory,
+    required this.byProduct,
+    required this.byDay,
+    required this.hasActivity,
+  });
+
+  final double revenue;
+  final double cost;
+  final int excludedLegacyLines;
+  final Map<String, PnLEntry> byCategory;
+  final Map<String, PnLEntry> byProduct;
+  final Map<String, PnLEntry> byDay;
+  final bool hasActivity;
+
+  double get grossProfit => revenue - cost;
+}
+
+/// Computes P&L from sales invoices, unlinked outbound stock rows, and refund
+/// credit notes in range. Pro-rates `invoiceDiscount` across each invoice's
+/// lines so gross revenue and margin match what was actually billed.
+ProfitLossSummary computeProfitLossSummary({
+  required Iterable<InvoiceModel> invoicesInRange,
+  required Iterable<InvoiceModel> creditNotesInRange,
+  required Iterable<StockTransactionModel> stockOutsInRange,
+  required Set<String> knownSalesInvoiceNumbers,
+  required Map<String, ProductModel> productsById,
+}) {
+  double totalRevenue = 0;
+  double totalCost = 0;
+  var excludedLegacy = 0;
+  var hasActivity = false;
+  final byCategory = <String, PnLEntry>{};
+  final byProduct = <String, PnLEntry>{};
+  final byDay = <String, PnLEntry>{};
+  final dayFmt = AppDates.isoDay;
+
+  void addSale({
+    required String productId,
+    required String productName,
+    required DateTime date,
+    required double revenue,
+    required double cost,
+  }) {
+    totalRevenue += revenue;
+    totalCost += cost;
+    final product = productsById[productId];
+    final cat = product?.categoryName ?? 'Uncategorized';
+    byCategory.putIfAbsent(cat, () => PnLEntry(cat));
+    byCategory[cat]!.revenue += revenue;
+    byCategory[cat]!.cost += cost;
+
+    final pName = productName.isNotEmpty
+        ? productName
+        : (productId.isNotEmpty ? productId : 'Credit Note');
+    byProduct.putIfAbsent(pName, () => PnLEntry(pName));
+    byProduct[pName]!.revenue += revenue;
+    byProduct[pName]!.cost += cost;
+
+    final dayKey = dayFmt.format(date);
+    byDay.putIfAbsent(dayKey, () => PnLEntry(dayKey));
+    byDay[dayKey]!.revenue += revenue;
+    byDay[dayKey]!.cost += cost;
+  }
+
+  double discountFactorFor(InvoiceModel doc) {
+    if (doc.invoiceDiscount <= 0) return 1.0;
+    final taxableTotal = doc.items
+        .where((i) => i.quantity > 0)
+        .fold<double>(0.0, (s, i) => s + i.lineTaxable);
+    if (taxableTotal <= 0) return 1.0;
+    return ((taxableTotal - doc.invoiceDiscount) / taxableTotal).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
+  for (final invoice in invoicesInRange) {
+    hasActivity = true;
+    final factor = discountFactorFor(invoice);
+    for (final item in invoice.items) {
+      if (item.quantity <= 0) continue;
+      final marginLine = CostAtSale.lineMargin(
+        unitPrice: item.unitPrice,
+        unitCostAtSale: item.unitCostAtSale,
+        quantity: item.quantity,
+        discountPercent: item.discountPercent,
+      );
+      if (marginLine == null) {
+        excludedLegacy++;
+        continue;
+      }
+      addSale(
+        productId: item.productId,
+        productName: item.productName,
+        date: invoice.invoiceDate,
+        revenue: item.lineTaxable * factor,
+        cost: item.unitCostAtSale! * item.quantity,
+      );
+    }
+  }
+
+  for (final t in stockOutsInRange) {
+    final linkedInvoiceNo = invoiceNumberFromStockReason(t.reason);
+    if (linkedInvoiceNo != null &&
+        knownSalesInvoiceNumbers.contains(
+          linkedInvoiceNo.trim().toLowerCase(),
+        )) {
+      continue;
+    }
+    hasActivity = true;
+    if (t.unitCostAtSale == null) {
+      excludedLegacy++;
+      continue;
+    }
+    final product = productsById[t.productId];
+    final sp = product?.sellingPrice ?? 0;
+    addSale(
+      productId: t.productId,
+      productName: t.productName,
+      date: t.date,
+      revenue: sp * t.quantity,
+      cost: t.unitCostAtSale! * t.quantity,
+    );
+  }
+
+  for (final cn in creditNotesInRange) {
+    hasActivity = true;
+    if (cn.items.isEmpty) {
+      final refund = cn.subtotal > 0 ? cn.subtotal : cn.grandTotal;
+      if (refund > 0) {
+        addSale(
+          productId: '',
+          productName: 'Credit Notes',
+          date: cn.invoiceDate,
+          revenue: -refund,
+          cost: 0,
+        );
+      }
+      continue;
+    }
+    final factor = discountFactorFor(cn);
+    for (final item in cn.items) {
+      if (item.quantity <= 0) continue;
+      if (item.unitCostAtSale == null) {
+        excludedLegacy++;
+        continue;
+      }
+      addSale(
+        productId: item.productId,
+        productName: item.productName,
+        date: cn.invoiceDate,
+        revenue: -(item.lineTaxable * factor),
+        cost: -(item.unitCostAtSale! * item.quantity),
+      );
+    }
+  }
+
+  return ProfitLossSummary(
+    revenue: totalRevenue,
+    cost: totalCost,
+    excludedLegacyLines: excludedLegacy,
+    byCategory: byCategory,
+    byProduct: byProduct,
+    byDay: byDay,
+    hasActivity: hasActivity,
+  );
 }
 
 class _RangeChip extends StatelessWidget {

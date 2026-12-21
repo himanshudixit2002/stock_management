@@ -16,9 +16,11 @@ change anywhere rotates the key and stale answers become unreachable.
 """
 
 import asyncio
-import voice
+import hashlib
 import json
+import os
 import re
+import voice
 from typing import Any, Dict, List, Optional, Set
 
 import uvicorn
@@ -80,11 +82,17 @@ def _usage_delta(before: Dict[str, int]) -> Dict[str, int]:
 _ALLOWED_ORIGINS = [
     "https://stockmanagement-27af8.web.app",
     "https://stockmanagement-27af8.firebaseapp.com",
+    "https://gpbstockinventory.web.app",
+    "https://gpbstockinventory.firebaseapp.com",
     "https://smartshelfkart.com",
     "https://www.smartshelfkart.com",
     "http://localhost:8080",
     "http://127.0.0.1:8080",
 ]
+for _extra in os.environ.get("ALLOWED_ORIGINS", "").split(","):
+    _origin = _extra.strip().rstrip("/")
+    if _origin and _origin != "*" and _origin not in _ALLOWED_ORIGINS:
+        _ALLOWED_ORIGINS.append(_origin)
 
 app.add_middleware(
     CORSMiddleware,
@@ -137,15 +145,64 @@ class QueryResponse(BaseModel):
 
 
 def _sid(request: QueryRequest, principal: "auth.Principal") -> str:
-    """Which conversation a pending action belongs to.
+    """Which conversation a session/pending action belongs to.
 
-    Falls back to the caller's uid, never to the workspace. A pending action is
-    keyed by (company, session): defaulting the session to the company id meant
-    two people in the same workspace who sent no session id shared one slot, so
-    one could confirm a change the other had previewed — and it would run under
-    the confirmer's permissions.
+    Always scoped to the verified ``principal.uid`` so sending someone else's
+    ``session_id`` (including ``uid:<other>``) can never address their slot.
     """
-    return (request.session_id or "").strip() or f"uid:{principal.uid}"
+    uid = (principal.uid or "anonymous").strip() or "anonymous"
+    raw = (request.session_id or "").strip() or "default"
+    uid_h = hashlib.sha256(uid.encode("utf-8")).hexdigest()[:24]
+    sid_h = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+    return f"u:{uid_h}:{sid_h}"
+
+
+def _cache_scope(permissions: Optional[Set[str]]) -> str:
+    if permissions is None:
+        return "none"
+    if "*" in permissions:
+        return "*"
+    return hashlib.sha256(",".join(sorted(permissions)).encode("utf-8")).hexdigest()[:16]
+
+
+def _strip_nudge(text: str, nudge: Optional[str]) -> str:
+    if not nudge or not text:
+        return text
+    if text.endswith(nudge):
+        return text[: -len(nudge)].rstrip()
+    return text.replace(f"\n\n{nudge}", "").replace(nudge, "").rstrip()
+
+
+def _apply_session_nudge(
+    cached: Dict[str, Any], facts: Any, question: str, memory: Any
+) -> Dict[str, Any]:
+    import language
+    from suggestions import pick_nudge
+
+    payload = dict(cached)
+    answer = payload.get("answer") or payload.get("generation") or ""
+    kind = payload.get("response_kind", "prose")
+    lang = language.detect(question)
+    nudge_kind, note = pick_nudge(
+        facts, question, lang=lang, kind=kind, memory=memory, state=payload
+    )
+    if note and note not in answer:
+        already = any(
+            marker in answer.lower()
+            for marker in (
+                "below their threshold", "running low", "out of stock",
+                "at zero", "heads-up", "dhyan do", "expire within", "margin i can't",
+            )
+        )
+        if not already:
+            answer = answer.rstrip() + "\n\n" + note
+            payload["answer"] = answer
+            payload["nudge"] = note
+            payload["nudge_kind"] = nudge_kind
+            return payload
+    payload["nudge"] = None
+    payload["nudge_kind"] = None
+    return payload
 
 
 def _inputs(
@@ -216,13 +273,14 @@ def _remember_cached(
     principal: "auth.Principal",
     facts: Any,
     cached: Dict[str, Any],
+    memory: Any = None,
 ) -> None:
     """Keep session memory in step even when the answer came from cache."""
     try:
         sid = _sid(request, principal)
-        memory = session_memory.get(principal.company_id, sid)
+        mem = memory if memory is not None else session_memory.get(principal.company_id, sid)
         observe_turn(
-            memory,
+            mem,
             {
                 "intent": cached.get("intent"),
                 "response_kind": cached.get("response_kind"),
@@ -230,11 +288,12 @@ def _remember_cached(
                 "generation": cached.get("answer") or cached.get("generation"),
                 "pending_action": cached.get("pending_action"),
                 "executed_actions": cached.get("executed_actions") or [],
+                "nudge_kind": cached.get("nudge_kind"),
             },
             request.question,
             facts,
         )
-        session_memory.put(memory)
+        session_memory.put(mem)
     except Exception as exc:
         print(f"[memory] could not record cached turn: {exc}")
 
@@ -274,20 +333,24 @@ async def chat_endpoint(
     with telemetry.turn_span(
         "chat", company_id=company_id, question=request.question
     ) as span:
+        perms = principal.granted()
+        scope = _cache_scope(perms)
         facts = await asyncio.to_thread(fact_store.get, company_id)
         cached = (
             None
             if _bypass_cache(request.question)
             else answer_cache.get(
-                request.question, company_id, facts.fingerprint, business_type
+                request.question, company_id, facts.fingerprint, business_type, scope=scope
             )
         )
         if cached:
             span.set("agent.cache_hit", True)
             span.set("agent.answered_by", "cache")
             telemetry.metrics.increment("agent.cache_hits")
+            mem = session_memory.get(company_id, _sid(request, principal))
             cached = _ensure_suggestions(dict(cached), facts, request.question)
-            _remember_cached(request, principal, facts, cached)
+            cached = _apply_session_nudge(cached, facts, request.question, mem)
+            _remember_cached(request, principal, facts, cached, memory=mem)
             return QueryResponse(
                 answer=cached.get("answer") or cached.get("generation") or "",
                 intent=cached.get("intent", "KNOWLEDGE"),
@@ -304,7 +367,7 @@ async def chat_endpoint(
         span.set("agent.cache_hit", False)
         telemetry.metrics.increment("agent.cache_misses")
 
-        inputs = _inputs(request, principal, principal.granted())
+        inputs = _inputs(request, principal, perms)
         inputs["facts"] = facts
         usage_before = _usage_now()
         state = await rag_pipeline.ainvoke(inputs)
@@ -322,16 +385,16 @@ async def chat_endpoint(
                 company_id,
                 facts.fingerprint,
                 {
-                    "answer": answer,
+                    "answer": _strip_nudge(answer, state.get("nudge")),
                     "intent": intent,
                     "analytics_data": state.get("analytics_data"),
                     "clarification_options": state.get("clarification_options"),
                     "response_kind": state.get("response_kind", "prose"),
                     "items": state.get("items"),
                     "suggestions": state.get("suggestions"),
-                    "nudge": state.get("nudge"),
                 },
                 business_type,
+                scope=scope,
             )
 
         return QueryResponse(
@@ -374,18 +437,22 @@ async def stream_chat_endpoint(
     business_type = request.business_type or "retail_store"
 
     async def events():
+        perms = principal.granted()
+        scope = _cache_scope(perms)
         facts = await asyncio.to_thread(fact_store.get, company_id)
 
         cached = (
             None
             if _bypass_cache(request.question)
             else answer_cache.get(
-                request.question, company_id, facts.fingerprint, business_type
+                request.question, company_id, facts.fingerprint, business_type, scope=scope
             )
         )
         if cached:
+            mem = session_memory.get(company_id, _sid(request, principal))
             cached = _ensure_suggestions(dict(cached), facts, request.question)
-            _remember_cached(request, principal, facts, cached)
+            cached = _apply_session_nudge(cached, facts, request.question, mem)
+            _remember_cached(request, principal, facts, cached, memory=mem)
             answer = cached.get("answer") or cached.get("generation") or ""
             yield _sse({"type": "status", "message": "Answering from cache"})
             yield _sse({"type": "delta", "content": _display_text(answer)})
@@ -407,7 +474,7 @@ async def stream_chat_endpoint(
 
         yield _sse({"type": "status", "message": "Reading live inventory..."})
 
-        inputs = _inputs(request, principal, principal.granted())
+        inputs = _inputs(request, principal, perms)
         inputs["facts"] = facts
 
         state: Dict[str, Any] = {}
@@ -460,6 +527,9 @@ async def stream_chat_endpoint(
             )
             return
 
+        if not state.get("suggestions"):
+            state = _ensure_suggestions(state, facts, request.question)
+
         answer = state.get("generation") or "I couldn't produce an answer for that."
         intent = state.get("intent", "KNOWLEDGE")
         executed = state.get("executed_actions") or []
@@ -480,21 +550,17 @@ async def stream_chat_endpoint(
                 company_id,
                 facts.fingerprint,
                 {
-                    "answer": answer,
+                    "answer": _strip_nudge(answer, state.get("nudge")),
                     "intent": intent,
                     "analytics_data": state.get("analytics_data"),
                     "clarification_options": state.get("clarification_options"),
                     "response_kind": state.get("response_kind", "prose"),
                     "items": state.get("items"),
                     "suggestions": state.get("suggestions"),
-                    "nudge": state.get("nudge"),
                 },
                 business_type,
+                scope=scope,
             )
-
-        if not state.get("suggestions"):
-            state = _ensure_suggestions(state, facts, request.question)
-            answer = state.get("generation") or answer
 
         yield _sse(
             {
@@ -993,6 +1059,7 @@ class BillCommitRequest(BaseModel):
     bill_number: Optional[str] = ""
     bill_date: Optional[str] = ""
     lines: List[BillCommitLine]
+    idempotency_key: Optional[str] = None
 
 
 class BillCommitResultLine(BaseModel):
@@ -1024,23 +1091,82 @@ def _ocr_http(exc: bill_ocr.BillOcrError) -> HTTPException:
     )
 
 
+_MAX_BILL_JSON_BYTES = bill_ocr.MAX_BASE64_CHARS + 65536
+_MAX_BILL_MULTIPART_BYTES = bill_ocr.MAX_UPLOAD_BYTES + 256 * 1024
+_UPLOAD_CHUNK_BYTES = 64 * 1024
+
+
+def _check_content_length(request: Request, max_bytes: int) -> None:
+    raw = request.headers.get("content-length")
+    if not raw:
+        return
+    try:
+        length = int(raw)
+    except ValueError:
+        return
+    if length > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "error": "file_too_large",
+                "message": f"Bill files must be under {bill_ocr.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+            },
+        )
+
+
+async def _read_body_bounded(request: Request, max_bytes: int) -> bytes:
+    _check_content_length(request, max_bytes)
+    buf = bytearray()
+    async for chunk in request.stream():
+        if len(buf) + len(chunk) > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail={
+                    "error": "file_too_large",
+                    "message": f"Bill files must be under {bill_ocr.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+                },
+            )
+        buf.extend(chunk)
+    return bytes(buf)
+
+
 async def _read_bill_upload(request: Request) -> tuple:
     content_type = (request.headers.get("content-type") or "").lower()
     if "multipart/form-data" in content_type:
+        _check_content_length(request, _MAX_BILL_MULTIPART_BYTES)
         form = await request.form()
-        upload = form.get("file") or form.get("bill")
-        if upload is None:
-            raise HTTPException(
-                status_code=400,
-                detail={"error": "empty_file", "message": "Attach a photo or PDF of the bill."},
-            )
-        data = await upload.read()
-        mime = getattr(upload, "content_type", None) or str(form.get("mime_type") or "")
-        filename = getattr(upload, "filename", None) or str(form.get("filename") or "")
-        return data, mime, filename
+        try:
+            upload = form.get("file") or form.get("bill")
+            if upload is None or isinstance(upload, str) or not hasattr(upload, "read"):
+                raise HTTPException(
+                    status_code=400,
+                    detail={"error": "empty_file", "message": "Attach a photo or PDF of the bill."},
+                )
+            buf = bytearray()
+            while True:
+                chunk = await upload.read(_UPLOAD_CHUNK_BYTES)
+                if not chunk:
+                    break
+                if len(buf) + len(chunk) > bill_ocr.MAX_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail={
+                            "error": "file_too_large",
+                            "message": f"Bill files must be under {bill_ocr.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+                        },
+                    )
+                buf.extend(chunk)
+            mime = getattr(upload, "content_type", None) or str(form.get("mime_type") or "")
+            filename = getattr(upload, "filename", None) or str(form.get("filename") or "")
+            return bytes(buf), mime, filename
+        finally:
+            await form.close()
 
     try:
-        body = await request.json()
+        raw_body = await _read_body_bounded(request, _MAX_BILL_JSON_BYTES)
+        body = json.loads(raw_body)
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(
             status_code=400,
@@ -1052,20 +1178,26 @@ async def _read_bill_upload(request: Request) -> tuple:
             detail={"error": "invalid_body", "message": "Send a photo or PDF as base64 or multipart."},
         )
     raw = body.get("file_base64") or body.get("image_base64") or body.get("data")
-    data = bill_ocr.decode_base64_payload(str(raw or ""))
+    if not isinstance(raw, str):
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "empty_file", "message": "The uploaded bill file is empty."},
+        )
+    data = bill_ocr.decode_base64_payload(raw)
     return data, str(body.get("mime_type") or ""), str(body.get("filename") or "")
 
 
 @app.post("/api/bills/scan", response_model=BillScanResponse)
 async def scan_supplier_bill(
     request: Request,
-    principal: auth.Principal = Depends(auth.verified_principal_rate_limited),
+    company_id: str = Depends(auth.require_permission("canStockIn")),
 ):
     """Read a supplier bill and match lines. Never writes stock."""
+    auth.rate_limit(company_id)
     try:
         data, mime, filename = await _read_bill_upload(request)
         result = await asyncio.to_thread(
-            bills.scan_bill, principal.company_id, data, mime, filename
+            bills.scan_bill, company_id, data, mime, filename
         )
     except bill_ocr.BillOcrError as exc:
         raise _ocr_http(exc)
@@ -1075,31 +1207,36 @@ async def scan_supplier_bill(
 @app.post("/api/bills/commit", response_model=BillCommitResponse)
 async def commit_supplier_bill(
     request: BillCommitRequest,
-    principal: auth.Principal = Depends(auth.verified_principal_rate_limited),
+    http_request: Request,
     company_id: str = Depends(auth.require_permission("canStockIn")),
 ):
     """Write confirmed bill lines to the ledger. Scan never calls this."""
-    if principal.company_id != company_id:
-        raise HTTPException(
-            status_code=403,
-            detail={"error": "not_a_member", "message": "You do not have access to this workspace."},
-        )
+    auth.rate_limit(company_id)
+    principal = getattr(http_request.state, "principal", None)
+    can_add_products = bool(principal.has("canAddProducts")) if principal is not None else False
+    can_edit_products = bool(principal.has("canEditProducts")) if principal is not None else False
     payload = request.model_dump()
     outcome = await asyncio.to_thread(
         bills.commit_bill,
         company_id,
         payload,
-        can_add_products=principal.has("canAddProducts"),
+        can_add_products=can_add_products,
+        can_edit_products=can_edit_products,
     )
     if not outcome.get("success"):
-        status = 403 if outcome.get("error") == "permission_denied" else 400
-        raise HTTPException(
-            status_code=status,
-            detail={
-                "error": outcome.get("error") or "commit_failed",
-                "message": outcome.get("message") or "Could not add this bill to stock.",
-            },
+        status = int(
+            outcome.get("status_code")
+            or (403 if outcome.get("error") == "permission_denied" else 400)
         )
+        detail: Dict[str, Any] = {
+            "error": outcome.get("error") or "commit_failed",
+            "message": outcome.get("message") or "Could not add this bill to stock.",
+        }
+        if "results" in outcome:
+            detail["results"] = outcome.get("results") or []
+        if "added" in outcome:
+            detail["added"] = outcome.get("added") or 0
+        raise HTTPException(status_code=status, detail=detail)
     answer_cache.clear(company_id)
     return BillCommitResponse(**outcome)
 
@@ -1179,6 +1316,7 @@ def approve_pending_po_endpoint(
     # queued in another workspace is indistinguishable from a missing id.
     company_id: str = Depends(auth.require_permission("canApprovePurchaseOrders")),
 ):
+    auth.rate_limit(company_id)
     result = swarm_instance.approve_pending_po(request.po_id, company_id=company_id)
     # A PO owned by another tenant is reported as missing. Returning 404 (and
     # the same body as a genuinely unknown id) keeps the other workspace's
@@ -1234,9 +1372,8 @@ def clear_cache(company_id: str = Depends(auth.verified_company_id)):
 
 
 @app.get("/api/cache/stats")
-def get_cache_stats(_: auth.Principal = Depends(auth.require_admin_or_super_admin)):
-    # Process-wide counters across every tenant. Regular members, including
-    # viewers, must not read them; workspace admins and platform super-admins may.
+def get_cache_stats(_: auth.Principal = Depends(auth.require_super_admin)):
+    # Process-wide counters across every tenant: platform super-admins or METRICS_TOKEN only.
     return {
         "status": "success",
         "answer_cache": answer_cache.stats(),
@@ -1275,9 +1412,9 @@ async def metrics_endpoint(_: None = Depends(auth.verified_metrics_scrape)):
 
 @app.get("/api/observability/summary")
 async def observability_summary(
-    _: auth.Principal = Depends(auth.require_admin_or_super_admin),
+    _: auth.Principal = Depends(auth.require_super_admin),
 ):
-    """The same process-wide counters as JSON, for admins and super-admins."""
+    """The same process-wide counters as JSON, for platform super-admins only."""
     snapshot = telemetry.metrics.snapshot()
     counters = snapshot["counters"]
     turns = counters.get("agent.turns", 0)

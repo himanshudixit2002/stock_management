@@ -9,6 +9,7 @@ agree with too.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 # The same four products the backend tests seed, so a failure here and a failure
@@ -93,12 +94,205 @@ PACKED: List[Dict[str, Any]] = [
 # there is no catalog yet — not a confident report over zero rows.
 EMPTY: List[Dict[str, Any]] = []
 
+# Thin-margin and missing-cost SKUs on top of the default four, so a
+# low-margin answer has something real to rank and something it must refuse
+# to invent a margin for.
+MARGINS: List[Dict[str, Any]] = DEFAULT + [
+    {
+        "id": "p_syrup",
+        "barcode": "89010005",
+        "name": "Thin Margin Syrup",
+        "stock": 40,
+        "min_threshold": 10,
+        "category": "Pharmacy",
+        "cost_price": 9.20,
+        "selling_price": 10.00,
+    },
+    {
+        "id": "p_mystery",
+        "barcode": "89010006",
+        "name": "Mystery Widget",
+        "stock": 4,
+        "min_threshold": 2,
+        "category": "General",
+        "cost_price": 0,
+        "selling_price": 9.00,
+    },
+]
+
 CATALOGS: Dict[str, List[Dict[str, Any]]] = {
     "default": DEFAULT,
     "single_out_of_stock": SINGLE_OUT_OF_STOCK,
     "empty": EMPTY,
     "packed": PACKED,
+    "receivables": DEFAULT,
+    "receivables_clear": DEFAULT,
+    "pharmacy": DEFAULT,
+    "movers": DEFAULT,
+    "margins": MARGINS,
 }
+
+
+def _iso(days: int) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).date().isoformat()
+
+
+def fixtures(name: str) -> Dict[str, List[Dict[str, Any]]]:
+    """Batches, invoices, customers and transactions for a named catalog.
+
+    Dates are relative to today so expiry and overdue windows stay honest
+    without pinning the suite to a frozen clock.
+    """
+    empty = {
+        "batches": [],
+        "invoices": [],
+        "customers": [],
+        "transactions": [],
+    }
+    if name == "receivables":
+        return {
+            "batches": [],
+            "customers": [
+                {"id": "c_sharma", "name": "Sharma Traders"},
+                {"id": "c_patel", "name": "Patel Stores"},
+                {"id": "c_mehta", "name": "Mehta Paid Co"},
+            ],
+            "invoices": [
+                {
+                    "id": "inv_1042",
+                    "invoiceNumber": "INV-1042",
+                    "invoiceType": "sales",
+                    "status": "overdue",
+                    "customerId": "c_sharma",
+                    "customerName": "Sharma Traders",
+                    "grandTotal": 15000.00,
+                    "amountPaid": 2500.00,
+                    "creditedAmount": 0,
+                    "dueDate": _iso(-18),
+                },
+                {
+                    "id": "inv_1043",
+                    "invoiceNumber": "INV-1043",
+                    "invoiceType": "sales",
+                    "status": "sent",
+                    "customerId": "c_patel",
+                    "customerName": "Patel Stores",
+                    "grandTotal": 4200.50,
+                    "amountPaid": 0,
+                    "creditedAmount": 0,
+                    "dueDate": _iso(-5),
+                },
+                {
+                    "id": "inv_1044",
+                    "invoiceNumber": "INV-1044",
+                    "invoiceType": "sales",
+                    "status": "paid",
+                    "customerId": "c_mehta",
+                    "customerName": "Mehta Paid Co",
+                    "grandTotal": 8000.00,
+                    "amountPaid": 8000.00,
+                    "creditedAmount": 0,
+                    "dueDate": _iso(-10),
+                },
+                {
+                    "id": "inv_1045",
+                    "invoiceNumber": "INV-1045",
+                    "invoiceType": "sales",
+                    "status": "draft",
+                    "customerId": "c_sharma",
+                    "customerName": "Sharma Traders",
+                    "grandTotal": 9999.00,
+                    "amountPaid": 0,
+                    "dueDate": _iso(-40),
+                },
+            ],
+            "transactions": [],
+        }
+    if name == "receivables_clear":
+        return {
+            "batches": [],
+            "customers": [{"id": "c_mehta", "name": "Mehta Paid Co"}],
+            "invoices": [
+                {
+                    "id": "inv_2001",
+                    "invoiceNumber": "INV-2001",
+                    "invoiceType": "sales",
+                    "status": "paid",
+                    "customerId": "c_mehta",
+                    "customerName": "Mehta Paid Co",
+                    "grandTotal": 1200.00,
+                    "amountPaid": 1200.00,
+                    "dueDate": _iso(-3),
+                }
+            ],
+            "transactions": [],
+        }
+    if name == "pharmacy":
+        return {
+            "batches": [
+                {
+                    "id": "b_apl",
+                    "productId": "p_apples",
+                    "productName": "Fresh Apples (kg)",
+                    "batchNumber": "APL-1",
+                    "expiryDate": _iso(10),
+                    "quantity": 6,
+                    "status": "active",
+                },
+                {
+                    "id": "b_mlk",
+                    "productId": "p_milk",
+                    "productName": "Organic Whole Milk 1L",
+                    "batchNumber": "MLK-9",
+                    "expiryDate": _iso(90),
+                    "quantity": 8,
+                    "status": "active",
+                },
+                {
+                    "id": "b_wtr",
+                    "productId": "p_water",
+                    "productName": "Sparkling Water Pack of 12",
+                    "batchNumber": "WTR-2",
+                    "expiryDate": _iso(20),
+                    "quantity": 12,
+                    "status": "active",
+                },
+            ],
+            "invoices": [],
+            "customers": [],
+            "transactions": [],
+        }
+    if name == "movers":
+        recent = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+        older = (datetime.now(timezone.utc) - timedelta(days=40)).isoformat()
+        return {
+            "batches": [],
+            "invoices": [],
+            "customers": [],
+            "transactions": [
+                {
+                    "productId": "p_apples",
+                    "type": "stock_out",
+                    "quantity": 2,
+                    "date": recent,
+                },
+                {
+                    "productId": "p_milk",
+                    "type": "stock_out",
+                    "quantity": 1,
+                    "date": recent,
+                },
+                {
+                    "productId": "p_water",
+                    "type": "stock_out",
+                    "quantity": 4,
+                    "date": older,
+                },
+            ],
+        }
+    if name == "margins":
+        return empty
+    return empty
 
 #   apples 15 × 2.50 =     37.50      laptops 100 × 999.00 = 99900.00
 #   water 200 × 8.99 =   1798.00      milk      8 ×   2.99 =    23.92
@@ -140,6 +334,27 @@ GROUND_TRUTH: Dict[str, Dict[str, Any]] = {
         "cost_value": 0.0,
         "low_stock_names": [],
         "barcodes": [],
+    },
+    "receivables": {
+        "overdue_total": 16700.50,  # 12500.00 + 4200.50
+        "overdue_parties": ["Sharma Traders", "Patel Stores"],
+        "paid_party": "Mehta Paid Co",
+    },
+    "pharmacy": {
+        "soon_30": ["Fresh Apples (kg)", "Sparkling Water Pack of 12"],
+        "later_batch": "MLK-9",
+        "soon_batch": "APL-1",
+    },
+    "movers": {
+        "dead_60": ["Pro Laptops 15-inch"],
+        "sold_recently": ["Fresh Apples (kg)", "Organic Whole Milk 1L"],
+        "sold_40d": ["Sparkling Water Pack of 12"],
+    },
+    "margins": {
+        "low_margin_name": "Thin Margin Syrup",
+        "missing_cost_name": "Mystery Widget",
+        "thin_margin_pct": 8.0,  # (10.00 - 9.20) / 10.00
+        "thin_unit_margin": 0.80,
     },
 }
 

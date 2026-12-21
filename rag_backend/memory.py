@@ -32,19 +32,37 @@ MAX_ENTRIES = 4000
 MAX_FOCUS = 8
 MAX_NUDGES = 6
 
-# English and Hinglish pronouns a shopkeeper actually uses in a follow-up.
-# Whole-word only, so "that" in "cancel that" is still a cancel, not a lookup.
-_PRONOUN_RE = re.compile(
-    r"\b(that|it|uska|uski|uske|iska|iski|iske|wahi|wohi)\b",
+# Hinglish pronouns always refer back to the focused item.
+_HINGLISH_PRONOUN_RE = re.compile(
+    r"\b(uska|uski|uske|iska|iski|iske|wahi|wohi)\b",
     re.IGNORECASE,
 )
 
-# Turns that already name a product should not be rewritten just because they
-# also contain "it" ("is it in stock").
-_NAMED_LOOKUP_HINT = re.compile(
-    r"\b(of|for|about)\s+[A-Za-z]",
+# English "it"/"that" only when occupying an anaphoric slot — avoids rewriting
+# relative clauses ("items that are low stock", "Milk that just arrived") or
+# dummy subjects ("is it possible to export?").
+_ENGLISH_ANAPHORA_RE = re.compile(
+    r"(?:\b(?:of|for|about|on|to|from)\s+(?P<prep>it|that)\b)"
+    r"|(?:\b(?:add|deduct|remove|reduce|increase|restock|order|reorder|transfer|"
+    r"move|audit|buy|sell|check|show|get|make|change|set|update|edit)\s+"
+    r"(?:\d+\s+(?:more\s+|units?\s+|pcs\s+|boxes?\s+)?)?(?P<verb>it|that)\b)"
+    r"|(?:\b(?:is|was|does|has|will)\s+(?P<subj>it|that)\s+"
+    r"(?:in stock|worth|priced|left|available|low|expiring|expired|selling)\b)",
     re.IGNORECASE,
 )
+
+
+def _find_anaphoric_span(question: str) -> Optional[tuple]:
+    text = question or ""
+    hi = _HINGLISH_PRONOUN_RE.search(text)
+    if hi:
+        return hi.span()
+    en = _ENGLISH_ANAPHORA_RE.search(text)
+    if en:
+        for group_name in ("prep", "verb", "subj"):
+            if en.group(group_name):
+                return en.span(group_name)
+    return None
 
 
 def _norm(text: str) -> str:
@@ -52,7 +70,7 @@ def _norm(text: str) -> str:
 
 
 def has_pronoun(question: str) -> bool:
-    return bool(_PRONOUN_RE.search(question or ""))
+    return _find_anaphoric_span(question) is not None
 
 
 def _firestore():
@@ -138,7 +156,11 @@ class SessionMemoryStore:
 
     @staticmethod
     def _doc(client, company_id: str, session_id: str):
-        safe = (session_id or "default").replace("/", "_")[:200]
+        raw = (session_id or "default").strip() or "default"
+        safe = raw.replace("/", "_")[:200]
+        if ".." in raw or safe.startswith("__") or len(raw) > 200:
+            import hashlib
+            safe = "s_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
         return (
             client.collection("companies")
             .document(company_id)
@@ -321,14 +343,15 @@ def resolve_pronoun(question: str, memory: SessionState, facts: Any) -> Dict[str
 
 
 def rewrite_with_product(question: str, product: Any) -> str:
-    """Replace the pronoun with the product name so existing parsers work."""
+    """Replace the anaphoric pronoun with the product name so existing parsers work."""
     name = getattr(product, "name", "") or ""
     if not name:
         return question
-    rewritten = _PRONOUN_RE.sub(name, question, count=1)
-    if rewritten == question:
-        return f"{question} {name}"
-    return rewritten
+    span = _find_anaphoric_span(question)
+    if span is None:
+        return question
+    start, end = span
+    return question[:start] + name + question[end:]
 
 
 def clarification_text(options: List[Dict[str, Any]], hinglish: bool = False) -> str:

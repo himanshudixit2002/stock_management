@@ -24,7 +24,7 @@ class RagResponse {
   /// Useful for spotting when the model is being called for something the
   /// backend could have answered for free.
   final String? answeredBy;
-  
+
   final Map<String, dynamic>? pendingAction;
   final String? responseKind;
 
@@ -88,16 +88,18 @@ class RagApiService {
   /// cosmetic session tag, and it must never be the reason a question fails.
   static String? _cachedSessionId;
 
+  /// Clears the cached chat session id so the next account or workspace cannot
+  /// inherit a pending action handle from the previous one.
+  static void clearSession() {
+    _cachedSessionId = null;
+  }
+
   static String get _sessionId {
     var id = _cachedSessionId;
     if (id != null) return id;
-    try {
-      id = 'sess_${DateTime.now().millisecondsSinceEpoch}'
-          '_${Random().nextInt(0x3FFFFFFF)}';
-    } catch (e) {
-      debugPrint('Ask AI: session id generation failed ($e); using a timestamp');
-      id = 'sess_${DateTime.now().microsecondsSinceEpoch}';
-    }
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    id = 'sess_${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
     _cachedSessionId = id;
     return id;
   }
@@ -145,8 +147,7 @@ class RagApiService {
   ///
   /// A 401 or a 404 will say the same thing 800 ms later, so retrying it only
   /// makes the user wait twice as long to read the same message.
-  static bool isRetryableStatus(int status) =>
-      status == 429 || status >= 500;
+  static bool isRetryableStatus(int status) => status == 429 || status >= 500;
 
   static Map<String, dynamic> _body(
     String question,
@@ -163,10 +164,14 @@ class RagApiService {
     };
   }
 
-  static final RegExp _actionTag =
-      RegExp(r'\[ACTION:\s*({.*?})\s*\]', dotAll: true);
-  static final RegExp _statsTag =
-      RegExp(r'\[STATS:\s*({.*?})\s*\]', dotAll: true);
+  static final RegExp _actionTag = RegExp(
+    r'\[ACTION:\s*({.*?})\s*\]',
+    dotAll: true,
+  );
+  static final RegExp _statsTag = RegExp(
+    r'\[STATS:\s*({.*?})\s*\]',
+    dotAll: true,
+  );
 
   /// Pulls the machine-readable trailers out of an answer and returns the
   /// prose the user should actually see.
@@ -179,7 +184,8 @@ class RagApiService {
     final actionMatch = _actionTag.firstMatch(answer);
     if (actionMatch != null) {
       try {
-        actionPayload = jsonDecode(actionMatch.group(1)!) as Map<String, dynamic>;
+        actionPayload =
+            jsonDecode(actionMatch.group(1)!) as Map<String, dynamic>;
         answer = answer.replaceFirst(actionMatch.group(0)!, '').trim();
       } catch (e) {
         debugPrint('Ask AI: could not parse action payload: $e');
@@ -213,7 +219,8 @@ class RagApiService {
               'type': poTools.contains(tool) ? 'create_po' : 'update_stock',
               'barcode': result['barcode'] ?? '',
               'product_name': result['product_name'] ?? '',
-              'qty_change': result['qty_change'] ??
+              'qty_change':
+                  result['qty_change'] ??
                   result['reorder_qty'] ??
                   result['discrepancy'] ??
                   0,
@@ -272,7 +279,9 @@ class RagApiService {
         final response = await http.post(
           url,
           headers: await AiBackend.headers(),
-          body: jsonEncode(_body(question, context, history, actionId: actionId)),
+          body: jsonEncode(
+            _body(question, context, history, actionId: actionId),
+          ),
         );
         if (response.statusCode == 200) {
           return _parse(jsonDecode(response.body) as Map<String, dynamic>);
@@ -389,9 +398,10 @@ class RagApiService {
         );
       }
 
-      await for (final line in response.stream
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())) {
+      await for (final line
+          in response.stream
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())) {
         if (!line.startsWith('data: ')) continue;
         final payload = line.substring(6).trim();
         if (payload.isEmpty) continue;
@@ -424,7 +434,8 @@ class RagApiService {
 
   /// Pushes the user's live catalog into the assistant's fact layer.
   static Future<bool> syncCatalogToRag(
-      List<Map<String, dynamic>> products) async {
+    List<Map<String, dynamic>> products,
+  ) async {
     if (products.isEmpty) return false;
     try {
       final response = await http.post(

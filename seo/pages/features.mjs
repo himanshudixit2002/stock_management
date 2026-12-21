@@ -57,7 +57,7 @@ const indexPage = {
   file: 'features.html',
   title: 'Features — Every Screen in SmartShelfKart Inventory Software',
   description:
-    'The complete SmartShelfKart feature list: stock movements, barcode scanning, purchase and sales orders, billing, batch and expiry tracking, reports, roles and Excel import.',
+    'The complete SmartShelfKart feature list: GST billing, GSTR and Tally export, credit control, stock movements, barcode scanning, orders, reports and Excel import.',
   trail: [
     { href: '/', label: 'Home' },
     { href: '/features', label: 'Features' },
@@ -77,8 +77,8 @@ ${section({
     { icon: 'barcode', title: 'Barcode inventory management', body: 'Camera scanning on mobile, keyboard-wedge scanners on the web, SKU and barcode on every product.', href: '/features/barcode-inventory-management', more: 'How it works' },
     { icon: 'alert', title: 'Low-stock alerts & reorder points', body: 'A threshold per product, a live low-stock list, and reorder quantities derived from real movement.', href: '/features/low-stock-alerts-and-reorder-points', more: 'How it works' },
     { icon: 'orders', title: 'Purchase & sales orders', body: 'Both sides of the order book, with part-receipts, allocation, despatch and returns.', href: '/features/purchase-orders-and-sales-orders', more: 'How it works' },
-    { icon: 'invoice', title: 'Billing & GST invoicing', body: 'GST invoices from the same catalogue as your stock, with CGST/SGST or IGST, WhatsApp share, payments and credit notes.', href: '/features/gst-billing-and-invoicing', more: 'How it works' },
-    { icon: 'chart', title: 'Reports & analytics', body: 'P&amp;L, ABC analysis, valuation, ageing and the stock ledger — all derived from transactions.', href: '/features/inventory-reports-and-analytics', more: 'How it works' },
+    { icon: 'invoice', title: 'Billing & GST invoicing', body: 'GST invoices from the same catalogue as your stock, with CGST/SGST or IGST, GSTR and Tally export, payments and credit notes.', href: '/features/gst-billing-and-invoicing', more: 'How it works' },
+    { icon: 'chart', title: 'Reports & analytics', body: 'P&amp;L, ABC analysis, valuation, party ageing, dead stock and the stock ledger — all derived from transactions.', href: '/features/inventory-reports-and-analytics', more: 'How it works' },
     { icon: 'spark', title: 'Nova AI assistant', body: 'Ask your inventory a question in English or Hinglish and get an answer that matches the reports.', href: '/features/ai-inventory-assistant', more: 'How it works' },
   ]),
 })}
@@ -157,7 +157,7 @@ ${table(
     { q: 'Which barcode formats are supported?', a: 'The camera scanner reads the common one-dimensional retail formats such as EAN-13, EAN-8, UPC-A and Code 128, as well as QR codes. A keyboard-wedge scanner is format-agnostic: whatever it decodes, it types.' },
     { q: 'Can two products share a barcode?', a: 'They can, and sometimes they legitimately do — a repack, or two sizes sharing a case code. When a scan is ambiguous the app shows the matches and asks which one you mean rather than guessing.' },
     { q: 'Can I scan without an internet connection?', a: 'Scanning and lookup work against the locally cached catalogue, and writes are queued and synced when the connection returns. Long stretches fully offline are not the design target.' },
-    { q: 'Can I print barcode labels from SmartShelfKart?', a: 'There is no built-in label designer. Export the catalogue to Excel with the SKU or barcode column and feed that to your label printer software, which is where the label layout belongs anyway.' },
+    { q: 'Can I print barcode labels from SmartShelfKart?', a: 'Yes. The built-in barcode label printer generates printable PDF sheets for A4 label grids (12, 24 or 40 per sheet) and A4 shelf strips (8 per sheet) in Code 128, EAN-13 or QR formats straight from your catalogue. If you need custom thermal printer layouts, you can still export your products to Excel with SKU and barcode columns.' },
   ],
   links: [
     { href: '/features/low-stock-alerts-and-reorder-points', label: 'Low-stock alerts and reorder points' },
@@ -202,7 +202,7 @@ ${table(
     ['Reorder', 'How much should I actually order?', 'Reorder screen'],
     ['Stock Forecast', 'How many days until this runs out?', 'Stock Forecast screen'],
     ['Expiry Alerts', 'What is about to become unsellable?', 'Expiry Alerts screen'],
-    ['Ageing', 'What has been sitting too long to be worth holding?', 'Ageing report'],
+    ['Dead Stock', 'What has stopped moving, and what capital is sitting still?', 'Dead Stock screen'],
   ]
 )}
 
@@ -290,7 +290,7 @@ const billing = featurePage({
   title: 'Billing & GST Invoicing From Your Inventory — SmartShelfKart',
   h1: 'Invoicing built on the same catalogue as your stock',
   description:
-    'Create GST invoices from sales orders or POS sales, with per-line tax, CGST/SGST or IGST, GSTIN, WhatsApp share, payments, credit notes and customer statements.',
+    'GST invoices with CGST/SGST or IGST, plus GSTR-1, GSTR-3B and Tally XML export, credit control, party ageing, and customer and vendor statements.',
   lead: 'When billing and stock are separate systems, somebody spends every month reconciling them. Here an invoice line is a catalogue line, so what you billed and what left the shelf cannot drift apart.',
   sections: `
 <h2 id="where-from">Three ways an invoice starts</h2>
@@ -301,8 +301,15 @@ const billing = featurePage({
 </ul>
 
 <h2 id="tax">Tax on the invoice</h2>
-<p>SmartShelfKart supports a <b>tax rate per invoice line</b>, a configurable tax label that defaults to <code>GST</code>, your <b>GSTIN</b> stored in billing settings and printed on the document, and <b>HSN</b> on a product or invoice line when you have entered it. A sale inside your state is split into <b>CGST and SGST</b>; a sale outside it is charged as <b>IGST</b>. Tax Summary reports output and input tax by rate, and can export <b>GSTR-1</b> and <b>GSTR-3B</b> Excel workbooks plus e-invoice JSON for you to upload.</p>
-<div class="callout callout--warn"><p><b>What it is not.</b> This is not a GST portal filing tool. It prepares the invoice, the tax split, the Excel workbooks and the e-invoice JSON. You (or your CA) still upload and file on the GST and IRP portals. We would rather say this plainly than have you discover it in the last week of a quarter.</p></div>
+<p>SmartShelfKart supports a <b>tax rate per invoice line</b>, a configurable tax label that defaults to <code>GST</code>, your <b>GSTIN</b> stored in billing settings and printed on the document, and <b>HSN</b> on a product or invoice line when you have entered it. A sale inside your state is split into <b>CGST and SGST</b>; a sale outside it is charged as <b>IGST</b>. Tax Summary reports output and input tax by rate for a month, quarter or financial year.</p>
+<p>From Tax Summary you can export:</p>
+<ul>
+<li><b>GSTR-1 Excel workbook</b> — sheets for B2B invoices, B2C invoices, credit and debit notes, and an HSN summary.</li>
+<li><b>GSTR-3B Excel workbook</b> — a period summary of outward taxable supplies net of credit notes, eligible input tax net of debit notes, and net tax payable.</li>
+<li><b>Tally XML</b> — a voucher import file for TallyPrime or Tally.ERP 9, covering sales, purchase, credit-note and debit-note documents. Drafts, cancelled documents, delivery challans and proformas are left out. You import the file in Tally; there is no live sync.</li>
+</ul>
+<p>From an invoice you can also export <b>e-invoice JSON</b> (NIC version 1.1) and <b>e-way bill JSON</b> for upload. After the portal returns an IRN or e-way bill number, you can save those details back on the invoice.</p>
+<div class="callout callout--warn"><p><b>What it is not.</b> This is not a GST portal filing tool. It prepares the invoice, the tax split, the Excel workbooks, the Tally XML and the JSON files. You (or your CA) still upload and file on the GST, IRP and e-way bill portals. We would rather say this plainly than have you discover it in the last week of a quarter.</p></div>
 <p>From the invoice you can also <b>share the bill on WhatsApp</b>, with the total, amount due, and a UPI pay link when a UPI ID is saved.</p>
 
 <h2 id="money">Payments, part-payments and what is actually owed</h2>
@@ -310,7 +317,9 @@ const billing = featurePage({
 <ul>
 <li><b>Outstanding and overdue</b> figures that mean something, because they are computed from real receipts.</li>
 <li><b>Customer statements</b>: a running account per customer you can send when the conversation about money needs a document behind it.</li>
-<li><b>Ageing</b>: how long money has been owed, in buckets, so you chase the right invoices first.</li>
+<li><b>Vendor statements</b>: the same running account on the purchase side.</li>
+<li><b>Party ageing</b>: receivables and payables kept apart, in Not due, 1–30, 31–60, 61–90 and 90+ day buckets.</li>
+<li><b>Credit Control</b>: each customer against the limit and payment terms you set, with a WhatsApp reminder when money is due. A sale is warned near the limit or after 30 days overdue, and blocked on hold, over the limit, or at 60 days past due.</li>
 </ul>
 
 <h2 id="credit">Credit notes</h2>
@@ -325,13 +334,19 @@ ${table(
     ['Overdue', 'What is past its due date, and by how long'],
     ['Tax by rate', 'How much tax was charged at each rate'],
     ['Customer statement', 'One customer\'s complete running account'],
+    ['Vendor statement', 'One supplier\'s complete running account'],
+    ['Party ageing', 'Receivables and payables by how overdue they are'],
+    ['Credit Control', 'Who is near a limit, on hold, or overdue'],
+    ['GSTR-1 / GSTR-3B', 'Excel workbooks for the CA to upload'],
+    ['Tally XML', 'Voucher import for TallyPrime or Tally.ERP 9'],
   ]
 )}
 
 <h2 id="stock">The link back to stock</h2>
 <p>Because invoice lines come from the catalogue, billing and inventory reconcile by construction. <a href="/features/inventory-reports-and-analytics">Profit &amp; Loss</a> can compute margin per product because it holds the cost from the <a href="/features/purchase-orders-and-sales-orders">purchase side</a> and the price from the billing side against the same units. No export, no matching step, no month-end reconciliation.</p>`,
   faqs: [
-    { q: 'Does SmartShelfKart file GST returns?', a: 'No. It puts GSTIN, per-line tax, HSN and the CGST/SGST or IGST split on the invoice, reports tax by rate, and can export GSTR-1 and GSTR-3B Excel workbooks plus e-invoice JSON. Filing on the GST or IRP portal is still done by you or your CA.' },
+    { q: 'Does SmartShelfKart file GST returns?', a: 'No. It puts GSTIN, per-line tax, HSN and the CGST/SGST or IGST split on the invoice, reports tax by rate, and can export GSTR-1 and GSTR-3B Excel workbooks, Tally XML, e-invoice JSON and e-way bill JSON. Filing on the GST, IRP or e-way bill portal is still done by you or your CA.' },
+    { q: 'Can I export vouchers to Tally?', a: 'Yes. Tax Summary exports a Tally XML voucher file for TallyPrime or Tally.ERP 9. You import that file in Tally. SmartShelfKart does not keep a live connection to Tally.' },
     { q: 'Can I set a different tax rate per line?', a: 'Yes. The rate is a field on the invoice line, with a workspace default you can set once in billing settings so most invoices need no adjustment.' },
     { q: 'Can I record a part-payment?', a: 'Yes. Payments are recorded against an invoice and the balance is what remains, so an invoice paid in three instalments is represented correctly rather than being flipped from unpaid to paid.' },
     { q: 'How do I correct an invoice I have already sent?', a: 'Issue a credit note. The original stays intact, the credit reduces what is owed, and both documents remain in the record — which is what an auditor, and your own future self, needs to see.' },
@@ -340,6 +355,7 @@ ${table(
   links: [
     { href: '/features/purchase-orders-and-sales-orders', label: 'Purchase and sales orders' },
     { href: '/features/inventory-reports-and-analytics', label: 'Reports and analytics' },
+    { href: '/compare/switch-from-billing-apps', label: 'Switching from a billing app' },
     { href: '/pricing', label: 'Pricing and plan limits' },
     { href: '/features', label: 'All features' },
   ],
@@ -347,10 +363,10 @@ ${table(
 
 const reports = featurePage({
   slug: 'inventory-reports-and-analytics',
-  title: 'Inventory Reports & Analytics — P&L, ABC, Valuation, Ageing',
+  title: 'Inventory Reports — P&L, ABC, Valuation, Party Ageing',
   h1: 'Inventory reports where every number traces back to a transaction',
   description:
-    'Profit and loss by product, ABC analysis, valuation, ageing buckets, the stock ledger and a full audit log — all derived from movements, never typed in.',
+    'Profit and loss by product, ABC analysis, valuation, party ageing, dead stock, the stock ledger and a full audit log — derived from movements, never typed in.',
   lead: 'A report is only worth reading if you can open the number and see what produced it. Every figure in SmartShelfKart is computed from the transaction record, so any total can be walked backwards to the individual movements behind it.',
   sections: `
 <h2 id="derived">Derived, not entered</h2>
@@ -365,7 +381,8 @@ ${table(
     ['Profit &amp; Loss', 'Where is the margin, by product and category?', 'Monthly, and before pricing decisions'],
     ['ABC analysis', 'Which items carry most of the value?', 'Quarterly, to set counting and ordering effort'],
     ['Inventory valuation', 'What is the stock worth, and how did it change?', 'Month end, and for the accountant'],
-    ['Ageing', 'What has been sitting too long?', 'Monthly, before it becomes dead stock'],
+    ['Party ageing', 'How overdue is each customer and supplier balance?', 'Weekly, before you chase or pay'],
+    ['Dead stock', 'What has stopped moving, and what is it tying up?', 'Monthly, before it becomes a write-off'],
     ['Stock ledger', 'Everything that happened to this one product', 'When a number is disputed'],
     ['Price history', 'What did we pay and charge over time?', 'Before negotiating with a supplier'],
     ['Damage report', 'What are we losing, and where?', 'Monthly'],
@@ -380,16 +397,16 @@ ${table(
 <h2 id="abc">ABC analysis</h2>
 <p>ABC sorts the catalogue by the value it actually carries. Typically a fifth of the lines account for most of the money, and treating all products identically wastes effort at the top and bottom simultaneously. Once you know your A-class items you can count them more often, set their reorder points properly, and default the long tail. <a href="/blog/abc-analysis-inventory">The full method is here.</a></p>
 
-<h2 id="valuation">Valuation and ageing</h2>
-<p>Valuation answers what the shelf is worth and how that has moved. Ageing answers something more uncomfortable: how long it has been there. Stock that has not moved in 180 days is not an asset in any practical sense, and the ageing buckets are what turn that from a vague worry into a list you can act on — discount it, return it, or write it off deliberately rather than discovering it at year end.</p>
+<h2 id="valuation">Valuation, party ageing and dead stock</h2>
+<p>Valuation answers what the shelf is worth and how that has moved. Party ageing answers a different question: how overdue the money is. Receivables and payables stay on separate tabs, in Not due, 1–30, 31–60, 61–90 and 90+ day buckets, so customer debt is never netted against supplier debt. Dead Stock is the screen for goods that have stopped moving — discount them, return them, or write them off deliberately rather than discovering them at year end.</p>
 
 <h2 id="ledger">The stock ledger is the appeal court</h2>
 <p>When somebody insists the number is wrong, the stock ledger settles it. It is every in and out for a single product, in order, with the reason, the document it came from and the person who recorded it. Almost every "the system is wrong" argument ends within a minute of opening it — usually with a receipt that was never recorded, or a sale recorded twice.</p>
 
 <h2 id="export">Getting the numbers out</h2>
-<p>Export to Excel is available for the catalogue and for report data, because there will always be an analysis you want to do somewhere else, and software that traps your data is software you will resent. <a href="/features/ai-inventory-assistant">Nova</a> can also answer report-shaped questions conversationally, and its figures are computed from the same transactions — so it agrees with the Reports screen rather than offering a second opinion.</p>`,
+<p>Export is available for the catalogue and for report data, because there will always be an analysis you want to do somewhere else, and software that traps your data is software you will resent. The catalogue and the full report can leave as .xlsx or .csv; some other reports export as CSV. Tax Summary separately exports GSTR-1 and GSTR-3B as .xlsx, and Tally vouchers as XML. <a href="/features/ai-inventory-assistant">Nova</a> can also answer report-shaped questions conversationally, and its figures are computed from the same transactions — so it agrees with the Reports screen rather than offering a second opinion.</p>`,
   faqs: [
-    { q: 'Can I export reports to Excel?', a: 'Yes. Catalogue and report data export to .xlsx, so you can take any analysis further in a spreadsheet without re-keying.' },
+    { q: 'Can I export reports to Excel?', a: 'Yes. The catalogue and the full report export to .xlsx or .csv. Some other reports export as CSV. Tax Summary exports GSTR-1 and GSTR-3B as Excel workbooks, and Tally vouchers as XML.' },
     { q: 'How is inventory valued?', a: 'From recorded purchase costs on receipts and the movements that followed, so valuation reflects what you actually paid rather than a list price typed in once.' },
     { q: 'Can I see the history of a single product?', a: 'Yes — the stock ledger shows every movement for one product in order, with reason, source document and the person who recorded it.' },
     { q: 'Do reports cover multiple locations?', a: 'Yes. Transfers move quantity between locations and remain visible as movements, so per-location positions and the consolidated position are both derivable.' },

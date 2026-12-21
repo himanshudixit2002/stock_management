@@ -7,20 +7,20 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; line-height: 1.7; }
-    .header { background: #00897B; color: #fff; padding: 32px 20px; text-align: center; }
+    .header { background: #00695C; color: #fff; padding: 32px 20px; text-align: center; }
     .header h1 { font-size: 28px; font-weight: 700; }
-    .header p { font-size: 14px; opacity: 0.85; margin-top: 4px; }
+    .header p { font-size: 14px; color: #fff; margin-top: 4px; }
     .container { max-width: 800px; margin: 32px auto; padding: 0 20px; }
     .card { background: #fff; border-radius: 12px; padding: 32px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 24px; }
-    h2 { color: #00897B; font-size: 20px; margin-bottom: 12px; }
+    h2 { color: #00695C; font-size: 20px; margin-bottom: 12px; }
     h3 { font-size: 16px; margin: 16px 0 8px; color: #444; }
     p, li { font-size: 15px; color: #555; margin-bottom: 8px; }
     ul, ol { padding-left: 20px; }
-    .step { background: #f0f9f7; border-left: 4px solid #00897B; padding: 16px; margin: 12px 0; border-radius: 0 8px 8px 0; }
-    .step strong { color: #00897B; }
-    .footer { text-align: center; padding: 24px 20px; font-size: 13px; color: #999; }
-    a { color: #00897B; }
-    .warning { background: #fff3e0; border-left: 4px solid #ff9800; padding: 16px; margin: 16px 0; border-radius: 0 8px 8px 0; }
+    .step { background: #f0f9f7; border-left: 4px solid #00695C; padding: 16px; margin: 12px 0; border-radius: 0 8px 8px 0; }
+    .step strong { color: #00695C; }
+    .footer { text-align: center; padding: 24px 20px; font-size: 13px; color: #595959; }
+    a { color: #00695C; }
+    .warning { background: #fff3e0; border-left: 4px solid #e65100; padding: 16px; margin: 16px 0; border-radius: 0 8px 8px 0; }
   </style>
 </head>
 <body>
@@ -65,8 +65,9 @@
       <h2>Data Deletion Timeline</h2>
       <ul>
         <li><strong>Immediate:</strong> Account access is revoked</li>
-        <li><strong>Within 24 hours:</strong> Active data is removed from our systems</li>
-        <li><strong>Within 30 days:</strong> All backup copies are purged</li>
+        <li><strong>Within 24 hours:</strong> Active data is removed from our operational systems</li>
+        <li><strong>Up to 7 days / 14 weeks:</strong> Point-in-time recovery history expires within 7 days and daily managed Firestore backups roll off automatically over up to 14 weeks</li>
+        <li><strong>Up to 8 years (statutory archives):</strong> Weekly encrypted Coldline archives may retain historical records for up to 2,920 days where Indian GST statutory ledger retention applies, and are deleted automatically after that window</li>
       </ul>
 
       <h2>Contact Us</h2>
@@ -75,7 +76,7 @@
   </div>
   <div class="footer">
     &copy; 2026 SmartShelfKart. All rights reserved.
-    <br><a href="/privacy-policy.html">Privacy Policy</a> | <a href="/terms.html">Terms of Service</a> | <a href="/support.html">Support</a>
+    <br><a href="/privacy-policy">Privacy Policy</a> | <a href="/terms">Terms of Service</a> | <a href="/support">Support</a>
   </div>
 </body>
 </html>

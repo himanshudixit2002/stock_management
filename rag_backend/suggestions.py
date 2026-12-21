@@ -294,7 +294,76 @@ def follow_ups(
         )
         return chips[:MAX_CHIPS]
 
-    if _about(question, ("expir", "expiry")):
+    if _about(
+        question,
+        (
+            "overdue", "payment due", "paisa baki", "paisa baaki",
+            "receivable", "collections", "udhaar", "udhar",
+        ),
+    ):
+        add(
+            "What's running low?",
+            "Which products are running low on stock?",
+            "Low stock dikhao",
+            "low stock dikhao",
+        )
+        add(
+            "What's expiring soon?",
+            "What stock is expiring in the next 30 days?",
+            "Kya expire hone wala hai?",
+            "Agle 30 din mein kaunsa stock expire ho raha hai?",
+        )
+        add(
+            "Dead stock",
+            "What stock hasn't sold in 60 days?",
+            "Dead stock dikhao",
+            "Kaunsa stock 60 din se nahi bika?",
+        )
+        return chips[:MAX_CHIPS]
+
+    if _about(question, ("low-margin", "low margin", "margin killer", "kam margin")):
+        add(
+            "Dead stock",
+            "What stock hasn't sold in 60 days?",
+            "Dead stock dikhao",
+            "dead stock dikhao",
+        )
+        add(
+            "What's running low?",
+            "Which products are running low on stock?",
+            "Low stock dikhao",
+            "low stock dikhao",
+        )
+        add(
+            "Stock snapshot",
+            "Give me a stock snapshot",
+            "Stock snapshot do",
+            "stock snapshot do",
+        )
+        return chips[:MAX_CHIPS]
+
+    if _about(question, ("dead stock", "hasn't sold", "nahi bika", "not selling")):
+        add(
+            "Low-margin items",
+            "Show low-margin items",
+            "Low-margin items batao",
+            "Low-margin items batao",
+        )
+        add(
+            "What's running low?",
+            "Which products are running low on stock?",
+            "Low stock dikhao",
+            "low stock dikhao",
+        )
+        add(
+            "Overdue collections",
+            "Which customers have overdue payments today?",
+            "Payment due dikhao",
+            "Aaj kis customer ka payment due hai?",
+        )
+        return chips[:MAX_CHIPS]
+
+    if _about(question, ("expir", "expiry", "expire")):
         add(
             "What's running low?",
             "Which products are running low on stock?",

@@ -8,14 +8,15 @@ from datetime import datetime
 DB_FILE = os.path.join(os.path.dirname(__file__), "inventory_db.json")
 
 # Initialize Firebase Admin SDK for Cloud Run / Firestore native sync
+_GCP_PROJECT = os.environ.get("GCP_PROJECT", "stockmanagement-27af8").strip() or "stockmanagement-27af8"
 db_firestore = None
 try:
     import firebase_admin
     from firebase_admin import firestore
     if not firebase_admin._apps:
-        firebase_admin.initialize_app(options={'projectId': 'stockmanagement-27af8'})
+        firebase_admin.initialize_app(options={'projectId': _GCP_PROJECT})
     db_firestore = firestore.client()
-    print("[Firestore Native Client] Connected to project 'stockmanagement-27af8'")
+    print(f"[Firestore Native Client] Connected to project '{_GCP_PROJECT}'")
 except Exception as e:
     db_firestore = None
     print(f"[Firestore Native Client Note] Initialized in offline/local mode: {e}")
@@ -159,8 +160,14 @@ class InventoryDB:
                 "products": {},
                 "action_ledger": [],
                 "batches": [],
+                "invoices": [],
+                "customers": [],
+                "transactions": [],
             }
         self.company_data[cid].setdefault("batches", [])
+        self.company_data[cid].setdefault("invoices", [])
+        self.company_data[cid].setdefault("customers", [])
+        self.company_data[cid].setdefault("transactions", [])
         return self.company_data[cid]
 
     def _get_company(self, company_id: Optional[str] = "default") -> Dict[str, Any]:
@@ -172,9 +179,15 @@ class InventoryDB:
                 "products": {},
                 "action_ledger": [],
                 "batches": [],
+                "invoices": [],
+                "customers": [],
+                "transactions": [],
             }
             self._sync_from_firestore(cid)
         self.company_data[cid].setdefault("batches", [])
+        self.company_data[cid].setdefault("invoices", [])
+        self.company_data[cid].setdefault("customers", [])
+        self.company_data[cid].setdefault("transactions", [])
         return self.company_data[cid]
 
 
@@ -275,6 +288,35 @@ class InventoryDB:
     def replace_batches(self, batches: List[Dict[str, Any]], company_id: str = "default") -> None:
         company = self._get_company(company_id)
         company["batches"] = [dict(b) for b in (batches or [])]
+        self._save()
+        self._invalidate(company_id)
+
+    def get_invoices(self, company_id: str = "default") -> List[Dict[str, Any]]:
+        return list(self._get_company(company_id).get("invoices") or [])
+
+    def replace_invoices(self, invoices: List[Dict[str, Any]], company_id: str = "default") -> None:
+        company = self._get_company(company_id)
+        company["invoices"] = [dict(inv) for inv in (invoices or [])]
+        self._save()
+        self._invalidate(company_id)
+
+    def get_customers(self, company_id: str = "default") -> List[Dict[str, Any]]:
+        return list(self._get_company(company_id).get("customers") or [])
+
+    def replace_customers(self, customers: List[Dict[str, Any]], company_id: str = "default") -> None:
+        company = self._get_company(company_id)
+        company["customers"] = [dict(c) for c in (customers or [])]
+        self._save()
+        self._invalidate(company_id)
+
+    def get_transactions(self, company_id: str = "default") -> List[Dict[str, Any]]:
+        return list(self._get_company(company_id).get("transactions") or [])
+
+    def replace_transactions(
+        self, transactions: List[Dict[str, Any]], company_id: str = "default"
+    ) -> None:
+        company = self._get_company(company_id)
+        company["transactions"] = [dict(tx) for tx in (transactions or [])]
         self._save()
         self._invalidate(company_id)
 

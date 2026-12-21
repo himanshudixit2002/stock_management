@@ -177,6 +177,17 @@
             "default": "",
             "title": "Bill Number"
           },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/BillCommitLine"
@@ -2353,7 +2364,7 @@
     },
     "/api/observability/summary": {
       "get": {
-        "description": "The same process-wide counters as JSON, for admins and super-admins.",
+        "description": "The same process-wide counters as JSON, for platform super-admins only.",
         "operationId": "observability_summary_api_observability_summary_get",
         "parameters": [
           {

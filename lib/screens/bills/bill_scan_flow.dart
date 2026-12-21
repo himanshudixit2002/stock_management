@@ -92,6 +92,8 @@ class BillScanFlow {
     if (source == BillPickSource.camera && !kIsWeb) {
       final shot = await ImagePicker().pickImage(
         source: ImageSource.camera,
+        maxWidth: 2048,
+        maxHeight: 2048,
         imageQuality: 85,
       );
       if (shot == null) return null;
@@ -108,13 +110,16 @@ class BillScanFlow {
       allowedExtensions: source == BillPickSource.pdf ? const ['pdf'] : null,
       withData: true,
     );
-    final file = result?.files.single;
-    if (file == null || file.bytes == null) return null;
+    if (result == null || result.files.isEmpty) return null;
+    final file = result.files.first;
+    if (file.bytes == null) return null;
     return PickedBill(
       bytes: file.bytes!,
       mimeType: BillScanService.mimeForFilename(
         file.name,
-        fallback: source == BillPickSource.pdf ? 'application/pdf' : 'image/jpeg',
+        fallback: source == BillPickSource.pdf
+            ? 'application/pdf'
+            : 'image/jpeg',
       ),
       filename: file.name,
     );
@@ -149,11 +154,11 @@ class BillScanFlow {
     BillPickerFn? picker,
   }) async {
     final cancelled = ValueNotifier(false);
-    var phase = 'Reading bill…';
+    final phase = ValueNotifier('Reading bill…');
     String? error;
 
     Future<BillScanResult?> run() async {
-      phase = 'Reading bill…';
+      phase.value = 'Reading bill…';
       error = null;
       try {
         final scan = scanner ?? BillScanService().scan;
@@ -163,7 +168,7 @@ class BillScanFlow {
           filename: picked.filename,
         );
         if (cancelled.value) return null;
-        phase = 'Matching with your shop items…';
+        phase.value = 'Matching with your shop items…';
         await Future<void>.delayed(const Duration(milliseconds: 250));
         return result;
       } catch (e) {
@@ -173,45 +178,50 @@ class BillScanFlow {
     }
 
     BillScanResult? result;
-    while (context.mounted && !cancelled.value) {
-      final future = run();
-      if (!context.mounted) return;
-      final action = await showDialog<String>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) {
-          return _ScanProgressDialog(
-            phase: () => phase,
-            future: future,
-            onCancel: () {
-              cancelled.value = true;
-              Navigator.pop(ctx, 'cancel');
-            },
-          );
-        },
-      );
-      result = await future;
-      if (cancelled.value || action == 'cancel') return;
-      if (result != null) break;
-      if (!context.mounted) return;
-      final retry = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Could not read this bill'),
-          content: Text(error ?? 'Try a sharper photo or a PDF.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      );
-      if (retry != true) return;
+    try {
+      while (context.mounted && !cancelled.value) {
+        final future = run();
+        if (!context.mounted) return;
+        final action = await showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) {
+            return _ScanProgressDialog(
+              phase: phase,
+              future: future,
+              onCancel: () {
+                cancelled.value = true;
+                Navigator.pop(ctx, 'cancel');
+              },
+            );
+          },
+        );
+        result = await future;
+        if (cancelled.value || action == 'cancel') return;
+        if (result != null) break;
+        if (!context.mounted) return;
+        final retry = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Could not read this bill'),
+            content: Text(error ?? 'Try a sharper photo or a PDF.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        );
+        if (retry != true) return;
+      }
+    } finally {
+      cancelled.dispose();
+      phase.dispose();
     }
 
     if (result == null || !context.mounted) return;
@@ -221,6 +231,7 @@ class BillScanFlow {
         builder: (_) => BillReviewScreen(
           scan: result!,
           billBytes: picked.bytes,
+          fallbackMimeType: picked.mimeType,
           catalog: items,
           onCommit: committer,
           onScanNext: () => Navigator.of(context).pop('scan_next'),
@@ -246,7 +257,7 @@ class _ScanProgressDialog extends StatefulWidget {
     required this.onCancel,
   });
 
-  final String Function() phase;
+  final ValueNotifier<String> phase;
   final Future<BillScanResult?> future;
   final VoidCallback onCancel;
 
@@ -261,14 +272,6 @@ class _ScanProgressDialogState extends State<_ScanProgressDialog> {
     widget.future.whenComplete(() {
       if (mounted) Navigator.of(context).pop('done');
     });
-    _tick();
-  }
-
-  Future<void> _tick() async {
-    while (mounted) {
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-      if (mounted) setState(() {});
-    }
   }
 
   @override
@@ -279,13 +282,16 @@ class _ScanProgressDialogState extends State<_ScanProgressDialog> {
         children: [
           const CircularProgressIndicator(),
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppTheme.primaryTintLight,
-              borderRadius: BorderRadius.circular(99),
+          ValueListenableBuilder<String>(
+            valueListenable: widget.phase,
+            builder: (_, label, _) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryTintLight,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Text(label),
             ),
-            child: Text(widget.phase()),
           ),
         ],
       ),

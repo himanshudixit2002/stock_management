@@ -22,13 +22,14 @@ the rules' own `hasPermission()` so the two agree on who may change what.
 """
 
 import os
+import re
 import secrets
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any, Deque, Dict, Optional, Tuple
 
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 
 # Set OFFLINE_MODE=1 (local development only) to bypass verification. Never set
 # this on Cloud Run — it disables the check this module exists to perform.
@@ -42,6 +43,11 @@ _member_cache: Dict[str, float] = {}
 # that was just revoked, so this is the one thing worth re-reading often.
 _PERMISSION_CACHE_TTL_SECONDS = 30
 _permission_cache: Dict[str, Tuple[float, Dict[str, bool]]] = {}
+
+_COMPANY_STATUS_TTL_SECONDS = 30
+_company_status_cache: Dict[str, Tuple[float, str]] = {}
+
+_COMPANY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 _MAX_CACHE_ENTRIES = 2000
 
@@ -272,11 +278,7 @@ class Principal:
         return set(_permissions_for(self.uid, self.company_id).keys())
 
 
-async def verified_principal(
-    authorization: Optional[str] = Header(None),
-    x_company_id: Optional[str] = Header(None, alias="x-company-id"),
-) -> Principal:
-    """FastAPI dependency: the verified caller and the workspace they may act on."""
+def _validate_company_id(x_company_id: Optional[str]) -> str:
     company_id = (x_company_id or "").strip()
     if not company_id or company_id == "default":
         raise HTTPException(
@@ -286,6 +288,52 @@ async def verified_principal(
                 "message": "No workspace was identified for this request.",
             },
         )
+    if not _COMPANY_ID_RE.match(company_id):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "invalid_company_id",
+                "message": "Invalid workspace identifier.",
+            },
+        )
+    return company_id
+
+
+def _company_status(company_id: str) -> str:
+    """Return workspace status ('active' when absent/legacy)."""
+    now = time.time()
+    hit = _company_status_cache.get(company_id)
+    if hit is not None and now - hit[0] < _COMPANY_STATUS_TTL_SECONDS:
+        return hit[1]
+    doc = _doc("companies", company_id)
+    raw = str((doc or {}).get("status") or "").strip().lower()
+    status = raw or "active"
+    _prune_cache(_company_status_cache, _COMPANY_STATUS_TTL_SECONDS, now, lambda v: v[0])
+    _company_status_cache[company_id] = (now, status)
+    return status
+
+
+def ensure_company_active(company_id: str) -> None:
+    """Reject mutations against suspended/inactive/deleted workspaces."""
+    if _OFFLINE:
+        return
+    status = _company_status(company_id)
+    if status != "active":
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "company_inactive",
+                "message": "This workspace is not active.",
+            },
+        )
+
+
+async def verified_principal(
+    authorization: Optional[str] = Header(None),
+    x_company_id: Optional[str] = Header(None, alias="x-company-id"),
+) -> Principal:
+    """FastAPI dependency: the verified caller and the workspace they may act on."""
+    company_id = _validate_company_id(x_company_id)
 
     if _OFFLINE:
         return Principal(uid="offline", company_id=company_id)
@@ -331,10 +379,12 @@ def require_permission(permission: str):
     # one by the dependency's name, so an opaque `_dependency` would read as an
     # open route.
     async def verified_company_id_with_permission(
+        request: Request,
         authorization: Optional[str] = Header(None),
         x_company_id: Optional[str] = Header(None, alias="x-company-id"),
     ) -> str:
         principal = await verified_principal(authorization, x_company_id)
+        ensure_company_active(principal.company_id)
         if not principal.has(permission):
             raise HTTPException(
                 status_code=403,
@@ -347,6 +397,7 @@ def require_permission(permission: str):
                     ),
                 },
             )
+        request.state.principal = principal
         return principal.company_id
 
     return verified_company_id_with_permission
@@ -388,55 +439,35 @@ def rate_limit(company_id: str) -> None:
     window.append(now)
 
 
-async def require_admin_or_super_admin(
+async def require_super_admin(
     authorization: Optional[str] = Header(None),
     x_company_id: Optional[str] = Header(None, alias="x-company-id"),
 ) -> Principal:
     """Gate for process-wide telemetry that spans every tenant.
 
-    Regular workspace members — including viewers — must not read global cache
-    counters, token usage, or USD cost. Access is limited to:
-
-      * a platform super-admin (``superAdmins/{uid}``), who may omit a workspace;
-      * an admin/owner of the workspace named in ``x-company-id``.
-
-    Named for what it proves so ``test_auth`` can recognise the route as
-    authenticated rather than open.
+    Workspace admins can self-register freely, so global cache counters, token
+    usage, and USD cost are restricted to platform super-admins
+    (``superAdmins/{uid}``) or a valid ``METRICS_TOKEN`` bearer token.
     """
     if _OFFLINE:
         company_id = (x_company_id or "").strip() or "offline"
         return Principal(uid="offline", company_id=company_id)
 
-    uid = _verify(_bearer(authorization))
-    if _is_super_admin(uid):
-        company_id = (x_company_id or "").strip() or "*"
-        return Principal(uid=uid, company_id=company_id)
+    token = _bearer(authorization)
+    expected = os.environ.get("METRICS_TOKEN", "").strip()
+    if expected and secrets.compare_digest(token, expected):
+        return Principal(uid="metrics_scraper", company_id="*")
 
-    company_id = (x_company_id or "").strip()
-    if not company_id or company_id == "default":
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "error": "company_id_required",
-                "message": "No workspace was identified for this request.",
-            },
-        )
-    if not _is_member(uid, company_id):
+    uid = _verify(token)
+    if not _is_super_admin(uid):
         raise HTTPException(
             status_code=403,
             detail={
-                "error": "not_a_member",
-                "message": "You do not have access to this workspace.",
+                "error": "super_admin_required",
+                "message": "Global telemetry is limited to platform super-admins.",
             },
         )
-    if not _is_workspace_admin(uid, company_id):
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error": "admin_required",
-                "message": "Global telemetry is limited to workspace admins and platform super-admins.",
-            },
-        )
+    company_id = (x_company_id or "").strip() or "*"
     return Principal(uid=uid, company_id=company_id)
 
 

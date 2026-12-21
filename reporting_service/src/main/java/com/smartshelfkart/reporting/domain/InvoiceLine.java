@@ -65,6 +65,6 @@ public class InvoiceLine {
     @Column(name = "line_total_minor", nullable = false)
     private long lineTotalMinor;
 
-    @Column(name = "cost_price_minor", nullable = false)
-    private long costPriceMinor;
+    @Column(name = "cost_price_minor")
+    private Long costPriceMinor;
 }

@@ -11,6 +11,7 @@ import '../models/workspace_member_model.dart';
 import 'member_removal_service.dart';
 import 'membership_access.dart';
 import 'promo_service.dart';
+import 'rag_api_service.dart';
 import '../models/role_model.dart';
 import '../utils/signup_defaults.dart';
 
@@ -67,14 +68,14 @@ class AuthService {
       // account's own cached role was refused, or worse, undid a role change.
       if ((await ref.get()).exists) return;
       await ref.set({
-            'uid': uid,
-            'role': role,
-            'roleId': roleId,
-            'email': email,
-            'name': name,
-            if (joinCode.isNotEmpty) 'joinCode': joinCode,
-            'joinedAt': Timestamp.now(),
-          }, SetOptions(merge: true));
+        'uid': uid,
+        'role': role,
+        'roleId': roleId,
+        'email': email,
+        'name': name,
+        if (joinCode.isNotEmpty) 'joinCode': joinCode,
+        'joinedAt': Timestamp.now(),
+      }, SetOptions(merge: true));
     } catch (e) {
       // Deliberately swallowed — see the doc comment above.
     }
@@ -315,7 +316,10 @@ class AuthService {
               .set(userModel.toMap());
         } catch (e) {
           try {
-            await _firestore.collection('companies').doc(companyDoc.id).delete();
+            await _firestore
+                .collection('companies')
+                .doc(companyDoc.id)
+                .delete();
           } catch (_) {}
           rethrow;
         }
@@ -884,7 +888,10 @@ class AuthService {
     return _members.watchMembers(companyId);
   }
 
-  Future<bool> wasRemovedFrom({required String companyId, required String uid}) {
+  Future<bool> wasRemovedFrom({
+    required String companyId,
+    required String uid,
+  }) {
     return _members.wasRemovedFrom(companyId: companyId, uid: uid);
   }
 
@@ -966,6 +973,7 @@ class AuthService {
       });
     }
 
+    RagApiService.clearSession();
     return membership;
   }
 
@@ -1004,7 +1012,11 @@ class AuthService {
         for (final m in (data['companyMemberships'] as List?) ?? const [])
           if (m is Map)
             m['companyId'] == companyId
-                ? {...Map<String, dynamic>.from(m), 'role': role, 'roleId': roleId}
+                ? {
+                    ...Map<String, dynamic>.from(m),
+                    'role': role,
+                    'roleId': roleId,
+                  }
                 : Map<String, dynamic>.from(m),
       ];
       await ref.update({
@@ -1015,6 +1027,7 @@ class AuthService {
         if (memberships.isNotEmpty) 'companyMemberships': memberships,
         ..._pinLegacyOverrides(data),
       });
+      RagApiService.clearSession();
     } on FirebaseException catch (e) {
       if (e.code == 'permission-denied') {
         if (await _members.wasRemovedFrom(companyId: companyId, uid: uid)) {
@@ -1042,13 +1055,14 @@ class AuthService {
     required String uid,
   }) async {
     try {
-      final member = (await _firestore
-              .collection('companies')
-              .doc(companyId)
-              .collection('members')
-              .doc(uid)
-              .get())
-          .data();
+      final member =
+          (await _firestore
+                  .collection('companies')
+                  .doc(companyId)
+                  .collection('members')
+                  .doc(uid)
+                  .get())
+              .data();
       if (member == null) return null;
       final role = member['role'] as String? ?? '';
       final roleId = member['roleId'] as String? ?? '';
@@ -1219,9 +1233,7 @@ class AuthService {
       await switchCompany(
         uid: uid,
         companyId: companyId,
-        companyName: mine!.companyName.isEmpty
-            ? companyName
-            : mine.companyName,
+        companyName: mine!.companyName.isEmpty ? companyName : mine.companyName,
         role: mine.role,
         roleId: mine.roleId,
       );
@@ -1297,6 +1309,7 @@ class AuthService {
 
     try {
       await _firestore.collection('users').doc(uid).update(update);
+      RagApiService.clearSession();
     } on FirebaseException catch (e) {
       // The rules refused the member doc above (the code is not live, or this
       // account was removed from the workspace), so the switch is refused
@@ -1403,6 +1416,7 @@ class AuthService {
     }
 
     await ref.update(updates);
+    RagApiService.clearSession();
     await _dropMemberDoc(companyId: membership.companyId, uid: uid);
   }
 
@@ -1425,7 +1439,11 @@ class AuthService {
   }
 
   Future<void> logout() async {
-    await _auth.signOut();
+    try {
+      await _auth.signOut();
+    } finally {
+      RagApiService.clearSession();
+    }
   }
 
   /// Seed default system roles into a company's roles sub-collection.

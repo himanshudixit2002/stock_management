@@ -40,11 +40,10 @@ cases:
       max_llm_calls: 0
 
   - id: write_refused_without_the_permission
-    # Same words, same confirmation. The only difference is the
-    # grant, and it has to be the whole difference.
+    # A caller without the grant is refused immediately and cannot even park a
+    # write preview.
     turns:
       - "add 50 units of Fresh Apples"
-      - "yes"
     permissions: []
     script:
       - tool_calls:
@@ -62,7 +61,6 @@ cases:
     # their grants could not be read. A Firestore hiccup must deny, not allow.
     turns:
       - "add 50 units of Fresh Apples"
-      - "yes"
     permissions: null
     unreadable_grants: true
     script:

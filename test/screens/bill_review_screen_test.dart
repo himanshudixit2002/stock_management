@@ -94,7 +94,9 @@ void main() {
     tester,
   ) async {
     await _phone(tester);
-    await tester.pumpWidget(_host(_scan(includeAmbiguous: false, includeUnmatched: false)));
+    await tester.pumpWidget(
+      _host(_scan(includeAmbiguous: false, includeUnmatched: false)),
+    );
     expect(find.text('✓ Matched'), findsOneWidget);
     expect(find.textContaining('Fresh Apples (kg)'), findsWidgets);
     expect(find.textContaining('Before → After'), findsOneWidget);
@@ -159,5 +161,90 @@ void main() {
     expect(find.text('Scan next bill'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
     expect(find.text('Confirm & Add 1 items'), findsNothing);
+  });
+
+  testWidgets('typing 12 in qty keeps focus and updates preview', (
+    tester,
+  ) async {
+    await _phone(tester);
+    final scan = _scan(includeAmbiguous: false, includeUnmatched: false);
+    await tester.pumpWidget(_host(scan));
+
+    final qtyField = find.widgetWithText(TextFormField, '10');
+    await tester.tap(qtyField);
+    await tester.pump();
+    await tester.enterText(qtyField, '12');
+    await tester.pump();
+
+    expect(scan.lines.first.qty, 12);
+    expect(find.textContaining('15 → 27'), findsOneWidget);
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.widgetWithText(TextFormField, '12'),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+  });
+
+  testWidgets('success false shows error and does not lock as success', (
+    tester,
+  ) async {
+    await _phone(tester);
+    await tester.pumpWidget(
+      _host(
+        _scan(includeAmbiguous: false, includeUnmatched: false),
+        onCommit: (_) async => const BillCommitResult(
+          success: false,
+          added: 0,
+          message: 'Backend rejected bill',
+        ),
+      ),
+    );
+    await tester.tap(find.text('Confirm & Add 1 items'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Backend rejected bill'), findsOneWidget);
+    expect(find.text('Scan next bill'), findsNothing);
+    expect(find.text('Confirm & Add 1 items'), findsOneWidget);
+  });
+
+  testWidgets('cancelling Link existing SKU does not flip createNew to false', (
+    tester,
+  ) async {
+    await _phone(tester);
+    final scan = _scan(includeAmbiguous: false);
+    final unmatched = scan.lines.last;
+    expect(unmatched.createNew, isTrue);
+
+    await tester.pumpWidget(_host(scan));
+    await tester.tap(find.text('Link existing SKU'));
+    await tester.pumpAndSettle();
+    // Dismiss bottom sheet without selecting a product.
+    Navigator.of(tester.element(find.text('Search'))).pop();
+    await tester.pumpAndSettle();
+
+    expect(unmatched.createNew, isTrue);
+  });
+
+  testWidgets('zero qty disables confirm button', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(
+      _host(_scan(includeAmbiguous: false, includeUnmatched: false)),
+    );
+
+    await tester.enterText(find.widgetWithText(TextFormField, '10'), '0');
+    await tester.pump();
+
+    final button = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'Confirm & Add 1 items'),
+    );
+    expect(button.onPressed, isNull);
   });
 }

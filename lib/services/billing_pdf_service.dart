@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
@@ -12,6 +13,10 @@ import 'excel_service.dart';
 import 'file_helper.dart' as file_helper;
 import '../utils/currency.dart';
 import '../utils/gst_helpers.dart';
+import '../utils/invoice_print_format.dart';
+import '../utils/upi_payment_helper.dart';
+import 'thermal_receipt_pdf.dart';
+import 'thermal_receipt_text.dart';
 
 class BillingPdfService {
   static final _dateFormat = DateFormat('dd MMM yyyy');
@@ -252,12 +257,18 @@ class BillingPdfService {
             pw.Text(
               'Place of Supply: ${GstHelpers.stateLabel(invoice.placeOfSupply)}'
               '${invoice.reverseCharge ? '  |  Reverse Charge: Yes' : ''}',
-              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+              style: const pw.TextStyle(
+                fontSize: 8.5,
+                color: PdfColors.grey700,
+              ),
             )
           else if (invoice.reverseCharge)
             pw.Text(
               'Reverse Charge: Yes',
-              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+              style: const pw.TextStyle(
+                fontSize: 8.5,
+                color: PdfColors.grey700,
+              ),
             ),
         ],
       ),
@@ -327,12 +338,20 @@ class BillingPdfService {
       _totalRow('Subtotal', _fmt(invoice.subtotal, sym)),
     ];
     if (bs.enableDiscounts && invoice.totalDiscount > 0) {
-      if (invoice.invoiceDiscount > 0 && invoice.totalDiscount > invoice.invoiceDiscount) {
+      if (invoice.invoiceDiscount > 0 &&
+          invoice.totalDiscount > invoice.invoiceDiscount) {
         final lineDiscount = invoice.totalDiscount - invoice.invoiceDiscount;
         rows.add(_totalRow('Line Discount', '- ${_fmt(lineDiscount, sym)}'));
-        rows.add(_totalRow('Invoice Discount', '- ${_fmt(invoice.invoiceDiscount, sym)}'));
+        rows.add(
+          _totalRow(
+            'Invoice Discount',
+            '- ${_fmt(invoice.invoiceDiscount, sym)}',
+          ),
+        );
       } else {
-        rows.add(_totalRow('Total Discount', '- ${_fmt(invoice.totalDiscount, sym)}'));
+        rows.add(
+          _totalRow('Total Discount', '- ${_fmt(invoice.totalDiscount, sym)}'),
+        );
       }
     }
     if (bs.enableTax && invoice.totalTax > 0) {
@@ -380,7 +399,9 @@ class BillingPdfService {
           'Amount Due',
           _fmt(invoice.outstanding, sym),
           bold: true,
-          color: invoice.outstanding > 0 ? PdfColors.red700 : PdfColors.green700,
+          color: invoice.outstanding > 0
+              ? PdfColors.red700
+              : PdfColors.green700,
         ),
       );
     }
@@ -494,7 +515,10 @@ class BillingPdfService {
           ),
           pw.SizedBox(height: 3),
           if (invoice.irn.isNotEmpty)
-            pw.Text('IRN: ${invoice.irn}', style: const pw.TextStyle(fontSize: 7.5)),
+            pw.Text(
+              'IRN: ${invoice.irn}',
+              style: const pw.TextStyle(fontSize: 7.5),
+            ),
           if (invoice.ackNumber.isNotEmpty)
             pw.Text(
               'Ack No: ${invoice.ackNumber}'
@@ -515,7 +539,8 @@ class BillingPdfService {
                   'Transporter: ${invoice.transporterName}',
                 if (invoice.vehicleNumber.isNotEmpty)
                   'Vehicle: ${invoice.vehicleNumber}',
-                if (invoice.distanceKm > 0) 'Distance: ${invoice.distanceKm} km',
+                if (invoice.distanceKm > 0)
+                  'Distance: ${invoice.distanceKm} km',
               ].join('  |  '),
               style: const pw.TextStyle(fontSize: 7.5),
             ),
@@ -528,19 +553,7 @@ class BillingPdfService {
     if (invoice.signedQrCode.trim().isNotEmpty) {
       return invoice.signedQrCode.trim();
     }
-    if (bs.upiId.trim().isNotEmpty &&
-        invoice.outstanding > 0 &&
-        !invoice.isVendorSide &&
-        !invoice.isCreditNote &&
-        !invoice.isNonTaxDocument) {
-      return GstHelpers.buildUpiPaymentUri(
-        upiId: bs.upiId,
-        payeeName: bs.businessName.isNotEmpty ? bs.businessName : 'Store',
-        amount: invoice.outstanding,
-        transactionNote: invoice.invoiceNumber,
-      );
-    }
-    return '';
+    return UpiPaymentHelper.payloadForInvoice(invoice: invoice, settings: bs);
   }
 
   bool _hasBankDetails(BillingSettings bs) =>
@@ -595,7 +608,10 @@ class BillingPdfService {
               pw.SizedBox(height: 3),
               pw.Text(
                 qrLabel,
-                style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
+                style: const pw.TextStyle(
+                  fontSize: 7,
+                  color: PdfColors.grey700,
+                ),
               ),
             ],
           ),
@@ -676,287 +692,27 @@ class BillingPdfService {
     BillingSettings bs, {
     double widthMm = 80.0,
   }) async {
-    final sym = Money.symbolOrFallback(bs.currencySymbol);
-    final font = await _loadFont();
-    final theme = pw.ThemeData.withFont(base: font, bold: font);
-    final pdf = pw.Document(theme: theme);
-    final receiptWidth = widthMm * PdfPageFormat.mm;
-    final qrData = _qrDataFor(invoice, bs);
-
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat(receiptWidth, double.infinity, marginAll: 8),
-        build: (context) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            if (bs.businessName.isNotEmpty)
-              pw.Text(
-                bs.businessName,
-                style: pw.TextStyle(
-                  fontSize: 12,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-                textAlign: pw.TextAlign.center,
-              ),
-            if (bs.businessAddress.isNotEmpty)
-              pw.Text(
-                bs.businessAddress,
-                style: const pw.TextStyle(fontSize: 7),
-                textAlign: pw.TextAlign.center,
-              ),
-            if (bs.businessPhone.isNotEmpty)
-              pw.Text(bs.businessPhone, style: const pw.TextStyle(fontSize: 7)),
-            if (bs.taxId.isNotEmpty)
-              pw.Text(
-                '${bs.taxLabel}: ${bs.taxId}',
-                style: const pw.TextStyle(fontSize: 7),
-              ),
-            pw.SizedBox(height: 4),
-            pw.Divider(thickness: 0.5),
-            pw.SizedBox(height: 4),
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  '${invoice.typeLabel}: ${invoice.invoiceNumber}',
-                  style: pw.TextStyle(
-                    fontSize: 8,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.Text(
-                  _dateFormat.format(invoice.invoiceDate),
-                  style: const pw.TextStyle(fontSize: 7),
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 2),
-            pw.Align(
-              alignment: pw.Alignment.centerLeft,
-              child: pw.Text(
-                '${invoice.isVendorSide ? "Vendor" : "Customer"}: ${invoice.partyName}',
-                style: const pw.TextStyle(fontSize: 8),
-              ),
-            ),
-            pw.SizedBox(height: 4),
-            pw.Divider(thickness: 0.5),
-            ...invoice.items.map(
-              (item) => pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(vertical: 2),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      item.productName,
-                      style: pw.TextStyle(
-                        fontSize: 8,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                    pw.Row(
-                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                      children: [
-                        pw.Text(
-                          '${item.quantity} x ${_fmt(item.unitPrice, sym)}',
-                          style: const pw.TextStyle(fontSize: 7),
-                        ),
-                        pw.Text(
-                          _fmt(item.lineTotal, sym),
-                          style: pw.TextStyle(
-                            fontSize: 8,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            pw.Divider(thickness: 0.5),
-            pw.SizedBox(height: 2),
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text('Subtotal', style: const pw.TextStyle(fontSize: 8)),
-                pw.Text(
-                  _fmt(invoice.subtotal, sym),
-                  style: const pw.TextStyle(fontSize: 8),
-                ),
-              ],
-            ),
-            if (invoice.totalDiscount > 0)
-              if (invoice.invoiceDiscount > 0 && invoice.totalDiscount > invoice.invoiceDiscount) ...[
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Line Discount', style: const pw.TextStyle(fontSize: 8)),
-                    pw.Text('- ${_fmt(invoice.totalDiscount - invoice.invoiceDiscount, sym)}', style: const pw.TextStyle(fontSize: 8)),
-                  ],
-                ),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Invoice Discount', style: const pw.TextStyle(fontSize: 8)),
-                    pw.Text('- ${_fmt(invoice.invoiceDiscount, sym)}', style: const pw.TextStyle(fontSize: 8)),
-                  ],
-                ),
-              ] else ...[
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Total Discount', style: const pw.TextStyle(fontSize: 8)),
-                    pw.Text('- ${_fmt(invoice.totalDiscount, sym)}', style: const pw.TextStyle(fontSize: 8)),
-                  ],
-                ),
-              ],
-            if (invoice.totalTax > 0)
-              if (invoice.igstTotal > 0)
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('IGST', style: const pw.TextStyle(fontSize: 8)),
-                    pw.Text(
-                      _fmt(invoice.igstTotal, sym),
-                      style: const pw.TextStyle(fontSize: 8),
-                    ),
-                  ],
-                )
-              else if (invoice.cgstTotal > 0 || invoice.sgstTotal > 0) ...[
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('CGST', style: const pw.TextStyle(fontSize: 8)),
-                    pw.Text(
-                      _fmt(invoice.cgstTotal, sym),
-                      style: const pw.TextStyle(fontSize: 8),
-                    ),
-                  ],
-                ),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('SGST', style: const pw.TextStyle(fontSize: 8)),
-                    pw.Text(
-                      _fmt(invoice.sgstTotal, sym),
-                      style: const pw.TextStyle(fontSize: 8),
-                    ),
-                  ],
-                ),
-              ] else
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text(bs.taxLabel, style: const pw.TextStyle(fontSize: 8)),
-                    pw.Text(
-                      _fmt(invoice.totalTax, sym),
-                      style: const pw.TextStyle(fontSize: 8),
-                    ),
-                  ],
-                ),
-            if (invoice.roundOff.abs() >= 0.005)
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text('Round Off', style: const pw.TextStyle(fontSize: 8)),
-                  pw.Text(
-                    '${invoice.roundOff > 0 ? '+' : '-'} ${_fmt(invoice.roundOff.abs(), sym)}',
-                    style: const pw.TextStyle(fontSize: 8),
-                  ),
-                ],
-              ),
-            pw.Divider(thickness: 1),
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  'TOTAL',
-                  style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.Text(
-                  _fmt(invoice.grandTotal, sym),
-                  style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 4),
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text('Paid', style: const pw.TextStyle(fontSize: 8)),
-                pw.Text(
-                  _fmt(invoice.amountPaid, sym),
-                  style: const pw.TextStyle(fontSize: 8),
-                ),
-              ],
-            ),
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  'Due',
-                  style: pw.TextStyle(
-                    fontSize: 9,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.Text(
-                  _fmt(invoice.amountDue, sym),
-                  style: pw.TextStyle(
-                    fontSize: 9,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 6),
-            if (qrData.isNotEmpty) ...[
-              pw.BarcodeWidget(
-                barcode: pw.Barcode.qrCode(),
-                data: qrData,
-                width: 60,
-                height: 60,
-              ),
-              pw.SizedBox(height: 2),
-              pw.Text(
-                invoice.signedQrCode.trim().isNotEmpty
-                    ? 'E-Invoice QR'
-                    : 'Scan to Pay (UPI)',
-                style: const pw.TextStyle(fontSize: 6.5),
-              ),
-              pw.SizedBox(height: 4),
-            ],
-            pw.Divider(thickness: 0.5),
-            if (bs.invoiceFooter.isNotEmpty)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(top: 4),
-                child: pw.Text(
-                  bs.invoiceFooter,
-                  style: const pw.TextStyle(fontSize: 7),
-                  textAlign: pw.TextAlign.center,
-                ),
-              ),
-            pw.SizedBox(height: 4),
-            pw.Text(
-              'Thank you!',
-              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    final bytes = await pdf.save();
+    final bytes = await ThermalReceiptPdf.build(invoice, bs, widthMm: widthMm);
     final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    final paper = widthMm <= 58 ? '58mm' : '80mm';
     return ExportResult(
-      'receipt_${invoice.invoiceNumber}_$timestamp.pdf',
+      'receipt_${invoice.invoiceNumber}_${paper}_$timestamp.pdf',
       bytes,
+    );
+  }
+
+  Future<ExportResult> generateReceiptText(
+    InvoiceModel invoice,
+    BillingSettings bs, {
+    double widthMm = 80.0,
+  }) async {
+    final columns = ThermalPaper.columnsForWidthMm(widthMm);
+    final text = ThermalReceiptText.format(invoice, bs, columns: columns);
+    final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    final paper = widthMm <= 58 ? '58mm' : '80mm';
+    return ExportResult(
+      'receipt_${invoice.invoiceNumber}_${paper}_$timestamp.txt',
+      utf8.encode(text),
     );
   }
 
@@ -1402,7 +1158,39 @@ class BillingPdfService {
   }) async {
     final result = await generateReceiptPdf(invoice, bs, widthMm: widthMm);
     await Printing.layoutPdf(
+      format: ThermalReceiptPdf.pageFormatFor(widthMm),
+      name: result.fileName,
       onLayout: (_) async => Uint8List.fromList(result.bytes),
     );
+  }
+
+  Future<void> shareReceipt(
+    InvoiceModel invoice,
+    BillingSettings bs, {
+    double widthMm = 80.0,
+  }) async {
+    final result = await generateReceiptPdf(invoice, bs, widthMm: widthMm);
+    await file_helper.saveAndShareFile(result.fileName, result.bytes);
+  }
+
+  Future<void> shareReceiptText(
+    InvoiceModel invoice,
+    BillingSettings bs, {
+    double widthMm = 80.0,
+  }) async {
+    final result = await generateReceiptText(invoice, bs, widthMm: widthMm);
+    await file_helper.saveAndShareFile(result.fileName, result.bytes);
+  }
+
+  Future<void> printByFormat(
+    InvoiceModel invoice,
+    BillingSettings bs,
+    InvoicePrintFormat format,
+  ) async {
+    if (format == InvoicePrintFormat.a4) {
+      await printInvoice(invoice, bs);
+      return;
+    }
+    await printReceipt(invoice, bs, widthMm: format.widthMm ?? 80);
   }
 }

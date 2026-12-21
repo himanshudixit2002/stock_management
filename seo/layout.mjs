@@ -105,6 +105,10 @@ function footer() {
         ['/glossary', 'Inventory glossary'],
         ['/compare/inventory-management-software-vs-excel', 'vs. Excel &amp; Sheets'],
         ['/compare/free-inventory-management-software-india', 'Free inventory software'],
+        ['/compare/smartshelfkart-vs-vyapar', 'vs. Vyapar'],
+        ['/compare/smartshelfkart-vs-mybillbook', 'vs. myBillBook'],
+        ['/compare/smartshelfkart-vs-khatabook', 'vs. Khatabook'],
+        ['/compare/switch-from-billing-apps', 'Switching from a billing app'],
       ])}
       ${col('Guides', [
         ['/blog', 'All guides'],

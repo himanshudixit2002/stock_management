@@ -9,6 +9,7 @@ import '../models/vendor_model.dart';
 import '../models/stock_transaction_model.dart';
 import 'file_helper.dart' as file_helper;
 import '../utils/date_formats.dart';
+import '../utils/competitor_import_presets.dart';
 
 class ExportResult {
   final String fileName;
@@ -23,7 +24,31 @@ class ParseResult {
   ParseResult(this.data, this.skippedRows, [this.warnings = const []]);
 }
 
+/// Header row plus data rows extracted from an uploaded spreadsheet.
+class RawSpreadsheet {
+  final List<String> headers;
+  final List<List<dynamic>> rows;
+
+  const RawSpreadsheet({required this.headers, required this.rows});
+}
+
 class ExcelService {
+  static const int maxImportFileBytes = 10 * 1024 * 1024; // 10 MB
+  static const int maxImportRows = 20000;
+
+  /// Prefixes leading spreadsheet formula triggers so Excel/Sheets opens
+  /// user-supplied text as a literal string rather than evaluating a formula.
+  static String neutralizeFormula(String value) {
+    if (value.isEmpty) return value;
+    const triggers = {'=', '+', '-', '@', '\t', '\r'};
+    return triggers.contains(value[0]) ? "'$value" : value;
+  }
+
+  static List<List<dynamic>> _neutralizeRows(List<List<dynamic>> rows) => [
+    for (final row in rows)
+      [for (final cell in row) cell is String ? neutralizeFormula(cell) : cell],
+  ];
+
   // ==================== EXPORT ====================
 
   Future<ExportResult> exportProducts(
@@ -85,32 +110,32 @@ class ExcelService {
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: dataRow))
           .value = TextCellValue(
-        product.name,
+        neutralizeFormula(product.name),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: dataRow))
           .value = TextCellValue(
-        product.categoryName,
+        neutralizeFormula(product.categoryName),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: dataRow))
           .value = TextCellValue(
-        product.company,
+        neutralizeFormula(product.company),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: dataRow))
           .value = TextCellValue(
-        product.size,
+        neutralizeFormula(product.size),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: dataRow))
           .value = TextCellValue(
-        product.barcode,
+        neutralizeFormula(product.barcode),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: dataRow))
           .value = TextCellValue(
-        locStr,
+        neutralizeFormula(locStr),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: dataRow))
@@ -120,12 +145,12 @@ class ExcelService {
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 8, rowIndex: dataRow))
           .value = TextCellValue(
-        product.baseUnit,
+        neutralizeFormula(product.baseUnit),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 9, rowIndex: dataRow))
           .value = TextCellValue(
-        product.packUnit,
+        neutralizeFormula(product.packUnit),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 10, rowIndex: dataRow))
@@ -150,17 +175,17 @@ class ExcelService {
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 14, rowIndex: dataRow))
           .value = TextCellValue(
-        product.stockStatus,
+        neutralizeFormula(product.stockStatus),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 15, rowIndex: dataRow))
           .value = TextCellValue(
-        product.description,
+        neutralizeFormula(product.description),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 16, rowIndex: dataRow))
           .value = TextCellValue(
-        product.preferredVendorName,
+        neutralizeFormula(product.preferredVendorName),
       );
     }
 
@@ -259,32 +284,32 @@ class ExcelService {
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: dataRow))
           .value = TextCellValue(
-        product.name,
+        neutralizeFormula(product.name),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: dataRow))
           .value = TextCellValue(
-        product.categoryName,
+        neutralizeFormula(product.categoryName),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: dataRow))
           .value = TextCellValue(
-        product.company,
+        neutralizeFormula(product.company),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: dataRow))
           .value = TextCellValue(
-        product.size,
+        neutralizeFormula(product.size),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: dataRow))
           .value = TextCellValue(
-        product.barcode,
+        neutralizeFormula(product.barcode),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: dataRow))
           .value = TextCellValue(
-        locStr,
+        neutralizeFormula(locStr),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: dataRow))
@@ -294,12 +319,12 @@ class ExcelService {
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 8, rowIndex: dataRow))
           .value = TextCellValue(
-        product.baseUnit,
+        neutralizeFormula(product.baseUnit),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 9, rowIndex: dataRow))
           .value = TextCellValue(
-        product.packUnit,
+        neutralizeFormula(product.packUnit),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 10, rowIndex: dataRow))
@@ -324,12 +349,12 @@ class ExcelService {
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 14, rowIndex: dataRow))
           .value = TextCellValue(
-        product.description,
+        neutralizeFormula(product.description),
       );
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 15, rowIndex: dataRow))
           .value = TextCellValue(
-        product.preferredVendorName,
+        neutralizeFormula(product.preferredVendorName),
       );
     }
 
@@ -469,10 +494,7 @@ class ExcelService {
         columnMap['packUnit'],
         defaultValue: 'box',
       );
-      productData['unitsPerPack'] = _getCellInt(
-        row,
-        columnMap['unitsPerPack'],
-      );
+      productData['unitsPerPack'] = _getCellInt(row, columnMap['unitsPerPack']);
       productData['description'] = _getCellString(
         row,
         columnMap['description'],
@@ -778,10 +800,7 @@ class ExcelService {
       // pack columns were silently replaced by 'box' and 1.
       productData['baseUnit'] = _getCellString(row, columnMap['baseUnit']);
       productData['packUnit'] = _getCellString(row, columnMap['packUnit']);
-      productData['unitsPerPack'] = _getCellInt(
-        row,
-        columnMap['unitsPerPack'],
-      );
+      productData['unitsPerPack'] = _getCellInt(row, columnMap['unitsPerPack']);
       productData['description'] = _getCellString(
         row,
         columnMap['description'],
@@ -899,6 +918,7 @@ class ExcelService {
         costPrice: _parseDouble(item['costPrice']),
         sellingPrice: _parseDouble(item['sellingPrice']),
         barcode: item['barcode']?.toString().trim() ?? '',
+        hsnCode: item['hsnCode']?.toString().trim() ?? '',
         preferredVendorId: vendor?.id ?? '',
         preferredVendorName: vendor?.name ?? vendorName,
         createdAt: now,
@@ -1096,7 +1116,11 @@ class ExcelService {
 
   /// Parses "Location1:10, Location2:5" or "Location1:10; Location2:5" into a map.
   /// If no colon is present (e.g. "Warehouse"), it assumes a quantity of 0.
-  Map<String, int> _parseLocationString(String locStr, [List<String>? warnings, String? productName]) {
+  Map<String, int> _parseLocationString(
+    String locStr, [
+    List<String>? warnings,
+    String? productName,
+  ]) {
     if (locStr.trim().isEmpty) return {};
     final result = <String, int>{};
     final parts = locStr.split(RegExp(r'[,;]'));
@@ -1109,12 +1133,16 @@ class ExcelService {
         final qtyStr = trimmed.substring(colonIdx + 1).trim();
         final qty = int.tryParse(qtyStr);
         if (qty == null) {
-          warnings?.add('Product "${productName ?? 'Unknown'}": non-numeric quantity "$qtyStr" for location "$name", defaulted to 0.');
+          warnings?.add(
+            'Product "${productName ?? 'Unknown'}": non-numeric quantity "$qtyStr" for location "$name", defaulted to 0.',
+          );
         }
         if (name.isNotEmpty) result[name] = qty ?? 0;
       } else {
         if (trimmed.isNotEmpty) {
-          warnings?.add('Product "${productName ?? 'Unknown'}": bare location "$trimmed" found without quantity, defaulted to 0.');
+          warnings?.add(
+            'Product "${productName ?? 'Unknown'}": bare location "$trimmed" found without quantity, defaulted to 0.',
+          );
           result[trimmed] = 0;
         }
       }
@@ -1445,27 +1473,27 @@ class ExcelService {
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: r))
           .value = TextCellValue(
-        p.name,
+        neutralizeFormula(p.name),
       );
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: r))
           .value = TextCellValue(
-        p.categoryName,
+        neutralizeFormula(p.categoryName),
       );
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: r))
           .value = TextCellValue(
-        p.company,
+        neutralizeFormula(p.company),
       );
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: r))
           .value = TextCellValue(
-        p.size,
+        neutralizeFormula(p.size),
       );
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: r))
           .value = TextCellValue(
-        locStr,
+        neutralizeFormula(locStr),
       );
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: r))
@@ -1475,7 +1503,7 @@ class ExcelService {
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: r))
           .value = TextCellValue(
-        p.unit,
+        neutralizeFormula(p.unit),
       );
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 8, rowIndex: r))
@@ -1495,17 +1523,17 @@ class ExcelService {
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 11, rowIndex: r))
           .value = TextCellValue(
-        p.stockStatus,
+        neutralizeFormula(p.stockStatus),
       );
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 12, rowIndex: r))
           .value = TextCellValue(
-        p.description,
+        neutralizeFormula(p.description),
       );
       prodSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 13, rowIndex: r))
           .value = TextCellValue(
-        p.preferredVendorName,
+        neutralizeFormula(p.preferredVendorName),
       );
     }
     prodSheet.setColumnWidth(1, 25);
@@ -1555,17 +1583,17 @@ class ExcelService {
       txnSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: r))
           .value = TextCellValue(
-        t.productName,
+        neutralizeFormula(t.productName),
       );
       txnSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: r))
           .value = TextCellValue(
-        t.typeLabel,
+        neutralizeFormula(t.typeLabel),
       );
       txnSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: r))
           .value = TextCellValue(
-        t.location,
+        neutralizeFormula(t.location),
       );
       txnSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: r))
@@ -1575,17 +1603,17 @@ class ExcelService {
       txnSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: r))
           .value = TextCellValue(
-        t.userName,
+        neutralizeFormula(t.userName),
       );
       txnSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: r))
           .value = TextCellValue(
-        t.vendorName,
+        neutralizeFormula(t.vendorName),
       );
       txnSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 8, rowIndex: r))
           .value = TextCellValue(
-        t.reason,
+        neutralizeFormula(t.reason),
       );
     }
     txnSheet.setColumnWidth(1, 18);
@@ -1613,7 +1641,7 @@ class ExcelService {
       catSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: catRow))
           .value = TextCellValue(
-        cat,
+        neutralizeFormula(cat),
       );
       catSheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: catRow))
@@ -1766,7 +1794,7 @@ class ExcelService {
       ]);
     }
 
-    final csv = const ListToCsvConverter().convert(rows);
+    final csv = const ListToCsvConverter().convert(_neutralizeRows(rows));
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     return ExportResult('products_$timestamp.csv', utf8.encode(csv));
   }
@@ -1804,7 +1832,7 @@ class ExcelService {
       ]);
     }
 
-    final csv = const ListToCsvConverter().convert(rows);
+    final csv = const ListToCsvConverter().convert(_neutralizeRows(rows));
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     return ExportResult('transactions_$timestamp.csv', utf8.encode(csv));
   }
@@ -1827,7 +1855,7 @@ class ExcelService {
       ]);
     }
 
-    final csv = const ListToCsvConverter().convert(rows);
+    final csv = const ListToCsvConverter().convert(_neutralizeRows(rows));
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     return ExportResult('category_report_$timestamp.csv', utf8.encode(csv));
   }
@@ -1929,7 +1957,7 @@ class ExcelService {
       ]);
     }
 
-    final csv = const ListToCsvConverter().convert(rows);
+    final csv = const ListToCsvConverter().convert(_neutralizeRows(rows));
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     return ExportResult('full_report_$timestamp.csv', utf8.encode(csv));
   }
@@ -2073,6 +2101,143 @@ class ExcelService {
     }
 
     return ParseResult(products, skippedNoName);
+  }
+
+  Future<RawSpreadsheet> readExcelTable(String filePath) async {
+    final bytes = await file_helper.readFileBytes(filePath);
+    return readExcelTableBytes(bytes);
+  }
+
+  Future<RawSpreadsheet> readCsvTable(String filePath) async {
+    final bytes = await file_helper.readFileBytes(filePath);
+    return readCsvTableBytes(bytes);
+  }
+
+  RawSpreadsheet readExcelTableBytes(Uint8List bytes) {
+    if (bytes.length > maxImportFileBytes) {
+      throw Exception('The Excel file is too large (max 10 MB).');
+    }
+    late final Excel excel;
+    try {
+      excel = Excel.decodeBytes(bytes);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[DEBUG_IMPORT] excel decode failed: $e');
+      }
+      rethrow;
+    }
+    if (excel.tables.isEmpty) {
+      throw Exception('The Excel file has no sheets');
+    }
+    final sheetName = excel.tables.containsKey('Products')
+        ? 'Products'
+        : excel.tables.keys.first;
+    final sheet = excel.tables[sheetName];
+    if (sheet == null || sheet.rows.isEmpty) {
+      throw Exception('The Excel file is empty');
+    }
+    if (sheet.rows.length - 1 > maxImportRows) {
+      throw Exception(
+        'Too many rows (max $maxImportRows). Split the file and try again.',
+      );
+    }
+    final headers = [
+      for (final cell in sheet.rows.first) _spreadsheetCellString(cell?.value),
+    ];
+    final rows = <List<dynamic>>[];
+    for (var i = 1; i < sheet.rows.length; i++) {
+      rows.add([
+        for (final cell in sheet.rows[i]) _spreadsheetCellValue(cell?.value),
+      ]);
+    }
+    return RawSpreadsheet(headers: headers, rows: rows);
+  }
+
+  RawSpreadsheet readCsvTableBytes(Uint8List bytes) {
+    if (bytes.length > maxImportFileBytes) {
+      throw Exception('The CSV file is too large (max 10 MB).');
+    }
+    late final String csvString;
+    try {
+      csvString = utf8.decode(bytes);
+    } catch (_) {
+      throw Exception(
+        'Could not read the CSV file. It may be corrupted or use an unsupported encoding.',
+      );
+    }
+    final decoded = csvString.startsWith('\uFEFF')
+        ? csvString.substring(1)
+        : csvString;
+    final table = const CsvToListConverter().convert(decoded);
+    if (table.isEmpty) {
+      throw Exception('The CSV file is empty');
+    }
+    if (table.length - 1 > maxImportRows) {
+      throw Exception(
+        'Too many rows (max $maxImportRows). Split the file and try again.',
+      );
+    }
+    final headers = [
+      for (final cell in table.first) cell?.toString().trim() ?? '',
+    ];
+    final rows = <List<dynamic>>[
+      for (var i = 1; i < table.length; i++) List<dynamic>.from(table[i]),
+    ];
+    return RawSpreadsheet(headers: headers, rows: rows);
+  }
+
+  /// Maps a competitor (or remapped) sheet onto product import rows.
+  ParseResult parseMappedProducts(
+    RawSpreadsheet sheet,
+    Map<String, int> columnMap,
+  ) {
+    final products = <Map<String, dynamic>>[];
+    var skippedNoName = 0;
+    for (final row in sheet.rows) {
+      if (row.every((cell) => cell == null || cell.toString().trim().isEmpty)) {
+        continue;
+      }
+      final productData = mapProductRow(row, columnMap);
+      if (productData['name'].toString().isNotEmpty) {
+        products.add(productData);
+      } else {
+        skippedNoName++;
+      }
+    }
+    return ParseResult(products, skippedNoName);
+  }
+
+  /// Maps a competitor party / ledger sheet onto party import rows.
+  ParseResult parseMappedParties(
+    RawSpreadsheet sheet,
+    Map<String, int> columnMap,
+  ) {
+    final parties = <Map<String, dynamic>>[];
+    var skippedNoName = 0;
+    for (final row in sheet.rows) {
+      if (row.every((cell) => cell == null || cell.toString().trim().isEmpty)) {
+        continue;
+      }
+      final partyData = mapPartyRow(row, columnMap);
+      if (partyData['name'].toString().isNotEmpty) {
+        parties.add(partyData);
+      } else {
+        skippedNoName++;
+      }
+    }
+    return ParseResult(parties, skippedNoName);
+  }
+
+  String _spreadsheetCellString(dynamic value) {
+    if (value == null) return '';
+    return value.toString().trim();
+  }
+
+  dynamic _spreadsheetCellValue(dynamic value) {
+    if (value == null) return '';
+    if (value is IntCellValue) return value.value;
+    if (value is DoubleCellValue) return value.value;
+    return value.toString().trim();
   }
 
   String _getCsvCellString(

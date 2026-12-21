@@ -160,7 +160,74 @@ class InvoiceProjectorTest {
 
             assertThat(projected.lines())
                     .extracting(InvoiceLine::getCostPriceMinor)
-                    .containsExactly(1000L, 0L, 0L);
+                    .containsExactly(1000L, 0L, null);
+        }
+
+        @Test
+        @DisplayName("tax-inclusive pricing extracts tax from the discounted line amount")
+        void taxInclusiveExtractsTax() {
+            // 1 x 118.00 inclusive of 18% GST -> taxable 100.00, tax 18.00, total 118.00.
+            // With 10% invoice discount -> afterDiscount 106.20, taxable 90.00, tax 16.20.
+            InvoiceProjector.Projected projected = InvoiceProjector.project(
+                    COMPANY,
+                    List.of(doc("id", "inv1", "invoiceDate", "2026-03-01",
+                            "taxInclusive", true,
+                            "subtotal", 118.00, "totalDiscount", 11.80,
+                            "items", List.of(item(1, 118.00, 18, 0)))),
+                    SYNCED);
+
+            InvoiceLine line = projected.lines().get(0);
+            assertThat(line.getDiscountMinor()).isEqualTo(1_180L);
+            assertThat(line.getTaxMinor()).isEqualTo(1_620L);
+            assertThat(line.getLineTotalMinor()).isEqualTo(10_620L);
+        }
+
+        @Test
+        @DisplayName("taxEnabled=false zeroes tax even when lines carry a rate")
+        void taxDisabledZeroesTax() {
+            InvoiceProjector.Projected projected = InvoiceProjector.project(
+                    COMPANY,
+                    List.of(doc("id", "inv1", "invoiceDate", "2026-03-01",
+                            "taxEnabled", false,
+                            "items", List.of(item(2, 500.00, 18, 10)))),
+                    SYNCED);
+
+            InvoiceLine line = projected.lines().get(0);
+            assertThat(line.getDiscountMinor()).isEqualTo(10_000L);
+            assertThat(line.getTaxMinor()).isZero();
+            assertThat(line.getLineTotalMinor()).isEqualTo(90_000L);
+        }
+
+        @Test
+        @DisplayName("purchase dominantRate compares exact fractional line values")
+        void dominantRateFractionalQuantity() {
+            // 0.5 x 1000.00 = 500.00 (18%) must beat 1 x 100.00 = 100.00 (5%).
+            InvoiceProjector.Projected projected = InvoiceProjector.project(
+                    COMPANY,
+                    List.of(doc("id", "p1", "invoiceType", "purchase",
+                            "invoiceDate", "2026-03-02", "grandTotal", 600.0, "totalTax", 95.0,
+                            "items", List.of(
+                                    item(0.5, 1000.00, 18, 0),
+                                    item(1, 100.00, 5, 0)))),
+                    SYNCED);
+
+            assertThat(projected.bills()).singleElement()
+                    .satisfies(bill -> assertThat(bill.getTaxRate()).isEqualByComparingTo("18"));
+        }
+
+        @Test
+        @DisplayName("legacy costPrice is used when unitCostAtSale is absent")
+        void legacyCostPriceFallback() {
+            Map<String, Object> legacy = item(1, 50, 0, 0);
+            legacy.put("costPrice", 25.5);
+
+            InvoiceLine line = InvoiceProjector.project(
+                    COMPANY,
+                    List.of(doc("id", "inv1", "invoiceDate", "2026-03-01",
+                            "items", List.of(legacy))),
+                    SYNCED).lines().get(0);
+
+            assertThat(line.getCostPriceMinor()).isEqualTo(2_550L);
         }
 
         @Test

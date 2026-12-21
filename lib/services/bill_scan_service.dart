@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -15,11 +16,12 @@ class BillScanException implements Exception {
   String toString() => message;
 }
 
-typedef BillScanFn = Future<BillScanResult> Function({
-  required Uint8List bytes,
-  required String mimeType,
-  String filename,
-});
+typedef BillScanFn =
+    Future<BillScanResult> Function({
+      required Uint8List bytes,
+      required String mimeType,
+      String filename,
+    });
 
 typedef BillCommitFn = Future<BillCommitResult> Function(BillScanResult bill);
 
@@ -28,9 +30,17 @@ typedef BillCommitFn = Future<BillCommitResult> Function(BillScanResult bill);
 /// Scan never writes. Commit is a separate call the review screen makes only
 /// after the shopkeeper taps Confirm.
 class BillScanService {
-  BillScanService({http.Client? client}) : _client = client ?? http.Client();
+  BillScanService({
+    http.Client? client,
+    Future<Map<String, String>> Function()? headers,
+  }) : _client = client ?? http.Client(),
+       _headers = headers ?? AiBackend.headers;
 
   final http.Client _client;
+  final Future<Map<String, String>> Function() _headers;
+
+  static const Duration scanTimeout = Duration(seconds: 90);
+  static const Duration commitTimeout = Duration(seconds: 45);
 
   static String mimeForFilename(String name, {String fallback = 'image/jpeg'}) {
     final lower = name.toLowerCase();
@@ -49,15 +59,17 @@ class BillScanService {
   }) async {
     final url = Uri.parse('${AiBackend.baseUrl}/api/bills/scan');
     try {
-      final response = await _client.post(
-        url,
-        headers: await AiBackend.headers(),
-        body: jsonEncode({
-          'file_base64': base64Encode(bytes),
-          'mime_type': mimeType,
-          'filename': filename,
-        }),
-      );
+      final response = await _client
+          .post(
+            url,
+            headers: await _headers(),
+            body: jsonEncode({
+              'file_base64': base64Encode(bytes),
+              'mime_type': mimeType,
+              'filename': filename,
+            }),
+          )
+          .timeout(scanTimeout);
       final decoded = _decode(response.body);
       if (response.statusCode != 200) {
         throw BillScanException(
@@ -69,6 +81,8 @@ class BillScanService {
       return BillScanResult.fromJson(decoded);
     } on BillScanException {
       rethrow;
+    } on TimeoutException {
+      throw BillScanException('Scanning timed out. Please try again.');
     } catch (e) {
       debugPrint('Bill scan failed: $e');
       throw BillScanException('Could not reach the bill scanner.');
@@ -78,31 +92,59 @@ class BillScanService {
   Future<BillCommitResult> commit(BillScanResult bill) async {
     final url = Uri.parse('${AiBackend.baseUrl}/api/bills/commit');
     try {
-      final response = await _client.post(
-        url,
-        headers: await AiBackend.headers(),
-        body: jsonEncode({
-          'supplier_name': bill.supplierName,
-          'bill_number': bill.billNumber,
-          'bill_date': bill.billDate,
-          'lines': bill.lines.map((l) => l.toCommitJson()).toList(),
-        }),
-      );
+      final response = await _client
+          .post(
+            url,
+            headers: await _headers(),
+            body: jsonEncode({
+              'supplier_name': bill.supplierName,
+              'bill_number': bill.billNumber,
+              'bill_date': bill.billDate,
+              'idempotency_key': bill.idempotencyKey,
+              'lines': bill.lines.map((l) => l.toCommitJson()).toList(),
+            }),
+          )
+          .timeout(commitTimeout);
       final decoded = _decode(response.body);
+      final detail = decoded['detail'] is Map
+          ? Map<String, dynamic>.from(decoded['detail'] as Map)
+          : null;
+      final added =
+          (decoded['added'] as num?)?.toInt() ??
+          (detail?['added'] as num?)?.toInt() ??
+          0;
+      final rawResults = (decoded['results'] ?? detail?['results']) as List?;
+      final results =
+          rawResults
+              ?.whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList() ??
+          const <Map<String, dynamic>>[];
       if (response.statusCode != 200) {
-        throw BillScanException(
-          _messageFrom(decoded) ??
-              'Could not add this bill to stock (${response.statusCode}).',
-          code: _codeFrom(decoded),
+        final msg =
+            _messageFrom(decoded) ??
+            'Could not add this bill to stock (${response.statusCode}).';
+        return BillCommitResult(
+          success: false,
+          added: added,
+          message: msg,
+          error: _codeFrom(decoded) ?? msg,
+          results: results,
         );
       }
       return BillCommitResult(
         success: decoded['success'] == true,
-        added: (decoded['added'] as num?)?.toInt() ?? 0,
-        message: '${decoded['message'] ?? ''}',
+        added: added,
+        message: '${decoded['message'] ?? detail?['message'] ?? ''}',
+        error: (decoded['error'] ?? detail?['error'])?.toString(),
+        results: results,
       );
     } on BillScanException {
       rethrow;
+    } on TimeoutException {
+      throw BillScanException(
+        'Adding the bill timed out. Check stock before retrying.',
+      );
     } catch (e) {
       debugPrint('Bill commit failed: $e');
       throw BillScanException('Could not reach the assistant service.');
@@ -111,19 +153,33 @@ class BillScanService {
 
   Map<String, dynamic> _decode(String body) {
     if (body.isEmpty) return {};
-    final parsed = jsonDecode(body);
-    if (parsed is Map<String, dynamic>) return parsed;
-    if (parsed is Map) return Map<String, dynamic>.from(parsed);
+    try {
+      final parsed = jsonDecode(body);
+      if (parsed is Map<String, dynamic>) return parsed;
+      if (parsed is Map) return Map<String, dynamic>.from(parsed);
+    } on FormatException {
+      return {};
+    }
     return {};
   }
 
   String? _messageFrom(Map<String, dynamic> decoded) {
     final detail = decoded['detail'];
-    if (detail is Map && detail['message'] != null) {
-      return '${detail['message']}';
+    if (detail is Map) {
+      if (detail['message'] != null && '${detail['message']}'.isNotEmpty) {
+        return '${detail['message']}';
+      }
+      if (detail['error'] != null && '${detail['error']}'.isNotEmpty) {
+        return '${detail['error']}';
+      }
     }
-    if (detail is String) return detail;
-    if (decoded['message'] != null) return '${decoded['message']}';
+    if (detail is String && detail.isNotEmpty) return detail;
+    if (decoded['message'] != null && '${decoded['message']}'.isNotEmpty) {
+      return '${decoded['message']}';
+    }
+    if (decoded['error'] != null && '${decoded['error']}'.isNotEmpty) {
+      return '${decoded['error']}';
+    }
     return null;
   }
 

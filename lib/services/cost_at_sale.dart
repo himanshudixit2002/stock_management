@@ -114,7 +114,7 @@ class CostAtSale {
   static double? carryOver({
     required double? incoming,
     required double? source,
-  }) => incoming ?? source;
+  }) => source ?? incoming;
 
   static List<InvoiceItem> carrySOCostsOntoInvoice({
     required List<InvoiceItem> invoiceItems,
@@ -234,7 +234,11 @@ class CostAtSale {
         costPrice: existing[match].costPrice,
       );
     }
-    return snapshotInvoiceItem(incoming, products, allowSnapshot: allowSnapshot);
+    return snapshotInvoiceItem(
+      incoming,
+      products,
+      allowSnapshot: allowSnapshot,
+    );
   }
 
   /// Rebuild a line with an explicit historical cost, including null.
@@ -306,14 +310,20 @@ class CostAtSale {
     return null;
   }
 
-  static double? costForProductOnInvoice(InvoiceModel invoice, String productId) {
+  static double? costForProductOnInvoice(
+    InvoiceModel invoice,
+    String productId,
+  ) {
     for (final item in invoice.items) {
       if (item.productId == productId) return item.unitCostAtSale;
     }
     return null;
   }
 
-  static double? costForProductOnOrder(SalesOrderModel order, String productId) {
+  static double? costForProductOnOrder(
+    SalesOrderModel order,
+    String productId,
+  ) {
     for (final item in order.items) {
       if (item.productId == productId) return item.unitCostAtSale;
     }

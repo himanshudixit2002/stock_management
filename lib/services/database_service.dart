@@ -104,79 +104,46 @@ class DatabaseService {
     return value is num ? value.toInt() : null;
   }
 
-  /// Records usage on the company doc so the security rules can read it.
-  ///
-  /// A missing `counts` map is initialised from the live collection count
-  /// rather than from zero, which would under-count every workspace created
-  /// before counters existed. Failure here does not roll back the create: the
-  /// client still measures with a collection count, and the backend does too.
+  /// Adjusts usage on the company doc transactionally so concurrent deletes do
+  /// not lose decrements and absent/zero counters never go negative.
+  // shortcut: client-maintained counts cannot prove 1:1 per-doc create/delete
+  // in rules; upgrade to Cloud Function / Admin SDK counter triggers.
   Future<void> _syncUsageCount(
     String key,
     String collection, {
     int delta = 1,
   }) async {
     try {
-      final raw = (await _companyDoc.get()).data();
-      final company = raw is Map<String, dynamic>
-          ? raw
-          : (raw is Map ? Map<String, dynamic>.from(raw) : null);
-      final stored = _storedUsageCount(company, key);
-      if (stored == null) {
-        final snap = await _firestore
-            .collection('companies')
-            .doc(_companyId)
-            .collection(collection)
-            .count()
-            .get();
-        await _companyDoc.set({
-          'counts': {key: snap.count ?? 0},
+      await _firestore.runTransaction((txn) async {
+        final raw = (await txn.get(_companyDoc)).data();
+        final company = raw is Map<String, dynamic>
+            ? raw
+            : (raw is Map ? Map<String, dynamic>.from(raw) : null);
+        final stored = _storedUsageCount(company, key);
+        if (delta < 0) {
+          if (stored == null || stored <= 0) return;
+          txn.update(_companyDoc, {'counts.$key': stored - 1});
+          return;
+        }
+        if (delta == 0) return;
+        txn.set(_companyDoc, {
+          'counts': {key: FieldValue.increment(1)},
         }, SetOptions(merge: true));
-        return;
-      }
-      final next = stored + delta;
-      await _companyDoc.update({'counts.$key': next < 0 ? 0 : next});
+      });
     } catch (_) {
       // Best-effort: the document write already succeeded.
     }
   }
 
-  Future<Map<String, dynamic>?> _companyUsageData() async {
-    final raw = (await _companyDoc.get()).data();
-    if (raw is Map<String, dynamic>) return raw;
-    if (raw is Map) return Map<String, dynamic>.from(raw);
-    return null;
-  }
-
-  /// Next counter value to write with a create of [delta] documents.
-  ///
-  /// A missing counter is initialised from the live collection count so a
-  /// legacy workspace is not recorded as having only the documents created
-  /// after counters landed.
-  Future<int> _nextUsageCount(
-    String key,
-    String collection, {
-    int delta = 1,
-  }) async {
-    final stored = _storedUsageCount(await _companyUsageData(), key);
-    if (stored != null) return stored + delta;
-    final snap = await _firestore
-        .collection('companies')
-        .doc(_companyId)
-        .collection(collection)
-        .count()
-        .get();
-    return (snap.count ?? 0) + delta;
-  }
-
-  void _writeUsageOnBatch(WriteBatch batch, String key, int next) {
+  void _incrementUsageOnBatch(WriteBatch batch, String key) {
     batch.set(_companyDoc, {
-      'counts': {key: next < 0 ? 0 : next},
+      'counts': {key: FieldValue.increment(1)},
     }, SetOptions(merge: true));
   }
 
-  void _writeUsageOnTxn(Transaction txn, String key, int next) {
+  void _incrementUsageOnTxn(Transaction txn, String key) {
     txn.set(_companyDoc, {
-      'counts': {key: next < 0 ? 0 : next},
+      'counts': {key: FieldValue.increment(1)},
     }, SetOptions(merge: true));
   }
 
@@ -193,6 +160,13 @@ class DatabaseService {
     if (trimmed.isEmpty) {
       throw ArgumentError('$entity phone is required.');
     }
+    _validateOptionalPhoneOrThrow(trimmed, entity: entity);
+  }
+
+  /// Import path: competitor party lists often omit a phone number.
+  void _validateOptionalPhoneOrThrow(String phone, {required String entity}) {
+    final trimmed = phone.trim();
+    if (trimmed.isEmpty) return;
     final digits = trimmed.replaceAll(_nonDigitRegex, '');
     if (digits.length < 7 || digits.length > 15) {
       throw ArgumentError('Please enter a valid $entity phone number.');
@@ -270,10 +244,10 @@ class DatabaseService {
     final products = await _products
         .where('categoryId', isEqualTo: category.id)
         .get();
-        
+
     var batch = _firestore.batch();
     int opCount = 0;
-    
+
     for (var doc in products.docs) {
       batch.update(doc.reference, {'categoryName': category.name});
       opCount++;
@@ -283,7 +257,7 @@ class DatabaseService {
         opCount = 0;
       }
     }
-    
+
     if (opCount > 0) {
       await batch.commit();
     }
@@ -500,11 +474,10 @@ class DatabaseService {
 
   Future<String> addProduct(ProductModel product) async {
     await _enforcePlanLimit(PlanLimitKeys.products, 'products');
-    final next = await _nextUsageCount(PlanLimitKeys.products, 'products');
     final docRef = _products.doc();
     final batch = _firestore.batch();
     batch.set(docRef, product.toMap());
-    _writeUsageOnBatch(batch, PlanLimitKeys.products, next);
+    _incrementUsageOnBatch(batch, PlanLimitKeys.products);
     await batch.commit();
     return docRef.id;
   }
@@ -598,25 +571,8 @@ class DatabaseService {
   }
 
   Future<void> deleteProduct(String productId) async {
-    final transactions = await _transactions
-        .where('productId', isEqualTo: productId)
-        .get();
-
-    var batch = _firestore.batch();
-    int opCount = 0;
-
-    for (var doc in transactions.docs) {
-      batch.delete(doc.reference);
-      opCount++;
-      if (opCount >= kFirestoreBatchLimit) {
-        await batch.commit();
-        batch = _firestore.batch();
-        opCount = 0;
-      }
-    }
-
-    batch.delete(_products.doc(productId));
-    await batch.commit();
+    // Historical ledger rows are immutable (firestore.rules denies deletes).
+    await _products.doc(productId).delete();
     await _syncUsageCount(PlanLimitKeys.products, 'products', delta: -1);
   }
 
@@ -633,7 +589,11 @@ class DatabaseService {
     try {
       await batch.commit();
     } catch (e) {
-      throw BulkWriteException(committed: committedSoFar, total: total, cause: e);
+      throw BulkWriteException(
+        committed: committedSoFar,
+        total: total,
+        cause: e,
+      );
     }
   }
 
@@ -645,34 +605,16 @@ class DatabaseService {
       'products',
       adding: products.length,
     );
-    var batch = _firestore.batch();
-    int count = 0;
     int committed = 0;
-    var nextCount = await _nextUsageCount(
-      PlanLimitKeys.products,
-      'products',
-      delta: 0,
-    );
-
-    for (var product in products) {
+    // shortcut: one commit per product satisfies strict +1 counts rule;
+    // re-batch once server-side counter triggers replace client counts.
+    for (final product in products) {
       final docRef = _products.doc();
+      final batch = _firestore.batch();
       batch.set(docRef, product.toMap());
-      count++;
-
-      if (count % (kFirestoreBatchLimit - 1) == 0) {
-        nextCount += count - committed;
-        _writeUsageOnBatch(batch, PlanLimitKeys.products, nextCount);
-        await _commitBulkBatch(batch, committed, products.length);
-        committed = count;
-        batch = _firestore.batch();
-      }
-    }
-
-    if (count % (kFirestoreBatchLimit - 1) != 0) {
-      nextCount += count - committed;
-      _writeUsageOnBatch(batch, PlanLimitKeys.products, nextCount);
+      _incrementUsageOnBatch(batch, PlanLimitKeys.products);
       await _commitBulkBatch(batch, committed, products.length);
-      committed = count;
+      committed++;
     }
     return committed;
   }
@@ -1330,8 +1272,7 @@ class DatabaseService {
       final heldLocationQuantities = _toIntMap(
         (data['heldLocationQuantities'] as Map<dynamic, dynamic>?),
       );
-      final bucket =
-          hold.hasLocation ? hold.location : kUnassignedHoldLocation;
+      final bucket = hold.hasLocation ? hold.location : kUnassignedHoldLocation;
       final currentHeld = heldLocationQuantities[bucket] ?? 0;
       final nextHeld = currentHeld - releasableQty;
       if (nextHeld <= 0) {
@@ -1396,8 +1337,7 @@ class DatabaseService {
       final heldLocationQuantities = _toIntMap(
         (data['heldLocationQuantities'] as Map<dynamic, dynamic>?),
       );
-      final bucket =
-          hold.hasLocation ? hold.location : kUnassignedHoldLocation;
+      final bucket = hold.hasLocation ? hold.location : kUnassignedHoldLocation;
       final currentHeld = heldLocationQuantities[bucket] ?? 0;
       final nextHeld = currentHeld - releaseQty;
       if (nextHeld <= 0) {
@@ -1408,7 +1348,8 @@ class DatabaseService {
       final heldTotal = _sumMapValues(heldLocationQuantities);
       final now = DateTime.now();
       final newReleased = hold.releasedQuantity + releaseQty;
-      final remainingAfter = hold.quantity - hold.consumedQuantity - newReleased;
+      final remainingAfter =
+          hold.quantity - hold.consumedQuantity - newReleased;
       final nextStatus = remainingAfter <= 0
           ? 'released'
           : (hold.status == StockHoldStatus.partiallyConsumed
@@ -1473,8 +1414,9 @@ class DatabaseService {
         throw Exception('Select a location to despatch from.');
       }
       // The bucket where this hold's reservation is tracked.
-      final reservedBucket =
-          hold.hasLocation ? hold.location : kUnassignedHoldLocation;
+      final reservedBucket = hold.hasLocation
+          ? hold.location
+          : kUnassignedHoldLocation;
 
       final productRef = _products.doc(hold.productId);
       final productSnap = await txn.get(productRef);
@@ -1512,8 +1454,11 @@ class DatabaseService {
       final onHandTotal = _sumMapValues(locationQuantities);
       final now = DateTime.now();
       final newConsumed = hold.consumedQuantity + dispatchQty;
-      final remainingAfter = hold.quantity - newConsumed - hold.releasedQuantity;
-      final nextStatus = remainingAfter <= 0 ? 'consumed' : 'partially_consumed';
+      final remainingAfter =
+          hold.quantity - newConsumed - hold.releasedQuantity;
+      final nextStatus = remainingAfter <= 0
+          ? 'consumed'
+          : 'partially_consumed';
 
       txn.update(holdRef, {
         'consumedQuantity': newConsumed,
@@ -1541,12 +1486,11 @@ class DatabaseService {
           reason: reason.isNotEmpty
               ? reason
               : 'Despatched from held stock'
-                  '${hold.challanNumber.isNotEmpty ? ' (Challan ${hold.challanNumber})' : ''}',
+                    '${hold.challanNumber.isNotEmpty ? ' (Challan ${hold.challanNumber})' : ''}',
           userId: userId,
           userName: userName,
           date: now,
-          unitCostAtSale:
-              unitCostAtSale ?? _liveCostFromProductData(data),
+          unitCostAtSale: unitCostAtSale ?? _liveCostFromProductData(data),
         ).toMap(),
       );
     });
@@ -1603,7 +1547,9 @@ class DatabaseService {
     // Never consume holds reserved by a *different* order/invoice, so one
     // document can't silently eat another order's reservation.
     final orderedRefs = <DocumentReference<Map<String, dynamic>>>[
-      ...sortedDocs.where((d) => matchesSource(d.data())).map((d) => d.reference),
+      ...sortedDocs
+          .where((d) => matchesSource(d.data()))
+          .map((d) => d.reference),
       ...sortedDocs
           .where((d) => !matchesSource(d.data()) && isManualHold(d.data()))
           .map((d) => d.reference),
@@ -1825,7 +1771,8 @@ class DatabaseService {
 
     for (var i = 0; i < reserveIds.length; i++) {
       final productId = reserveIds[i];
-      final delta = (nextQtyByProduct[productId] ?? 0) -
+      final delta =
+          (nextQtyByProduct[productId] ?? 0) -
           (prevQtyByProduct[productId] ?? 0);
       final productSnap = reserveSnaps[i];
       if (!productSnap.exists) {
@@ -1839,7 +1786,8 @@ class DatabaseService {
       final heldLocationQuantities = _toIntMap(
         (productData['heldLocationQuantities'] as Map<dynamic, dynamic>?),
       );
-      final available = _sumMapValues(locationQuantities) -
+      final available =
+          _sumMapValues(locationQuantities) -
           _sumMapValues(heldLocationQuantities);
       if (available < delta) {
         throw Exception(
@@ -1972,7 +1920,8 @@ class DatabaseService {
                 (productData['heldLocationQuantities']
                     as Map<dynamic, dynamic>?),
               );
-              final currentHeld = heldLocationQuantities[freshHold.location] ?? 0;
+              final currentHeld =
+                  heldLocationQuantities[freshHold.location] ?? 0;
               final nextHeld = currentHeld - release;
               if (nextHeld <= 0) {
                 heldLocationQuantities.remove(freshHold.location);
@@ -1983,7 +1932,9 @@ class DatabaseService {
               final now = DateTime.now();
               final releasedAfter = freshHold.releasedQuantity + release;
               final remainingAfter =
-                  freshHold.quantity - freshHold.consumedQuantity - releasedAfter;
+                  freshHold.quantity -
+                  freshHold.consumedQuantity -
+                  releasedAfter;
               txn.update(holdDoc.reference, {
                 'releasedQuantity': releasedAfter,
                 'status': remainingAfter <= 0
@@ -2215,10 +2166,7 @@ class DatabaseService {
     if (status.isNotEmpty) {
       query = query.where('status', isEqualTo: status);
     } else if (openOnly) {
-      query = query.where(
-        'status',
-        whereIn: ['active', 'partially_consumed'],
-      );
+      query = query.where('status', whereIn: ['active', 'partially_consumed']);
     }
     return query
         .limit(limit)
@@ -2556,37 +2504,37 @@ class DatabaseService {
     String newLocation,
   ) async {
     _ensureCompanyId();
-    
+
     await _firestore.runTransaction((txn) async {
       final txDocRef = _transactions.doc(transactionId);
       final txDoc = await txn.get(txDocRef);
       if (!txDoc.exists) throw Exception('Transaction not found');
-      
+
       final txData = txDoc.data()!;
       final oldLocation = txData['location'] as String? ?? 'Main';
       if (oldLocation == newLocation) return;
-      
+
       final productId = txData['productId'] as String?;
       if (productId == null || productId.isEmpty) {
         txn.update(txDocRef, {'location': newLocation});
         return;
       }
-      
+
       final typeStr = txData['type'] as String? ?? '';
       final qty = (txData['quantity'] as num?)?.toInt() ?? 0;
-      
+
       final productRef = _products.doc(productId);
       final productSnap = await txn.get(productRef);
-      
+
       if (productSnap.exists) {
         final productData = productSnap.data()!;
         final locationQuantities = _toIntMap(
           (productData['locationQuantities'] as Map<dynamic, dynamic>?),
         );
-        
+
         final oldLocQty = locationQuantities[oldLocation] ?? 0;
         final newLocQty = locationQuantities[newLocation] ?? 0;
-        
+
         // An adjustment's stored quantity is an absolute value, so its
         // direction cannot be recovered from the ledger row alone. Correcting
         // one by moving it would have to guess the sign, so refuse instead.
@@ -2638,13 +2586,13 @@ class DatabaseService {
         } else {
           locationQuantities[newLocation] = appliedNew;
         }
-        
+
         txn.update(productRef, {
           'locationQuantities': locationQuantities,
           'updatedAt': Timestamp.now(),
         });
       }
-      
+
       txn.update(txDocRef, {'location': newLocation});
     });
   }
@@ -2801,6 +2749,13 @@ class DatabaseService {
 
   Future<String> addVendor(VendorModel vendor) async {
     _validateRequiredPhoneOrThrow(vendor.phone, entity: 'Vendor');
+    final docRef = await _vendors.add(vendor.toMap());
+    return docRef.id;
+  }
+
+  /// Bulk migration from Vyapar / Tally / Khatabook party lists.
+  Future<String> importVendor(VendorModel vendor) async {
+    _validateOptionalPhoneOrThrow(vendor.phone, entity: 'Vendor');
     final docRef = await _vendors.add(vendor.toMap());
     return docRef.id;
   }
@@ -3002,14 +2957,10 @@ class DatabaseService {
 
   Future<String> addPurchaseOrder(PurchaseOrderModel po) async {
     await _enforcePlanLimit(PlanLimitKeys.purchaseOrders, 'purchaseOrders');
-    final next = await _nextUsageCount(
-      PlanLimitKeys.purchaseOrders,
-      'purchaseOrders',
-    );
     final ref = _purchaseOrders.doc();
     final batch = _firestore.batch();
     batch.set(ref, po.toMap());
-    _writeUsageOnBatch(batch, PlanLimitKeys.purchaseOrders, next);
+    _incrementUsageOnBatch(batch, PlanLimitKeys.purchaseOrders);
     await batch.commit();
     return ref.id;
   }
@@ -3136,9 +3087,7 @@ class DatabaseService {
 
       // All reads must precede all writes in a Firestore transaction.
       final productIds = receivedByProduct.keys.toList();
-      final productRefs = {
-        for (final id in productIds) id: _products.doc(id),
-      };
+      final productRefs = {for (final id in productIds) id: _products.doc(id)};
       final productSnaps = <String, DocumentSnapshot<Map<String, dynamic>>>{};
       for (final id in productIds) {
         productSnaps[id] = await txn.get(productRefs[id]!);
@@ -3278,14 +3227,10 @@ class DatabaseService {
   Future<String> addSalesOrder(SalesOrderModel so) async {
     await _enforcePlanLimit(PlanLimitKeys.salesOrders, 'salesOrders');
     final snapshotted = await _salesOrderForWrite(so, isCreate: true);
-    final next = await _nextUsageCount(
-      PlanLimitKeys.salesOrders,
-      'salesOrders',
-    );
     final ref = _salesOrders.doc();
     final batch = _firestore.batch();
     batch.set(ref, snapshotted.toMap());
-    _writeUsageOnBatch(batch, PlanLimitKeys.salesOrders, next);
+    _incrementUsageOnBatch(batch, PlanLimitKeys.salesOrders);
     await batch.commit();
     return ref.id;
   }
@@ -3373,6 +3318,13 @@ class DatabaseService {
 
   Future<String> addCustomer(CustomerModel c) async {
     _validateRequiredPhoneOrThrow(c.phone, entity: 'Customer');
+    final ref = await _customers.add(c.toMap());
+    return ref.id;
+  }
+
+  /// Bulk migration from Vyapar / Tally / Khatabook party lists.
+  Future<String> importCustomer(CustomerModel c) async {
+    _validateOptionalPhoneOrThrow(c.phone, entity: 'Customer');
     final ref = await _customers.add(c.toMap());
     return ref.id;
   }
@@ -3558,9 +3510,7 @@ class DatabaseService {
         .get();
     // Keep anything still unread — an old alert nobody has looked at is
     // exactly the one worth keeping.
-    final stale = snap.docs
-        .where((d) => d.data()['isRead'] == true)
-        .toList();
+    final stale = snap.docs.where((d) => d.data()['isRead'] == true).toList();
     if (stale.isEmpty) return 0;
     final batch = _firestore.batch();
     for (final d in stale) {
@@ -3688,28 +3638,45 @@ class DatabaseService {
   Future<String> addInvoice(InvoiceModel invoice) async {
     await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
     final snapshotted = await _invoiceForWrite(invoice, isCreate: true);
-    final next = await _nextUsageCount(PlanLimitKeys.invoices, 'invoices');
     final ref = _invoices.doc();
     final id = ref.id;
-    
+
     await _firestore.runTransaction((txn) async {
       txn.set(ref, snapshotted.toMap());
-      _writeUsageOnTxn(txn, PlanLimitKeys.invoices, next);
-      
+      _incrementUsageOnTxn(txn, PlanLimitKeys.invoices);
+
       if (invoice.linkedSalesOrderId.isNotEmpty) {
-        txn.update(_salesOrders.doc(invoice.linkedSalesOrderId), {'invoiceId': id});
+        txn.update(_salesOrders.doc(invoice.linkedSalesOrderId), {
+          'invoiceId': id,
+        });
       }
       if (invoice.linkedPurchaseOrderId.isNotEmpty) {
-        txn.update(_purchaseOrders.doc(invoice.linkedPurchaseOrderId), {'invoiceId': id});
+        txn.update(_purchaseOrders.doc(invoice.linkedPurchaseOrderId), {
+          'invoiceId': id,
+        });
       }
     });
-    
+
     return id;
   }
 
   Future<void> setInvoiceStockDeducted(String invoiceId, bool value) async {
     await _invoices.doc(invoiceId).update({
       'stockDeducted': value,
+      'updatedAt': Timestamp.now(),
+    });
+  }
+
+  /// Field-scoped draft promotion so linked SO/PO IDs written during sync are
+  /// never overwritten and `canCreateInvoices`-only rules stay satisfied.
+  Future<void> promoteDraftInvoice(
+    String invoiceId, {
+    required InvoiceStatus status,
+    required bool stockDeducted,
+  }) async {
+    await _invoices.doc(invoiceId).update({
+      'status': status.name,
+      'stockDeducted': stockDeducted,
       'updatedAt': Timestamp.now(),
     });
   }
@@ -3746,6 +3713,7 @@ class DatabaseService {
     required SalesOrderModel orderWithoutDocId,
   }) async {
     _ensureCompanyId();
+    await _enforcePlanLimit(PlanLimitKeys.salesOrders, 'salesOrders');
     final batch = _firestore.batch();
     final soRef = _salesOrders.doc();
     final now = DateTime.now();
@@ -3769,6 +3737,7 @@ class DatabaseService {
       'linkedSalesOrderId': soRef.id,
       'updatedAt': Timestamp.fromDate(now),
     });
+    _incrementUsageOnBatch(batch, PlanLimitKeys.salesOrders);
     await batch.commit();
     return soRef.id;
   }
@@ -3787,10 +3756,6 @@ class DatabaseService {
   }) async {
     _ensureCompanyId();
     await _enforcePlanLimit(PlanLimitKeys.purchaseOrders, 'purchaseOrders');
-    final next = await _nextUsageCount(
-      PlanLimitKeys.purchaseOrders,
-      'purchaseOrders',
-    );
     final batch = _firestore.batch();
     final poRef = _purchaseOrders.doc();
     final now = DateTime.now();
@@ -3804,7 +3769,7 @@ class DatabaseService {
       'linkedPurchaseOrderId': poRef.id,
       'updatedAt': Timestamp.fromDate(now),
     });
-    _writeUsageOnBatch(batch, PlanLimitKeys.purchaseOrders, next);
+    _incrementUsageOnBatch(batch, PlanLimitKeys.purchaseOrders);
     await batch.commit();
     return poRef.id;
   }
@@ -3947,7 +3912,10 @@ class DatabaseService {
   }
 
   /// Allocates the next number from a named counter key in `billingSequences/default`.
-  Future<String> getNextTypedDocumentNumber(String counterKey, String prefix) async {
+  Future<String> getNextTypedDocumentNumber(
+    String counterKey,
+    String prefix,
+  ) async {
     final seqRef = _billingSequencesDoc;
     return _firestore.runTransaction((txn) async {
       final seqSnap = await txn.get(seqRef);
@@ -3981,11 +3949,7 @@ class DatabaseService {
       throw ArgumentError('Credit note amount must be greater than zero.');
     }
 
-      await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
-    final nextInvoiceCount = await _nextUsageCount(
-      PlanLimitKeys.invoices,
-      'invoices',
-    );
+    await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
 
     final noteRef = _invoices.doc();
     await _firestore.runTransaction((txn) async {
@@ -4001,7 +3965,8 @@ class DatabaseService {
 
       final grandTotal = (data['grandTotal'] as num?)?.toDouble() ?? 0.0;
       final amountPaid = (data['amountPaid'] as num?)?.toDouble() ?? 0.0;
-      final existingCredit = (data['creditedAmount'] as num?)?.toDouble() ?? 0.0;
+      final existingCredit =
+          (data['creditedAmount'] as num?)?.toDouble() ?? 0.0;
 
       final creditable = grandTotal - amountPaid - existingCredit;
       if (creditNote.grandTotal > creditable + 0.01) {
@@ -4049,7 +4014,7 @@ class DatabaseService {
         'linkedCreditNoteId': noteRef.id,
         'updatedAt': Timestamp.now(),
       });
-      _writeUsageOnTxn(txn, PlanLimitKeys.invoices, nextInvoiceCount);
+      _incrementUsageOnTxn(txn, PlanLimitKeys.invoices);
     });
     return noteRef.id;
   }
@@ -4062,10 +4027,11 @@ class DatabaseService {
       final docRef = _invoices.doc(invoiceId);
       final snap = await txn.get(docRef);
       if (!snap.exists) throw Exception('Invoice not found');
-      
+
       final data = snap.data()!;
       final double grandTotal = (data['grandTotal'] as num?)?.toDouble() ?? 0.0;
-      final double currentPaid = (data['amountPaid'] as num?)?.toDouble() ?? 0.0;
+      final double currentPaid =
+          (data['amountPaid'] as num?)?.toDouble() ?? 0.0;
       // Credit notes reduce what is owed. issueCreditNote above already
       // subtracts all three, and omitting it here let a customer overpay: a
       // 1,000 invoice with a 400 credit note owes 600, but a 1,000 payment was
@@ -4099,16 +4065,15 @@ class DatabaseService {
       // A part-paid invoice that is still past its due date stays overdue —
       // otherwise taking any payment quietly clears it from the overdue list.
       final dueDate = (data['dueDate'] as Timestamp?)?.toDate();
-      final stillOverdue =
-          dueDate != null && DateTime.now().isAfter(dueDate);
+      final stillOverdue = dueDate != null && DateTime.now().isAfter(dueDate);
       final newStatus = newDue <= 0.01
           ? 'paid'
           : (stillOverdue ? 'overdue' : 'partiallyPaid');
-      
+
       final paymentsRaw = data['payments'] as List<dynamic>? ?? [];
       final paymentsList = List<Map<String, dynamic>>.from(paymentsRaw);
       paymentsList.add(payment.toMap());
-      
+
       txn.update(docRef, {
         'payments': paymentsList,
         'amountPaid': newPaid,
@@ -4123,14 +4088,19 @@ class DatabaseService {
 
   CollectionReference<Map<String, dynamic>> get _boms {
     _ensureCompanyId();
-    return _firestore.collection('companies').doc(_companyId).collection('boms');
+    return _firestore
+        .collection('companies')
+        .doc(_companyId)
+        .collection('boms');
   }
 
   Stream<List<BomModel>> getBoms() {
     return _boms
         .orderBy('name')
         .snapshots()
-        .map((s) => s.docs.map((d) => BomModel.fromMap(d.data(), d.id)).toList());
+        .map(
+          (s) => s.docs.map((d) => BomModel.fromMap(d.data(), d.id)).toList(),
+        );
   }
 
   Future<String> addBom(BomModel bom) async {
@@ -4182,7 +4152,8 @@ class DatabaseService {
     // silently drop the first.
     final deltas = <String, int>{};
     for (final entry in consumption.entries) {
-      deltas[entry.key] = (deltas[entry.key] ?? 0) + (reverse ? entry.value : -entry.value);
+      deltas[entry.key] =
+          (deltas[entry.key] ?? 0) + (reverse ? entry.value : -entry.value);
     }
     deltas[bom.outputProductId] =
         (deltas[bom.outputProductId] ?? 0) + (reverse ? -output : output);
@@ -4307,7 +4278,8 @@ class DatabaseService {
         .limit(limit)
         .snapshots()
         .map(
-          (s) => s.docs.map((d) => SerialModel.fromMap(d.data(), d.id)).toList(),
+          (s) =>
+              s.docs.map((d) => SerialModel.fromMap(d.data(), d.id)).toList(),
         );
   }
 
@@ -4355,10 +4327,12 @@ class DatabaseService {
     // case for this screen. 30 is the `whereIn` ceiling.
     final taken = <String>{};
     for (var i = 0; i < candidates.length; i += 30) {
-      final chunk = candidates.skip(i).take(30).map((s) => s.serialKey).toList();
-      final snap = await _serials
-          .where('serialKey', whereIn: chunk)
-          .get();
+      final chunk = candidates
+          .skip(i)
+          .take(30)
+          .map((s) => s.serialKey)
+          .toList();
+      final snap = await _serials.where('serialKey', whereIn: chunk).get();
       for (final doc in snap.docs) {
         taken.add(safeString(doc.data()['serialKey']));
       }
@@ -4509,8 +4483,7 @@ class DatabaseService {
     }
 
     final receivedTotal = capped.values.fold(0, (acc, v) => acc + v);
-    final fullyReceived =
-        closeShort || receivedTotal >= order.totalInTransit;
+    final fullyReceived = closeShort || receivedTotal >= order.totalInTransit;
 
     await _moveTransferStock(
       order: order,
@@ -4552,7 +4525,8 @@ class DatabaseService {
       'updatedAt': Timestamp.now(),
     };
 
-    if (order.status == TransferOrderStatus.draft || order.totalInTransit == 0) {
+    if (order.status == TransferOrderStatus.draft ||
+        order.totalInTransit == 0) {
       await _transferOrders.doc(order.id).update(cancelled);
       return;
     }
@@ -4795,10 +4769,6 @@ class DatabaseService {
       throw Exception('Only an approved requisition can become an order.');
     }
     await _enforcePlanLimit(PlanLimitKeys.purchaseOrders, 'purchaseOrders');
-    final nextPoCount = await _nextUsageCount(
-      PlanLimitKeys.purchaseOrders,
-      'purchaseOrders',
-    );
 
     final now = DateTime.now();
     final poRef = _purchaseOrders.doc();
@@ -4842,7 +4812,7 @@ class DatabaseService {
       }
 
       txn.set(poRef, order.toMap());
-      _writeUsageOnTxn(txn, PlanLimitKeys.purchaseOrders, nextPoCount);
+      _incrementUsageOnTxn(txn, PlanLimitKeys.purchaseOrders);
       txn.update(reqRef, {
         'status': RequisitionModel.statusToString(RequisitionStatus.converted),
         'purchaseOrderId': poRef.id,
@@ -4927,10 +4897,6 @@ class DatabaseService {
   }) async {
     if (!schedule.isDue()) return null;
     await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
-    final nextInvoiceCount = await _nextUsageCount(
-      PlanLimitKeys.invoices,
-      'invoices',
-    );
 
     final now = DateTime.now();
     final invoiceRef = _invoices.doc();
@@ -4955,12 +4921,12 @@ class DatabaseService {
       }
 
       final issueDate = current.nextRunAt;
-      final invoice = build(issueDate, invoiceNumber).copyWith(
-        id: invoiceRef.id,
-        items: snapshotted.items,
-      );
+      final invoice = build(
+        issueDate,
+        invoiceNumber,
+      ).copyWith(id: invoiceRef.id, items: snapshotted.items);
       txn.set(invoiceRef, invoice.toMap());
-      _writeUsageOnTxn(txn, PlanLimitKeys.invoices, nextInvoiceCount);
+      _incrementUsageOnTxn(txn, PlanLimitKeys.invoices);
 
       final nextRun = current.advanceFrom(issueDate);
       final generated = [...current.generatedInvoiceIds, invoiceRef.id];
@@ -5119,7 +5085,9 @@ class DatabaseService {
       final snapshots = <String, DocumentSnapshot<Map<String, dynamic>>>{};
       for (final line in current.lines) {
         if (line.productId.isEmpty) continue;
-        snapshots[line.productId] = await txn.get(_products.doc(line.productId));
+        snapshots[line.productId] = await txn.get(
+          _products.doc(line.productId),
+        );
       }
 
       // One cost per product, not one per line: see
@@ -5333,10 +5301,6 @@ class DatabaseService {
       throw Exception('This quotation has no lines to convert.');
     }
     await _enforcePlanLimit(PlanLimitKeys.salesOrders, 'salesOrders');
-    final nextSoCount = await _nextUsageCount(
-      PlanLimitKeys.salesOrders,
-      'salesOrders',
-    );
     final now = DateTime.now();
     final orderRef = _salesOrders.doc();
 
@@ -5358,7 +5322,8 @@ class DatabaseService {
 
       final costByProduct = <String, double?>{};
       for (final line in current.lines) {
-        if (line.productId.isEmpty || costByProduct.containsKey(line.productId)) {
+        if (line.productId.isEmpty ||
+            costByProduct.containsKey(line.productId)) {
           continue;
         }
         final productSnap = await txn.get(_products.doc(line.productId));
@@ -5398,7 +5363,7 @@ class DatabaseService {
       );
 
       txn.set(orderRef, order.toMap());
-      _writeUsageOnTxn(txn, PlanLimitKeys.salesOrders, nextSoCount);
+      _incrementUsageOnTxn(txn, PlanLimitKeys.salesOrders);
       txn.update(quoteRef, {
         'status': QuotationModel.statusToString(QuotationStatus.converted),
         'convertedSalesOrderId': orderRef.id,
@@ -5709,7 +5674,8 @@ class DatabaseService {
 
       final lockRef = _registerLock(current.registerKey);
       final lockSnap = await txn.get(lockRef);
-      final lockPointsHere = lockSnap.exists &&
+      final lockPointsHere =
+          lockSnap.exists &&
           safeString(lockSnap.data()!['openSessionId']) == current.id;
 
       txn.update(ref, {
@@ -6224,7 +6190,10 @@ class DatabaseService {
                 .copyWith(
                   issuedQuantity:
                       component.issuedQuantity +
-                      current.lineQuantityFor(component, current.outputQuantity),
+                      current.lineQuantityFor(
+                        component,
+                        current.outputQuantity,
+                      ),
                 )
                 .toMap(),
         ],

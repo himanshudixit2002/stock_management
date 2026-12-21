@@ -36,7 +36,11 @@ void main() {
     test('creates paid invoice with embedded payment in paid now mode', () {
       final payload = buildFastPosInvoice(
         cartEntries: [
-          FastPosCartEntry(product: _product(id: 'p1', name: 'Tea'), quantity: 2, unitPrice: 50),
+          FastPosCartEntry(
+            product: _product(id: 'p1', name: 'Tea'),
+            quantity: 2,
+            unitPrice: 50,
+          ),
         ],
         billingSettings: settings,
         invoiceNumber: 'INV-1',
@@ -49,7 +53,10 @@ void main() {
 
       expect(payload.invoice.status, InvoiceStatus.paid);
       expect(payload.invoice.amountDue, 0);
-      expect(payload.invoice.amountPaid, closeTo(payload.totals.grandTotal, 0.0001));
+      expect(
+        payload.invoice.amountPaid,
+        closeTo(payload.totals.grandTotal, 0.0001),
+      );
       expect(payload.invoice.payments, hasLength(1));
       expect(payload.invoice.payments.first.method, 'upi');
       expect(payload.invoice.linkedSalesOrderId, isEmpty);
@@ -102,7 +109,11 @@ void main() {
       );
       final payload = buildFastPosInvoice(
         cartEntries: [
-          FastPosCartEntry(product: _product(id: 'p1', name: 'Tea'), quantity: 1, unitPrice: 100),
+          FastPosCartEntry(
+            product: _product(id: 'p1', name: 'Tea'),
+            quantity: 1,
+            unitPrice: 100,
+          ),
         ],
         billingSettings: settings,
         invoiceNumber: 'INV-2',
@@ -115,14 +126,43 @@ void main() {
 
       expect(payload.invoice.status, InvoiceStatus.sent);
       expect(payload.invoice.amountPaid, 0);
-      expect(payload.invoice.amountDue, closeTo(payload.totals.grandTotal, 0.0001));
+      expect(
+        payload.invoice.amountDue,
+        closeTo(payload.totals.grandTotal, 0.0001),
+      );
       expect(payload.invoice.payments, isEmpty);
       expect(payload.invoice.customerId, 'c1');
       expect(payload.invoice.customerName, 'Rahul Stores');
-      expect(
-        payload.invoice.dueDate,
-        now.add(const Duration(days: 15)),
+      expect(payload.invoice.dueDate, now.add(const Duration(days: 15)));
+      expect(payload.invoice.taxEnabled, isTrue);
+      expect(payload.invoice.taxInclusive, isFalse);
+
+      final inclusivePayload = buildFastPosInvoice(
+        cartEntries: [
+          FastPosCartEntry(
+            product: _product(id: 'p1', name: 'Tea'),
+            quantity: 1,
+            unitPrice: 100,
+          ),
+        ],
+        billingSettings: settings.copyWith(
+          enableTax: false,
+          taxInclusive: true,
+        ),
+        invoiceNumber: 'INV-3',
+        now: now,
+        userId: 'u1',
+        userName: 'Cashier',
+        mode: FastCheckoutMode.paidNow,
       );
+      expect(inclusivePayload.invoice.taxEnabled, isFalse);
+      expect(inclusivePayload.invoice.taxInclusive, isTrue);
+      final roundTripped = InvoiceModel.fromMap(
+        inclusivePayload.invoice.toMap(),
+        'inv-3',
+      );
+      expect(roundTripped.taxEnabled, isFalse);
+      expect(roundTripped.taxInclusive, isTrue);
     });
   });
 }

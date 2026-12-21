@@ -5,6 +5,7 @@
 set -eu
 
 if [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ] && [ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then
+  umask 077
   creds_file="${FIREBASE_CREDENTIALS_FILE:-/tmp/firebase-service-account.json}"
   printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$creds_file"
   chmod 600 "$creds_file"

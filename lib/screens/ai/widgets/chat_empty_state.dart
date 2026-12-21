@@ -57,6 +57,26 @@ const chatSuggestions = <ChatSuggestion>[
     'Kya order karna hai?',
     'kya order karna hai',
   ),
+  ChatSuggestion(
+    Icons.payments_outlined,
+    'Who still owes me?',
+    'Which customers have overdue payments today?',
+  ),
+  ChatSuggestion(
+    Icons.event_busy_rounded,
+    'What expires in 30 days?',
+    'What stock is expiring in the next 30 days?',
+  ),
+  ChatSuggestion(
+    Icons.hourglass_bottom_rounded,
+    "What hasn't sold in 60 days?",
+    "What stock hasn't sold in 60 days?",
+  ),
+  ChatSuggestion(
+    Icons.currency_rupee_rounded,
+    'Aaj kis ka payment due hai?',
+    'Aaj kis customer ka payment due hai?',
+  ),
 ];
 
 /// The greeting shown on an empty conversation.
@@ -131,21 +151,23 @@ class ChatEmptyState extends StatelessWidget {
                           vertical: 14,
                         ),
                         decoration: BoxDecoration(
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusMD),
-                          border:
-                              Border.all(color: AppTheme.dividerC(context)),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusMD,
+                          ),
+                          border: Border.all(color: AppTheme.dividerC(context)),
                         ),
                         child: Row(
                           children: [
-                            Icon(chatSuggestions[i].icon,
-                                size: 18, color: accent),
+                            Icon(
+                              chatSuggestions[i].icon,
+                              size: 18,
+                              color: accent,
+                            ),
                             const SizedBox(width: AppTheme.spacingMD),
                             Expanded(
                               child: Text(
                                 chatSuggestions[i].title,
-                                style:
-                                    Theme.of(context).textTheme.titleMedium,
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
                             Icon(

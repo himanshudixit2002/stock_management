@@ -144,11 +144,14 @@ acme_after = fact_store.get(ACME, force=True)
 rival_after = fact_store.get(RIVAL, force=True)
 check("acme's stock moved", acme_after.by_barcode("ACME-1").quantity, 14)
 check("rival's stock did not", rival_after.by_barcode("RIVAL-1").quantity, 2)
-check("rival's preview is still pending", pending_actions.get(RIVAL, "s_rival") is not None, True)
+rival_sid = main._sid(main.QueryRequest(question="", session_id="s_rival"), auth.Principal(uid="u_rival", company_id=RIVAL))
+acme_sid = main._sid(main.QueryRequest(question="", session_id="s_acme"), auth.Principal(uid="u_acme", company_id=ACME))
+check("rival's preview is still pending", pending_actions.get(RIVAL, rival_sid) is not None, True)
+check("raw session_id is not directly addressable", pending_actions.get(RIVAL, "s_rival"), None)
 
 # ...and a same-named session in the other workspace is a different slot.
-check("acme's slot is now empty", pending_actions.get(ACME, "s_acme"), None)
-pending_actions.clear(RIVAL, "s_rival")
+check("acme's slot is now empty", pending_actions.get(ACME, acme_sid), None)
+pending_actions.clear(RIVAL, rival_sid)
 
 
 print("\n== Two people in one workspace don't share a pending action ==")
@@ -170,7 +173,7 @@ check("nothing was deducted", after.by_barcode("ACME-2").quantity, 900)
 # The person who asked for it can still confirm their own.
 mine = ask("confirm", "u_one", ACME)
 check("the original caller still can", mine["executed_actions"][0]["result"]["applied"], 2)
-pending_actions.clear(ACME, "uid:u_one")
+pending_actions.clear(ACME, main._sid(main.QueryRequest(question=""), auth.Principal(uid="u_one", company_id=ACME)))
 
 
 print("\n== Session memory is keyed by workspace, not by session name alone ==")
@@ -180,10 +183,12 @@ testkit.seed(ACME_PRODUCTS, company_id=ACME)
 testkit.seed(RIVAL_PRODUCTS, company_id=RIVAL)
 main.answer_cache.clear(ACME)
 main.answer_cache.clear(RIVAL)
-session_memory.clear(ACME, "shared-session")
-session_memory.clear(RIVAL, "shared-session")
-pending_actions.clear(ACME, "shared-session")
-pending_actions.clear(RIVAL, "shared-session")
+acme_shared_sid = main._sid(main.QueryRequest(question="", session_id="shared-session"), auth.Principal(uid="u_acme", company_id=ACME))
+rival_shared_sid = main._sid(main.QueryRequest(question="", session_id="shared-session"), auth.Principal(uid="u_rival", company_id=RIVAL))
+session_memory.clear(ACME, acme_shared_sid)
+session_memory.clear(RIVAL, rival_shared_sid)
+pending_actions.clear(ACME, acme_shared_sid)
+pending_actions.clear(RIVAL, rival_shared_sid)
 
 ask("how many Acme Cannula 18G do i have", "u_acme", ACME, "shared-session")
 ask("how many Rival Espresso Beans do i have", "u_rival", RIVAL, "shared-session")
@@ -202,8 +207,8 @@ check(
 )
 excludes("acme preview never names the rival product", acme_follow["answer"], "Espresso")
 excludes("rival preview never names the acme product", rival_follow["answer"], "Cannula")
-pending_actions.clear(ACME, "shared-session")
-pending_actions.clear(RIVAL, "shared-session")
+pending_actions.clear(ACME, acme_shared_sid)
+pending_actions.clear(RIVAL, rival_shared_sid)
 
 
 print("\n== Swarm pending POs and logs stay inside the caller's workspace ==")
@@ -288,9 +293,9 @@ check("owner can approve their own PO", own.status_code, 200)
 check("owner approval succeeded", (own.json() or {}).get("status"), "APPROVED")
 
 
-print("\n== Global telemetry is limited to admins and super-admins ==")
-# These routes report process-wide counters, so a workspace viewer must be
-# refused even with a valid membership. OFFLINE_MODE would short-circuit the
+print("\n== Global telemetry is limited to platform super-admins ==")
+# These routes report process-wide counters, so even a workspace admin (who can
+# self-register freely) must be refused. OFFLINE_MODE would short-circuit the
 # role check, so this block talks to the real dependency with stubs.
 _saved_offline = auth._OFFLINE
 _real_verify = auth._verify
@@ -323,9 +328,9 @@ try:
     check("viewer cannot read observability summary", r.status_code, 403)
 
     r = client.get("/api/cache/stats", headers=admin_h)
-    check("workspace admin can read cache stats", r.status_code, 200)
+    check("workspace admin cannot read global cache stats", r.status_code, 403)
     r = client.get("/api/observability/summary", headers=admin_h)
-    check("workspace admin can read observability summary", r.status_code, 200)
+    check("workspace admin cannot read global observability summary", r.status_code, 403)
 
     r = client.get("/api/cache/stats", headers=super_h)
     check("super-admin can read cache stats", r.status_code, 200)

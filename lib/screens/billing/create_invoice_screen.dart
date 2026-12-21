@@ -43,7 +43,9 @@ class _LineItem {
   String baseUnit = 'pcs';
   String packUnit = 'box';
   int unitsPerPack = 1;
-  final TextEditingController qtyCtrl = TextEditingController(text: '1'); // packs
+  final TextEditingController qtyCtrl = TextEditingController(
+    text: '1',
+  ); // packs
   final TextEditingController pieceCtrl = TextEditingController(text: '0');
   final TextEditingController priceCtrl = TextEditingController();
   final TextEditingController discCtrl = TextEditingController(text: '0');
@@ -377,9 +379,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       showErrorSnackBar(context, 'Could not generate invoice number');
       return;
     }
+    if (!mounted) return;
 
     final productsById = {
-      for (final p in context.read<ProductProvider>().analyticsProducts) p.id: p,
+      for (final p in context.read<ProductProvider>().analyticsProducts)
+        p.id: p,
     };
     final invoiceItems = validItems
         .map(
@@ -393,7 +397,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             costPrice: li.costPrice,
             discountPercent: double.tryParse(li.discCtrl.text) ?? 0,
             taxRate: double.tryParse(li.taxCtrl.text) ?? 0,
-            unitCostAtSale: _invoiceType == InvoiceType.sales
+            // Leave null when converting from an SO so carrySOCostsOntoInvoice
+            // keeps the order's frozen snapshot instead of live costPrice.
+            unitCostAtSale:
+                _invoiceType == InvoiceType.sales &&
+                    (widget.salesOrderId ?? '').isEmpty
                 ? productsById[li.productId!]?.costPrice
                 : null,
           ),
@@ -441,6 +449,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       sgstTotal: gstSplit.sgst,
       igstTotal: gstSplit.igst,
       reverseCharge: _reverseCharge,
+      taxEnabled: bs.enableTax,
+      taxInclusive: bs.taxInclusive,
       currencyCode: bs.baseCurrencyCode,
       status: asDraft ? InvoiceStatus.draft : InvoiceStatus.sent,
       items: invoiceItems,
@@ -491,7 +501,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         }
         if (exposure.verdict == CreditVerdict.warning &&
             exposure.reason.isNotEmpty) {
-          showInfoSnackBar(context, '${customers[idx].name}: ${exposure.reason}');
+          showInfoSnackBar(
+            context,
+            '${customers[idx].name}: ${exposure.reason}',
+          );
         }
       }
     }
@@ -523,7 +536,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         InvoiceType.debitNote => 'Debit Note',
         _ => 'Invoice',
       };
-      await showSuccessOverlay(context, message: '$label $invoiceNumber created');
+      await showSuccessOverlay(
+        context,
+        message: '$label $invoiceNumber created',
+      );
     } else {
       showErrorSnackBar(
         context,
@@ -624,80 +640,80 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         if (discard && context.mounted) Navigator.pop(context);
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: AppBarTitleRow(
-          icon: Icons.receipt_long_rounded,
-          color: AppTheme.primary(context),
-          title: appBarTitle,
+        appBar: AppBar(
+          title: AppBarTitleRow(
+            icon: Icons.receipt_long_rounded,
+            color: AppTheme.primary(context),
+            title: appBarTitle,
+          ),
         ),
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Form(
-        key: _formKey,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: Column(
-              children: [
-                Expanded(
-                  child: ListView(
-                    controller: _scrollController,
-                    padding: EdgeInsets.fromLTRB(
-                      Responsive.horizontalPadding(context),
-                      12,
-                      Responsive.horizontalPadding(context),
-                      24,
-                    ),
-                    children: [
-                      // A purchase bill needs a vendor, so the choice is only
-                      // offered while vendors are switched on and visible.
-                      if (widget.salesOrderId == null &&
-                          widget.purchaseOrderId == null &&
-                          _canBillPurchases(context)) ...[
-                        _buildTypeToggle(),
-                        const SizedBox(height: 16),
-                      ],
-                      KeyedSubtree(
-                        key: _partySectionKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            isSales
-                                ? _buildCustomerSection()
-                                : _buildVendorSection(),
-                            _SectionError(message: _partyError),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _buildDateSection(bs),
-                      const SizedBox(height: 16),
-                      KeyedSubtree(
-                        key: _itemsSectionKey,
-                        child: _buildItemsSection(bs),
-                      ),
-                      _SectionError(message: _itemsError),
-                      if (bs.enableDiscounts) ...[
-                        const SizedBox(height: 16),
-                        _buildDiscountSection(),
-                      ],
-                      const SizedBox(height: 16),
-                      _buildTotals(sym, bs),
-                      const SizedBox(height: 16),
-                      _buildNotesField(),
-                    ],
-                  ),
+        body: Container(
+          decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+          child: Form(
+            key: _formKey,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.formMaxWidth(context),
                 ),
-                _buildBottomBar(),
-              ],
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        controller: _scrollController,
+                        padding: EdgeInsets.fromLTRB(
+                          Responsive.horizontalPadding(context),
+                          12,
+                          Responsive.horizontalPadding(context),
+                          24,
+                        ),
+                        children: [
+                          // A purchase bill needs a vendor, so the choice is only
+                          // offered while vendors are switched on and visible.
+                          if (widget.salesOrderId == null &&
+                              widget.purchaseOrderId == null &&
+                              _canBillPurchases(context)) ...[
+                            _buildTypeToggle(),
+                            const SizedBox(height: 16),
+                          ],
+                          KeyedSubtree(
+                            key: _partySectionKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                isSales
+                                    ? _buildCustomerSection()
+                                    : _buildVendorSection(),
+                                _SectionError(message: _partyError),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          _buildDateSection(bs),
+                          const SizedBox(height: 16),
+                          KeyedSubtree(
+                            key: _itemsSectionKey,
+                            child: _buildItemsSection(bs),
+                          ),
+                          _SectionError(message: _itemsError),
+                          if (bs.enableDiscounts) ...[
+                            const SizedBox(height: 16),
+                            _buildDiscountSection(),
+                          ],
+                          const SizedBox(height: 16),
+                          _buildTotals(sym, bs),
+                          const SizedBox(height: 16),
+                          _buildNotesField(),
+                        ],
+                      ),
+                    ),
+                    _buildBottomBar(),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-        ),
-      ),
       ),
     );
   }
@@ -777,9 +793,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                 label: 'Challan',
                 icon: Icons.local_shipping_outlined,
                 selected: _invoiceType == InvoiceType.deliveryChallan,
-                onTap: () => setState(
-                  () => _invoiceType = InvoiceType.deliveryChallan,
-                ),
+                onTap: () =>
+                    setState(() => _invoiceType = InvoiceType.deliveryChallan),
               ),
               _TypeChip(
                 label: 'Proforma',
@@ -1169,14 +1184,17 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     );
     if (existingIndex != -1) {
       final item = _items[existingIndex];
-      final current = int.tryParse(item.qtyCtrl.text) ?? 0;
+      final current = double.tryParse(item.qtyCtrl.text.trim()) ?? 0;
       final next = current + 1;
-      setState(() => item.qtyCtrl.text = '$next');
+      final nextText = next == next.roundToDouble()
+          ? '${next.round()}'
+          : '$next';
+      setState(() => item.qtyCtrl.text = nextText);
       HapticFeedback.selectionClick();
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       showSuccessSnackBar(
         context,
-        '${product.name} quantity updated to $next',
+        '${product.name} quantity updated to $nextText',
       );
       return;
     }
@@ -1190,8 +1208,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       if (line.taxCtrl.text.isEmpty) {
         line.taxCtrl.text = bs.defaultTaxRate.toString();
       }
-      _applyProductToLine(line, product);
       if (line.qtyCtrl.text.trim().isEmpty) line.qtyCtrl.text = '1';
+      _applyProductToLine(line, product);
     });
     HapticFeedback.selectionClick();
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -1367,7 +1385,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     ];
     final money = <(Widget, int)>[
       (field(item.priceCtrl, 'Price', decimal: true), 2),
-      if (bs.enableDiscounts) (field(item.discCtrl, 'Disc %', decimal: true), 1),
+      if (bs.enableDiscounts)
+        (field(item.discCtrl, 'Disc %', decimal: true), 1),
       if (bs.enableTax) (field(item.taxCtrl, 'Tax %', decimal: true), 1),
     ];
 
@@ -1484,10 +1503,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             ),
           if (bs.enableTax && t.totalTax > 0)
             if (isInter)
-              _TotalRow(
-                label: 'IGST',
-                value: '$sym${Money.number(split.igst)}',
-              )
+              _TotalRow(label: 'IGST', value: '$sym${Money.number(split.igst)}')
             else ...[
               _TotalRow(
                 label: 'CGST',
@@ -1596,16 +1612,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                           color: Colors.white,
                         ),
                       )
-                    : Text(
-                        switch (_invoiceType) {
-                          InvoiceType.purchase => 'Create Bill',
-                          InvoiceType.deliveryChallan => 'Create Challan',
-                          InvoiceType.proforma => 'Create Proforma',
-                          InvoiceType.debitNote => 'Create Debit Note',
-                          _ => 'Create Invoice',
-                        },
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                    : Text(switch (_invoiceType) {
+                        InvoiceType.purchase => 'Create Bill',
+                        InvoiceType.deliveryChallan => 'Create Challan',
+                        InvoiceType.proforma => 'Create Proforma',
+                        InvoiceType.debitNote => 'Create Debit Note',
+                        _ => 'Create Invoice',
+                      }, style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ],

@@ -40,15 +40,30 @@ CONFIRM_WORDS = {
     "confirm", "yes", "yeah", "yep", "y", "ok", "okay", "sure", "proceed",
     "do it", "apply", "approve", "go ahead", "confirmed", "please do",
     "yes please", "yes do it", "correct", "right",
-    "haan", "han", "ha", "ji haan", "theek hai", "thik hai", "kar do",
-    "karo", "haan kar do", "yes kar do",
+    "haan", "han", "ji haan", "theek hai", "thik hai", "kar do",
+    "haan kar do", "yes kar do",
 }
+
+# Exact-only short/ambiguous tokens stay out of prefix/suffix matching.
+_CONFIRM_AFFIX_WORDS = CONFIRM_WORDS - {"y", "right", "correct"}
 
 CANCEL_WORDS = {
     "no", "nope", "cancel", "stop", "abort", "nevermind", "never mind",
     "don't", "dont", "forget it", "no thanks",
-    "nahi", "nahin", "mat karo", "rehne do", "cancel karo", "mat kar",
+    "nahi", "nahin", "mat karo", "karo mat", "rehne do", "rehne de",
+    "cancel karo", "band karo", "mat kar", "ruk jao",
 }
+
+# Suffix-safe cancel phrases (excludes bare "no" so "invoice no" never cancels).
+_CANCEL_SUFFIX_WORDS = CANCEL_WORDS - {"no", "nope", "don't", "dont"}
+
+_CONFIRM_BLOCKERS = frozenset({
+    "mat", "nahi", "nahin", "cancel", "band", "rehne", "lekin", "par",
+    "but", "baad", "later", "delete", "no", "nope", "don't", "dont",
+    "stop", "abort", "skip", "wait", "never", "nevermind", "instead",
+    "actually", "ruk", "ruko", "change", "edit", "kya", "kitna", "kitne",
+    "price", "stock", "how", "what", "why", "when", "kaun", "kaunsa",
+})
 
 
 def _norm(text: str) -> str:
@@ -61,20 +76,29 @@ def _norm(text: str) -> str:
     return " ".join(cleaned.split())
 
 
-def is_confirmation(text: str) -> bool:
-    t = _norm(text)
-    if not t or len(t) > 40:
-        return False
-    return t in CONFIRM_WORDS or any(
-        t.startswith(w + " ") or t.endswith(" " + w) for w in CONFIRM_WORDS
-    )
-
-
 def is_cancellation(text: str) -> bool:
     t = _norm(text)
     if not t or len(t) > 40:
         return False
-    return t in CANCEL_WORDS or any(t.startswith(w + " ") for w in CANCEL_WORDS)
+    return (
+        t in CANCEL_WORDS
+        or any(t.startswith(w + " ") for w in CANCEL_WORDS)
+        or any(t.endswith(" " + w) for w in _CANCEL_SUFFIX_WORDS)
+    )
+
+
+def is_confirmation(text: str) -> bool:
+    t = _norm(text)
+    if not t or len(t) > 40:
+        return False
+    if is_cancellation(t):
+        return False
+    tokens = t.split()
+    if any(tok in _CONFIRM_BLOCKERS or any(ch.isdigit() for ch in tok) for tok in tokens):
+        return False
+    return t in CONFIRM_WORDS or any(
+        t.startswith(w + " ") or t.endswith(" " + w) for w in _CONFIRM_AFFIX_WORDS
+    )
 
 
 def preview_edit_quantity(text: str) -> Optional[int]:
@@ -200,7 +224,11 @@ class PendingActionStore:
 
     @staticmethod
     def _doc(client, company_id: str, session_id: str):
-        safe = (session_id or "default").replace("/", "_")[:200]
+        raw = (session_id or "default").strip() or "default"
+        safe = raw.replace("/", "_")[:200]
+        if ".." in raw or safe.startswith("__") or len(raw) > 200:
+            import hashlib
+            safe = "s_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
         return (
             client.collection("companies")
             .document(company_id)
@@ -283,51 +311,85 @@ class PendingActionStore:
                 self._store[key] = {"action": action, "created_at": time.time()}
         return action
 
-    def _remote_pop(self, company_id: str, session_id: str) -> Optional[Dict[str, Any]]:
-        """Atomically read and delete the remote pending action so only one instance executes it."""
+    def _remote_pop_if_match(
+        self, company_id: str, session_id: str, expected_action_id: Optional[str] = None
+    ) -> tuple:
+        """Atomically claim the remote pending action only when action_id matches."""
         client = _firestore()
         if client is None:
-            return None
+            return ("missing", None)
         from firebase_admin import firestore
 
         ref = self._doc(client, company_id, session_id)
+        wanted = (expected_action_id or "").strip()
 
         @firestore.transactional
         def _txn(transaction):
             snap = ref.get(transaction=transaction)
             if not snap.exists:
-                return None
+                return ("missing", None)
             data = snap.to_dict() or {}
-            transaction.delete(ref)
+            action = data.get("action")
+            expired = _expired(action)
             created = data.get("created_at")
-            if created is not None:
+            if not expired and created is not None:
                 if created.tzinfo is None:
                     created = created.replace(tzinfo=timezone.utc)
                 if (datetime.now(timezone.utc) - created).total_seconds() > self.ttl:
-                    return None
-            return data.get("action")
+                    expired = True
+            if expired:
+                transaction.delete(ref)
+                return ("missing", None)
+            live_id = str((action or {}).get("action_id") or "")
+            if wanted and live_id != wanted:
+                return ("mismatch", action)
+            transaction.delete(ref)
+            return ("claimed", action)
 
         try:
             return _txn(client.transaction())
         except Exception as exc:
             print(f"[pending] could not claim persisted action: {exc}")
-            return None
+            return ("missing", None)
 
-    def pop(self, company_id: str, session_id: str) -> Optional[Dict[str, Any]]:
+    def _remote_pop(self, company_id: str, session_id: str) -> Optional[Dict[str, Any]]:
+        status, action = self._remote_pop_if_match(company_id, session_id)
+        return action if status == "claimed" else None
+
+    def pop_if_match(
+        self, company_id: str, session_id: str, expected_action_id: Optional[str] = None
+    ) -> tuple:
+        """Return ``(status, action)`` where status is claimed|missing|mismatch."""
         key = self._key(company_id, session_id)
+        wanted = (expected_action_id or "").strip()
         if _firestore() is not None:
             # Firestore transaction arbitrates across Cloud Run instances;
-            # shortcut: if _remote_put failed, confirm returns None rather than
+            # shortcut: if _remote_put failed, confirm returns missing rather than
             # risking double-execution across instances.
+            status, action = self._remote_pop_if_match(company_id, session_id, wanted)
             with self._lock:
-                self._store.pop(key, None)
-            return self._remote_pop(company_id, session_id)
+                if status == "mismatch" and action is not None:
+                    self._store[key] = {"action": action, "created_at": time.time()}
+                else:
+                    self._store.pop(key, None)
+            return (status, action)
         with self._lock:
-            entry = self._store.pop(key, None)
-        if not entry or time.time() - entry["created_at"] > self.ttl:
-            return None
-        action = entry["action"]
-        return None if _expired(action) else action
+            entry = self._store.get(key)
+            if not entry:
+                return ("missing", None)
+            action = entry["action"]
+            if time.time() - entry["created_at"] > self.ttl or _expired(action):
+                self._store.pop(key, None)
+                return ("missing", None)
+            live_id = str((action or {}).get("action_id") or "")
+            if wanted and live_id != wanted:
+                return ("mismatch", action)
+            self._store.pop(key, None)
+            return ("claimed", action)
+
+    def pop(self, company_id: str, session_id: str) -> Optional[Dict[str, Any]]:
+        status, action = self.pop_if_match(company_id, session_id)
+        return action if status == "claimed" else None
 
     def clear(self, company_id: str, session_id: str) -> None:
         with self._lock:

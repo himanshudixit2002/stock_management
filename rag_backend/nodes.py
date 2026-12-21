@@ -297,6 +297,27 @@ def may_run_tool(tool: str, permissions) -> bool:
     return "*" in permissions or needed in permissions
 
 
+def can_view_invoices(permissions) -> bool:
+    """Whether caller may read invoice/receivable/realized-margin figures."""
+    if permissions is None:
+        return False
+    return "*" in permissions or "canViewInvoices" in permissions
+
+
+def _deny_write_preview(tool: str, state: GraphState) -> GraphState:
+    needed = permission_for_tool(tool)
+    state["generation"] = (
+        "You don't have permission to make that change, so I didn't create a "
+        f"preview. Ask an admin for the **{needed}** permission if you need it."
+    )
+    state["pending_action"] = None
+    state["executed_actions"] = []
+    state["response_kind"] = "prose"
+    state["answered_by"] = "deterministic"
+    state["llm_calls"] = 0
+    return state
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -362,7 +383,7 @@ async def stream_message(client: Any, messages: List[Any], tier: str) -> Any:
     The first chunk has to arrive inside the provider timeout. A dead endpoint
     used to sit on the HTTP stack's default for 12–25s before the fallback ran.
     """
-    timeout = float(getattr(llm_factory, "LLM_TIMEOUT_SECONDS", 1.5) or 1.5)
+    timeout = float(getattr(llm_factory, "LLM_TIMEOUT_SECONDS", 25.0) or 25.0)
     merged = None
     stream = client.astream(messages)
     try:
@@ -409,7 +430,13 @@ _FILTERS = {
 }
 
 
-def run_read_tool(name: str, args: Dict[str, Any], facts: InventoryFacts) -> Dict[str, Any]:
+def run_read_tool(
+    name: str,
+    args: Dict[str, Any],
+    facts: InventoryFacts,
+    *,
+    include_invoices: bool = True,
+) -> Dict[str, Any]:
     resolver = _resolver(facts)
 
     if name == "search_products":
@@ -448,7 +475,7 @@ def run_read_tool(name: str, args: Dict[str, Any], facts: InventoryFacts) -> Dic
         }
 
     if name == "inventory_summary":
-        return facts.summary()
+        return facts.summary(include_invoices=include_invoices)
 
     if name == "simulate_financial_impact":
         res = resolver.resolve(str(args.get("product", "")))
@@ -485,15 +512,16 @@ def run_read_tool(name: str, args: Dict[str, Any], facts: InventoryFacts) -> Dic
 
 _ANALYTICS_PATTERNS = [
     r"\b(analyz|analys|forecast|predict|trend|report|summary|stats|metric|valuation|worth)\w*\b",
-    r"\b(low stock|out of stock|stockout|dead ?stock|overstock|health audit|inventory audit|audit report|reorder list)\b",
+    r"\b(low stock|out of stock|stockout|dead ?stock|overstock|health audit|inventory audit|audit report|reorder list|overdue|expiring batches|margin killers?)\b",
     r"\b(top\s+\d+|highest\s+stock|best[\s-]?sell\w*|slow[\s-]?moving|fastest[\s-]?moving)\b",
     r"\b(show\s+(all|inventory|products|catalog|items))\b",
     r"\b(days? of (cover|supply)|runs? out|run out|what should i (buy|order))\b",
-    r"\b((is|are)?n.?t selling|not selling|no movement|stagnant|obsolete)\b",
+    r"\b((is|are)?n.?t selling|not selling|hasn.?t sold|have not sold|no movement|stagnant|obsolete)\b",
     r"\b(order log|audit log|ledger|transaction history|recent actions)\b",
     r"\b(how much .* worth|total value|inventory value|capital tied)\b",
     r"\b(low stock dikhao|kam stock|stock kam|kya order|order karna|stock snapshot|"
-    r"best sellers dikhao|dead stock dikhao|expiry|expiring)\b",
+    r"best sellers dikhao|dead stock dikhao|expiry|expiring|expire|overdue|payment due|"
+    r"paisa baki|paisa baaki|margin killer|low[- ]margin|nahi bika)\b",
     r"\b(kitna stock|stock kitna|.+\s+ka stock)\b",
     r"\b(price|margin|munafa|daam|cost price|selling price)\b",
     r"\b(uska|iska|wahi)\b",
@@ -539,7 +567,7 @@ async def _classify_with_llm(question: str) -> Tuple[str, str]:
         return "KNOWLEDGE", "default"
 
     try:
-        timeout = float(getattr(llm_factory, "LLM_TIMEOUT_SECONDS", 1.5) or 1.5)
+        timeout = float(getattr(llm_factory, "LLM_TIMEOUT_SECONDS", 25.0) or 25.0)
         response = await asyncio.wait_for(
             client.ainvoke(
                 [SystemMessage(content=_CLASSIFY_PROMPT), HumanMessage(content=question)]
@@ -712,7 +740,11 @@ async def retrieve_node(state: GraphState) -> GraphState:
     state["facts"] = facts
 
     focus: List[ProductFact] = []
-    blocks: List[str] = [facts.summary_line(), _workspace_block(facts)]
+    allow_invoices = can_view_invoices(state.get("permissions"))
+    blocks: List[str] = [
+        facts.summary_line(include_invoices=allow_invoices),
+        _workspace_block(facts),
+    ]
 
     provided = (state.get("provided_context") or "").strip()
     if provided and "[REAL_USER_CATALOG:" not in provided:
@@ -1172,6 +1204,8 @@ def _preview_settled_write(
         return None
 
     tool, args = intent
+    if not may_run_tool(tool, state.get("permissions")):
+        return _deny_write_preview(tool, state)
     product = resolution.product
     location = _settled_location(product, question)
     if location is None:
@@ -1435,6 +1469,9 @@ def _bulk_response(
     is how "add 10 to everything low" ended up creating a product called
     *pieces* when nothing was low.
     """
+    if not may_run_tool(plan.tool, state.get("permissions")):
+        pending_actions.clear(company_id, session_id)
+        return _deny_write_preview(plan.tool, state)
     if not plan.targets:
         pending_actions.clear(company_id, session_id)
         state["generation"] = bulk.empty_message(plan, facts)
@@ -1652,6 +1689,10 @@ async def execution_agent_node(state: GraphState) -> GraphState:
             return _bulk_response(plan, facts, state, company_id, session_id)
 
     if draft_open or _NEW_PRODUCT_RE.search(question):
+        if not may_run_tool("create_product", state.get("permissions")):
+            if draft_open:
+                pending_actions.clear(company_id, session_id)
+            return _deny_write_preview("create_product", state)
         draft = dict((pending or {}).get("draft") or {})
         draft.update(
             _extract_product_fields(question, facts, have_name=bool(draft.get("name")))
@@ -1694,6 +1735,8 @@ async def execution_agent_node(state: GraphState) -> GraphState:
         if chosen.status == "resolved" and intent:
             pending_actions.clear(company_id, session_id)
             tool, args = intent
+            if not may_run_tool(tool, state.get("permissions")):
+                return _deny_write_preview(tool, state)
             product = chosen.product
             args = _in_base_units(
                 tool, product, args, pending.get("original_question", "")
@@ -1749,8 +1792,21 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 state["answered_by"] = "pending"
                 state["response_kind"] = "preview"
                 return state
-            claimed = await asyncio.to_thread(pending_actions.pop, company_id, session_id)
-            if not claimed:
+            pop_status, claimed = await asyncio.to_thread(
+                pending_actions.pop_if_match, company_id, session_id, wanted or None
+            )
+            if pop_status == "mismatch":
+                state["generation"] = (
+                    "That confirmation is for an earlier preview, so I left "
+                    "inventory unchanged. Confirm the latest card if you still "
+                    "want the change."
+                )
+                state["pending_action"] = claimed
+                state["executed_actions"] = []
+                state["answered_by"] = "pending"
+                state["response_kind"] = "preview"
+                return state
+            if pop_status != "claimed" or not claimed:
                 state["generation"] = (
                     "That action was already handled or has expired. "
                     "Ask again if you still want to make the change."
@@ -1758,20 +1814,6 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 state["executed_actions"] = []
                 state["answered_by"] = "pending"
                 state["response_kind"] = "prose"
-                return state
-            if wanted and claimed.get("action_id") and claimed.get("action_id") != wanted:
-                # Lost a race with a newer preview; put the claimed action back
-                # only if it is still the one we meant. Safer to refuse.
-                state["generation"] = (
-                    "That confirmation is for an earlier preview, so I left "
-                    "inventory unchanged. Confirm the latest card if you still "
-                    "want the change."
-                )
-                pending_actions.put(company_id, session_id, claimed)
-                state["pending_action"] = pending_actions.get(company_id, session_id)
-                state["executed_actions"] = []
-                state["answered_by"] = "pending"
-                state["response_kind"] = "preview"
                 return state
             fresh = await asyncio.to_thread(fact_store.get, company_id, True)
             state["facts"] = fresh
@@ -1899,7 +1941,9 @@ async def execution_agent_node(state: GraphState) -> GraphState:
             call_id = call.get("id", "")
 
             if name not in WRITE_TOOL_NAMES:
-                result = run_read_tool(name, args, facts)
+                result = run_read_tool(
+                    name, args, facts, include_invoices=can_view_invoices(state.get("permissions"))
+                )
                 messages.append(ToolMessage(content=_json(result), tool_call_id=call_id))
                 continue
 
@@ -1925,6 +1969,13 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 # The answer is computed, but a model call got us here — say so,
                 # or the telemetry hides a request the parser should have caught.
                 answered_by = "llm"
+                wrote_preview = True
+                break
+
+            if not may_run_tool(name, state.get("permissions")):
+                _deny_write_preview(name, state)
+                generation = state["generation"]
+                answered_by = "deterministic"
                 wrote_preview = True
                 break
 
@@ -2040,6 +2091,7 @@ def _real_data_answer(
             state.get("business_type", "retail_store"),
             history=state.get("history"),
             memory=state.get("memory"),
+            can_view_invoices=can_view_invoices(state.get("permissions")),
         )
         if instant:
             return instant.text
@@ -2117,6 +2169,7 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
     if blocked is not None:
         return blocked
 
+    allow_invoices = can_view_invoices(state.get("permissions"))
     instant = deterministic.answer(
         question,
         facts,
@@ -2124,10 +2177,11 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
         state.get("business_type", "retail_store"),
         history=state.get("history"),
         memory=state.get("memory"),
+        can_view_invoices=allow_invoices,
     )
     if instant:
         state["generation"] = instant.text + deterministic.stats_payload(facts)
-        state["analytics_data"] = facts.summary()
+        state["analytics_data"] = facts.summary(include_invoices=allow_invoices)
         state["clarification_options"] = instant.clarification_options
         state["response_kind"] = instant.kind
         state["items"] = instant.items
@@ -2143,7 +2197,7 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
             conversation.fallback(question, facts, state.get("history"))
             + deterministic.stats_payload(facts)
         )
-        state["analytics_data"] = facts.summary()
+        state["analytics_data"] = facts.summary(include_invoices=allow_invoices)
         state["answered_by"] = "fallback"
         return state
 
@@ -2207,7 +2261,12 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
             generation = _text(response)
             break
         for call in tool_calls:
-            result = run_read_tool(call.get("name", ""), call.get("args", {}) or {}, facts)
+            result = run_read_tool(
+                call.get("name", ""),
+                call.get("args", {}) or {},
+                facts,
+                include_invoices=allow_invoices,
+            )
             messages.append(
                 ToolMessage(content=_json(result), tool_call_id=call.get("id", ""))
             )
@@ -2225,7 +2284,7 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
         )
 
     state["generation"] = generation + deterministic.stats_payload(facts)
-    state["analytics_data"] = facts.summary()
+    state["analytics_data"] = facts.summary(include_invoices=allow_invoices)
     state["llm_calls"] = llm_calls
     state["answered_by"] = answered_by
     return state
@@ -2245,6 +2304,7 @@ async def knowledge_agent_node(state: GraphState) -> GraphState:
     if blocked is not None:
         return blocked
 
+    allow_invoices = can_view_invoices(state.get("permissions"))
     instant = deterministic.answer(
         question,
         facts,
@@ -2252,6 +2312,7 @@ async def knowledge_agent_node(state: GraphState) -> GraphState:
         business_type,
         history=state.get("history"),
         memory=state.get("memory"),
+        can_view_invoices=allow_invoices,
     )
     if instant:
         state["generation"] = instant.text
@@ -2319,7 +2380,12 @@ async def knowledge_agent_node(state: GraphState) -> GraphState:
             generation = _text(response)
             break
         for call in tool_calls:
-            result = run_read_tool(call.get("name", ""), call.get("args", {}) or {}, facts)
+            result = run_read_tool(
+                call.get("name", ""),
+                call.get("args", {}) or {},
+                facts,
+                include_invoices=allow_invoices,
+            )
             messages.append(
                 ToolMessage(content=_json(result), tool_call_id=call.get("id", ""))
             )

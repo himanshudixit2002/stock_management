@@ -140,6 +140,43 @@ def allowed_numbers(facts: Any, question: str) -> Set[float]:
     add(retail_total - cost_total)
     add(len(products))
 
+    for inv in getattr(facts, "invoices", []) or []:
+        for value in (
+            getattr(inv, "grand_total", 0.0),
+            getattr(inv, "amount_paid", 0.0),
+            getattr(inv, "credited_amount", 0.0),
+            getattr(inv, "outstanding", 0.0),
+            getattr(inv, "days_overdue", lambda: 0)(),
+        ):
+            add(value)
+        for raw in _NUMBER.findall(str(getattr(inv, "invoice_number", "") or "")):
+            add(raw.replace(",", ""))
+        for raw in _NUMBER.findall(str(getattr(inv, "id", "") or "")):
+            add(raw.replace(",", ""))
+    try:
+        add(facts.total_overdue())
+    except Exception:
+        pass
+    for party in getattr(facts, "overdue_parties", lambda: [])() or []:
+        add(getattr(party, "overdue_amount", 0.0))
+        add(getattr(party, "oldest_days", 0))
+        add(getattr(party, "invoice_count", 0))
+
+    for batch in getattr(facts, "batches", []) or []:
+        add(getattr(batch, "quantity", 0) or 0)
+        for raw in _NUMBER.findall(str(getattr(batch, "batch_number", "") or "")):
+            add(raw.replace(",", ""))
+        days = batch.days_until_expiry() if hasattr(batch, "days_until_expiry") else None
+        if days is not None:
+            add(days)
+            add(abs(days))
+
+    for p in products:
+        sell = getattr(p, "selling_price", 0.0) or 0.0
+        cost = getattr(p, "cost_price", 0.0) or 0.0
+        if sell:
+            add(((sell - cost) / sell) * 100.0)
+
     summary = {}
     try:
         summary = facts.summary() or {}

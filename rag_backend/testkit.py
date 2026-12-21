@@ -65,7 +65,14 @@ def headers(company_id: str = TEST_COMPANY) -> dict:
     return {"x-company-id": company_id}
 
 
-def seed(products=None, company_id: str = TEST_COMPANY, batches=None):
+def seed(
+    products=None,
+    company_id: str = TEST_COMPANY,
+    batches=None,
+    invoices=None,
+    customers=None,
+    transactions=None,
+):
     """Replace the offline catalog for `company_id` and return the fresh facts."""
     from facts import fact_store
     from inventory_db import db_instance
@@ -75,6 +82,9 @@ def seed(products=None, company_id: str = TEST_COMPANY, batches=None):
         [dict(p) for p in (products or DEFAULT_PRODUCTS)], company_id=company_id
     )
     db_instance.replace_batches(list(batches or []), company_id=company_id)
+    db_instance.replace_invoices(list(invoices or []), company_id=company_id)
+    db_instance.replace_customers(list(customers or []), company_id=company_id)
+    db_instance.replace_transactions(list(transactions or []), company_id=company_id)
     fact_store.bump(company_id)
     pending_actions.clear(company_id, "default")
     return fact_store.get(company_id, force=True)

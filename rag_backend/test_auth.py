@@ -50,9 +50,8 @@ print("\nevery route except /health requires a verified company")
 #                                        caller is a scraper with no user
 #                                        behind it. Refuses outright when
 #                                        METRICS_TOKEN is unset.
-#   require_admin_or_super_admin         process-wide telemetry, limited to
-#                                        workspace admins and platform
-#                                        super-admins.
+#   require_super_admin                  process-wide telemetry, limited to
+#                                        platform super-admins (or METRICS_TOKEN).
 AUTH_DEPENDENCIES = (
     "verified_company_id",
     "verified_company_id_rate_limited",
@@ -60,7 +59,7 @@ AUTH_DEPENDENCIES = (
     "verified_principal",
     "verified_principal_rate_limited",
     "verified_metrics_scrape",
-    "require_admin_or_super_admin",
+    "require_super_admin",
 )
 open_routes = []
 for r in main.app.routes:
@@ -86,6 +85,7 @@ WRITE_PATHS = {
     "/api/swarm/approve_po",
     "/api/swarm/trigger",
     "/api/swarm/autopilot",
+    "/api/bills/scan",
     "/api/bills/commit",
 }
 for r in main.app.routes:
