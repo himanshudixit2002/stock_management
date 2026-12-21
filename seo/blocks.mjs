@@ -50,9 +50,9 @@ export const faqBlock = (faqs) =>
     .join('')}</div>`;
 
 export function cta({
-  title = 'Start running your stock on something that adds up',
+  title = 'Start free in 30 seconds',
   body = `Open the web app in your browser, or install the Android app. The same workspace, the same live data, no card required.`,
-  primary = { href: site.appUrl, label: 'Open the web app' },
+  primary = { href: site.appUrl, label: 'Start Free in 30 Seconds' },
   secondary = { href: site.playStoreUrl, label: 'Get it on Google Play' },
 } = {}) {
   return `<section class="sec">${wrap(
@@ -114,14 +114,16 @@ export const softwareLd = () => ({
     'Barcode inventory tracking',
     'Low stock alerts and reorder suggestions',
     'Purchase orders and sales orders',
-    'Invoicing, payments and credit notes',
+    'GST invoicing with CGST/SGST or IGST, payments and credit notes',
+    'WhatsApp share for invoices and purchase orders',
+    'Supplier bill photo and PDF scan with review before stock is written',
     'Batch and expiry tracking',
     'Multi-location stock transfers',
     'Stock takes and cycle counting',
     'Profit and loss, ABC analysis and valuation reports',
     'Role-based access control for staff',
     'Excel import, bulk update and export',
-    'Natural-language AI assistant',
+    'Nova AI assistant in English and Hinglish',
   ],
   offers: {
     '@type': 'Offer',

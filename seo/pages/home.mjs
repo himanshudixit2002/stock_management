@@ -1,5 +1,5 @@
-import { site, plans } from '../site.mjs';
-import { rupees, priceLabel, listLabel, allFree, listPriceRange, aiTiers, nonAiTiers, isDiscounted } from '../plans.mjs';
+import { site, plans, promo } from '../site.mjs';
+import { rupees, priceLabel, listLabel, allFree, listPriceRange, aiTiers, isDiscounted } from '../plans.mjs';
 
 const FREE = allFree(plans);
 const RANGE = listPriceRange(plans);
@@ -15,12 +15,28 @@ const faqs = [
     a: `Yes. Every plan tier is priced at ${rupees(0)} during the current launch period, including the tiers that normally carry a list price of up to ${listPriceRange(plans).split(' to ').slice(-1)[0].replace(' a month', '')} a month. You do not need a card to create a workspace, and nothing expires into a paywall without notice.`,
   },
   {
+    q: 'How fast can I start billing?',
+    a: 'Signup asks for an email, a password and an optional shop name. After that you pick a shop type — kirana, pharmacy, hardware or general retail — and you can raise a GST invoice from the same catalogue as your stock. The web app runs in the browser; the Android app is on Google Play.',
+  },
+  {
+    q: 'Does it make GST invoices?',
+    a: 'Yes. Invoices carry your GSTIN, a tax rate on each line, HSN where you have entered it, and a CGST/SGST split for a sale inside your state or IGST for a sale outside it. Tax Summary reports output and input tax by rate, and can export GSTR-1 and GSTR-3B Excel workbooks plus e-invoice JSON for you to upload. It does not file the return on the GST portal for you.',
+  },
+  {
+    q: 'Can I send the bill on WhatsApp?',
+    a: 'Yes. From an invoice you can share a WhatsApp message with the total, amount due and a UPI pay link when you have saved a UPI ID. Purchase orders can be shared the same way, in English or Hinglish. Payment reminders go out from the invoice and from credit control.',
+  },
+  {
+    q: 'Can I scan a supplier bill instead of typing it?',
+    a: 'Yes. Photograph the bill, pick it from the gallery, or upload a PDF. SmartShelfKart reads the supplier, bill number, date, lines and totals, then shows you a review screen. Nothing is written to stock until you confirm. You can correct a line before that.',
+  },
+  {
     q: 'Does it work without installing anything?',
     a: 'Yes. The web app runs in any modern browser at smartshelfkart.com/app. The Android app on Google Play is the same product against the same database — stock counted on a phone on the floor shows up on the office browser immediately.',
   },
   {
-    q: 'Can more than one person use the same stock list?',
-    a: 'That is the normal case. You invite staff by email, give each of them a role, and the role decides which screens they can open and which actions they can take. Every change is attributed to a person in the audit log.',
+    q: 'Can Nova answer in Hinglish?',
+    a: `Yes. Nova is the built-in inventory assistant. Ask in English or Hinglish — “low stock dikhao”, “aaj kitna maal bika” — and it answers from your live stock and sales, not from a guess. It is included on ${AI}.`,
   },
   {
     q: 'Can I move my existing spreadsheet in?',
@@ -31,125 +47,129 @@ const faqs = [
     a: 'Yes. On Android and iOS the camera scans the barcode directly. On the web a USB or Bluetooth barcode scanner works as a keyboard wedge — focus the field, scan, and the product is found. Each product can carry both a SKU and a barcode.',
   },
   {
-    q: 'What happens when stock runs low?',
-    a: 'Each product carries its own low-stock threshold rather than one global number. Anything under its threshold appears on the Low Stock screen, and the Reorder screen turns that into a suggested order quantity based on how the product has actually been moving.',
-  },
-  {
     q: 'Is my data isolated from other businesses?',
     a: 'Yes. Every record is scoped to a company workspace, and access is enforced in Firestore security rules on the server — not merely hidden in the interface. A user who is not a member of your workspace cannot read a single document in it.',
   },
-  {
-    q: 'Does it work offline?',
-    a: 'Partly. The app caches your working set locally, so it keeps rendering and lets you keep reading while the connection is out, and queued writes sync when you come back. It is not designed for long stretches fully offline.',
-  },
 ];
 
+const offerBlock = `
+  <div class="offer">
+    <p class="offer__kicker">${FREE ? '₹0 Founding User · Free Launch' : 'Current launch pricing'}</p>
+    <p class="offer__line">${FREE
+      ? `Every plan is <b>${rupees(0)}</b> right now. No card. Start in the browser or on Google Play.`
+      : `Plans currently run from ${RANGE}.`}</p>
+    ${promo ? `<p class="offer__promo"><b>${esc(promo.headline)}.</b> ${esc(promo.subtext)}</p>` : ''}
+  </div>`;
+
 const body = `
-<section class="hero">${wrap(`
-  <p class="eyebrow">Inventory management software</p>
-  <h1>Know exactly what you have, and what you are about to run out of</h1>
-  <p class="hero__lead">SmartShelfKart is inventory management software for small and growing businesses — stock, purchase and sales orders, invoicing, and reports that all trace back to the same ledger. It runs in a browser and on Android, against one live database, so the count on the shop floor and the number in the office are never two different numbers.</p>
-  <div class="btnrow" style="margin-top:26px">
-    <a class="btn" href="${site.appUrl}" data-app-link>Open the web app</a>
-    <a class="btn btn--ghost" href="${site.playStoreUrl}" rel="noopener">Get it on Google Play</a>
+<section class="hero hero--home">${wrap(`
+  <p class="eyebrow">For kirana, pharmacy, hardware and wholesale shops</p>
+  <h1>GST bills, live stock, and the profit you actually kept</h1>
+  <p class="hero__lead">Free stock and GST billing for Indian shops. Invoice at the counter, see live stock and real margin, WhatsApp the bill or PO, and scan a supplier bill instead of typing every line.</p>
+  ${offerBlock}
+  <div class="btnrow hero__cta">
+    <a class="btn btn--lg" href="${site.appUrl}" data-app-link>Start Free in 30 Seconds</a>
+    <a class="btn btn--ghost btn--lg" href="${site.playStoreUrl}" rel="noopener">Get it on Google Play</a>
   </div>
-  <p class="hero__note">Free on every tier during launch &middot; No card &middot; Works in the browser, nothing to install</p>
-  <div class="stats">
-    <div><b>43</b><span>features across six areas of the business</span></div>
-    <div><b>3</b><span>platforms — web, Android and iOS, one workspace</span></div>
-    <div><b>${FREE ? rupees(0) : RANGE.split(' to ')[0]}</b><span>${FREE ? 'on every plan tier during launch' : 'the entry tier, per month'}</span></div>
-  </div>
+  <p class="hero__note">Web app: <a href="${site.appUrl}" data-app-link>smartshelfkart.com/app</a> &middot; Android on Google Play &middot; Nothing to install for the browser</p>
+  <ul class="hero__points">
+    <li><b>Fast GST billing</b><span>GSTIN, tax on each line, CGST/SGST or IGST on the invoice.</span></li>
+    <li><b>Live stock and real margin</b><span>Quantity updates as you sell. Profit uses the cost snapshotted at sale.</span></li>
+    <li><b>1-tap WhatsApp share</b><span>Send the invoice or purchase order, with a UPI link when you have saved one.</span></li>
+    <li><b>Scan the supplier bill</b><span>Photo or PDF in, lines filled, you review and confirm. No typing every item.</span></li>
+  </ul>
 `)}</section>
 
 ${section({
   alt: true,
-  eyebrow: 'The problem',
-  title: 'Most small businesses do not lose stock. They lose track of it.',
-  lead: 'A spreadsheet works until two people open it, until a return needs unwinding, until someone asks what margin you made on a category last quarter. Then it stops working all at once.',
+  eyebrow: 'The daily mess',
+  title: 'The shop is busy. The numbers are somewhere else.',
+  lead: 'A bill book, a stock register and a WhatsApp chat with the supplier can run a counter for a while. They stop agreeing the day you need to know what you sold, what is left, and what you actually earned.',
   body: `<div class="grid">
-    <div class="card"><h3>The count is a guess</h3><p>Nobody edits the sheet at the moment stock actually moves, so the number on screen is always some hours or some days behind the shelf.</p></div>
-    <div class="card"><h3>Stockouts arrive as surprises</h3><p>Without a per-product threshold and a reorder signal, you find out you are out when a customer asks for it.</p></div>
-    <div class="card"><h3>Nobody can answer "why"</h3><p>A quantity changed. There is no reason attached, no timestamp, and no name — so the same argument happens again next month.</p></div>
-    <div class="card"><h3>Orders live somewhere else</h3><p>Purchase orders in email, sales in a bill book, stock in a sheet. Reconciling the three is a weekend job.</p></div>
+    <div class="card"><h3>The bill and the shelf disagree</h3><p>You sold the last strip, but the register still shows two. The next customer is told it is in stock, and it is not.</p></div>
+    <div class="card"><h3>Margin is a guess</h3><p>You know the selling price. You do not always know the cost that was on the shelf that day, so “profit” is whatever is left in the drawer.</p></div>
+    <div class="card"><h3>Supplier bills eat the evening</h3><p>Every purchase bill is typed again: item, quantity, rate, tax. One missed line and stock is wrong for the rest of the week.</p></div>
+    <div class="card"><h3>The invoice never reaches the party</h3><p>A handwritten slip is photographed, or a PDF sits on the phone. The customer asks for the bill again, and the due amount is argued from memory.</p></div>
   </div>`,
 })}
 
 ${section({
-  eyebrow: 'What you get',
-  title: 'One ledger under everything',
-  lead: 'Every screen in SmartShelfKart writes to the same transaction record. That is what makes the reports trustworthy — open any number and you can walk it back to the individual movement that produced it.',
+  eyebrow: 'What the shop gets',
+  title: 'Bill, stock, purchase and profit on one record',
+  lead: 'Every sale, receipt and correction writes to the same ledger. That is why the stock on the counter, the invoice you sent, and the profit report can be checked against each other.',
   body: `<div class="grid grid--2">
-  <div class="card"><h3>Stock movement, recorded properly</h3><p style="margin-bottom:14px">Receive, issue, transfer, adjust, write off damage, hold stock for a customer and release it again. Every one of those is a typed transaction with a reason and a person against it, not a number someone overtyped.</p>${featureList([
-    ['Stock In and Stock Out', 'Against a purchase order, a sales order, or ad hoc.'],
-    ['Transfer', 'Between locations, without either side losing the trail.'],
-    ['Adjust and Damage', 'Corrections and write-offs kept separate, on purpose.'],
-    ['Hold and Release', 'Reserve stock for a customer before it ships.'],
+  <div class="card"><h3>GST billing at counter speed</h3><p style="margin-bottom:14px">Raise the invoice from a sale, a sales order, or a walk-in POS bill. Tax sits on the line. The printed bill and the on-screen bill show the same GSTIN and the same split.</p>${featureList([
+    ['GST invoice', 'Your GSTIN, party GSTIN, per-line tax, HSN when you have entered it.'],
+    ['CGST / SGST or IGST', 'Split from your state and the place of supply.'],
+    ['Fast POS', 'A counter sale that cuts stock and produces the bill.'],
+    ['Tax Summary', 'Output and input tax by rate, plus GSTR-1 and GSTR-3B Excel export.'],
   ])}</div>
-  <div class="card"><h3>Orders on both sides</h3><p style="margin-bottom:14px">Raise a purchase order, receive it in parts, and watch the stock land. Take a sales order, allocate against stock, despatch it and bill it — all from the same catalogue.</p>${featureList([
-    ['Purchase orders', 'Draft, approve, receive and part-receive.'],
-    ['Sales orders', 'Allocate, despatch, and convert to an invoice.'],
-    ['Returns', 'Inward and outward, restoring the correct quantity.'],
-    ['Vendors and customers', 'With their full history and running statements.'],
+  <div class="card"><h3>Stock that matches the shelf</h3><p style="margin-bottom:14px">Receive, sell, transfer, adjust and write off damage. Each movement has a reason. Low stock uses a threshold per product, not one number for the whole shop.</p>${featureList([
+    ['Live quantity', 'The count changes when stock actually moves.'],
+    ['Barcode scan', 'Phone camera on Android, USB scanner on the web.'],
+    ['Batch and expiry', 'Dated stock for pharmacy and food, with alerts before it expires.'],
+    ['Reorder', 'A suggested quantity from how the product has actually been selling.'],
   ])}</div>
-  <div class="card"><h3>Alerts before the sale is lost</h3><p style="margin-bottom:14px">A per-product low-stock threshold, a reorder screen that reads real movement history, batch and expiry tracking for dated stock, and a forecast of when each line runs out.</p>${featureList([
-    ['Low Stock', 'Everything under its own threshold, live.'],
-    ['Reorder', 'A suggested quantity, not just a red flag.'],
-    ['Expiry alerts', 'Before dated stock becomes unsellable.'],
-    ['Stock forecast', 'Projected run-out date per product.'],
+  <div class="card"><h3>Supplier bill in, stock updated</h3><p style="margin-bottom:14px">Photograph the bill, pick a gallery image, or upload a PDF. The scan fills supplier, bill number, date, lines and totals. You review every line, then confirm. Stock and the purchase bill write only after that.</p>${featureList([
+    ['Scan Supplier Bill', 'On Stock In, and from Nova.'],
+    ['Review before commit', 'Correct a line, match a product, then confirm.'],
+    ['Purchase orders', 'Raise a PO and share it on WhatsApp with the supplier.'],
+    ['Excel import', 'Load or update the catalogue from a spreadsheet when you already have one.'],
   ])}</div>
-  <div class="card"><h3>Reports that survive scrutiny</h3><p style="margin-bottom:14px">Profit and loss by product and category, ABC analysis, valuation, ageing buckets, the stock ledger and a full filterable history. Numbers are derived from transactions — never typed in.</p>${featureList([
-    ['Profit &amp; Loss', 'Margin by product, category and period.'],
-    ['ABC analysis', 'Which fifth of the catalogue carries the value.'],
-    ['Ageing and valuation', 'What is sitting, for how long, worth what.'],
-    ['Audit log', 'Who changed what, when, from where.'],
+  <div class="card"><h3>Profit you can open and check</h3><p style="margin-bottom:14px">Profit &amp; Loss uses the cost snapshotted when the item sold, so a later purchase price does not rewrite last month’s margin. Open a figure and walk it back to the sale.</p>${featureList([
+    ['Realized margin', 'Selling price against the cost held at the time of sale.'],
+    ['WhatsApp invoice', 'Total, amount due, and a UPI pay link when a UPI ID is saved.'],
+    ['Credit and reminders', 'Outstanding, overdue, and a WhatsApp reminder from the same record.'],
+    ['Day book', 'Cash in and out for the day, next to the bills that caused it.'],
   ])}</div>
   </div>
-  <p style="margin-top:26px"><a href="/features">See the full feature list &rarr;</a></p>`,
+  <p style="margin-top:26px"><a href="/features">See the full feature list &rarr;</a> &middot; <a href="/features/gst-billing-and-invoicing">How GST billing works &rarr;</a></p>`,
 })}
 
 ${section({
   alt: true,
   eyebrow: 'How it works',
-  title: 'Running by the end of the afternoon',
+  title: 'Open the shop workspace, then bill',
   body: `<div class="grid">
-    <div class="card"><h3>1. Create a workspace</h3><p>Sign in with an email address. A workspace is created for your business, and everything you enter is scoped to it.</p></div>
-    <div class="card"><h3>2. Load the catalogue</h3><p>Import an existing Excel sheet, or add products by hand with SKU, barcode, category, cost, price and a low-stock threshold.</p></div>
-    <div class="card"><h3>3. Invite the team</h3><p>Add staff by email and give each a role. A role decides exactly which screens open and which actions are allowed.</p></div>
-    <div class="card"><h3>4. Move stock through it</h3><p>Receive, sell, transfer and count. From that point the reports have something real to read, and the alerts have something to watch.</p></div>
+    <div class="card"><h3>1. Start free</h3><p>Email, password, optional shop name. No card. The workspace is yours, and other shops cannot see it.</p></div>
+    <div class="card"><h3>2. Pick the shop type</h3><p>Kirana, pharmacy, hardware or general retail. Categories and units are filled in so you are not starting from a blank catalogue.</p></div>
+    <div class="card"><h3>3. Load stock</h3><p>Scan a supplier bill, import Excel, or add items with barcode, cost, price and a low-stock level.</p></div>
+    <div class="card"><h3>4. Bill and share</h3><p>Sell at the counter, send the GST invoice on WhatsApp, and check today’s stock and margin from the same phone.</p></div>
   </div>`,
 })}
 
 ${section({
-  eyebrow: 'Who it fits',
-  title: 'Built for the size of business that cannot run a rollout',
-  lead: 'SmartShelfKart is aimed squarely at teams between a spreadsheet and an ERP — where a proper system is overdue, but a six-month implementation is out of the question.',
+  eyebrow: 'Who it is for',
+  title: 'Built for the shops that cannot wait on an ERP rollout',
+  lead: 'If you bill at a counter, buy from suppliers, and need to know what is left on the shelf tonight, this is the size of business SmartShelfKart is for.',
   body: `<div class="grid">
-    <div class="card"><h3>Retail and shops</h3><p>A fast POS screen for counter trade, barcode scanning, and per-product reorder points so shelves refill before they empty.</p></div>
-    <div class="card"><h3>Wholesale and distribution</h3><p>Purchase and sales orders on both sides, part-receipts, customer statements, credit notes and ageing.</p></div>
-    <div class="card"><h3>Warehouses</h3><p>Zones and bins, transfers between locations, structured stock takes with variance, and a hold-and-release workflow.</p></div>
-    <div class="card"><h3>Pharmacy and food</h3><p>Batch and lot tracking carried through every movement, with expiry alerts before dated stock turns into a write-off.</p></div>
-    <div class="card"><h3>Manufacturing and workshops</h3><p>Consumption recorded as a typed movement with a reason, damage kept separate from shrinkage, and price history over time.</p></div>
-    <div class="card"><h3>Anyone outgrowing a sheet</h3><p>If two people need the file open at once, or you have ever asked "who changed this?", the spreadsheet has already stopped being the right tool.</p></div>
+    <div class="card"><h3>Kirana and grocery</h3><p>Fast POS, kg and pack units, low-stock alerts, and a GST bill the customer can take on WhatsApp.</p></div>
+    <div class="card"><h3>Pharmacy and medical</h3><p>Batch and expiry carried through every movement, strip and bottle units, and a warning before dated stock becomes a write-off.</p></div>
+    <div class="card"><h3>Hardware and spare parts</h3><p>A wide catalogue, barcode or SKU lookup, purchase orders to suppliers, and stock that still makes sense when the same item sits in two places.</p></div>
+    <div class="card"><h3>Wholesale</h3><p>Sales orders, part payments, customer statements, credit notes and ageing — plus a WhatsApp reminder when a party is overdue.</p></div>
+    <div class="card"><h3>More than one person on the counter</h3><p>Invite staff, give each a role, and keep an audit log of who changed what. The phone on the floor and the browser in the office share one live count.</p></div>
+    <div class="card"><h3>Leaving a bill book or a sheet</h3><p>Import the catalogue from Excel. Keep exporting whenever you want the data back. The reports only become useful after real sales and receipts are in.</p></div>
   </div>`,
 })}
 
 ${section({
   alt: true,
   eyebrow: 'Nova',
-  title: 'Ask the inventory a question in plain language',
-  lead: 'Nova is a built-in assistant that reads your live data and answers in words — in English or Hinglish. It is not a chatbot bolted onto a marketing page; it queries the same transaction record the reports use, so its numbers and the Reports screen agree.',
+  title: 'Ask the shop a question in English or Hinglish',
+  lead: 'Nova is the built-in assistant. It reads your live stock and sales and answers in the language you used. It is included on ' + AI + '. The numbers it quotes are the same numbers the reports use.',
   body: `<div class="grid grid--2">
-    <div class="card"><h3>Ask what happened</h3><p>&ldquo;Which products did we lose money on last month?&rdquo; &ldquo;What is sitting in stock over 90 days?&rdquo; &ldquo;How much did we buy from this vendor this quarter?&rdquo;</p></div>
-    <div class="card"><h3>Ask it to do something</h3><p>Describe a stock adjustment and Nova prepares the action card for you to confirm. Nothing is written without an explicit confirmation, and nothing is invented — if a product is not in your catalogue, it says so instead of making one up.</p></div>
+    <div class="card"><h3>Ask what happened</h3><p>&ldquo;Low stock dikhao.&rdquo; &ldquo;Aaj kitna maal bika?&rdquo; &ldquo;Which items lost money last month?&rdquo; &ldquo;Is supplier se is quarter kitna maal aaya?&rdquo;</p></div>
+    <div class="card"><h3>Ask it to prepare a change</h3><p>Describe a stock adjustment and Nova prepares an action card for you to confirm. Nothing is written without that confirmation. If a product is not in your catalogue, it says so instead of inventing one.</p></div>
   </div>
-  <p style="margin-top:22px"><a href="/features/ai-inventory-assistant">How the AI assistant works &rarr;</a></p>`,
+  <p style="margin-top:22px"><a href="/features/ai-inventory-assistant">How Nova works &rarr;</a></p>`,
 })}
 
 ${section({
   eyebrow: 'Pricing',
-  title: 'Free on every tier, right now',
-  lead: `${plans.length} tiers exist, with list prices of ${RANGE}. ${FREE ? `All ${plans.length} are currently set to ${rupees(0)} while the product is in its launch period — including the tiers with the AI assistant.` : 'Current prices are shown below.'}`,
+  title: FREE ? '₹0 Founding User · Free Launch' : 'Plans and pricing',
+  lead: `${plans.length} tiers exist, with list prices of ${RANGE}. ${FREE ? `All ${plans.length} are currently set to ${rupees(0)} while the product is in its launch period — including the tiers with Nova.` : 'Current prices are shown below.'}`,
   body:
+    (promo ? `<div class="promo"><p class="promo__head">${esc(promo.headline)}</p><p class="promo__sub">${esc(promo.subtext)}</p></div>` : '') +
     table(
       ['Plan', 'List price', 'Now', 'Team members', 'Products'],
       plans.map((p) => [
@@ -161,14 +181,14 @@ ${section({
         esc(p.limits['Team members']),
         esc(p.limits.Products),
       ])
-    ) + `<p><a href="/pricing">Full plan comparison, limits and what happens after launch &rarr;</a></p>`,
+    ) + `<p class="tablehint">Scroll the table sideways to see team and product limits.</p><p><a href="/pricing">Full plan comparison, limits and what happens after launch &rarr;</a></p>`,
 })}
 
 ${section({
   alt: true,
   eyebrow: 'Free tools',
-  title: 'Work out the numbers before you commit to software',
-  lead: 'Four calculators, free, no sign-up, no email wall. They run entirely in your browser — nothing you type is sent anywhere.',
+  title: 'Free calculators, no sign-up',
+  lead: 'Work out reorder point, safety stock, order quantity and turnover in the browser. Nothing you type is sent anywhere. Use them even if you never create a workspace.',
   body: cards([
     { icon: 'alert', title: 'Reorder point calculator', body: 'The stock level at which you should place the next order, from your lead time, demand and service level.', href: '/tools/reorder-point-calculator', more: 'Calculate' },
     { icon: 'shield', title: 'Safety stock calculator', body: 'How much buffer you need to hit a chosen service level given how variable your demand and lead time actually are.', href: '/tools/safety-stock-calculator', more: 'Calculate' },
@@ -197,7 +217,12 @@ ${section({
   body: faqBlock(faqs),
 })}
 
-${cta()}
+${cta({
+  title: 'Start free in 30 seconds',
+  body: `Open the web app, or install from Google Play. Every plan is ${FREE ? rupees(0) : 'shown on the pricing page'} during launch. No card required.`,
+  primary: { href: site.appUrl, label: 'Start Free in 30 Seconds' },
+  secondary: { href: site.playStoreUrl, label: 'Get it on Google Play' },
+})}
 `;
 
 /* Client-side routing courtesies. Neither is user-agent based, so a crawler
@@ -255,10 +280,10 @@ export default [
   {
     path: '/',
     file: 'index.html',
-    title: 'Inventory Management Software for Small Business | SmartShelfKart',
-    ogTitle: 'SmartShelfKart — inventory management software for small business',
+    title: 'GST Billing & Stock App for Indian Shops | SmartShelfKart',
+    ogTitle: 'SmartShelfKart — GST billing, live stock and profit for Indian shops',
     description:
-      'Free inventory management software for small business. Track stock, barcodes, purchase and sales orders, invoices and reports on web and Android from one live database.',
+      'Free GST billing and live stock for kirana, pharmacy, hardware and wholesale shops. See real margins, share invoices on WhatsApp, and scan supplier bills.',
     priority: '1.0',
     changefreq: 'weekly',
     trail: [{ href: '/', label: 'Home' }],
