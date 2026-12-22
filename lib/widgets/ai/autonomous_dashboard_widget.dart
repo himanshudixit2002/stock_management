@@ -670,14 +670,19 @@ class _QuickVoiceButton extends StatelessWidget {
           shape: const CircleBorder(),
           child: HoldToOpenNova(
             onHold: onHold,
-            builder: (context, holding) => InkWell(
+            onTouch: warmNova,
+            builder: (context, pressed, holding) => InkWell(
               customBorder: const CircleBorder(),
               onTap: () {
                 HapticFeedback.lightImpact();
                 onTap();
               },
               child: AnimatedScale(
-                scale: holding ? 1.1 : 1.0,
+                scale: holding
+                    ? 1.12
+                    : pressed
+                    ? 0.92
+                    : 1.0,
                 duration: reduce
                     ? Duration.zero
                     : const Duration(milliseconds: 140),

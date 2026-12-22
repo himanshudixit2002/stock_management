@@ -254,9 +254,11 @@ class RagApiService {
     List<Map<String, String>>? history, {
     String? actionId,
     List<String>? alternatives,
+    bool spoken = false,
   }) {
     return {
       'question': question,
+      if (spoken) 'spoken': true,
       if (alternatives != null && alternatives.isNotEmpty)
         'alternatives': alternatives,
       'user_name': ?firstName,
@@ -482,6 +484,7 @@ class RagApiService {
     List<Map<String, String>>? history,
     String? actionId,
     List<String>? alternatives,
+    bool spoken = false,
   }) async* {
     if (!isWorkspaceReady) {
       yield {'type': 'done', 'response': _notReady};
@@ -499,6 +502,7 @@ class RagApiService {
         history,
         actionId: actionId,
         alternatives: alternatives,
+        spoken: spoken,
       )) {
         if (event['type'] == 'delta') sawPartialText = true;
         if (event['type'] == 'done') delivered = true;
@@ -539,6 +543,7 @@ class RagApiService {
     List<Map<String, String>>? history, {
     String? actionId,
     List<String>? alternatives,
+    bool spoken = false,
   }) async* {
     final url = Uri.parse('${AiBackend.baseUrl}/api/chat/stream');
     final request = http.Request('POST', url);
@@ -550,6 +555,7 @@ class RagApiService {
         history,
         actionId: actionId,
         alternatives: alternatives,
+        spoken: spoken,
       ),
     );
 

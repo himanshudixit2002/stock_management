@@ -28,7 +28,7 @@ import 'widgets/chat_payload_cards.dart';
 import 'widgets/chat_visuals.dart';
 import 'widgets/hold_to_talk.dart';
 import 'widgets/nova_orb.dart';
-import 'widgets/nova_waveform.dart';
+import 'widgets/nova_stage.dart';
 import 'widgets/spoken_answer.dart';
 
 typedef VoiceAskStream =
@@ -56,7 +56,8 @@ class NovaVoiceSheet extends StatefulWidget {
     super.key,
     this.startListening = true,
     this.question,
-    this.alternatives = const [],
+    this.hearing,
+    this.onDrawn,
     this.onOpenChat,
     this.voiceService,
     this.disposeVoice = false,
@@ -69,11 +70,15 @@ class NovaVoiceSheet extends StatefulWidget {
 
   final bool startListening;
 
-  /// Already asked, by holding a button elsewhere. Answered on opening.
+  /// Already asked. Answered on opening.
   final String? question;
 
-  /// The recogniser's other guesses at [question].
-  final List<String> alternatives;
+  /// A question said while holding a button elsewhere, whose last words may
+  /// still be on their way through [voiceService]. Empty if nothing was heard.
+  final Future<String>? hearing;
+
+  /// Called once the sheet is on screen.
+  final VoidCallback? onDrawn;
   final ValueChanged<List<ChatMessage>>? onOpenChat;
   final NovaVoiceService? voiceService;
 
@@ -112,6 +117,17 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   bool _celebrating = false;
   Timer? _happyTimer;
 
+  /// The answer is taking long enough to say what it is waiting for. Before
+  /// that, a line about reading the stock would only flash by.
+  bool _slow = false;
+  Timer? _slowTimer;
+  Timer? _errorTimer;
+
+  /// Counts answers, so each arrives once however it is delivered.
+  int _shown = 0;
+  bool _answering = false;
+  final ScrollController _scroll = ScrollController();
+
   /// Nova has asked something: once she has said it, the mic opens by itself.
   bool _awaitingReply = false;
   bool _openedByNova = false;
@@ -120,6 +136,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   bool _prevListening = false;
   bool _prevPreparing = false;
   bool _prevSpeaking = false;
+  bool _prevAudible = false;
   String? _prevVoiceError;
 
   bool _resolveQuickCmdAllowed({bool listen = false}) {
@@ -139,13 +156,17 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     }
   }
 
+  /// Something is wrong, as opposed to merely not heard.
+  bool get _alarming =>
+      _isCancelling ||
+      _errorText != null ||
+      (_voice.error != null && _voice.error != NovaVoiceService.nothingHeard);
+
   NovaMood get _orbMood {
-    if (_isCancelling || _errorText != null || _voice.error != null) {
-      return NovaMood.oops;
-    }
+    if (_alarming) return NovaMood.oops;
     if (_voice.isListening) return NovaMood.listening;
     if (_isThinking || _finishing) return NovaMood.thinking;
-    if (_voice.isSpeaking) return NovaMood.speaking;
+    if (_voice.isAudible) return NovaMood.speaking;
     if (_celebrating) return NovaMood.happy;
     return NovaMood.idle;
   }
@@ -157,12 +178,40 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     }
     if (_voice.isPreparing) return 'Opening the mic…';
     if (_finishing) return 'Got it';
-    if (_isThinking) return _statusLine.isNotEmpty ? _statusLine : 'Thinking…';
-    if (_voice.isSpeaking) return 'Speaking · tap to stop';
+    if (_isThinking) {
+      if (!_slow) return 'Got it';
+      return _statusLine.isNotEmpty ? _statusLine : 'Thinking…';
+    }
+    if (_voice.isAudible) return 'Speaking · tap to stop';
+    if (_voice.isSpeaking) return '';
     if (_errorText != null) return _errorText!;
     if (_voice.error != null) return _voice.error!;
+    // The breath between her question and the mic opening for the reply.
+    if (_replyTimer?.isActive ?? false) return '';
     if (_quickCmdMode) return 'Quick Cmd · say add, deduct, or audit';
-    return 'Hold or tap to talk';
+    return 'Hold anywhere to talk';
+  }
+
+  /// How much of the last answer still shows while the next is on its way.
+  ///
+  /// It stays when the reply is about it, because that is what is being
+  /// answered. Otherwise it goes: an old answer under a new question reads as
+  /// the answer to it.
+  double get _answerOpacity {
+    if (!_busy) return 1;
+    final last = _latestAssistant;
+    final about =
+        last != null &&
+        (last.expectsReply ||
+            (last.pendingAction != null && !last.isActionExecuted) ||
+            (last.clarificationOptions ?? const []).isNotEmpty);
+    if (_isThinking || _finishing) return about ? 0.4 : 0;
+    final words = _voice.liveTranscript;
+    if (!about) return words.isEmpty ? 0.3 : 0;
+    // More than a word that is neither yes nor no is a new subject.
+    final reply =
+        !words.trim().contains(' ') || novaSaidYes(words) || novaSaidNo(words);
+    return reply ? 1 : 0.3;
   }
 
   /// A new question is being asked or worked out.
@@ -185,12 +234,17 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     _prevSpeaking = _voice.isSpeaking;
     _prevVoiceError = _voice.error;
     _voice.addListener(_onVoiceChanged);
+    _finishing = widget.hearing != null;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      widget.onDrawn?.call();
       final asked = widget.question;
-      if (asked != null) {
-        unawaited(_submitQuery(asked, alternatives: widget.alternatives));
+      final hearing = widget.hearing;
+      if (hearing != null) {
+        unawaited(_takeQuestion(hearing));
+      } else if (asked != null) {
+        unawaited(_submitQuery(asked));
       } else if (widget.startListening) {
         unawaited(_beginListening(hold: false));
       } else {
@@ -199,10 +253,29 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     });
   }
 
+  /// The rest of a question that was held elsewhere.
+  Future<void> _takeQuestion(Future<String> hearing) async {
+    var captured = '';
+    try {
+      captured = (await hearing).trim();
+    } catch (_) {
+      // Nothing came of it; the voice service has said why.
+    }
+    if (!mounted) return;
+    setState(() => _finishing = false);
+    _forgetError();
+    if (captured.isNotEmpty) {
+      await _submitQuery(captured, alternatives: _voice.alternatives);
+    }
+  }
+
   @override
   void dispose() {
     _generationId++;
     _completeActive();
+    _slowTimer?.cancel();
+    _errorTimer?.cancel();
+    _scroll.dispose();
     _happyTimer?.cancel();
     _replyTimer?.cancel();
     unawaited(_sub?.cancel() ?? Future<void>.value());
@@ -228,14 +301,26 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
         _voice.isListening != _prevListening ||
         _voice.isPreparing != _prevPreparing ||
         _voice.isSpeaking != _prevSpeaking ||
+        _voice.isAudible != _prevAudible ||
         _voice.error != _prevVoiceError;
     final finishedSpeaking = _prevSpeaking && !_voice.isSpeaking;
+    if (_voice.error != _prevVoiceError) _forgetError();
+    _prevAudible = _voice.isAudible;
     _prevListening = _voice.isListening;
     _prevPreparing = _voice.isPreparing;
     _prevSpeaking = _voice.isSpeaking;
     _prevVoiceError = _voice.error;
     if (stateChanged) setState(() {});
     if (finishedSpeaking && _awaitingReply) _openForReply();
+  }
+
+  /// "Didn't catch that" is news for a moment, not a state to be stuck in.
+  void _forgetError() {
+    _errorTimer?.cancel();
+    if (_voice.error != NovaVoiceService.nothingHeard) return;
+    _errorTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted && !_busy) _voice.clearError();
+    });
   }
 
   /// Listens for the answer to what Nova just asked, as a person would.
@@ -265,7 +350,9 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     _isCancelling = false;
     _voice.clearError();
     if (_isThinking) _stopGeneration();
-    if (!hold && !openedByNova) HapticFeedback.mediumImpact();
+    if (!hold && !openedByNova && !_voice.isListening) {
+      HapticFeedback.mediumImpact();
+    }
     if (widget.askStream == null) unawaited(RagApiService.warmUp());
     setState(() {});
     await _voice.startListening(
@@ -419,6 +506,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
         _lastTranscript = said;
         _turns.add(ChatMessage(text: said, role: ChatRole.user));
       }
+      _shown++;
       _turns.add(reply);
     });
     if (outcome.ok) _triggerHappyMoment();
@@ -449,6 +537,21 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     }
 
     HapticFeedback.lightImpact();
+    _answering = false;
+    _slow = false;
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted && _isThinking) setState(() => _slow = true);
+    });
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      unawaited(
+        _scroll.animateTo(
+          0,
+          duration: kSlideTransitionDuration,
+          curve: kEntranceCurve,
+        ),
+      );
+    }
     setState(() {
       _lastTranscript = trimmed;
       _errorText = null;
@@ -485,6 +588,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
             history: history,
             actionId: actionId,
             alternatives: alternatives,
+            spoken: _autoSpeak,
           );
 
     final completer = Completer<void>();
@@ -511,7 +615,10 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
           case 'delta':
             final chunk = event['content'];
             buffer.write(chunk is String ? chunk : '');
-            setState(() => _streamingAnswer = buffer.toString());
+            setState(() {
+              _streamingAnswer = buffer.toString();
+              _arrive();
+            });
           case 'reset':
             buffer.clear();
             setState(() => _streamingAnswer = '');
@@ -572,6 +679,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       );
       setState(() {
         if (!res.failed) _resolvePreviousPreviews();
+        _arrive();
         _turns.add(reply);
         _isThinking = false;
         _streamingAnswer = '';
@@ -604,6 +712,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     if (sawDone && streamed.isNotEmpty) {
       final reply = ChatMessage(text: streamed, role: ChatRole.assistant);
       setState(() {
+        _arrive();
         _turns.add(reply);
         _isThinking = false;
         _streamingAnswer = '';
@@ -648,6 +757,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       responseKind: ok ? 'executed' : 'error',
     );
     setState(() {
+      _arrive();
       _turns.add(reply);
       _isThinking = false;
       _statusLine = '';
@@ -659,6 +769,13 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     }
     _announce(text);
     if (_autoSpeak) unawaited(_voice.speak(text, messageId: reply.id));
+  }
+
+  /// The first of the current answer. What follows of it joins in place.
+  void _arrive() {
+    if (_answering) return;
+    _answering = true;
+    _shown++;
   }
 
   void _resolvePreviousPreviews() {
@@ -735,459 +852,310 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = AppTheme.isDark(context);
-    final reduce = reduceMotion(context);
     final showQuickToggle = _resolveQuickCmdAllowed(listen: true);
     if (!showQuickToggle && _quickCmdMode) {
       _quickCmdMode = false;
     }
+    final still = reduceMotion(context);
 
-    final latest = _latestAssistant;
-    final accent = AppTheme.primary(context);
-    final danger = AppTheme.danger(context);
-    final screenH = MediaQuery.sizeOf(context).height;
-    final orbSize = screenH < 640 ? 96.0 : 132.0;
-
-    final bgColors = dark
-        ? [
-            const Color(0xFF070C13),
-            const Color(0xFF0C1826),
-            const Color(0xFF111827),
-          ]
-        : [
-            const Color(0xFFF3F8FC),
-            const Color(0xFFE7F3F9),
-            const Color(0xFFECEBFA),
-          ];
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: bgColors,
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(
-          top: BorderSide(
-            color: _isCancelling
-                ? danger.withValues(alpha: 0.45)
-                : accent.withValues(alpha: dark ? 0.30 : 0.22),
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Grab handle
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.dividerStrongC(context),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                ),
-              ),
-              const SizedBox(height: 10),
-              // Scrollable stage content so short screens & 2x font never overflow.
-              Flexible(
-                child: SingleChildScrollView(
-                  child: AnimatedSize(
-                    // The sheet grows with the answer instead of jumping to it.
-                    duration: reduce ? Duration.zero : kSlideTransitionDuration,
-                    curve: kEntranceCurve,
-                    alignment: Alignment.topCenter,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  'Nova Voice',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                            _EarToggle(onChanged: () => setState(() {})),
-                            IconButton(
-                              tooltip: 'Close voice assistant',
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
-                              ),
-                              onPressed: () => Navigator.of(context).maybePop(),
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                          ],
-                        ),
-                        if (showQuickToggle) ...[
-                          const SizedBox(height: 2),
-                          _ModeTogglePill(
-                            quickCmd: _quickCmdMode,
-                            onChanged: (v) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _quickCmdMode = v);
-                            },
-                          ),
-                        ],
-                        if (_quickCmdMode)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6, bottom: 2),
-                            child: Text(
-                              'Instant stock action — executes add, deduct, or audit directly',
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: AppTheme.warning(context),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                            ),
-                          ),
-                        const SizedBox(height: 8),
-                        // Reactive orb + waveform + live caption (avoids rebuilding whole sheet).
-                        ListenableBuilder(
-                          listenable: _voice,
-                          builder: (context, _) {
-                            final live =
-                                _voice.isListening ||
-                                _voice.isPreparing ||
-                                _finishing;
-                            final caption = live
-                                ? _voice.liveTranscript
-                                : _lastTranscript;
-                            final errorActive =
-                                _isCancelling ||
-                                _errorText != null ||
-                                _voice.error != null;
-
-                            return Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Semantics(
-                                  button: true,
-                                  label: _stateLabel,
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    shape: const CircleBorder(),
-                                    child: _holdable(
-                                      InkWell(
-                                        customBorder: const CircleBorder(),
-                                        onTap: _handleOrbTap,
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(4),
-                                          child: NovaOrb(
-                                            size: orbSize,
-                                            mood: _orbMood,
-                                            soundLevel: _voice.soundLevel,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Semantics(
-                                  liveRegion: true,
-                                  child: AnimatedContainer(
-                                    duration: reduce
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 220),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: _isCancelling
-                                          ? danger.withValues(alpha: 0.16)
-                                          : AppTheme.tint(
-                                              context,
-                                              _voice.isListening
-                                                  ? accent
-                                                  : AppTheme.violet(context),
-                                            ),
-                                      borderRadius: BorderRadius.circular(
-                                        AppTheme.radiusPill,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      _stateLabel,
-                                      maxLines: 4,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            color: errorActive
-                                                ? (dark
-                                                      ? danger
-                                                      : const Color(0xFF991B1B))
-                                                : AppTheme.textPri(context),
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  height: 24,
-                                  child:
-                                      (_voice.isListening || _voice.isSpeaking)
-                                      ? NovaWaveform(
-                                          active: true,
-                                          soundLevel: _voice.isListening
-                                              ? _voice.soundLevel.clamp(
-                                                  0.28,
-                                                  1.0,
-                                                )
-                                              : 0.65,
-                                          barCount: 15,
-                                          height: 22,
-                                          color: _isCancelling
-                                              ? danger
-                                              : _voice.isSpeaking
-                                              ? AppTheme.success(context)
-                                              : accent,
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                                const SizedBox(height: 8),
-                                if (caption != null && caption.isNotEmpty)
-                                  // Large while it is being said, then out of the
-                                  // way of the answer.
-                                  AnimatedDefaultTextStyle(
-                                    duration: reduce
-                                        ? Duration.zero
-                                        : kSlideTransitionDuration,
-                                    style: live
-                                        ? Theme.of(
-                                            context,
-                                          ).textTheme.titleMedium!.copyWith(
-                                            color: AppTheme.textPri(context),
-                                          )
-                                        : Theme.of(
-                                            context,
-                                          ).textTheme.bodySmall!.copyWith(
-                                            color: AppTheme.textSec(context),
-                                          ),
-                                    child: Text(
-                                      live ? caption : '“$caption”',
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  )
-                                else if (latest == null &&
-                                    _streamingAnswer.isEmpty)
-                                  Text(
-                                    _quickCmdMode
-                                        ? 'Try: “Add 20 units of Fresh Apples” or “Deduct 5 milk damaged”'
-                                        : 'Boliye: “Kya khatam ho raha hai?” ya “20 Maggi add karo”',
-                                    textAlign: TextAlign.center,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                          color: AppTheme.textSec(context),
-                                        ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                        if (_streamingAnswer.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          SpokenAnswer(
-                            text: NovaVoiceService.spokenSummary(
-                              _streamingAnswer,
-                            ),
-                          ),
-                        ] else if (latest != null)
-                          // The last answer stays where it is, out of focus,
-                          // until there is a new one: taking it away made the
-                          // sheet fold up and spring open on every question.
-                          AnimatedOpacity(
-                            opacity: _busy ? 0.35 : 1,
-                            duration: reduce
-                                ? Duration.zero
-                                : kSlideTransitionDuration,
-                            child: IgnorePointer(
-                              ignoring: _busy,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const SizedBox(height: 10),
-                                  if (latest.hasFailed)
-                                    Text(
-                                      latest.text,
-                                      textAlign: TextAlign.center,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(color: danger),
-                                    )
-                                  else if (!ChatActionCard.fits(
-                                    latest.pendingAction,
-                                  ))
-                                    SpokenAnswer(
-                                      key: ValueKey(latest.id),
-                                      text: spokenAnswer(latest),
-                                      spoken:
-                                          _voice.speakingMessageId == latest.id
-                                          ? _voice.spokenFraction
-                                          : null,
-                                    ),
-                                  if (!latest.hasFailed)
-                                    if (_evidenceFor(latest)
-                                        case final evidence?) ...[
-                                      const SizedBox(height: 14),
-                                      evidence,
-                                    ],
-                                  if (latest.pendingAction == null &&
-                                      latest.expectsReply &&
-                                      (latest.clarificationOptions ?? const [])
-                                          .isEmpty) ...[
-                                    const SizedBox(height: 14),
-                                    _YesNo(
-                                      hindi: latest.speech?.lang == 'hi-IN',
-                                      onSaid: _submitQuery,
-                                    ),
-                                  ] else if (latest.pendingAction == null &&
-                                      (latest.suggestions ?? const [])
-                                          .isNotEmpty) ...[
-                                    const SizedBox(height: 14),
-                                    ChatFollowUpChips(
-                                      suggestions: latest.suggestions!
-                                          .take(2)
-                                          .toList(),
-                                      onSelected: _submitQuery,
-                                    ),
-                                  ],
-                                  if (latest.clarificationOptions
-                                      case final options?
-                                      when options.isNotEmpty) ...[
-                                    const SizedBox(height: 12),
-                                    ChatClarificationChips(
-                                      options: options,
-                                      onSelected: (option) => _submitQuery(
-                                        (option['barcode'] ??
-                                                option['name'] ??
-                                                '')
-                                            .toString(),
-                                      ),
-                                    ),
-                                  ],
-                                  if (latest.pendingAction != null &&
-                                      !latest.isActionExecuted) ...[
-                                    const SizedBox(height: 10),
-                                    if (latest.pendingAction!['tool'] ==
-                                        '__bulk__')
-                                      ChatBulkConfirmCard(
-                                        action: latest.pendingAction!,
-                                        busy: _isThinking,
-                                        onDecision: (confirmed) => _submitQuery(
-                                          confirmed ? 'confirm' : 'cancel',
-                                          actionId: latest
-                                              .pendingAction!['action_id']
-                                              ?.toString(),
-                                        ),
-                                      )
-                                    else if (ChatActionCard.fits(
-                                      latest.pendingAction,
-                                    ))
-                                      ChatActionCard(
-                                        action: latest.pendingAction!,
-                                        busy: _isThinking,
-                                        onDecision: (confirmed) {
-                                          if (latest.pendingAction!['runs'] ==
-                                              'app') {
-                                            confirmed
-                                                ? unawaited(_carryOut(latest))
-                                                : _dropCard(latest);
-                                            return;
-                                          }
-                                          _submitQuery(
-                                            confirmed ? 'confirm' : 'cancel',
-                                            actionId: latest
-                                                .pendingAction!['action_id']
-                                                ?.toString(),
-                                          );
-                                        },
-                                      )
-                                    else
-                                      ChatConfirmCard(
-                                        action: latest.pendingAction!,
-                                        busy: _isThinking,
-                                        onDecision: (confirmed) => _submitQuery(
-                                          confirmed ? 'confirm' : 'cancel',
-                                          actionId: latest
-                                              .pendingAction!['action_id']
-                                              ?.toString(),
-                                        ),
-                                      ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              // Bottom playful control dock (Expanded sides never overflow at 320px/1.4x)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: _DockIconButton(
-                      icon: _autoSpeak
-                          ? Icons.volume_up_rounded
-                          : Icons.volume_off_rounded,
-                      label: _autoSpeak ? 'Voice on' : 'Muted',
-                      active: _autoSpeak,
-                      toggled: _autoSpeak,
-                      onTap: () {
+    return NovaStage(
+      alert: _isCancelling,
+      header: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: showQuickToggle
+                  ? _ModeTogglePill(
+                      quickCmd: _quickCmdMode,
+                      onChanged: (v) {
                         HapticFeedback.selectionClick();
-                        setState(() => _autoSpeak = !_autoSpeak);
-                        if (!_autoSpeak) {
-                          _awaitingReply = false;
-                          unawaited(_voice.stopSpeaking());
-                        }
+                        setState(() => _quickCmdMode = v);
                       },
+                    )
+                  : Semantics(
+                      header: true,
+                      child: Text(
+                        'Nova',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  _holdable(
-                    _VoiceDockMic(
-                      isListening: _voice.isListening,
-                      isThinking: _isThinking || _finishing,
-                      onTap: _handleOrbTap,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _DockIconButton(
-                      icon: Icons.chat_bubble_outline_rounded,
-                      label: 'Open chat',
-                      onTap: _openInChat,
-                    ),
-                  ),
-                ],
+            ),
+          ),
+          _EarToggle(onChanged: () => setState(() {})),
+          IconButton(
+            tooltip: 'Close voice assistant',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
+      ),
+      orb: ListenableBuilder(
+        listenable: _voice,
+        builder: (context, _) => Semantics(
+          button: true,
+          label: _stateLabel.isEmpty ? 'Tap to stop' : _stateLabel,
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            child: _holdable(
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _handleOrbTap,
+                child: NovaStageOrb(
+                  mood: _orbMood,
+                  soundLevel: _voice.soundLevel,
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
+      // Held anywhere on it, the panel listens. After holding a round button in
+      // the corner nobody should have to look for another one.
+      body: _holdable(
+        SingleChildScrollView(
+          controller: _scroll,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: double.infinity),
+            child: Column(
+              children: [
+                ListenableBuilder(
+                  listenable: _voice,
+                  builder: (context, _) => _status(context),
+                ),
+                ListenableBuilder(
+                  listenable: _voice,
+                  // Built once per change of answer, not per word that is heard.
+                  child: _Arriving(
+                    key: ValueKey(_shown),
+                    child: _answer(context),
+                  ),
+                  builder: (context, answer) {
+                    final opacity = _streamingAnswer.isNotEmpty
+                        ? 1.0
+                        : _answerOpacity;
+                    return IgnorePointer(
+                      ignoring: _busy && opacity < 1,
+                      child: AnimatedOpacity(
+                        opacity: opacity,
+                        duration: still
+                            ? Duration.zero
+                            : kSlideTransitionDuration,
+                        child: answer,
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      dock: _dock(context),
+    );
+  }
+
+  Widget _status(BuildContext context) {
+    final live = _voice.isListening || _voice.isPreparing || _finishing;
+    final caption = live ? _voice.liveTranscript : (_lastTranscript ?? '');
+    final fresh = _latestAssistant == null && _streamingAnswer.isEmpty;
+    return NovaStageStatus(
+      label: _stateLabel,
+      caption: caption,
+      live: live,
+      alert: _alarming,
+      listening: _voice.isListening,
+      speaking: _voice.isAudible,
+      soundLevel: _voice.soundLevel,
+      hint: _quickCmdMode
+          ? 'Changes stock straight away.\n'
+                'Try: “Add 20 units of Fresh Apples” or “Deduct 5 milk damaged”'
+          : fresh && !_isThinking
+          ? 'Boliye: “Kya khatam ho raha hai?” ya “20 Maggi add karo”'
+          : '',
+    );
+  }
+
+  /// The answer, as it is being written or as it stands.
+  Widget _answer(BuildContext context) {
+    if (_streamingAnswer.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: SpokenAnswer(
+          text: NovaVoiceService.spokenSummary(_streamingAnswer),
+        ),
+      );
+    }
+    final latest = _latestAssistant;
+    if (latest == null) return _busy ? const SizedBox.shrink() : _starters();
+    final options = latest.clarificationOptions ?? const [];
+    final action = latest.isActionExecuted ? null : latest.pendingAction;
+    final evidence = latest.hasFailed ? null : _evidenceFor(latest);
+    void decide(bool confirmed) => _submitQuery(
+      confirmed ? 'confirm' : 'cancel',
+      actionId: action?['action_id']?.toString(),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: 12),
+        if (latest.hasFailed)
+          Text(
+            latest.text,
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: AppTheme.danger(context)),
+          )
+        else
+          ListenableBuilder(
+            listenable: _voice,
+            builder: (context, _) => SpokenAnswer(
+              text: spokenAnswer(latest),
+              spoken: _voice.speakingMessageId == latest.id
+                  ? _voice.spokenFraction
+                  : null,
+            ),
+          ),
+        if (evidence != null) ...[const SizedBox(height: 14), evidence],
+        if (action != null) ...[
+          const SizedBox(height: 14),
+          if (action['tool'] == '__bulk__')
+            ChatBulkConfirmCard(
+              action: action,
+              busy: _isThinking,
+              onDecision: decide,
+            )
+          else if (ChatActionCard.fits(action))
+            ChatActionCard(
+              action: action,
+              busy: _isThinking,
+              onDecision: (confirmed) {
+                if (action['runs'] != 'app') return decide(confirmed);
+                confirmed ? unawaited(_carryOut(latest)) : _dropCard(latest);
+              },
+            )
+          else
+            ChatConfirmCard(
+              action: action,
+              busy: _isThinking,
+              onDecision: decide,
+            ),
+        ] else if (latest.pendingAction == null) ...[
+          if (options.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            ChatClarificationChips(
+              options: options,
+              onSelected: (option) => _submitQuery(
+                (option['barcode'] ?? option['name'] ?? '').toString(),
+              ),
+            ),
+          ] else if (latest.expectsReply) ...[
+            const SizedBox(height: 14),
+            _YesNo(hindi: latest.speech?.lang == 'hi-IN', onSaid: _submitQuery),
+          ] else if ((latest.suggestions ?? const []).isNotEmpty) ...[
+            const SizedBox(height: 14),
+            ChatFollowUpChips(
+              suggestions: latest.suggestions!.take(2).toList(),
+              onSelected: _submitQuery,
+            ),
+          ],
+        ],
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  /// Something to tap for anyone who does not know what to say yet.
+  Widget _starters() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: ChatClarificationChips(
+        options: const [
+          {'name': 'Kya khatam ho raha hai?'},
+          {'name': 'Kis se paisa lena hai?'},
+          {'name': 'Sabse zyada kya bikta hai?'},
+        ],
+        onSelected: (option) => _submitQuery(option['name'] as String),
+      ),
+    );
+  }
+
+  Widget _dock(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _DockIconButton(
+            icon: _autoSpeak
+                ? Icons.volume_up_rounded
+                : Icons.volume_off_rounded,
+            label: _autoSpeak ? 'Voice on' : 'Muted',
+            active: _autoSpeak,
+            toggled: _autoSpeak,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() => _autoSpeak = !_autoSpeak);
+              if (!_autoSpeak) {
+                _awaitingReply = false;
+                unawaited(_voice.stopSpeaking());
+              }
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        // As wide as it gets, so its neighbours stay put when it grows.
+        SizedBox.square(
+          dimension: 76,
+          child: Center(
+            child: _holdable(
+              _VoiceDockMic(
+                isListening: _voice.isListening,
+                isThinking: _isThinking && _slow,
+                onTap: _handleOrbTap,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _DockIconButton(
+            icon: Icons.chat_bubble_outline_rounded,
+            label: 'Open chat',
+            onTap: _openInChat,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Fades and lifts an answer into place, sentence, card and buttons together.
+class _Arriving extends StatelessWidget {
+  const _Arriving({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (reduceMotion(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: kEntranceDuration,
+      curve: kEntranceCurve,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, kEntranceSlideOffset * (1 - t)),
+          child: child,
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -1306,8 +1274,8 @@ class _VoiceDockMic extends StatelessWidget {
               duration: reduce
                   ? Duration.zero
                   : const Duration(milliseconds: 180),
-              width: isListening ? 72 : 64,
-              height: isListening ? 72 : 64,
+              width: isListening ? 74 : 64,
+              height: isListening ? 74 : 64,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: grad,
@@ -1324,14 +1292,18 @@ class _VoiceDockMic extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Icon(
-                isListening
-                    ? Icons.stop_rounded
-                    : isThinking
-                    ? Icons.hourglass_top_rounded
-                    : Icons.mic_rounded,
-                color: Colors.white,
-                size: 30,
+              child: AnimatedSwitcher(
+                duration: reduce
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
+                child: Icon(
+                  key: ValueKey((isListening, isThinking)),
+                  isListening || isThinking
+                      ? Icons.stop_rounded
+                      : Icons.mic_rounded,
+                  color: Colors.white,
+                  size: 30,
+                ),
               ),
             ),
           ),

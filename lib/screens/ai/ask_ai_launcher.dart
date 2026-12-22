@@ -13,6 +13,7 @@ import 'ai_chat_screen.dart' deferred as ai_chat;
 import 'nova_voice_sheet.dart' deferred as nova_voice;
 import 'widgets/hold_to_talk.dart';
 import 'widgets/nova_hold_overlay.dart';
+import 'widgets/nova_stage.dart';
 
 export 'widgets/hold_to_talk.dart' show NovaHoldSession;
 
@@ -61,10 +62,26 @@ Future<void> openAskAi(
   );
 }
 
+bool _sheetLoaded = false;
+
+Future<void> _loadSheet() async {
+  if (_sheetLoaded) return;
+  await nova_voice.loadLibrary();
+  _sheetLoaded = true;
+}
+
+/// Gets everything a question will need on its way: the shop's data, the voice
+/// sheet's code, and Hindi letters. Free to call again.
+void warmNova() {
+  unawaited(RagApiService.warmUp());
+  unawaited(_loadSheet().catchError((_) {}));
+  warmHindiLetters();
+}
+
 /// Opens Nova's voice assistant.
 ///
-/// With [holdSession] it listens while the button is held and opens the sheet
-/// with the question once it is let go. Without, the sheet opens listening.
+/// With [holdSession] it listens while the button is held, and the sheet takes
+/// over the moment it is let go. Without, the sheet opens listening.
 Future<void> openNovaVoice(
   BuildContext context, {
   bool startListening = true,
@@ -73,34 +90,33 @@ Future<void> openNovaVoice(
   ValueChanged<List<ChatMessage>>? onOpenChat,
   NovaVoiceService? voiceService,
 }) {
-  // Both take a moment, and the user is about to spend one speaking.
-  unawaited(RagApiService.warmUp());
-  unawaited(nova_voice.loadLibrary());
+  warmNova();
 
   final navigator = Navigator.of(context);
   final rootNavigator = Navigator.of(context, rootNavigator: true);
   Future<void> openSheet({
-    String? question,
-    NovaVoiceService? voice,
-    List<String> alternatives = const [],
+    NovaHeld? held,
+    VoidCallback? onDrawn,
   }) => showModalBottomSheet<void>(
     context: navigator.context,
+    barrierColor: NovaStage.scrim,
     isScrollControlled: true,
     useSafeArea: true,
     constraints: Responsive.sheetConstraints(navigator.context),
     backgroundColor: Colors.transparent,
-    sheetAnimationStyle: const AnimationStyle(
-      duration: kSlideTransitionDuration,
+    sheetAnimationStyle: AnimationStyle(
+      // After a hold it is already on screen, as far as anyone can tell.
+      duration: held == null ? kSheetDuration : Duration.zero,
       curve: kSpringCurve,
+      reverseDuration: kSlideTransitionDuration,
     ),
-    builder: (_) => DeferredLibraryLoader(
-      loadLibrary: nova_voice.loadLibrary,
-      builder: (_) => nova_voice.NovaVoiceSheet(
-        startListening: startListening && question == null,
-        question: question,
-        alternatives: alternatives,
-        voiceService: voice,
-        disposeVoice: voice != null,
+    builder: (_) {
+      Widget sheet(BuildContext _) => nova_voice.NovaVoiceSheet(
+        startListening: held == null ? startListening : held.words == null,
+        hearing: held?.words,
+        voiceService: held?.voice ?? voiceService,
+        disposeVoice: held != null,
+        onDrawn: onDrawn,
         seedMessages: seedMessages,
         onOpenChat:
             onOpenChat ??
@@ -108,23 +124,37 @@ Future<void> openNovaVoice(
               if (!rootNavigator.mounted) return;
               openAskAi(rootNavigator.context, initialMessages: turns);
             },
-      ),
-    ),
+      );
+      // The loader shows a placeholder for a frame even with nothing to load.
+      return _sheetLoaded
+          ? Builder(builder: sheet)
+          : DeferredLibraryLoader(loadLibrary: _loadSheet, builder: sheet);
+    },
   );
 
-  if (holdSession == null) return openSheet(voice: voiceService);
+  if (holdSession == null) return openSheet();
   return showNovaHold(
     context,
     session: holdSession,
     voiceService: voiceService,
-    onWords: (words, voice) {
-      if (!navigator.mounted) return voice.dispose();
-      unawaited(
-        openSheet(
-          question: words,
-          voice: voice,
-          alternatives: voice.alternatives,
-        ),
+    onHeld: (held) async {
+      try {
+        // Loaded while they were speaking, nearly always. Waiting here keeps
+        // the stage up instead of flashing a placeholder.
+        await _loadSheet().timeout(const Duration(seconds: 6));
+      } catch (_) {
+        // The sheet's own loader explains, and offers another try.
+      }
+      if (!navigator.mounted) return held.voice.dispose();
+      final drawn = Completer<void>();
+      void done() {
+        if (!drawn.isCompleted) drawn.complete();
+      }
+
+      unawaited(openSheet(held: held, onDrawn: done).whenComplete(done));
+      await drawn.future.timeout(
+        const Duration(milliseconds: 900),
+        onTimeout: () {},
       );
     },
   );

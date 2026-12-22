@@ -60,7 +60,7 @@ _NO = frozenset(
     """.split()
 )
 _NO_PHRASES = re.compile(
-    r"\b(?:never mind|forget it|do not|don t|jaane do|jane do|rehne do|rehne de|mat kar\w*|kar\w* mat|abhi nahi|not now)\b"
+    r"^(?:bas(?: karo)?|(?:aur )?kuch nahi|nothing(?: else)?)$|\b(?:never mind|forget it|do not|don t|jaane do|jane do|rehne do|rehne de|mat kar\w*|kar\w* mat|abhi nahi|not now)\b"
 )
 _WITH_NO = _WITH_YES | frozenset(
     """

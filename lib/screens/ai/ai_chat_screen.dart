@@ -755,6 +755,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         history: history,
         actionId: confirmId,
         alternatives: alternatives,
+        spoken: fromVoice,
       );
     }
     _subscription = stream.listen(

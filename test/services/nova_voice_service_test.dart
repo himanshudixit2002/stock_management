@@ -79,12 +79,20 @@ class _Recogniser implements SpeechToText {
     statusListener?.call('notListening');
   }
 
+  /// Whether the session has really started, which takes a moment.
+  bool opened = true;
+
   @override
-  void changePauseFor(Duration pauseFor) => pause = pauseFor;
+  void changePauseFor(Duration pauseFor) {
+    if (!opened) throw ListenNotStartedException();
+    pause = pauseFor;
+  }
 
   @override
   dynamic noSuchMethod(Invocation call) {
     if (call.memberName == #listen) {
+      // What every platform does: one session at a time.
+      if (active) throw ListenNotStartedException();
       active = true;
       sessions++;
       onResult = call.namedArguments[#onResult] as SpeechResultListener?;
@@ -100,6 +108,7 @@ class _Speaker implements FlutterTts {
   final List<String> voicesUsed = [];
   List<Object?> voices = const [];
   ErrorHandler? failed;
+  VoidCallback? started;
   double? rate;
   int stops = 0;
   VoidCallback? complete;
@@ -122,6 +131,8 @@ class _Speaker implements FlutterTts {
       voicesUsed.add(voice['name']!);
   @override
   void setErrorHandler(ErrorHandler handler) => failed = handler;
+  @override
+  void setStartHandler(VoidCallback callback) => started = callback;
 
   @override
   Future<dynamic> setSpeechRate(double value) async => rate = value;
@@ -305,6 +316,73 @@ void main() {
     mic.hear('haan');
     expect(mic.pause, const Duration(milliseconds: 1300));
     await voice.cancelListening();
+    voice.dispose();
+  });
+
+  testWidgets('holding while the mic is already open takes it over', (
+    tester,
+  ) async {
+    // Nova asked something and opened the mic; the person presses anyway.
+    var ended = 0;
+    await voice.startListening(onFinalResult: () => ended++);
+    mic.hear('mango');
+    expect(await voice.startListening(hold: true), isTrue);
+    expect(mic.sessions, 1, reason: 'the same session goes on');
+    expect(voice.error, isNull);
+    expect(mic.pause!.inSeconds, greaterThan(60), reason: 'no pause ends it');
+    mic.hear('mango drink kitna hai');
+    String? heard;
+    unawaited(voice.stopListening().then((words) => heard = words));
+    await tester.pump();
+    mic.hear('mango drink kitna hai', isFinal: true);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(heard, 'mango drink kitna hai');
+    expect(ended, 0, reason: 'the finger ends a hold, not the pause');
+    voice.dispose();
+  });
+
+  testWidgets('a press over before the mic is on keeps that mic', (
+    tester,
+  ) async {
+    mic.opened = false;
+    await voice.startListening(hold: true);
+    expect(await voice.startListening(onFinalResult: () {}), isTrue);
+    expect(mic.sessions, 1);
+    expect(mic.cancels, 0);
+    expect(mic.pause, isNull);
+    mic
+      ..opened = true
+      ..statusListener!('listening');
+    expect(mic.pause, const Duration(seconds: 5), reason: 'silence ends it');
+    await voice.cancelListening();
+    voice.dispose();
+  });
+
+  testWidgets('two screens never have the mic open at once', (tester) async {
+    await voice.startListening();
+    final other = NovaVoiceService(speech: mic, tts: speaker);
+    expect(await other.startListening(hold: true), isTrue);
+    expect(mic.sessions, 2);
+    expect(mic.cancels, 1, reason: 'the first was closed before the second');
+    expect(other.error, isNull);
+    other.dispose();
+    voice.dispose();
+  });
+
+  testWidgets('is only audible once there is sound', (tester) async {
+    await voice.speak('Mango Drink khatam hai.');
+    expect(voice.isSpeaking, isTrue);
+    expect(voice.isAudible, isFalse);
+    speaker.started!();
+    expect(voice.isAudible, isTrue);
+    await voice.stopSpeaking();
+    expect(voice.isAudible, isFalse);
+
+    // An engine that never says so is taken to have started.
+    await voice.speak('Theek hai.');
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(voice.isAudible, isTrue);
+    await voice.stopSpeaking();
     voice.dispose();
   });
 

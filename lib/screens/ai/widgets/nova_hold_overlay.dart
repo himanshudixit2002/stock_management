@@ -3,12 +3,29 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../config/motion.dart';
-import '../../../config/theme.dart';
 import '../../../services/nova_voice_service.dart';
 import '../../../utils/responsive.dart';
 import 'hold_to_talk.dart';
 import 'nova_orb.dart';
-import 'nova_waveform.dart';
+import 'nova_stage.dart';
+
+/// What came of a hold, for the voice sheet to go on with.
+class NovaHeld {
+  const NovaHeld(this.voice, {this.words});
+
+  /// The engine that listened. Whoever receives this owns it from then on.
+  final NovaVoiceService voice;
+
+  /// The question, its last words perhaps still on their way. Null when the
+  /// button was let go before anything was said, and the mic should stay open.
+  final Future<String>? words;
+}
+
+/// Opens the sheet for [held] and completes once it has been drawn.
+typedef NovaHandOver = Future<void> Function(NovaHeld held);
+
+/// A press shorter than this, with nothing said, was meant as a tap.
+const Duration _kMeantAsTap = Duration(milliseconds: 650);
 
 /// Listens for as long as a Nova button is held, and shows that it is.
 ///
@@ -16,12 +33,13 @@ import 'nova_waveform.dart';
 /// screen when a route is pushed. Opening the voice sheet on hold therefore let
 /// go of the button on the user's behalf, and the sheet closed itself again.
 ///
-/// Letting go hands the words to [onWords] together with the voice engine that
-/// heard them, which the receiver then owns. Completes once it is off screen.
+/// It is the same [NovaStage] as the sheet. Letting go puts the sheet
+/// underneath and fades this away, so nothing is seen to move. Completes once
+/// it is off screen.
 Future<void> showNovaHold(
   BuildContext context, {
   required NovaHoldSession session,
-  required void Function(String words, NovaVoiceService voice) onWords,
+  required NovaHandOver onHeld,
   NovaVoiceService? voiceService,
 }) {
   final closed = Completer<void>();
@@ -31,7 +49,7 @@ Future<void> showNovaHold(
     builder: (_) => _NovaHoldOverlay(
       session: session,
       voice: voice,
-      onWords: onWords,
+      onHeld: onHeld,
       onClosed: () {
         entry.remove();
         entry.dispose();
@@ -44,19 +62,17 @@ Future<void> showNovaHold(
   return closed.future;
 }
 
-enum _Phase { listening, finishing, message }
-
 class _NovaHoldOverlay extends StatefulWidget {
   const _NovaHoldOverlay({
     required this.session,
     required this.voice,
-    required this.onWords,
+    required this.onHeld,
     required this.onClosed,
   });
 
   final NovaHoldSession session;
   final NovaVoiceService voice;
-  final void Function(String words, NovaVoiceService voice) onWords;
+  final NovaHandOver onHeld;
   final VoidCallback onClosed;
 
   @override
@@ -68,18 +84,21 @@ class _NovaHoldOverlayState extends State<_NovaHoldOverlay>
   NovaVoiceService get _voice => widget.voice;
   late final AnimationController _reveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 180),
-    reverseDuration: const Duration(milliseconds: 140),
+    duration: const Duration(milliseconds: 220),
+    reverseDuration: const Duration(milliseconds: 160),
   );
+  bool _meantAsHold = false;
+  late final Timer _tapTimer = Timer(_kMeantAsTap, () {
+    _meantAsHold = true;
+    _rebuild();
+  });
 
-  _Phase _phase = _Phase.listening;
-  String _message = '';
+  /// Let go, with the sheet on its way.
   bool _handedOver = false;
   bool _closing = false;
-  Timer? _messageTimer;
 
   bool get _cancelling =>
-      _phase == _Phase.listening &&
+      !_handedOver &&
       widget.session.cancelOnRelease.value &&
       (widget.session.holdActive.value || _closing);
 
@@ -88,19 +107,20 @@ class _NovaHoldOverlayState extends State<_NovaHoldOverlay>
     super.initState();
     widget.session.holdActive.addListener(_onRelease);
     widget.session.cancelOnRelease.addListener(_rebuild);
+    _tapTimer;
     unawaited(_listen());
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_closing) return;
+    if (_closing || _handedOver) return;
     reduceMotion(context) ? _reveal.value = 1 : _reveal.forward();
   }
 
   @override
   void dispose() {
-    _messageTimer?.cancel();
+    _tapTimer.cancel();
     _reveal.dispose();
     if (!_handedOver) _voice.dispose();
     super.dispose();
@@ -112,49 +132,39 @@ class _NovaHoldOverlayState extends State<_NovaHoldOverlay>
 
   Future<void> _listen() async {
     final started = await _voice.startListening(hold: true);
-    if (!mounted || _phase != _Phase.listening) return;
+    if (!mounted || _handedOver || _closing) return;
     if (!started) {
-      if (_voice.error != null) _say(_voice.error!);
+      // The sheet says what is wrong, and has a mic to try again with.
+      if (_voice.error != null) await _handOver(Future.value(''));
       return;
     }
     // The permission prompt took the finger off the button before the mic was
-    // open. Nothing went wrong, so say what to do rather than vanish.
-    if (!widget.session.holdActive.value) {
-      unawaited(_voice.cancelListening());
-      _say('Mic is ready. Hold and speak.');
-    }
+    // open. It is now, so go on without the finger.
+    if (!widget.session.holdActive.value) await _handOver(null);
   }
 
   Future<void> _onRelease() async {
-    if (widget.session.holdActive.value || _phase != _Phase.listening) return;
+    if (widget.session.holdActive.value || _handedOver || _closing) return;
     if (_voice.isAskingPermission) return;
     if (widget.session.cancelOnRelease.value) {
       unawaited(_voice.cancelListening());
       return _close();
     }
-    setState(() => _phase = _Phase.finishing);
-    final words = await _voice.stopListening();
-    if (!mounted) return;
-    if (words.isEmpty) {
-      return _say(_voice.error ?? NovaVoiceService.nothingHeard);
-    }
-    _handedOver = true;
-    widget.onWords(words, _voice);
-    await _close();
+    if (!_meantAsHold && _voice.liveTranscript.isEmpty) return _handOver(null);
+    return _handOver(_voice.stopListening());
   }
 
-  void _say(String message) {
-    setState(() {
-      _phase = _Phase.message;
-      _message = message;
-    });
-    _messageTimer = Timer(const Duration(milliseconds: 2200), _close);
+  Future<void> _handOver(Future<String>? words) async {
+    if (_handedOver || !mounted) return;
+    // The sheet dims the screen from here on.
+    setState(() => _handedOver = true);
+    await widget.onHeld(NovaHeld(_voice, words: words));
+    await _close();
   }
 
   Future<void> _close() async {
     if (_closing || !mounted) return;
-    _closing = true;
-    _messageTimer?.cancel();
+    setState(() => _closing = true);
     if (!reduceMotion(context)) await _reveal.reverse();
     if (mounted) widget.onClosed();
   }
@@ -162,129 +172,74 @@ class _NovaHoldOverlayState extends State<_NovaHoldOverlay>
   @override
   Widget build(BuildContext context) {
     final curve = CurvedAnimation(parent: _reveal, curve: kEntranceCurve);
-    final panel = SlideTransition(
-      position: Tween(
-        begin: const Offset(0, 0.12),
-        end: Offset.zero,
-      ).animate(curve),
-      child: ListenableBuilder(
-        listenable: _voice,
-        builder: (context, _) => _panel(context),
+    Widget panel = ConstrainedBox(
+      constraints:
+          Responsive.sheetConstraints(context) ?? const BoxConstraints(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListenableBuilder(
+          listenable: _voice,
+          builder: (context, _) => _stage(context),
+        ),
       ),
     );
+    if (!_handedOver) {
+      panel = SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 0.06),
+          end: Offset.zero,
+        ).animate(curve),
+        child: panel,
+      );
+    }
     return FadeTransition(
       opacity: curve,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _phase == _Phase.message ? _close : null,
-        child: ColoredBox(
-          color: Colors.black.withValues(alpha: 0.5),
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: ConstrainedBox(
-              constraints:
-                  Responsive.sheetConstraints(context) ??
-                  const BoxConstraints(),
-              child: panel,
-            ),
+      child: AbsorbPointer(
+        absorbing: !_closing,
+        child: IgnorePointer(
+          ignoring: _closing,
+          child: ColoredBox(
+            color: _handedOver ? Colors.transparent : NovaStage.scrim,
+            child: Align(alignment: Alignment.bottomCenter, child: panel),
           ),
         ),
       ),
     );
   }
 
-  Widget _panel(BuildContext context) {
-    final dark = AppTheme.isDark(context);
-    final danger = AppTheme.danger(context);
+  Widget _stage(BuildContext context) {
     final heard = _voice.liveTranscript;
-    final failed = _phase == _Phase.message;
-    final accent = _cancelling || failed ? danger : AppTheme.primary(context);
-
-    final (label, hint) = switch (_phase) {
+    final listening = _voice.isListening && !_handedOver;
+    final (label, hint) = switch (null) {
       _ when _cancelling => ('Let go to cancel', 'Slide back to keep talking'),
-      _Phase.listening when _voice.isListening => (
+      _ when _handedOver => (heard.isEmpty ? '' : 'Got it', ''),
+      _ when listening => (
         'Listening…',
-        'Let go to send · slide away to cancel',
+        'Boliye, main sun rahi hoon.\nLet go to send, slide away to cancel.',
       ),
-      _Phase.listening => ('Opening the mic…', 'Keep holding'),
-      _Phase.finishing => ('Got it', ''),
-      _Phase.message => (_message, ''),
+      // Mostly over before it can be read; worth saying when it is not.
+      _ => (_meantAsHold ? 'Opening the mic…' : '', 'Keep holding'),
     };
-
-    return Material(
-      color: AppTheme.surface(context),
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(
-            top: BorderSide(color: accent.withValues(alpha: dark ? 0.4 : 0.28)),
-          ),
-        ),
-        // Clear of the finger, which is on a button near the bottom edge.
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 88),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NovaOrb(
-                  size: 104,
-                  mood: _cancelling || failed
-                      ? NovaMood.oops
-                      : _phase == _Phase.finishing
-                      ? NovaMood.thinking
-                      : NovaMood.listening,
-                  soundLevel: _voice.soundLevel,
-                ),
-                const SizedBox(height: 8),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: _cancelling ? danger : AppTheme.textPri(context),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 24,
-                  child: _phase == _Phase.listening && _voice.isListening
-                      ? NovaWaveform(
-                          soundLevel: _voice.soundLevel.clamp(0.28, 1.0),
-                          barCount: 15,
-                          height: 22,
-                          color: accent,
-                        )
-                      : null,
-                ),
-                const SizedBox(height: 10),
-                // Room for two lines from the start, so the panel does not jump
-                // when the first words arrive.
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Text(
-                    heard.isNotEmpty && !failed ? heard : hint,
-                    textAlign: TextAlign.center,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: heard.isNotEmpty && !failed
-                        ? Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: AppTheme.textPri(context),
-                          )
-                        : Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppTheme.textSec(context),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+    return NovaStage(
+      alert: _cancelling,
+      orb: NovaStageOrb(
+        mood: _cancelling
+            ? NovaMood.oops
+            : _handedOver
+            ? NovaMood.thinking
+            : NovaMood.listening,
+        soundLevel: _voice.soundLevel,
+      ),
+      body: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: NovaStageStatus(
+          label: label,
+          caption: heard,
+          hint: hint,
+          live: true,
+          alert: _cancelling,
+          listening: listening,
+          soundLevel: _voice.soundLevel,
         ),
       ),
     );

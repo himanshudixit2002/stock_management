@@ -214,7 +214,12 @@ def _is_strength(number: str, at: int, names: List[Named]) -> bool:
 
 def _pair(bits: Bits) -> List[Item]:
     """Match counts to products: "20 maggi aur 10 parle g", "maggi 20 parle g 10"."""
-    items = [Item([p.id for p in n.products]) for n in bits.names]
+    items: List[Item] = []
+    for n in bits.names:
+        ids = [p.id for p in n.products]
+        # The same thing named twice around one number is still one thing.
+        if len(bits.numbers) > 1 or all(i.products != ids for i in items):
+            items.append(Item(ids))
     numbers = list(bits.numbers)
     if not items or not numbers:
         return items

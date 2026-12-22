@@ -109,35 +109,56 @@ class _NovaOrbState extends State<NovaOrb> with SingleTickerProviderStateMixin {
         child: SizedBox(
           width: widget.size,
           height: widget.size,
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, _) {
-              final t = _controller.value;
-              final angle = t * 2 * math.pi;
-              final bob = widget.size >= 48 && !reduce
-                  ? math.sin(angle * 2) *
-                        (widget.mood == NovaMood.speaking ? 2.4 : 1.4)
-                  : 0.0;
+          // Her colour follows her mood rather than snapping to it, and the
+          // mic's level, which arrives in jumps, is evened out.
+          child: TweenAnimationBuilder<_OrbPalette>(
+            tween: _PaletteTween(end: palette),
+            duration: reduce
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+            builder: (context, palette, _) => TweenAnimationBuilder<double>(
+              tween: Tween(end: effectiveSound),
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 110),
+              builder: (context, effectiveSound, _) => AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  final t = _controller.value;
+                  final angle = t * 2 * math.pi;
+                  final bob = widget.size >= 48 && !reduce
+                      ? math.sin(angle * 2) *
+                            (widget.mood == NovaMood.speaking ? 2.4 : 1.4)
+                      : 0.0;
 
-              return Transform.translate(
-                offset: Offset(0, bob),
-                child: CustomPaint(
-                  painter: _NovaOrbPainter(
-                    phase: t,
-                    mood: widget.mood,
-                    soundLevel: effectiveSound,
-                    palette: palette,
-                    showAura: widget.showAura,
-                    dark: dark,
-                  ),
-                ),
-              );
-            },
+                  return Transform.translate(
+                    offset: Offset(0, bob),
+                    child: CustomPaint(
+                      painter: _NovaOrbPainter(
+                        phase: t,
+                        mood: widget.mood,
+                        soundLevel: effectiveSound,
+                        palette: palette,
+                        showAura: widget.showAura,
+                        dark: dark,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _PaletteTween extends Tween<_OrbPalette> {
+  _PaletteTween({super.end});
+
+  @override
+  _OrbPalette lerp(double t) => _OrbPalette.lerp(begin!, end!, t);
 }
 
 class _OrbPalette {
@@ -154,6 +175,27 @@ class _OrbPalette {
   final Color coreC;
   final Color glow;
   final Color rim;
+
+  static _OrbPalette lerp(_OrbPalette a, _OrbPalette b, double t) =>
+      _OrbPalette(
+        coreA: Color.lerp(a.coreA, b.coreA, t)!,
+        coreB: Color.lerp(a.coreB, b.coreB, t)!,
+        coreC: Color.lerp(a.coreC, b.coreC, t)!,
+        glow: Color.lerp(a.glow, b.glow, t)!,
+        rim: Color.lerp(a.rim, b.rim, t)!,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _OrbPalette &&
+      other.coreA == coreA &&
+      other.coreB == coreB &&
+      other.coreC == coreC &&
+      other.glow == glow &&
+      other.rim == rim;
+
+  @override
+  int get hashCode => Object.hash(coreA, coreB, coreC, glow, rim);
 
   static _OrbPalette forMood(
     BuildContext context,
@@ -250,7 +292,8 @@ class _NovaOrbPainter extends CustomPainter {
 
     _paintSphere(canvas, center, radius, angle);
 
-    if (mood == NovaMood.thinking || (mood == NovaMood.listening && shortest >= 36)) {
+    if (mood == NovaMood.thinking ||
+        (mood == NovaMood.listening && shortest >= 36)) {
       _paintOrbitRing(canvas, center, radius, angle);
     }
 
@@ -339,13 +382,20 @@ class _NovaOrbPainter extends CustomPainter {
     canvas.drawCircle(center, radius - rimPaint.strokeWidth * 0.5, rimPaint);
   }
 
-  void _paintOrbitRing(Canvas canvas, Offset center, double radius, double angle) {
+  void _paintOrbitRing(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double angle,
+  ) {
     final ringRect = Rect.fromCircle(center: center, radius: radius * 1.18);
     final arcPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = (radius * 0.075).clamp(1.4, 3.4)
-      ..color = Colors.white.withValues(alpha: mood == NovaMood.thinking ? 0.78 : 0.45);
+      ..color = Colors.white.withValues(
+        alpha: mood == NovaMood.thinking ? 0.78 : 0.45,
+      );
     canvas.drawArc(ringRect, angle * 2.2, math.pi * 0.72, false, arcPaint);
 
     // Orbiting bright spark dot.
@@ -372,14 +422,15 @@ class _NovaOrbPainter extends CustomPainter {
     final eyeOffsetY = mood == NovaMood.thinking
         ? -radius * 0.08
         : mood == NovaMood.listening
-            ? -radius * 0.05
-            : -radius * 0.02;
-    final lookX = mood == NovaMood.thinking ? math.sin(angle * 2) * radius * 0.09 : 0.0;
+        ? -radius * 0.05
+        : -radius * 0.02;
+    final lookX = mood == NovaMood.thinking
+        ? math.sin(angle * 2) * radius * 0.09
+        : 0.0;
     final eyeY = center.dy + eyeOffsetY;
 
     // Gentle blink once per cycle (~8% of the loop).
-    final isBlinking =
-        mood == NovaMood.idle && (phase > 0.88 && phase < 0.94);
+    final isBlinking = mood == NovaMood.idle && (phase > 0.88 && phase < 0.94);
 
     final eyePaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.96)
@@ -397,7 +448,11 @@ class _NovaOrbPainter extends CustomPainter {
         ..strokeWidth = (radius * 0.11).clamp(1.8, 5.2);
       for (final c in [leftCenter, rightCenter]) {
         canvas.drawArc(
-          Rect.fromCenter(center: c, width: radius * 0.28, height: radius * 0.22),
+          Rect.fromCenter(
+            center: c,
+            width: radius * 0.28,
+            height: radius * 0.22,
+          ),
           math.pi,
           math.pi,
           false,
@@ -426,7 +481,10 @@ class _NovaOrbPainter extends CustomPainter {
       return;
     }
 
-    final eyeW = (radius * (mood == NovaMood.oops ? 0.18 : 0.15)).clamp(2.0, 9.0);
+    final eyeW = (radius * (mood == NovaMood.oops ? 0.18 : 0.15)).clamp(
+      2.0,
+      9.0,
+    );
     final baseH = switch (mood) {
       NovaMood.listening => radius * (0.28 + soundLevel * 0.16),
       NovaMood.oops => radius * 0.22,
@@ -463,7 +521,10 @@ class _NovaOrbPainter extends CustomPainter {
       ..quadraticBezierTo(-s * 0.18, s * 0.18, -s, 0)
       ..quadraticBezierTo(-s * 0.18, -s * 0.18, 0, -s)
       ..close();
-    canvas.drawPath(path, Paint()..color = Colors.white.withValues(alpha: 0.96));
+    canvas.drawPath(
+      path,
+      Paint()..color = Colors.white.withValues(alpha: 0.96),
+    );
     canvas.restore();
   }
 

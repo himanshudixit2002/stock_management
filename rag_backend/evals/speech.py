@@ -110,6 +110,9 @@ def judge(case: Case, states: List[Dict[str, Any]], facts_after) -> List[str]:
         wrong.append(f"did not ask ({state.get('response_kind')})")
     if want.get("no_card") and (state.get("pending_action") or state.get("executed_actions")):
         wrong.append(f"offered to change {changes or orders}")
+    for needle in want.get("not", ()):
+        if needle.lower() in text.lower():
+            wrong.append(f"says {needle!r}")
     for needle in want.get("has", ()):
         if needle.lower() not in text.lower():
             wrong.append(f"never says {needle!r}")

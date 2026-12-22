@@ -731,6 +731,7 @@ class QueryRequest {
   final List<ChatMessage>? history;
   final String question;
   final String? sessionId;
+  final bool spoken;
   final String? userName;
 
   const QueryRequest({
@@ -743,6 +744,7 @@ class QueryRequest {
     this.history,
     required this.question,
     this.sessionId,
+    this.spoken = false,
     this.userName,
   });
 
@@ -756,6 +758,7 @@ class QueryRequest {
         history: (json['history'] as List<dynamic>?)?.map((dynamic e) => ChatMessage.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         question: json['question'] as String,
         sessionId: json['session_id'] as String?,
+        spoken: json['spoken'] as bool? ?? false,
         userName: json['user_name'] as String?,
       );
 
@@ -769,6 +772,7 @@ class QueryRequest {
         'history': history?.map((e) => e.toJson()).toList(),
         'question': question,
         'session_id': sessionId,
+        'spoken': spoken,
         'user_name': userName,
       };
 
@@ -784,6 +788,7 @@ class QueryRequest {
     'history',
     'question',
     'session_id',
+    'spoken',
     'user_name',
   ];
 }

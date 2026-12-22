@@ -235,6 +235,19 @@ def action_ask(action: str, slot: str, slots: Dict[str, Any], english: str, hing
         return english
 
 
+def ready(hinglish: bool) -> str:
+    """A yes, or an "ok", with nothing waiting for one."""
+    if hinglish:
+        return pick(("Ji! Aur kya dekhna hai?", "Haan ji, boliye!", "Ji, bataiye, kya karun?"))
+    return pick(("Sure! What next?", "Yes, go ahead!", "Okay! What should I check?"))
+
+
+def here(hinglish: bool) -> str:
+    if hinglish:
+        return pick(("Haan ji, sun rahi hoon! Boliye.", "Bilkul, yahin hoon. Kya karun?"))
+    return pick(("I'm here! What do you need?", "Listening! Go ahead."))
+
+
 def another_time(hinglish: bool) -> str:
     """An offer was turned down."""
     if hinglish:

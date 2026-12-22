@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 
 import language
+import pending
 import persona
 from facts import InventoryFacts
 
@@ -77,6 +78,11 @@ GREETING_PHRASES = (
     "how are you", "how r u", "how's it going", "hows it going", "what's up",
     "whats up", "you there", "are you there", "you awake",
     "kaise ho", "kya haal", "sab theek", "namaste nova",
+)
+
+ATTENTION_PHRASES = (
+    "sun rahi ho", "sun rahe ho", "sun raha hai", "awaaz aa rahi", "can you hear", "are you listening",
+    "nova sun", "nova suno",
 )
 
 # Deliberately generous. "How can you help me" reaching the fallback instead of
@@ -559,6 +565,17 @@ def reply(
 
     if _has(q, SMALLTALK_PHRASES):
         return Reply(_smalltalk(facts, history))
+
+    # A yes or a no with nothing waiting for one is someone being polite, or
+    # changing their mind. "I didn't get that" is the wrong thing to say back.
+    if len(q.split()) <= 5:
+        hinglish = lang == "hinglish"
+        if _has(q, ATTENTION_PHRASES):
+            return Reply(persona.here(hinglish))
+        if pending.is_cancellation(question):
+            return Reply(persona.another_time(hinglish))
+        if pending.is_confirmation(question):
+            return Reply(persona.ready(hinglish))
 
     # Asked *only* about the outside world. Mixed questions fall through to the
     # data layer and pick up `scope_note` at the end instead.

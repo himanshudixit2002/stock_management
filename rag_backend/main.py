@@ -137,6 +137,8 @@ class QueryRequest(BaseModel):
     action_id: Optional[str] = None
     # Set by apps that can carry out a card with `runs: "app"` themselves.
     client_actions: bool = False
+    # The answer will be read out, so its recording can be started on.
+    spoken: bool = False
 
 
 class QueryResponse(BaseModel):
@@ -649,6 +651,8 @@ async def stream_chat_endpoint(
             yield _sse({"type": "status", "message": "Answering from cache"})
             for step in steps:
                 yield _sse({"type": "step", **step})
+            if request.spoken:
+                voice_cloud.ahead(cached.get("speech"))
             yield _sse({"type": "delta", "content": _display_text(answer)})
             yield _sse(
                 {
@@ -756,6 +760,8 @@ async def stream_chat_endpoint(
             )
             return
 
+        if request.spoken:
+            voice_cloud.ahead(state.get("speech"))
         if not state.get("suggestions"):
             state = _ensure_suggestions(state, facts, request.question)
 

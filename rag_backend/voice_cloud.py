@@ -20,6 +20,7 @@ import os
 import re
 import threading
 from collections import OrderedDict
+from concurrent.futures import Future
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 
@@ -37,6 +38,8 @@ _clips: "OrderedDict[str, bytes]" = OrderedDict()
 _MAX_CLIPS = 400
 _used: Dict[str, int] = {}
 _session: Any = None
+# Lines being made right now, so asking twice waits for the first.
+_making: Dict[str, "Future[Tuple[Optional[bytes], str]]"] = {}
 
 
 def voice() -> str:
@@ -113,6 +116,16 @@ def _post(body: Dict[str, Any]) -> bytes:
     return base64.b64decode(reply.json()["audioContent"])
 
 
+def ahead(speech: Optional[Dict[str, str]]) -> None:
+    """Starts on a line that is about to be asked for.
+
+    The app only knows what to ask for once it has the answer. By then this is a
+    round trip further along.
+    """
+    if speech and enabled():
+        threading.Thread(target=say, args=(speech.get("text") or "", speech.get("lang") or ""), daemon=True).start()
+
+
 def say(text: str, lang: str) -> Tuple[Optional[bytes], str]:
     """(mp3, "") or (None, why not)."""
     name = voice()
@@ -129,6 +142,26 @@ def say(text: str, lang: str) -> Tuple[Optional[bytes], str]:
             return clip, ""
     if used_this_month() + len(said) > MONTHLY_CHARS:
         return None, "monthly limit reached"
+    with _lock:
+        being_made = _making.get(key)
+        if being_made is None:
+            _making[key] = mine = Future()
+    if being_made is not None:
+        try:
+            return being_made.result(timeout=TIMEOUT_SECONDS)
+        except Exception:
+            return None, "unavailable"
+    result: Tuple[Optional[bytes], str] = (None, "unavailable")
+    try:
+        result = _make(key, name, said, lang)
+    finally:
+        with _lock:
+            _making.pop(key, None)
+        mine.set_result(result)
+    return result
+
+
+def _make(key: str, name: str, said: str, lang: str) -> Tuple[Optional[bytes], str]:
     try:
         clip = _post({
             "input": {"text": said},

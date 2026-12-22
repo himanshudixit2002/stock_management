@@ -870,6 +870,11 @@
             ],
             "title": "Session Id"
           },
+          "spoken": {
+            "default": false,
+            "title": "Spoken",
+            "type": "boolean"
+          },
           "user_name": {
             "anyOf": [
               {

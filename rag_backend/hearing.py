@@ -513,6 +513,18 @@ class Ear:
                 owners = self.joined.setdefault(a + spoken, ((a, b), []))[1]
                 if p not in owners:
                     owners.append(p)
+        # Names with a number inside, whole: "Maggi 2-Minute Noodles", "7up",
+        # "Pan 40 Tablet". Longest first.
+        self.numbered: List[Tuple[Tuple[str, ...], ProductFact]] = []
+        for p in self.facts.products:
+            whole = words(p.name)
+            core = list(whole)
+            while len(core) > 1 and re.fullmatch(r"\d+[a-z]+", core[-1]):
+                core.pop()                        # the 70g on the end, which people leave out
+            for said in dict.fromkeys((tuple(whole), tuple(core))):
+                if any(w[:1].isdigit() for w in said) and any(re.search("[a-z]", w) for w in said):
+                    self.numbered.append((said, p))
+        self.numbered.sort(key=lambda row: -len(row[0]))
         self.groups = {n.lower() for n in (*graph.categories, *graph.locations, *graph.suppliers) if len(words(n)) == 1}
         self.codes = {str(p.barcode).lower(): p for p in self.facts.products if p.barcode}
         self.vocabulary = [w for w in self.words if len(w) > 2]
@@ -617,12 +629,15 @@ class Ear:
     def products_in(self, tokens: Sequence[str]) -> List[Named]:
         """Every product a sentence names, best reading of it as a whole."""
         n = len(tokens)
+        said = list(tokens)
         codes = [Named(i, i + 1, [self.codes[t]], 1.0) for i, t in enumerate(tokens) if t in self.codes]
         if codes:
             return codes                          # a barcode, read out or tapped
+        whole = self._whole_names(tokens)
+        inside = {i for named in whole for i in range(named.start, named.end)}
         # "Dal do" is an instruction; "toor dal" is lunch.
         tokens = [
-            "#" if t in {"dal", "daal"} and i + 1 < n and tokens[i + 1] in _GIVES else t for i, t in enumerate(tokens)
+            "#" if i in inside or t in {"dal", "daal"} and i + 1 < n and tokens[i + 1] in _GIVES else t for i, t in enumerate(tokens)
         ]
         for at in self.brands_not_sold(tokens):
             tokens[at] = "#"
@@ -645,7 +660,41 @@ class Ear:
                 total = best[start][0] + weight
                 if total > best[end][0]:
                     best[end] = (total, best[start][1] + [named])
-        return self._with_their_kind(best[n][1], tokens)
+        found = sorted([*whole, *best[n][1]], key=lambda named: named.start)
+        return self._with_their_kind(self._rejoined(found, said), said)
+
+    def _whole_names(self, tokens: Sequence[str]) -> List[Named]:
+        """Names said in full whose own number would otherwise be taken for a quantity."""
+        found: List[Named] = []
+        taken: Set[int] = set()
+        for name, _ in self.numbered:
+            for at in range(len(tokens) - len(name) + 1):
+                span = range(at, at + len(name))
+                if tuple(tokens[at : at + len(name)]) != name or taken & set(span):
+                    continue
+                products = [p for said, p in self.numbered if said == name]
+                found.append(Named(at, at + len(name), list({p.id: p for p in products}.values()), 1.0))
+                taken |= set(span)
+        return found
+
+    def _rejoined(self, names: List[Named], tokens: Sequence[str]) -> List[Named]:
+        """"Maggi 2 minute" is one mention. Split at its number it became two, and
+        the quantity was counted for each."""
+        out: List[Named] = []
+        for named in names:
+            last = out[-1] if out else None
+            if last is not None:
+                between = tokens[last.end : named.start]
+                ids = {p.id for p in named.products}
+                both = [
+                    p for p in last.products
+                    if p.id in ids and all(t in words(p.name) for t in between)
+                ]
+                if both and all(t[:1].isdigit() for t in between):
+                    out[-1] = Named(last.start, named.end, both, min(last.score, named.score), last.word)
+                    continue
+            out.append(named)
+        return out
 
     def _with_their_kind(self, names: List[Named], tokens: Sequence[str]) -> List[Named]:
         """"Good Day biscuit" is one thing: a name, and what sort of thing it is."""
@@ -829,6 +878,11 @@ _ASKED = [
         (r"\bkitn[aei] din (?:(?:tak|aur|or) )*chal\w*\b", "days of cover"),
         (r"\bbach(?:a|i|e|ha|hi|he)(?: hua| hui| hue)?\b", "left"),
         (r"\bsabse kam (?:kya )?bik\w*\b", "slowest selling"),
+        # Who owes, asked without a name. Before the ones about somebody.
+        (r"\b(?:kis ?(?:kis )?(?:se|ka|ke|ki|ko|ne)|kisse|kiska|kiske|kisne|kaun(?: kaun)?|kin ?(?:logon )?se) (?:kitn[aei] )?"
+         r"(?:(?:paisa|paise|payment|udhaa?r|baa?ki|hisaa?b) )+(?:nahi (?:diya|diye|aaya)|(?:lena|lene|leni|dena|baa?ki|pending|bacha|rukaa?)\b(?: (?:hai|hain))?|hai|hain)",
+         "who owes me money"),
+        (r"\b(?:kis ?(?:kis )?(?:ne|ka)|kisne|kiska) (?:udhaa?r|baa?ki) (?:li\w+|hai|hain|chal\w*(?: rah\w*)?(?: hai)?)\b", "who owes me money"),
         # What somebody owes.
         (r"\b(?:ne )?kitn[ae] (?:paisa |paise )?(?:dena|dene|lena|lene|chukana)\b", "kitna baki"),
         (r"\b(?:hisaa?b|khata|udhaa?ri|lena dena)\b", "baki"),

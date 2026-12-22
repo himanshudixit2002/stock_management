@@ -4,6 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
+import '../ask_ai_launcher.dart' show warmNova;
 import 'hold_to_talk.dart';
 import 'nova_orb.dart';
 
@@ -69,18 +70,24 @@ class _NovaBotButtonState extends State<NovaBotButton> {
           },
           child: HoldToOpenNova(
             onHold: widget.onHoldVoice,
-            builder: (context, holding) => GestureDetector(
+            onTouch: warmNova,
+            builder: (context, pressed, holding) => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 HapticFeedback.lightImpact();
                 widget.onTapChat();
               },
               child: AnimatedScale(
-                scale: holding ? 1.1 : 1.0,
+                // Gives under the finger at once, then springs up on the hold.
+                scale: holding
+                    ? 1.12
+                    : pressed
+                    ? 0.88
+                    : 1.0,
                 duration: reduce
                     ? Duration.zero
-                    : const Duration(milliseconds: 160),
-                curve: Curves.easeOutBack,
+                    : Duration(milliseconds: holding ? 200 : 90),
+                curve: holding ? Curves.easeOutBack : Curves.easeOut,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [

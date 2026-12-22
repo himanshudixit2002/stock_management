@@ -34,50 +34,45 @@ class SpokenAnswer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final still = reduceMotion(context);
+    final bright = AppTheme.textPri(context);
+    final waiting = AppTheme.textTer(context);
     final style = Theme.of(context).textTheme.titleMedium?.copyWith(
-      color: AppTheme.textPri(context),
+      color: bright,
       fontWeight: FontWeight.w600,
       height: 1.4,
     );
-    final progress = spoken;
-    final line = progress == null
-        ? Text(text, textAlign: TextAlign.center, style: style)
-        : ValueListenableBuilder<double>(
-            valueListenable: progress,
-            builder: (context, fraction, _) {
-              // Not every engine reports where it is. Until this one does,
-              // nothing is dimmed.
-              final split = fraction == 0
-                  ? text.length
-                  : _wordEnd((text.length * fraction).round());
-              return Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: text.substring(0, split)),
-                    TextSpan(
-                      text: text.substring(split),
-                      style: TextStyle(color: AppTheme.textTer(context)),
-                    ),
-                  ],
-                ),
-                textAlign: TextAlign.center,
-                style: style,
-              );
-            },
-          );
-    if (reduceMotion(context)) return line;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: kSlideTransitionDuration,
-      curve: kEntranceCurve,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, kEntranceSlideOffset * (1 - t)),
-          child: child,
+    return ValueListenableBuilder<double>(
+      valueListenable: spoken ?? const AlwaysStoppedAnimation(0),
+      // Engines report where they are a few times a second, and some not at
+      // all. The light glides between reports, and nothing is dimmed until
+      // there is one.
+      builder: (context, fraction, _) => TweenAnimationBuilder<double>(
+        tween: Tween(end: fraction),
+        duration: still ? Duration.zero : const Duration(milliseconds: 260),
+        builder: (context, at, _) => TweenAnimationBuilder<double>(
+          tween: Tween(end: fraction > 0 && fraction < 1 ? 1 : 0),
+          duration: still ? Duration.zero : const Duration(milliseconds: 320),
+          builder: (context, dim, _) {
+            final split = dim == 0
+                ? text.length
+                : _wordEnd((text.length * at).round());
+            return Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: text.substring(0, split)),
+                  TextSpan(
+                    text: text.substring(split),
+                    style: TextStyle(color: Color.lerp(bright, waiting, dim)),
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.center,
+              style: style,
+            );
+          },
         ),
       ),
-      child: line,
     );
   }
 

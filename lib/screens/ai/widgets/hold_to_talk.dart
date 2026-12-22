@@ -17,12 +17,16 @@ class HoldToTalk extends StatefulWidget {
   const HoldToTalk({
     super.key,
     required this.child,
+    this.onPressed,
     this.onHoldStart,
     this.onCancelChanged,
     this.onHoldEnd,
   });
 
   final Widget child;
+
+  /// The finger touched down (true) or is gone again (false), hold or not.
+  final ValueChanged<bool>? onPressed;
 
   /// Null turns holding off and leaves taps to [child].
   final VoidCallback? onHoldStart;
@@ -80,7 +84,8 @@ class _HoldToTalkState extends State<HoldToTalk> {
   @override
   Widget build(BuildContext context) {
     if (widget.onHoldStart == null && !_holding) return widget.child;
-    return RawGestureDetector(
+    final pressed = widget.onPressed;
+    final detector = RawGestureDetector(
       behavior: HitTestBehavior.opaque,
       gestures: {
         LongPressGestureRecognizer:
@@ -94,6 +99,13 @@ class _HoldToTalkState extends State<HoldToTalk> {
             ),
       },
       child: widget.child,
+    );
+    if (pressed == null) return detector;
+    return Listener(
+      onPointerDown: (_) => pressed(true),
+      onPointerUp: (_) => pressed(false),
+      onPointerCancel: (_) => pressed(false),
+      child: detector,
     );
   }
 }
@@ -138,10 +150,18 @@ class HoldToOpenNova extends StatefulWidget {
     super.key,
     required this.onHold,
     required this.builder,
+    this.onTouch,
   });
 
+  /// The finger is down, and may turn out to be holding. Whatever takes a
+  /// moment to get ready can start now.
+  final VoidCallback? onTouch;
+
   final ValueChanged<NovaHoldSession> onHold;
-  final Widget Function(BuildContext context, bool holding) builder;
+
+  /// [pressed] from the first touch, [holding] once it has become a hold.
+  final Widget Function(BuildContext context, bool pressed, bool holding)
+  builder;
 
   @override
   State<HoldToOpenNova> createState() => _HoldToOpenNovaState();
@@ -149,10 +169,16 @@ class HoldToOpenNova extends StatefulWidget {
 
 class _HoldToOpenNovaState extends State<HoldToOpenNova> {
   NovaHoldSession? _session;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     return HoldToTalk(
+      onPressed: (down) {
+        if (!mounted) return;
+        if (down) widget.onTouch?.call();
+        setState(() => _pressed = down);
+      },
       onHoldStart: () {
         final session = NovaHoldSession();
         setState(() => _session = session);
@@ -165,7 +191,7 @@ class _HoldToOpenNovaState extends State<HoldToOpenNova> {
         if (mounted) setState(() {});
         cancelled ? session?.cancel() : session?.release();
       },
-      child: widget.builder(context, _session != null),
+      child: widget.builder(context, _pressed, _session != null),
     );
   }
 }

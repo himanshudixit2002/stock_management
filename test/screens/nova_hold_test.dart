@@ -4,6 +4,7 @@ import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/screens/ai/ask_ai_launcher.dart';
 import 'package:stock_management/screens/ai/nova_voice_sheet.dart';
 import 'package:stock_management/screens/ai/widgets/nova_bot_button.dart';
+import 'package:stock_management/screens/ai/widgets/nova_orb.dart';
 import 'package:stock_management/services/nova_voice_service.dart';
 import 'package:stock_management/services/nova_voices.dart';
 
@@ -13,7 +14,11 @@ class _Voice extends NovaVoiceService {
   bool disposed = false;
   String words = '';
   String? problem;
+
+  /// What the recogniser still owes when the finger lifts.
+  Future<void>? lastWords;
   int cancels = 0;
+  int stops = 0;
 
   @override
   bool get isListening => listening;
@@ -37,6 +42,8 @@ class _Voice extends NovaVoiceService {
 
   @override
   Future<String> stopListening() async {
+    stops++;
+    if (lastWords case final late?) await late;
     listening = false;
     if (words.isEmpty) problem = NovaVoiceService.nothingHeard;
     notifyListeners();
@@ -152,19 +159,74 @@ void main() {
     expect(voice.disposed, isTrue);
   });
 
-  testWidgets('hearing nothing says so, then gets out of the way', (
+  testWidgets('hearing nothing says so, with a mic to try again', (
+    tester,
+  ) async {
+    final voice = _Voice();
+    final finger = await hold(tester, voice);
+    await tester.pump(const Duration(seconds: 1));
+    await finger.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NovaVoiceSheet), findsOneWidget);
+    expect(find.text(NovaVoiceService.nothingHeard), findsOneWidget);
+    expect(voice.listening, isFalse);
+
+    // Holding again at once has to work: it used to do nothing for two seconds.
+    // Anywhere on the panel will do, so not on the mic.
+    final again = await tester.startGesture(
+      tester.getCenter(find.text(NovaVoiceService.nothingHeard)) +
+          const Offset(0, 90),
+    );
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(voice.listening, isTrue);
+    await again.up();
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a press too short to speak in leaves the mic open', (
     tester,
   ) async {
     final voice = _Voice();
     final finger = await hold(tester, voice);
     await finger.up();
     await tester.pump();
-    expect(find.text(NovaVoiceService.nothingHeard), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NovaVoiceSheet), findsOneWidget);
+    expect(voice.stops, 0);
+    expect(voice.listening, isTrue);
+    expect(voice.held, isFalse, reason: 'a pause ends it now, not a finger');
+  });
 
-    await tester.pump(const Duration(milliseconds: 2300));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text(NovaVoiceService.nothingHeard), findsNothing);
-    expect(find.byType(NovaVoiceSheet), findsNothing);
+  testWidgets('nothing moves when the finger lifts', (tester) async {
+    final voice = _Voice();
+    final finger = await hold(tester, voice);
+    await tester.pump(const Duration(milliseconds: 400));
+    voice
+      ..words = 'mango drink kitna'
+      ..lastWords = Future.delayed(
+        const Duration(milliseconds: 300),
+        () => voice.words = 'mango drink kitna hai',
+      );
+    final face = find.byWidgetPredicate((w) => w is NovaOrb && w.size > 40);
+    final before = tester.getRect(face);
+    await finger.up();
+    // While the last words come in, through the hand-over, and after it.
+    for (var ms = 0; ms < 600; ms += 20) {
+      await tester.pump(const Duration(milliseconds: 20));
+      for (final e in face.evaluate()) {
+        final box = e.renderObject! as RenderBox;
+        final top = box.localToGlobal(Offset.zero);
+        expect((top - before.topLeft).distance, lessThan(4), reason: '$ms ms');
+        expect(box.size.width, before.width, reason: '$ms ms');
+      }
+    }
+    expect(face, findsOneWidget);
+    expect(find.byType(NovaVoiceSheet), findsOneWidget);
+    expect(find.textContaining('mango drink kitna hai'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('the button going away calls the hold off', (tester) async {

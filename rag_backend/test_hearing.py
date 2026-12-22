@@ -207,3 +207,49 @@ def test_a_strength_is_part_of_the_name():
 ])
 def test_taking_up_an_offer(said, offer, yes):
     assert offers.accepted(said, offer) is yes
+
+
+AWKWARD_NAMES = [
+    "Maggi 2-Minute Noodles 70g", "7up 750ml", "5 Star Chocolate 40g", "3 Roses Tea 250g", "Dolo 650", "Paracetamol 500mg",
+    "A4 Paper 500 Sheets", "Nail 2 inch", "Nail 3 inch", "PVC Pipe 4 inch", "50-50 Biscuit 100g", "Boost 3x Stamina 500g",
+    "Hide & Seek 120g", "Coca-Cola 1.25L", "No. 1 Soap 100g", "Good Knight 45 Nights Refill", "Cable 1.5 sq mm 90m",
+    "24 Mantra Organic Atta 5kg", "T-Shirt Size 42 Blue", "9W LED Bulb",
+]
+
+
+@pytest.mark.parametrize("shop", [*sorted(accents.CATALOG), "awkward"])
+def test_a_number_in_a_name_is_never_counted(shop):
+    """"Order 72 Maggi 2-Minute Noodles" once put 144 on the card."""
+    names = AWKWARD_NAMES if shop == "awkward" else list(accents.CATALOG[shop])
+    store = accents._facts(names)
+    wrong = []
+    for p in store.products:
+        for said, op, n in (
+            (f"order 72 units of {p.name}", "order", 72), (f"add 10 {p.name.lower()}", "in", 10), (f"{p.name} 25 add karo", "in", 25),
+        ):
+            change = stock_talk.read(hearing.listen(said, store), store)
+            items = [(p.id in i.products, i.quantity) for i in change.items] if change else []
+            if change is None or change.op != op or items != [(True, n)]:
+                wrong.append((said, items))
+    assert not wrong, wrong
+
+
+def test_a_line_asked_for_twice_is_made_once(monkeypatch):
+    import threading
+
+    made, go = [], threading.Event()
+
+    def slow(body):
+        made.append(body)
+        go.wait(2)
+        return b"mp3"
+
+    monkeypatch.setenv("NOVA_CLOUD_VOICE", "Sulafat")
+    monkeypatch.setattr(voice_cloud, "_post", slow)
+    monkeypatch.setattr(voice_cloud, "_used", {})
+    voice_cloud._clips.clear()
+    voice_cloud.ahead({"text": "अभी बताती हूँ", "lang": "hi-IN"})
+    threading.Timer(0.1, go.set).start()
+    assert voice_cloud.say("अभी बताती हूँ", "hi-IN") == (b"mp3", "")
+    assert len(made) == 1
+    assert not voice_cloud._making

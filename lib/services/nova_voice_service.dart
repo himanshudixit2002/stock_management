@@ -70,6 +70,11 @@ class NovaVoiceService extends ChangeNotifier {
   static final Map<String, List<Map<String, String>>> _voices = {};
   static String? _voiceInUse;
 
+  /// The recogniser is one per device, whichever screen is using it, and it
+  /// refuses a second session while one is running.
+  static bool _engineOn = false;
+  static Completer<void>? _engineOff;
+
   /// The recognisers this device has, looked up once per app run.
   static Set<String>? _locales;
 
@@ -84,6 +89,7 @@ class NovaVoiceService extends ChangeNotifier {
   static const _clipStart = Duration(milliseconds: 1500);
   int _clipsRefused = 0;
   Duration? _pauseNow;
+  Duration? _pauseWhenOpen;
 
   /// Says when a reply is complete as it stands, like "haan" to an offer, so
   /// nobody waits to be sure there is no more. Never set while a yes would
@@ -106,6 +112,8 @@ class NovaVoiceService extends ChangeNotifier {
   bool _isPreparing = false;
   bool _isAskingPermission = false;
   bool _isSpeaking = false;
+  bool _isAudible = false;
+  Timer? _audibleTimer;
   double _soundLevel = 0;
   String _partialText = '';
   String _finalText = '';
@@ -145,6 +153,10 @@ class NovaVoiceService extends ChangeNotifier {
   /// The system's permission prompt is up. It takes the finger off the button.
   bool get isAskingPermission => _isAskingPermission;
   bool get isSpeaking => _isSpeaking;
+
+  /// Whether the voice can be heard yet. [isSpeaking] starts with the text; the
+  /// sound follows once the engine, or the recording, is ready.
+  bool get isAudible => _isAudible;
   bool get isAvailable => _speechReady;
   double get soundLevel => _soundLevel;
   String get partialText => _partialText;
@@ -297,6 +309,13 @@ class NovaVoiceService extends ChangeNotifier {
     Duration pauseFor = const Duration(seconds: 5),
     bool hold = false,
   }) async {
+    if (_carryOn(
+      hold: hold,
+      onFinalResult: onFinalResult,
+      pauseFor: pauseFor,
+    )) {
+      return true;
+    }
     final epoch = ++_listenEpoch;
     _releaseLastWords();
     _endSession();
@@ -335,16 +354,79 @@ class NovaVoiceService extends ChangeNotifier {
     );
   }
 
+  /// Takes over a mic that is already open, instead of closing it to open it
+  /// again: Nova opens it for a reply, and people press and hold out of habit.
+  /// A second session would be refused, and the words said meanwhile lost.
+  bool _carryOn({
+    required bool hold,
+    VoidCallback? onFinalResult,
+    required Duration pauseFor,
+  }) {
+    if (!_sessionOpen || _sessionDone || !_isListening || _resuming) {
+      return false;
+    }
+    if (_disposed || _stopping != null) return false;
+    _hold = hold;
+    _error = null;
+    _pauseNow = null;
+    _sawFinalCallback = false;
+    _onFinalCallback = hold ? null : onFinalResult;
+    // A hold ends with the finger, not with a pause.
+    _allowPause(hold ? const Duration(minutes: 5) : pauseFor);
+    _notify();
+    return true;
+  }
+
+  /// Sets how long a silence ends the session, now or once it has opened: a
+  /// quick press is over before the mic is on.
+  void _allowPause(Duration pause) {
+    _pauseWhenOpen = null;
+    try {
+      _stt.changePauseFor(pause);
+    } catch (_) {
+      _pauseWhenOpen = pause;
+    }
+  }
+
+  static void _engineStopped() {
+    _engineOn = false;
+    final waiting = _engineOff;
+    _engineOff = null;
+    if (waiting != null && !waiting.isCompleted) waiting.complete();
+  }
+
+  /// Winds up whatever session is still running, and waits until it has.
+  Future<void> _freeEngine() async {
+    if (!_engineOn) return;
+    final off = _engineOff ??= Completer<void>();
+    try {
+      await _stt.cancel();
+      // A browser goes on for a moment after being told to stop.
+      if (_engineOn) {
+        await off.future.timeout(
+          const Duration(milliseconds: 400),
+          onTimeout: () {},
+        );
+      }
+    } catch (_) {
+      // Nothing was running after all.
+    }
+    _engineStopped();
+  }
+
   Future<bool> _openSession(
     int epoch, {
     Duration? listenFor,
     Duration? pauseFor,
   }) async {
+    if (_engineOn) await _freeEngine();
+    if (_disposed || epoch != _listenEpoch) return false;
     final stt = _stt
       ..statusListener = _handleStatus
       ..errorListener = _handleError;
     try {
       _isListening = true;
+      _engineOn = true;
       _sessionOpen = true;
       _sessionDone = false;
       _sessionStartedAt = DateTime.now();
@@ -376,6 +458,7 @@ class NovaVoiceService extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('NovaVoiceService: listen failed: $e');
+      _engineStopped();
       if (epoch != _listenEpoch) return false;
       _endSession();
       _onFinalCallback = null;
@@ -391,6 +474,7 @@ class NovaVoiceService extends ChangeNotifier {
     _isListening = false;
     _isPreparing = false;
     _hold = false;
+    _pauseWhenOpen = null;
     _sessionOpen = false;
     _sessionDone = true;
     _soundLevel = 0;
@@ -523,6 +607,7 @@ class NovaVoiceService extends ChangeNotifier {
     // Marked as speaking with the text already on screen, so the two start
     // together instead of the screen going idle while the engine spins up.
     _isSpeaking = true;
+    _hushed();
     _speakingMessageId = messageId;
     spokenFraction.value = 0;
     _notify();
@@ -541,8 +626,10 @@ class NovaVoiceService extends ChangeNotifier {
       await _useVoiceFor(line.lang);
       if (superseded()) return;
       _speaker
+        ..setStartHandler(() => _heard(epoch))
         ..setProgressHandler((text, _, end, _) {
           if (epoch != _speakEpoch || _disposed || text.isEmpty) return;
+          _heard(epoch);
           spokenFraction.value = (end / text.length).clamp(0.0, 1.0);
         })
         ..setCompletionHandler(_wentQuiet)
@@ -563,6 +650,11 @@ class NovaVoiceService extends ChangeNotifier {
       _utteranceGuard = Timer(
         Duration(seconds: 5 + line.text.length ~/ 8),
         _wentQuiet,
+      );
+      // Not every engine says when it starts.
+      _audibleTimer = Timer(
+        const Duration(milliseconds: 700),
+        () => _heard(epoch),
       );
       await _speaker.speak(line.text);
     } catch (e) {
@@ -597,6 +689,7 @@ class NovaVoiceService extends ChangeNotifier {
           )
           .timeout(_clipStart);
       _clipsRefused = 0;
+      _heard(epoch);
       return true;
     } catch (e) {
       debugPrint('NovaVoiceService: clip would not play: $e');
@@ -643,9 +736,23 @@ class NovaVoiceService extends ChangeNotifier {
     _finishedSpeaking();
   }
 
+  /// The first sound of the utterance of [epoch] is out.
+  void _heard(int epoch) {
+    if (epoch != _speakEpoch || _disposed || !_isSpeaking || _isAudible) return;
+    _audibleTimer?.cancel();
+    _isAudible = true;
+    _notify();
+  }
+
+  void _hushed() {
+    _audibleTimer?.cancel();
+    _isAudible = false;
+  }
+
   void _finishedSpeaking() {
     if (_disposed || (!_isSpeaking && _speakingMessageId == null)) return;
     _isSpeaking = false;
+    _hushed();
     _speakingMessageId = null;
     _notify();
   }
@@ -781,7 +888,13 @@ class NovaVoiceService extends ChangeNotifier {
   }
 
   void _handleStatus(String status) {
+    if (status == 'listening') {
+      final pause = _pauseWhenOpen;
+      if (pause != null && _sessionOpen) _allowPause(pause);
+      return;
+    }
     if (status != 'done' && status != 'notListening') return;
+    _engineStopped();
     if (_resuming || !_sessionOpen) return;
     if (_lastWords != null) {
       // A browser sends its last words and then says it stopped. Android says
@@ -799,6 +912,9 @@ class NovaVoiceService extends ChangeNotifier {
       }
       return;
     }
+    // A browser has sent its last words by the time it says this, so there are
+    // none to wait for.
+    if (kIsWeb) _sessionDone = true;
     final wasListening = _isListening;
     _isListening = false;
     _soundLevel = 0;
@@ -810,6 +926,8 @@ class NovaVoiceService extends ChangeNotifier {
   }
 
   void _handleError(SpeechRecognitionError err) {
+    // The last breath of a session that was already wound up.
+    if (!_sessionOpen) return;
     final code = err.errorMsg.toLowerCase();
     final silence = const {
       'error_no_match',
@@ -867,8 +985,13 @@ class NovaVoiceService extends ChangeNotifier {
       // Leave them alone if another instance has taken over since.
       if (speech.statusListener == _handleStatus) speech.statusListener = null;
       if (speech.errorListener == _handleError) speech.errorListener = null;
-      if (_sessionOpen) unawaited(speech.cancel().catchError((_) {}));
+      if (_sessionOpen) {
+        unawaited(
+          speech.cancel().catchError((_) {}).whenComplete(_engineStopped),
+        );
+      }
     }
+    _audibleTimer?.cancel();
     if (_playingClip) {
       unawaited(_clips.stop().catchError((_) {}));
     } else if (_utterance != null) {
