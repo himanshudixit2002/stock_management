@@ -25,6 +25,7 @@ import '../bills/bill_scan_flow.dart';
 import 'actions/nova_action_launcher.dart';
 import 'actions/nova_actions.dart';
 import 'actions/nova_open.dart';
+import 'actions/nova_yes_no.dart';
 import 'ask_ai_launcher.dart';
 import 'nova_step_feed.dart';
 import 'widgets/chat_action_card.dart';
@@ -36,6 +37,7 @@ import 'widgets/chat_payload_cards.dart';
 import 'widgets/chat_status.dart';
 import 'widgets/chat_visuals.dart';
 import 'widgets/nova_orb.dart';
+import 'widgets/spoken_answer.dart';
 
 /// Ask AI — Nova chat & voice assistant.
 ///
@@ -183,6 +185,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _saveHistory();
         _scrollToBottom(force: true);
       }
+      unawaited(_voice.prepare());
+      if (widget.askStream == null) unawaited(RagApiService.warmUp());
       final prompt = widget.initialPrompt?.trim();
       if (prompt != null && prompt.isNotEmpty && mounted) {
         unawaited(_send(prompt));
@@ -318,22 +322,25 @@ class _AiChatScreenState extends State<AiChatScreen> {
       _isHoldRecording = true;
       _holdCancelling = false;
     });
-    await _voice.startListening();
+    if (widget.askStream == null) unawaited(RagApiService.warmUp());
+    await _voice.startListening(hold: true);
   }
 
   Future<void> _endHoldToTalk({required bool cancel}) async {
-    if (!_isHoldRecording) return;
-    setState(() {
-      _isHoldRecording = false;
-      _holdCancelling = false;
-    });
-    if (cancel) {
+    if (!_isHoldRecording || !mounted) return;
+    setState(() => _holdCancelling = false);
+    var words = '';
+    // The permission prompt takes the finger away before the mic is open.
+    if (cancel || _voice.isAskingPermission) {
       await _voice.cancelListening();
-      return;
+    } else {
+      words = (await _voice.stopListening()).trim();
     }
-    final words = (await _voice.stopListening()).trim();
-    if (!mounted || words.isEmpty) return;
-    await _send(words, fromVoice: true);
+    if (!mounted) return;
+    setState(() => _isHoldRecording = false);
+    if (words.isNotEmpty) {
+      await _send(words, fromVoice: true, alternatives: _voice.alternatives);
+    }
   }
 
   void _updateHoldCancel(bool cancelling) {
@@ -347,7 +354,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
       await _voice.stopSpeaking();
       return;
     }
-    await _voice.speak(message.text, messageId: message.id);
+    await _voice.speak(
+      spokenAnswer(message),
+      messageId: message.id,
+      speech: message.speech,
+    );
   }
 
   Future<void> _openVoiceStage() async {
@@ -580,9 +591,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
       return true;
     }
 
-    final word = question.toLowerCase();
-    final yes = const {'confirm', 'yes', 'haan', 'ok', 'okay'}.contains(word);
-    final no = const {'cancel', 'no', 'nahi'}.contains(word);
+    final yes = novaSaidYes(question);
+    final no = novaSaidNo(question);
     if (!yes && !no) return false;
     final live = _messages.reversed
         .where((m) => m.pendingAction != null && !m.isActionExecuted)
@@ -653,6 +663,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     String? previewMessageId,
     bool? previewDecision,
     bool fromVoice = false,
+    List<String> alternatives = const [],
   }) async {
     final question = text.trim();
     if (question.isEmpty || _isGenerating || _runningCard != null) return;
@@ -664,11 +675,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
     HapticFeedback.lightImpact();
     unawaited(_voice.stopSpeaking());
+    _voice.clearError();
     _controller.clear();
 
-    final lower = question.toLowerCase();
-    final isConfirmWord = lower == 'confirm' || lower == 'yes';
-    final isCancelWord = lower == 'cancel' || lower == 'no';
+    final isConfirmWord = novaSaidYes(question);
+    final isCancelWord = novaSaidNo(question);
     final inferredTarget = (isConfirmWord || isCancelWord)
         ? _livePreviewTarget()
         : null;
@@ -708,7 +719,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
     });
     _steps
       ..clear()
-      ..instant = reduceMotion(context);
+      // Someone who asked aloud is waiting to hear the answer, not reading.
+      ..instant = fromVoice || reduceMotion(context);
     _streamingText.value = '';
     _followAnswer();
     unawaited(_saveHistory());
@@ -742,6 +754,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         context: contextText,
         history: history,
         actionId: confirmId,
+        alternatives: alternatives,
       );
     }
     _subscription = stream.listen(
@@ -846,6 +859,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
             actions: response.actions,
             latencyMs: response.latencyMs,
             intent: response.intent,
+            speech: response.speech,
+            expectsReply: response.expectsReply,
           );
           _messages[index] = completedReply!;
           if (!response.failed) _triggerHappy();
@@ -880,7 +895,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
       _announce('Nova replied.');
       if (_lastSentByVoice && completedReply!.text.trim().isNotEmpty) {
         unawaited(
-          _voice.speak(completedReply!.text, messageId: completedReply!.id),
+          _voice.speak(
+            spokenAnswer(completedReply!),
+            messageId: completedReply!.id,
+            speech: completedReply!.speech,
+          ),
         );
       }
     } else {
@@ -1239,6 +1258,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                         Padding(
                           padding: EdgeInsets.symmetric(horizontal: pad),
                           child: ChatEmptyState(
+                            name: RagApiService.firstName,
                             onPick: _send,
                             onOpenVoice: _openVoiceStage,
                           ),

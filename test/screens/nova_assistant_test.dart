@@ -5,9 +5,11 @@ import 'package:stock_management/models/chat_message.dart';
 import 'package:stock_management/screens/ai/ai_chat_screen.dart';
 import 'package:stock_management/screens/ai/ask_ai_launcher.dart';
 import 'package:stock_management/screens/ai/nova_voice_sheet.dart';
+import 'package:stock_management/screens/ai/widgets/chat_payload_cards.dart';
 import 'package:stock_management/screens/ai/widgets/nova_bot_button.dart';
 import 'package:stock_management/screens/ai/widgets/nova_orb.dart';
 import 'package:stock_management/services/nova_voice_service.dart';
+import 'package:stock_management/services/nova_voices.dart';
 import 'package:stock_management/services/rag_api_service.dart';
 import 'package:stock_management/widgets/ai/autonomous_dashboard_widget.dart';
 
@@ -42,7 +44,8 @@ class _FakeVoiceService extends NovaVoiceService {
   Future<bool> startListening({
     VoidCallback? onFinalResult,
     Duration listenFor = const Duration(seconds: 30),
-    Duration pauseFor = const Duration(seconds: 3),
+    Duration pauseFor = const Duration(seconds: 5),
+    bool hold = false,
   }) async {
     startCalls++;
     cancelled = false;
@@ -69,7 +72,11 @@ class _FakeVoiceService extends NovaVoiceService {
   }
 
   @override
-  Future<void> speak(String rawText, {String? messageId}) async {
+  Future<void> speak(
+    String rawText, {
+    String? messageId,
+    NovaSpeech? speech,
+  }) async {
     lastSpoken = NovaVoiceService.stripMarkdownForSpeech(rawText);
     fakeSpeaking = true;
     notifyListeners();
@@ -102,7 +109,7 @@ print("hidden");
 | Apples | 2 |
 ''';
       final spoken = NovaVoiceService.stripMarkdownForSpeech(raw);
-      expect(spoken, contains('Low stock alert: rupees 500 to rupees 750.'));
+      expect(spoken, contains('Low stock alert: 500 rupees to 750 rupees.'));
       expect(spoken, isNot(contains('[STATS')));
       expect(spoken, isNot(contains('print')));
       expect(spoken, isNot(contains('|')));
@@ -201,11 +208,7 @@ print("hidden");
       tester,
     ) async {
       final voice = _FakeVoiceService();
-      final hold = ValueNotifier(true);
-      final cancel = ValueNotifier(false);
       addTearDown(voice.dispose);
-      addTearDown(hold.dispose);
-      addTearDown(cancel.dispose);
       List<ChatMessage>? handedOff;
       String? askedQuestion;
 
@@ -214,44 +217,74 @@ print("hidden");
           theme: AppTheme.lightTheme,
           home: Scaffold(
             body: NovaVoiceSheet(
-              startListening: true,
-              holdActive: hold,
-              cancelOnRelease: cancel,
+              startListening: false,
               voiceService: voice,
               canUseQuickCommand: true,
               contextBuilder: (_) async => '',
-              askStream: (
-                q, {
-                String context = '',
-                List<Map<String, String>> history = const [],
-                String? actionId,
-              }) async* {
-                askedQuestion = q;
-                yield {
-                  'type': 'done',
-                  'response': const RagResponse(
-                    'Apples are running low with 4 left.',
-                    null,
-                  ),
-                };
-              },
+              askStream:
+                  (
+                    q, {
+                    String context = '',
+                    List<Map<String, String>> history = const [],
+                    String? actionId,
+                  }) async* {
+                    askedQuestion = q;
+                    yield {
+                      'type': 'done',
+                      'response': const RagResponse(
+                        '**Apples** are running low with 4 left.\n\n'
+                        '| Product | Stock |\n| --- | --- |\n| Apples | 4 |\n\n'
+                        '> **Heads-up:** 3 batches expire soon.',
+                        null,
+                      ),
+                    };
+                  },
               onOpenChat: (turns) => handedOff = turns,
             ),
           ),
         ),
       );
       await tester.pump();
-      await tester.pump();
+      // Holding the orb itself works, as its label has always said.
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byType(NovaOrb)),
+      );
+      await tester.pump(const Duration(milliseconds: 260));
       expect(voice.isListening, isTrue);
 
       voice.fakeTranscript = 'what is running low';
-      hold.value = false;
+      await finger.up();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(askedQuestion, 'what is running low');
-      expect(find.textContaining('Apples are running low'), findsOneWidget);
+      // What is read out is what is on screen, with its table below it and
+      // the unrelated note left for the chat.
       expect(voice.lastSpoken, 'Apples are running low with 4 left.');
+      expect(find.text(voice.lastSpoken!), findsOneWidget);
+      expect(find.text('Stock'), findsOneWidget);
+      expect(find.textContaining('Heads-up'), findsNothing);
+
+      // Asking again fades the old answer without taking it away.
+      double answerOpacity() => tester
+          .widget<AnimatedOpacity>(
+            find.ancestor(
+              of: find.text(voice.lastSpoken!),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .opacity;
+      expect(answerOpacity(), 1);
+      final again = await tester.startGesture(
+        tester.getCenter(find.byType(NovaOrb)),
+      );
+      await tester.pump(const Duration(milliseconds: 260));
+      expect(answerOpacity(), lessThan(0.5));
+      await again.moveBy(const Offset(-100, 0));
+      await again.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(voice.cancelled, isTrue);
+      expect(answerOpacity(), 1);
 
       await tester.tap(find.text('Open chat'));
       await tester.pump();
@@ -262,36 +295,123 @@ print("hidden");
       await tester.pump(const Duration(seconds: 2));
     });
 
-      for (final brightness in Brightness.values) {
-        testWidgets('fits a 360dp phone in ${brightness.name} mode', (
-          tester,
-        ) async {
-          tester.view.physicalSize = const Size(360, 720);
-          tester.view.devicePixelRatio = 1.0;
-          addTearDown(tester.view.reset);
-
-          final voice = _FakeVoiceService();
-          addTearDown(voice.dispose);
-          await tester.pumpWidget(
+    testWidgets('barcodes only show where names are the same', (tester) async {
+      Future<void> show(List<Map<String, dynamic>> options) =>
+          tester.pumpWidget(
             MaterialApp(
-              theme: brightness == Brightness.dark
-                  ? AppTheme.darkTheme
-                  : AppTheme.lightTheme,
+              theme: AppTheme.lightTheme,
               home: Scaffold(
-                body: NovaVoiceSheet(
-                  startListening: false,
-                  voiceService: voice,
-                  canUseQuickCommand: true,
+                body: ChatClarificationChips(
+                  options: options,
+                  onSelected: (_) {},
                 ),
               ),
             ),
           );
-          await tester.pump();
-          expect(find.byType(NovaOrb), findsOneWidget);
-          expect(find.text('Quick Cmd'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-        });
-      }
+      await show([
+        {'name': 'Milk', 'barcode': '111', 'stock': 6},
+        {'name': 'Curd', 'barcode': '222', 'stock': 9},
+      ]);
+      expect(find.text('Milk · 6 in stock'), findsOneWidget);
+      await show([
+        {'name': 'Milk', 'barcode': '111', 'stock': 6},
+        {'name': 'Milk', 'barcode': '222', 'stock': 9},
+      ]);
+      expect(find.text('Milk · 111 · 6 in stock'), findsOneWidget);
+      expect(find.text('Milk · 222 · 9 in stock'), findsOneWidget);
+    });
+
+    testWidgets('a question from Nova opens the mic for the answer', (
+      tester,
+    ) async {
+      final voice = _FakeVoiceService();
+      addTearDown(voice.dispose);
+      final asked = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: NovaVoiceSheet(
+              startListening: false,
+              question: 'milk kitna hai',
+              voiceService: voice,
+              canUseQuickCommand: false,
+              contextBuilder: (_) async => '',
+              askStream:
+                  (
+                    q, {
+                    String context = '',
+                    List<Map<String, String>> history = const [],
+                    String? actionId,
+                  }) async* {
+                    asked.add(q);
+                    yield {
+                      'type': 'done',
+                      'response': asked.length == 1
+                          ? const RagResponse(
+                              '**Milk** ke **6** hain. **40** mangwa loon?',
+                              null,
+                              expectsReply: true,
+                              speech: NovaSpeech('Milk के 6 हैं।', 'hi-IN'),
+                            )
+                          : const RagResponse('Ho gaya!', null),
+                    };
+                  },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Haan, karo'), findsOneWidget);
+      expect(voice.isListening, isFalse, reason: 'she is still talking');
+
+      await voice.stopSpeaking();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(voice.isListening, isTrue);
+
+      voice.fakeTranscript = 'haan';
+      await tester.tap(find.byType(NovaOrb));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(asked, ['milk kitna hai', 'haan']);
+
+      await voice.stopSpeaking();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(voice.isListening, isFalse, reason: 'nothing was asked');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('fits a 360dp phone in ${brightness.name} mode', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(360, 720);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final voice = _FakeVoiceService();
+        addTearDown(voice.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: brightness == Brightness.dark
+                ? AppTheme.darkTheme
+                : AppTheme.lightTheme,
+            home: Scaffold(
+              body: NovaVoiceSheet(
+                startListening: false,
+                voiceService: voice,
+                canUseQuickCommand: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(NovaOrb), findsOneWidget);
+        expect(find.text('Quick Cmd'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('AiChatScreen voice integration', () {
@@ -308,17 +428,18 @@ print("hidden");
           home: AiChatScreen(
             voiceService: voice,
             contextBuilder: (_) async => '',
-            askStream: (
-              q, {
-              String context = '',
-              List<Map<String, String>> history = const [],
-            }) async* {
-              sent = q;
-              yield {
-                'type': 'done',
-                'response': const RagResponse('Stock looks good.', null),
-              };
-            },
+            askStream:
+                (
+                  q, {
+                  String context = '',
+                  List<Map<String, String>> history = const [],
+                }) async* {
+                  sent = q;
+                  yield {
+                    'type': 'done',
+                    'response': const RagResponse('Stock looks good.', null),
+                  };
+                },
           ),
         ),
       );

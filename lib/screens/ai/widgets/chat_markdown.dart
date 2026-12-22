@@ -66,6 +66,12 @@ String withoutTables(String text) {
   return prose.replaceAllMapped(RegExp(r':(\s*)(?=\n|$)'), (m) => '.${m[1]}');
 }
 
+/// Only the tables of [text], for when its prose is already shown elsewhere.
+String onlyTables(String text) => [
+  for (final block in _parseBlocks(text))
+    if (block.isTable) block.text,
+].join('\n\n');
+
 /// One markdown block: either a GFM table or everything else.
 class _Block {
   const _Block(this.text, {this.isTable = false});

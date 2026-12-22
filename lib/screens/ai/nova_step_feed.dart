@@ -14,8 +14,8 @@ import '../../models/nova_step.dart';
 /// steps, so it is not held at all.
 class NovaStepFeed extends ChangeNotifier {
   NovaStepFeed({
-    this.pace = const Duration(milliseconds: 110),
-    this.maxHold = const Duration(milliseconds: 600),
+    this.pace = const Duration(milliseconds: 60),
+    this.maxHold = const Duration(milliseconds: 240),
   });
 
   final Duration pace;

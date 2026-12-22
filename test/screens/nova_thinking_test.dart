@@ -118,7 +118,7 @@ void main() {
       expect(feed.steps, hasLength(1));
       expect(feed.isSettled, isFalse);
 
-      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(feed.pace);
       expect(feed.steps.length, inInclusiveRange(2, 4));
 
       // The answer is never held for longer than the budget.

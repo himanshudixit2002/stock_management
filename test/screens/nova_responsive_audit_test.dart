@@ -8,6 +8,7 @@ import 'package:stock_management/screens/ai/nova_voice_sheet.dart';
 import 'package:stock_management/screens/ai/widgets/nova_bot_button.dart';
 import 'package:stock_management/screens/ai/widgets/nova_orb.dart';
 import 'package:stock_management/services/nova_voice_service.dart';
+import 'package:stock_management/services/nova_voices.dart';
 import 'package:stock_management/widgets/ai/autonomous_dashboard_widget.dart';
 
 class _StubVoiceService extends NovaVoiceService {
@@ -32,7 +33,8 @@ class _StubVoiceService extends NovaVoiceService {
   Future<bool> startListening({
     VoidCallback? onFinalResult,
     Duration listenFor = const Duration(seconds: 30),
-    Duration pauseFor = const Duration(seconds: 3),
+    Duration pauseFor = const Duration(seconds: 5),
+    bool hold = false,
   }) async => true;
 
   @override
@@ -42,7 +44,11 @@ class _StubVoiceService extends NovaVoiceService {
   Future<void> cancelListening() async {}
 
   @override
-  Future<void> speak(String rawText, {String? messageId}) async {}
+  Future<void> speak(
+    String rawText, {
+    String? messageId,
+    NovaSpeech? speech,
+  }) async {}
 
   @override
   Future<void> stopSpeaking() async {}
@@ -57,7 +63,10 @@ const _viewports = <(String, Size)>[
 ];
 
 List<ChatMessage> _richMessages() => [
-  ChatMessage(text: 'Show me stock health and reorder plan', role: ChatRole.user),
+  ChatMessage(
+    text: 'Show me stock health and reorder plan',
+    role: ChatRole.user,
+  ),
   ChatMessage(
     text:
         'Here is your live summary:\n\n'
@@ -94,7 +103,8 @@ NovaInsightsData _richInsights() => const NovaInsightsData(
   anomalies: [
     {
       'product_name': 'Milk Tetra Pack 1L (Premium)',
-      'description': 'Unexpected stock drop of 24 units compared with 14-day trend',
+      'description':
+          'Unexpected stock drop of 24 units compared with 14-day trend',
       'severity': 'CRITICAL',
     },
   ],
@@ -161,7 +171,11 @@ void main() {
             );
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 200));
-            expect(tester.takeException(), isNull, reason: 'empty $label ${brightness.name} $textScale');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'empty $label ${brightness.name} $textScale',
+            );
 
             // Rich transcript state
             await tester.pumpWidget(
@@ -186,7 +200,11 @@ void main() {
             );
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 200));
-            expect(tester.takeException(), isNull, reason: 'rich $label ${brightness.name} $textScale');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'rich $label ${brightness.name} $textScale',
+            );
           },
         );
 
@@ -231,7 +249,11 @@ void main() {
                               'tool': 'update_stock',
                               'product_name': 'Milk Tetra Pack 1L',
                               'args': {'qty_change': 20},
-                              'preview': {'before': 2, 'after': 22, 'unit': 'pcs'},
+                              'preview': {
+                                'before': 2,
+                                'after': 22,
+                                'unit': 'pcs',
+                              },
                             },
                           ),
                         ],
@@ -243,7 +265,11 @@ void main() {
             );
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 200));
-            expect(tester.takeException(), isNull, reason: 'voice $label ${brightness.name} $textScale');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'voice $label ${brightness.name} $textScale',
+            );
           },
         );
 
@@ -278,47 +304,52 @@ void main() {
             );
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 250));
-            expect(tester.takeException(), isNull, reason: 'hub $label ${brightness.name} $textScale');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'hub $label ${brightness.name} $textScale',
+            );
           },
         );
       }
     }
   }
 
-  testWidgets('NovaOrb and NovaBotButton render across all moods with reduceMotion', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.darkTheme,
-        home: MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: Scaffold(
-            body: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final mood in NovaMood.values)
-                  NovaOrb(size: 56, mood: mood, soundLevel: 0.6),
-                for (final mood in NovaMood.values)
-                  NovaOrb(size: 20, mood: mood, showAura: false),
-                NovaBotButton(
-                  isWide: false,
-                  onTapChat: () {},
-                  onHoldVoice: (_) {},
-                ),
-                NovaBotButton(
-                  isWide: true,
-                  onTapChat: () {},
-                  onHoldVoice: (_) {},
-                ),
-              ],
+  testWidgets(
+    'NovaOrb and NovaBotButton render across all moods with reduceMotion',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+              body: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final mood in NovaMood.values)
+                    NovaOrb(size: 56, mood: mood, soundLevel: 0.6),
+                  for (final mood in NovaMood.values)
+                    NovaOrb(size: 20, mood: mood, showAura: false),
+                  NovaBotButton(
+                    isWide: false,
+                    onTapChat: () {},
+                    onHoldVoice: (_) {},
+                  ),
+                  NovaBotButton(
+                    isWide: true,
+                    onTapChat: () {},
+                    onHoldVoice: (_) {},
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

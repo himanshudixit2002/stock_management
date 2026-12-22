@@ -1,3 +1,5 @@
+import '../services/nova_voices.dart';
+
 /// How a message ended up on screen.
 enum ChatRole { user, assistant }
 
@@ -37,6 +39,8 @@ class ChatMessage {
     this.actions,
     this.latencyMs,
     this.intent,
+    this.speech,
+    this.expectsReply = false,
     this.isActionExecuted = false,
   }) : id = id ?? '${DateTime.now().microsecondsSinceEpoch}-${role.name}',
        createdAt = createdAt ?? DateTime.now();
@@ -105,6 +109,12 @@ class ChatMessage {
   /// Backend intent (`ANALYTICS`, `EXECUTION`, `KNOWLEDGE`).
   final String? intent;
 
+  /// How the message is said aloud, in its own script and accent.
+  final NovaSpeech? speech;
+
+  /// Nova asked something in it, so a spoken "haan" is an answer.
+  final bool expectsReply;
+
   final bool isActionExecuted;
 
   bool get isUser => role == ChatRole.user;
@@ -130,6 +140,8 @@ class ChatMessage {
     List<Map<String, dynamic>>? actions,
     int? latencyMs,
     String? intent,
+    NovaSpeech? speech,
+    bool? expectsReply,
     bool? isActionExecuted,
   }) {
     return ChatMessage(
@@ -154,6 +166,8 @@ class ChatMessage {
       actions: actions ?? this.actions,
       latencyMs: latencyMs ?? this.latencyMs,
       intent: intent ?? this.intent,
+      speech: speech ?? this.speech,
+      expectsReply: expectsReply ?? this.expectsReply,
       isActionExecuted: isActionExecuted ?? this.isActionExecuted,
     );
   }
@@ -184,6 +198,7 @@ class ChatMessage {
     'actions': actions,
     'latencyMs': latencyMs,
     'intent': intent,
+    'speech': speech?.toJson(),
     'isActionExecuted': isActionExecuted,
   };
 
@@ -234,6 +249,7 @@ class ChatMessage {
                 ? (json['latency_ms'] as num).toInt()
                 : null),
       intent: json['intent'] as String?,
+      speech: NovaSpeech.fromJson(json['speech']),
       isActionExecuted: json['isActionExecuted'] == true,
     );
   }

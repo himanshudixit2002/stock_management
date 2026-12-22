@@ -810,11 +810,17 @@ class ChatClarificationChips extends StatelessWidget {
                         color: AppTheme.primary(context),
                       ),
                 label: Text(
-                  // Real catalogs contain distinct products sharing a name, so
-                  // the barcode is what actually tells two chips apart.
+                  // Real catalogs contain distinct products sharing a name,
+                  // and there the barcode is what tells two chips apart.
+                  // Anywhere else it only pushes the stock out of view.
                   [
                     option['name']?.toString() ?? 'Unknown',
-                    if (option['barcode'] != null) '· ${option['barcode']}',
+                    if (option['barcode'] != null &&
+                        options
+                                .where((o) => o['name'] == option['name'])
+                                .length >
+                            1)
+                      '· ${option['barcode']}',
                     if (option['stock'] != null)
                       '· ${option['stock']} in stock',
                     if (option['note'] != null) '· ${option['note']}',

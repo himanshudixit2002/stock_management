@@ -18,14 +18,14 @@ class ChatSuggestion {
 
 const chatSuggestions = <ChatSuggestion>[
   ChatSuggestion(
-    Icons.inventory_2_rounded,
-    'Stock snapshot',
-    'Give me a stock snapshot',
+    Icons.trending_down_rounded,
+    'Kya khatam ho raha hai?',
+    'kya khatam ho raha hai',
   ),
   ChatSuggestion(
-    Icons.trending_down_rounded,
-    "What's running low?",
-    'Which products are running low on stock?',
+    Icons.payments_outlined,
+    'Who still owes me?',
+    'Which customers have overdue payments today?',
   ),
   ChatSuggestion(
     Icons.shopping_cart_checkout_rounded,
@@ -48,19 +48,14 @@ const chatSuggestions = <ChatSuggestion>[
     'How is my inventory configured?',
   ),
   ChatSuggestion(
-    Icons.translate_rounded,
-    'Low stock dikhao',
-    'low stock dikhao',
+    Icons.inventory_2_rounded,
+    'Stock snapshot',
+    'Give me a stock snapshot',
   ),
   ChatSuggestion(
     Icons.receipt_long_rounded,
     'Kya order karna hai?',
     'kya order karna hai',
-  ),
-  ChatSuggestion(
-    Icons.payments_outlined,
-    'Who still owes me?',
-    'Which customers have overdue payments today?',
   ),
   ChatSuggestion(
     Icons.event_busy_rounded,
@@ -89,7 +84,11 @@ class ChatEmptyState extends StatelessWidget {
     super.key,
     required this.onPick,
     this.onOpenVoice,
+    this.name,
   });
+
+  /// Who Nova is greeting, if she knows.
+  final String? name;
 
   final ValueChanged<String> onPick;
   final VoidCallback? onOpenVoice;
@@ -135,16 +134,18 @@ class ChatEmptyState extends StatelessWidget {
                           Semantics(
                             header: true,
                             child: Text(
-                              'Ask about your inventory',
+                              name == null
+                                  ? 'Namaste ji!'
+                                  : 'Namaste $name ji!',
                               style: Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            "I'm Nova — your shop co-pilot. Ask in English or "
-                            'Hinglish. Answers come from your live stock, so '
-                            'the numbers match Reports.',
+                            "I'm Nova, your dukaan ki saathi. Hindi, English "
+                            'or Hinglish, say it your way. Half a sentence is '
+                            "fine too, I'll ask for the rest.",
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
                                   color: AppTheme.textSec(context),

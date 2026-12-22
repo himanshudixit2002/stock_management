@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
+import 'hold_to_talk.dart';
 import 'nova_waveform.dart';
 
 /// The message composer for Nova — supports multiline typing, bill scanning,
@@ -121,14 +122,14 @@ class _ChatComposerState extends State<ChatComposer> {
     final borderColor = widget.isCancellingHold
         ? danger
         : (widget.isListening || widget.isHoldRecording || _focused)
-            ? accent
-            : AppTheme.dividerC(context);
+        ? accent
+        : AppTheme.dividerC(context);
 
     final hint = widget.isListening
         ? 'Listening… speak now'
         : narrow
-            ? 'Ask Nova…'
-            : 'Ask or hold mic to talk…';
+        ? 'Ask Nova…'
+        : 'Ask or hold mic to talk…';
 
     return AnimatedContainer(
       duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
@@ -143,8 +144,9 @@ class _ChatComposerState extends State<ChatComposer> {
         boxShadow: (widget.isListening || widget.isHoldRecording)
             ? [
                 BoxShadow(
-                  color: (widget.isCancellingHold ? danger : accent)
-                      .withValues(alpha: 0.18),
+                  color: (widget.isCancellingHold ? danger : accent).withValues(
+                    alpha: 0.18,
+                  ),
                   blurRadius: 16,
                   offset: const Offset(0, 4),
                 ),
@@ -154,11 +156,15 @@ class _ChatComposerState extends State<ChatComposer> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (!widget.isHoldRecording && widget.onScanBill != null)
+          // Stays put during a hold: removing it slid the mic out from under
+          // the finger.
+          if (widget.onScanBill != null)
             IconButton(
               tooltip: 'Scan Supplier Bill',
               constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              onPressed: widget.isGenerating ? null : widget.onScanBill,
+              onPressed: widget.isGenerating || widget.isHoldRecording
+                  ? null
+                  : widget.onScanBill,
               icon: Icon(
                 Icons.document_scanner_outlined,
                 size: 21,
@@ -179,6 +185,7 @@ class _ChatComposerState extends State<ChatComposer> {
           Expanded(
             child: widget.isHoldRecording
                 ? _HoldStatusStrip(
+                    listening: widget.isListening,
                     soundLevel: widget.soundLevel,
                     liveTranscript: widget.liveTranscript,
                     cancelling: widget.isCancellingHold,
@@ -239,7 +246,7 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 }
 
-class _HoldMicButton extends StatefulWidget {
+class _HoldMicButton extends StatelessWidget {
   const _HoldMicButton({
     required this.isListening,
     required this.isHoldRecording,
@@ -261,39 +268,31 @@ class _HoldMicButton extends StatefulWidget {
   final ValueChanged<bool>? onHoldEnd;
 
   @override
-  State<_HoldMicButton> createState() => _HoldMicButtonState();
-}
-
-class _HoldMicButtonState extends State<_HoldMicButton> {
-  static const _cancelDistance = 56.0;
-  bool _cancelling = false;
-
-  @override
   Widget build(BuildContext context) {
     final reduce = reduceMotion(context);
     final dark = AppTheme.isDark(context);
     final danger = AppTheme.danger(context);
     final onDanger = dark ? const Color(0xFF0B0F14) : Colors.white;
-    final active = widget.isListening || widget.isHoldRecording;
-    final bg = widget.isCancelling
+    final active = isListening || isHoldRecording;
+    final bg = isCancelling
         ? danger
         : active
-            ? AppTheme.tint(context, danger)
-            : Colors.transparent;
-    final fg = widget.isCancelling
+        ? AppTheme.tint(context, danger)
+        : Colors.transparent;
+    final fg = isCancelling
         ? onDanger
         : active
-            ? danger
-            : AppTheme.textTer(context);
-    final label = widget.disabled
+        ? danger
+        : AppTheme.textTer(context);
+    final label = disabled
         ? 'Microphone unavailable while generating'
-        : widget.isListening
-            ? 'Stop listening'
-            : 'Tap or hold to speak';
+        : isListening
+        ? 'Stop listening'
+        : 'Tap or hold to speak';
 
     return Semantics(
       button: true,
-      enabled: !widget.disabled,
+      enabled: !disabled,
       toggled: active,
       label: label,
       excludeSemantics: true,
@@ -303,42 +302,13 @@ class _HoldMicButtonState extends State<_HoldMicButton> {
         child: Material(
           color: Colors.transparent,
           shape: const CircleBorder(),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onLongPressStart: widget.disabled || widget.onHoldStart == null
-                ? null
-                : (_) {
-                    _cancelling = false;
-                    HapticFeedback.mediumImpact();
-                    widget.onHoldStart!();
-                  },
-            onLongPressMoveUpdate: widget.onHoldStart == null
-                ? null
-                : (details) {
-                    final cancelNow =
-                        details.offsetFromOrigin.dx > _cancelDistance ||
-                        details.offsetFromOrigin.dy < -_cancelDistance;
-                    if (cancelNow != _cancelling) {
-                      _cancelling = cancelNow;
-                      widget.onHoldCancelChanged?.call(cancelNow);
-                    }
-                  },
-            onLongPressEnd: widget.onHoldEnd == null
-                ? null
-                : (_) {
-                    final cancel = _cancelling;
-                    _cancelling = false;
-                    widget.onHoldEnd!(cancel);
-                  },
-            onLongPressCancel: widget.onHoldEnd == null
-                ? null
-                : () {
-                    _cancelling = false;
-                    widget.onHoldEnd!(true);
-                  },
+          child: HoldToTalk(
+            onHoldStart: disabled ? null : onHoldStart,
+            onCancelChanged: onHoldCancelChanged,
+            onHoldEnd: onHoldEnd,
             child: InkWell(
               customBorder: const CircleBorder(),
-              onTap: widget.disabled ? null : widget.onTap,
+              onTap: disabled ? null : onTap,
               child: AnimatedContainer(
                 duration: reduce
                     ? Duration.zero
@@ -347,11 +317,11 @@ class _HoldMicButtonState extends State<_HoldMicButton> {
                 height: 44,
                 decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
                 child: Icon(
-                  widget.isCancelling
+                  isCancelling
                       ? Icons.delete_outline_rounded
                       : active
-                          ? Icons.mic_rounded
-                          : Icons.mic_none_rounded,
+                      ? Icons.mic_rounded
+                      : Icons.mic_none_rounded,
                   size: active ? 22 : 21,
                   color: fg,
                 ),
@@ -366,11 +336,14 @@ class _HoldMicButtonState extends State<_HoldMicButton> {
 
 class _HoldStatusStrip extends StatelessWidget {
   const _HoldStatusStrip({
+    required this.listening,
     required this.soundLevel,
     required this.liveTranscript,
     required this.cancelling,
   });
 
+  /// False while the mic is opening, and while the last words come through.
+  final bool listening;
   final double soundLevel;
   final String liveTranscript;
   final bool cancelling;
@@ -381,10 +354,12 @@ class _HoldStatusStrip extends StatelessWidget {
         ? AppTheme.danger(context)
         : AppTheme.primary(context);
     final label = cancelling
-        ? 'Release to cancel'
+        ? 'Let go to cancel'
         : liveTranscript.isNotEmpty
-            ? liveTranscript
-            : 'Release to send · slide right to cancel';
+        ? liveTranscript
+        : listening
+        ? 'Let go to send · slide away to cancel'
+        : 'One moment…';
 
     return Semantics(
       liveRegion: true,
@@ -393,7 +368,7 @@ class _HoldStatusStrip extends StatelessWidget {
         child: Row(
           children: [
             NovaWaveform(
-              active: !cancelling,
+              active: listening && !cancelling,
               soundLevel: soundLevel.clamp(0.28, 1.0),
               barCount: 7,
               height: 20,

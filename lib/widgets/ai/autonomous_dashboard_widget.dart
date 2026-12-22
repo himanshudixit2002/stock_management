@@ -9,6 +9,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../screens/ai/ask_ai_launcher.dart';
+import '../../screens/ai/widgets/hold_to_talk.dart';
 import '../../screens/ai/widgets/nova_orb.dart';
 import '../../services/ai_agent_service.dart';
 import '../animations.dart';
@@ -233,7 +234,9 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
     final danger = AppTheme.danger(context);
     final dangerInk = dark ? danger : const Color(0xFF991B1B);
     final warning = AppTheme.warning(context);
-    final transferInk = dark ? AppTheme.accent(context) : const Color(0xFF0369A1);
+    final transferInk = dark
+        ? AppTheme.accent(context)
+        : const Color(0xFF0369A1);
     final indigo = AppTheme.indigo(context);
     final success = AppTheme.success(context);
     final successInk = dark ? success : const Color(0xFF065F46);
@@ -241,12 +244,12 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
     final (statusLabel, statusBgColor, statusTextColor) = _isLoading
         ? ('Scanning', primary, primaryInk)
         : _loadError != null
-            ? ('Offline', danger, dangerInk)
-            : _syncFailed
-                ? ('Stale data', warning, warning)
-                : _totalCount == 0
-                    ? ('All clear', success, successInk)
-                    : ('$_totalCount signals', violet, violet);
+        ? ('Offline', danger, dangerInk)
+        : _syncFailed
+        ? ('Stale data', warning, warning)
+        : _totalCount == 0
+        ? ('All clear', success, successInk)
+        : ('$_totalCount signals', violet, violet);
 
     return FadeSlideIn(
       child: Container(
@@ -331,7 +334,10 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                   ),
                 ),
                 IconButton(
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
                   icon: _isLoading
                       ? (reduce
                             ? Icon(Icons.hourglass_top_rounded, color: primary)
@@ -449,7 +455,8 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                       : (constraints.maxWidth >= 280 && textScale <= 1.4
                             ? 2
                             : 1);
-                  final pillW = (constraints.maxWidth - gap * (cols - 1)) / cols;
+                  final pillW =
+                      (constraints.maxWidth - gap * (cols - 1)) / cols;
                   final items = [
                     (
                       _InsightFilter.anomalies,
@@ -640,26 +647,11 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
   }
 }
 
-class _QuickVoiceButton extends StatefulWidget {
+class _QuickVoiceButton extends StatelessWidget {
   const _QuickVoiceButton({required this.onTap, required this.onHold});
 
   final VoidCallback onTap;
-  final void Function(NovaHoldSession session) onHold;
-
-  @override
-  State<_QuickVoiceButton> createState() => _QuickVoiceButtonState();
-}
-
-class _QuickVoiceButtonState extends State<_QuickVoiceButton> {
-  NovaHoldSession? _session;
-  bool _holding = false;
-
-  @override
-  void dispose() {
-    // Detach without disposing: the open modal route owns disposal.
-    _session = null;
-    super.dispose();
-  }
+  final ValueChanged<NovaHoldSession> onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -676,39 +668,16 @@ class _QuickVoiceButtonState extends State<_QuickVoiceButton> {
         child: Material(
           color: Colors.transparent,
           shape: const CircleBorder(),
-          child: GestureDetector(
-            onLongPressStart: (_) {
-              HapticFeedback.mediumImpact();
-              final session = NovaHoldSession();
-              _session = session;
-              setState(() => _holding = true);
-              widget.onHold(session);
-            },
-            onLongPressMoveUpdate: (d) {
-              _session?.setCancel(
-                d.offsetFromOrigin.dx < -56 || d.offsetFromOrigin.dy < -56,
-              );
-            },
-            onLongPressEnd: (_) {
-              final session = _session;
-              _session = null;
-              if (_holding) setState(() => _holding = false);
-              session?.release();
-            },
-            onLongPressCancel: () {
-              final session = _session;
-              _session = null;
-              if (_holding) setState(() => _holding = false);
-              session?.cancel();
-            },
-            child: InkWell(
+          child: HoldToOpenNova(
+            onHold: onHold,
+            builder: (context, holding) => InkWell(
               customBorder: const CircleBorder(),
               onTap: () {
                 HapticFeedback.lightImpact();
-                widget.onTap();
+                onTap();
               },
               child: AnimatedScale(
-                scale: _holding ? 1.1 : 1.0,
+                scale: holding ? 1.1 : 1.0,
                 duration: reduce
                     ? Duration.zero
                     : const Duration(milliseconds: 140),
@@ -716,7 +685,7 @@ class _QuickVoiceButtonState extends State<_QuickVoiceButton> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    gradient: _holding
+                    gradient: holding
                         ? AppTheme.dangerGrad(context)
                         : AppTheme.primaryGrad(context),
                     shape: BoxShape.circle,
@@ -762,7 +731,9 @@ class _SummaryPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = selected ? AppTheme.tint(context, color) : AppTheme.card(context);
+    final bg = selected
+        ? AppTheme.tint(context, color)
+        : AppTheme.card(context);
     final border = selected
         ? color.withValues(alpha: 0.55)
         : AppTheme.dividerC(context);
@@ -927,9 +898,9 @@ class _InsightSection extends StatelessWidget {
             ),
             child: Text(
               emptyText,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppTheme.textSec(context),
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppTheme.textSec(context)),
             ),
           )
         else
@@ -1045,7 +1016,9 @@ class _ForecastTile extends StatelessWidget {
         ? (forecast['days_until_stockout'] as num).toInt()
         : 999;
     final isUrgent = days <= 7;
-    final color = isUrgent ? AppTheme.warning(context) : AppTheme.indigo(context);
+    final color = isUrgent
+        ? AppTheme.warning(context)
+        : AppTheme.indigo(context);
     final name = _safeLabel(forecast['product_name'], 'Item');
     final demand = _safeLabel(forecast['projected_30d_demand'], '—');
     final rate = _safeLabel(forecast['daily_sales_rate'], '—');
