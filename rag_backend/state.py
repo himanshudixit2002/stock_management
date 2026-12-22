@@ -59,6 +59,12 @@ class GraphState(TypedDict, total=False):
     nudge: Optional[str]
     language: str
 
+    # Structured visualization attached when the answer benefits from a chart,
+    # KPI grid, or single-product spotlight card.
+    visual: Optional[Dict[str, Any]]
+    # Real execution steps collected during this turn (never invented prose).
+    trace_steps: List[Dict[str, Any]]
+
     # --- telemetry ---
     answered_by: str     # deterministic | llm | pending | fallback
     llm_calls: int

@@ -1824,6 +1824,12 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 company_id,
                 state.get("permissions"),
             )
+            _append_trace(
+                state,
+                "Executed confirmed write",
+                detail=str(claimed.get("tool") or "").replace("_", " "),
+                kind="execute",
+            )
             state["generation"] = message
             state["executed_actions"] = [record]
             state["answered_by"] = "pending"
@@ -1944,6 +1950,12 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 result = run_read_tool(
                     name, args, facts, include_invoices=can_view_invoices(state.get("permissions"))
                 )
+                _append_trace(
+                    state,
+                    f"Called {name.replace('_', ' ')}",
+                    detail=", ".join(f"{k}={v}" for k, v in list(args.items())[:2]) or None,
+                    kind="tool",
+                )
                 messages.append(ToolMessage(content=_json(result), tool_call_id=call_id))
                 continue
 
@@ -2054,6 +2066,12 @@ async def execution_agent_node(state: GraphState) -> GraphState:
             if verdict is not None and verdict.requires_human_approval and verdict.reasons:
                 generation += "\n\n> Note: " + " ".join(verdict.reasons)
             state["pending_action"] = stamped
+            _append_trace(
+                state,
+                "Prepared confirmation preview",
+                detail=f"{name.replace('_', ' ')} · {product.name}",
+                kind="preview",
+            )
             wrote_preview = True
             break
 
@@ -2138,6 +2156,18 @@ def _fact_check(
     return corrected
 
 
+def _append_trace(
+    state: GraphState,
+    step: str,
+    detail: Optional[str] = None,
+    kind: str = "step",
+) -> None:
+    entry: Dict[str, Any] = {"step": step, "kind": kind}
+    if detail:
+        entry["detail"] = detail
+    state["trace_steps"] = [*(state.get("trace_steps") or []), entry]
+
+
 def _text(response: Any) -> str:
     """Flatten a LangChain message content into plain text."""
     content = getattr(response, "content", response)
@@ -2180,11 +2210,19 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
         can_view_invoices=allow_invoices,
     )
     if instant:
-        state["generation"] = instant.text + deterministic.stats_payload(facts)
+        stats_block = deterministic.stats_payload(facts) if instant.include_stats else ""
+        _append_trace(
+            state,
+            "Answered from live fact layer",
+            detail=instant.kind.replace("_", " "),
+            kind="instant",
+        )
+        state["generation"] = instant.text + stats_block
         state["analytics_data"] = facts.summary(include_invoices=allow_invoices)
         state["clarification_options"] = instant.clarification_options
         state["response_kind"] = instant.kind
         state["items"] = instant.items
+        state["visual"] = instant.visual
         state["answered_by"] = "deterministic"
         state["llm_calls"] = 0
         return state
@@ -2193,9 +2231,15 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
         llm_factory.AGENT, temperature=0.1, tools=ANALYTICS_TOOLS
     )
     if client is None:
+        stats_block = (
+            deterministic.stats_payload(facts)
+            if deterministic.wants_snapshot(question)
+            else ""
+        )
+        _append_trace(state, "Served grounded fallback", detail="LLM unavailable", kind="fallback")
         state["generation"] = (
             conversation.fallback(question, facts, state.get("history"))
-            + deterministic.stats_payload(facts)
+            + stats_block
         )
         state["analytics_data"] = facts.summary(include_invoices=allow_invoices)
         state["answered_by"] = "fallback"
@@ -2261,11 +2305,19 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
             generation = _text(response)
             break
         for call in tool_calls:
+            tool_name = call.get("name", "")
+            tool_args = call.get("args", {}) or {}
             result = run_read_tool(
-                call.get("name", ""),
-                call.get("args", {}) or {},
+                tool_name,
+                tool_args,
                 facts,
                 include_invoices=allow_invoices,
+            )
+            _append_trace(
+                state,
+                f"Called {tool_name.replace('_', ' ')}",
+                detail=", ".join(f"{k}={v}" for k, v in list(tool_args.items())[:2]) or None,
+                kind="tool",
             )
             messages.append(
                 ToolMessage(content=_json(result), tool_call_id=call.get("id", ""))
@@ -2282,8 +2334,14 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
             "analytics",
             fallback=lambda: _real_data_answer(question, facts, company_id, state),
         )
+        _append_trace(state, "Fact-checked numbers against catalog", kind="verify")
 
-    state["generation"] = generation + deterministic.stats_payload(facts)
+    stats_block = (
+        deterministic.stats_payload(facts)
+        if deterministic.wants_snapshot(question)
+        else ""
+    )
+    state["generation"] = generation + stats_block
     state["analytics_data"] = facts.summary(include_invoices=allow_invoices)
     state["llm_calls"] = llm_calls
     state["answered_by"] = answered_by
@@ -2315,10 +2373,17 @@ async def knowledge_agent_node(state: GraphState) -> GraphState:
         can_view_invoices=allow_invoices,
     )
     if instant:
+        _append_trace(
+            state,
+            "Answered from live fact layer",
+            detail=instant.kind.replace("_", " "),
+            kind="instant",
+        )
         state["generation"] = instant.text
         state["clarification_options"] = instant.clarification_options
         state["response_kind"] = instant.kind
         state["items"] = instant.items
+        state["visual"] = instant.visual
         state["answered_by"] = "deterministic"
         state["llm_calls"] = 0
         return state
@@ -2380,11 +2445,19 @@ async def knowledge_agent_node(state: GraphState) -> GraphState:
             generation = _text(response)
             break
         for call in tool_calls:
+            tool_name = call.get("name", "")
+            tool_args = call.get("args", {}) or {}
             result = run_read_tool(
-                call.get("name", ""),
-                call.get("args", {}) or {},
+                tool_name,
+                tool_args,
                 facts,
                 include_invoices=allow_invoices,
+            )
+            _append_trace(
+                state,
+                f"Called {tool_name.replace('_', ' ')}",
+                detail=", ".join(f"{k}={v}" for k, v in list(tool_args.items())[:2]) or None,
+                kind="tool",
             )
             messages.append(
                 ToolMessage(content=_json(result), tool_call_id=call.get("id", ""))
@@ -2401,6 +2474,7 @@ async def knowledge_agent_node(state: GraphState) -> GraphState:
             "knowledge",
             fallback=lambda: _real_data_answer(question, facts, company_id, state),
         )
+        _append_trace(state, "Fact-checked numbers against catalog", kind="verify")
 
     state["generation"] = generation
     state["llm_calls"] = llm_calls

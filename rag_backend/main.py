@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import voice
 from typing import Any, Dict, List, Optional, Set
 
@@ -142,6 +143,67 @@ class QueryResponse(BaseModel):
     suggestions: Optional[List[Dict[str, Any]]] = None
     # One grounded heads-up, also usually present in `answer`.
     nudge: Optional[str] = None
+    # Intent-matched visual attachment (bar_chart, metrics, product_card).
+    visual: Optional[Dict[str, Any]] = None
+    # Real execution steps observed for this turn (never invented reasoning).
+    trace: Optional[List[Dict[str, Any]]] = None
+    latency_ms: Optional[int] = None
+
+
+def _build_trace(
+    facts: Any,
+    state: Dict[str, Any],
+    *,
+    cache_hit: bool = False,
+    intent: Optional[str] = None,
+    visual: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    sku_count = len(getattr(facts, "products", ()) or ())
+    batch_count = len(getattr(facts, "batches", ()) or ())
+    invoice_count = len(getattr(facts, "invoices", ()) or ())
+    data_parts = [f"{sku_count} SKUs"]
+    if batch_count:
+        data_parts.append(f"{batch_count} batches")
+    if invoice_count:
+        data_parts.append(f"{invoice_count} invoices")
+
+    steps: List[Dict[str, Any]] = [
+        {
+            "step": "Loaded live inventory",
+            "detail": " · ".join(data_parts),
+            "kind": "data",
+        }
+    ]
+    if cache_hit:
+        steps.append(
+            {
+                "step": "Verified cache hit",
+                "detail": "Inventory fingerprint unchanged",
+                "kind": "cache",
+            }
+        )
+    else:
+        resolved_intent = (intent or state.get("intent") or "KNOWLEDGE").upper()
+        route_src = state.get("route_source") or "router"
+        steps.append(
+            {
+                "step": f"Routed to {resolved_intent.title()}",
+                "detail": f"via {route_src}",
+                "kind": "route",
+            }
+        )
+        for item in state.get("trace_steps") or []:
+            if isinstance(item, dict) and item.get("step"):
+                steps.append(item)
+
+    if isinstance(visual, dict) and visual.get("type"):
+        vtype = str(visual["type"]).replace("_", " ")
+        detail = visual.get("title") or visual.get("name")
+        entry: Dict[str, Any] = {"step": f"Built {vtype} visual", "kind": "visual"}
+        if detail:
+            entry["detail"] = str(detail)
+        steps.append(entry)
+    return steps
 
 
 def _sid(request: QueryRequest, principal: "auth.Principal") -> str:
@@ -327,6 +389,7 @@ async def chat_endpoint(
     request: QueryRequest,
     principal: auth.Principal = Depends(auth.verified_principal_rate_limited),
 ):
+    started_at = time.perf_counter()
     company_id = principal.company_id
     business_type = request.business_type or "retail_store"
 
@@ -351,6 +414,8 @@ async def chat_endpoint(
             cached = _ensure_suggestions(dict(cached), facts, request.question)
             cached = _apply_session_nudge(cached, facts, request.question, mem)
             _remember_cached(request, principal, facts, cached, memory=mem)
+            visual = cached.get("visual")
+            latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
             return QueryResponse(
                 answer=cached.get("answer") or cached.get("generation") or "",
                 intent=cached.get("intent", "KNOWLEDGE"),
@@ -362,6 +427,9 @@ async def chat_endpoint(
                 items=cached.get("items"),
                 suggestions=cached.get("suggestions"),
                 nudge=cached.get("nudge"),
+                visual=visual,
+                trace=_build_trace(facts, cached, cache_hit=True, visual=visual),
+                latency_ms=latency_ms,
             )
 
         span.set("agent.cache_hit", False)
@@ -376,6 +444,8 @@ async def chat_endpoint(
         answer = state.get("generation") or "I couldn't produce an answer for that."
         intent = state.get("intent", "KNOWLEDGE")
         executed = state.get("executed_actions") or []
+        visual = state.get("visual")
+        latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
 
         if executed:
             answer_cache.clear(company_id)
@@ -392,6 +462,7 @@ async def chat_endpoint(
                     "response_kind": state.get("response_kind", "prose"),
                     "items": state.get("items"),
                     "suggestions": state.get("suggestions"),
+                    "visual": visual,
                 },
                 business_type,
                 scope=scope,
@@ -411,6 +482,9 @@ async def chat_endpoint(
             items=state.get("items"),
             suggestions=state.get("suggestions"),
             nudge=state.get("nudge"),
+            visual=visual,
+            trace=_build_trace(facts, state, intent=intent, visual=visual),
+            latency_ms=latency_ms,
         )
 
 
@@ -437,6 +511,7 @@ async def stream_chat_endpoint(
     business_type = request.business_type or "retail_store"
 
     async def events():
+        started_at = time.perf_counter()
         perms = principal.granted()
         scope = _cache_scope(perms)
         facts = await asyncio.to_thread(fact_store.get, company_id)
@@ -454,6 +529,8 @@ async def stream_chat_endpoint(
             cached = _apply_session_nudge(cached, facts, request.question, mem)
             _remember_cached(request, principal, facts, cached, memory=mem)
             answer = cached.get("answer") or cached.get("generation") or ""
+            visual = cached.get("visual")
+            latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
             yield _sse({"type": "status", "message": "Answering from cache"})
             yield _sse({"type": "delta", "content": _display_text(answer)})
             yield _sse(
@@ -463,16 +540,20 @@ async def stream_chat_endpoint(
                     "intent": cached.get("intent", "KNOWLEDGE"),
                     "analytics_data": cached.get("analytics_data"),
                     "executed_actions": [],
+                    "answered_by": "cache",
                     "clarification_options": cached.get("clarification_options"),
                     "response_kind": cached.get("response_kind", "prose"),
                     "items": cached.get("items"),
                     "suggestions": cached.get("suggestions"),
                     "nudge": cached.get("nudge"),
+                    "visual": visual,
+                    "trace": _build_trace(facts, cached, cache_hit=True, visual=visual),
+                    "latency_ms": latency_ms,
                 }
             )
             return
 
-        yield _sse({"type": "status", "message": "Reading live inventory..."})
+        yield _sse({"type": "status", "message": f"Reading {len(facts.products)} live SKUs..."})
 
         inputs = _inputs(request, principal, perms)
         inputs["facts"] = facts
@@ -480,6 +561,7 @@ async def stream_chat_endpoint(
         state: Dict[str, Any] = {}
         streamed = False
         announced_intent = False
+        announced_retrieve = False
 
         try:
             async for event in rag_pipeline.astream_events(inputs, version="v2"):
@@ -496,7 +578,17 @@ async def stream_chat_endpoint(
                                 "message": {
                                     "EXECUTION": "Checking the product and stock levels...",
                                     "ANALYTICS": "Crunching your inventory numbers...",
-                                }.get(intent, "Thinking..."),
+                                }.get(intent, "Checking workspace context..."),
+                            }
+                        )
+
+                elif kind == "on_chain_end" and event.get("name") == "retrieve":
+                    if not announced_retrieve:
+                        announced_retrieve = True
+                        yield _sse(
+                            {
+                                "type": "status",
+                                "message": "Preparing grounded answer...",
                             }
                         )
 
@@ -533,6 +625,8 @@ async def stream_chat_endpoint(
         answer = state.get("generation") or "I couldn't produce an answer for that."
         intent = state.get("intent", "KNOWLEDGE")
         executed = state.get("executed_actions") or []
+        visual = state.get("visual")
+        latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
 
         # Deterministic answers and confirmation previews never pass through the
         # model, so nothing streamed — emit them now.
@@ -557,6 +651,7 @@ async def stream_chat_endpoint(
                     "response_kind": state.get("response_kind", "prose"),
                     "items": state.get("items"),
                     "suggestions": state.get("suggestions"),
+                    "visual": visual,
                 },
                 business_type,
                 scope=scope,
@@ -577,6 +672,9 @@ async def stream_chat_endpoint(
                 "items": state.get("items"),
                 "suggestions": state.get("suggestions"),
                 "nudge": state.get("nudge"),
+                "visual": visual,
+                "trace": _build_trace(facts, state, intent=intent, visual=visual),
+                "latency_ms": latency_ms,
             }
         )
 

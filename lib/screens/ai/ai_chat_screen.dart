@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,43 +13,42 @@ import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/sales_order_provider.dart';
+import '../../services/nova_voice_service.dart';
 import '../../services/rag_api_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/app_bar_title_row.dart';
 import '../bills/bill_scan_flow.dart';
+import 'ask_ai_launcher.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_empty_state.dart';
 import 'widgets/chat_markdown.dart';
 import 'widgets/chat_message_view.dart';
 import 'widgets/chat_payload_cards.dart';
 import 'widgets/chat_status.dart';
+import 'widgets/chat_visuals.dart';
+import 'widgets/nova_orb.dart';
 
-/// Ask AI.
+/// Ask AI — Nova chat & voice assistant.
 ///
-/// Replaces a 2,595-line screen. The behavioural changes that matter:
-///
-/// * a streamed token repaints **one** widget. Live text lives in
-///   [_streamingText]; previously every delta called `setState` on the screen,
-///   which re-ran the markdown split for every message on it.
-/// * the stream subscription is held and cancelled, on stop and on dispose. It
-///   used to be abandoned with `if (!mounted) return`, leaving it running.
-/// * a failure is a failure — an error surface with Retry, not a sentence in an
-///   assistant bubble that reads like an answer.
-/// * the status line shows the backend's real `status` frames instead of canned
-///   reasoning steps picked by keyword-matching the question.
+/// Streams tokens into [_streamingText] so only the live turn rebuilds, uses
+/// [_generationId] to cancel stale awaits across Stop/Clear/Send/Dispose,
+/// surfaces real failures with Retry, and integrates hold-to-talk voice input
+/// plus per-message TTS playback.
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key, this.askStream, this.contextBuilder});
+  const AiChatScreen({
+    super.key,
+    this.askStream,
+    this.contextBuilder,
+    this.voiceService,
+    this.initialMessages = const [],
+    this.initialPrompt,
+  });
 
-  /// The answer stream. Defaults to [RagApiService.askQuestionStream].
-  ///
-  /// Injectable because the service is a set of statics over `http`, which made
-  /// this screen impossible to render in a test at all.
   final AskStream? askStream;
-
-  /// Builds the counters sent alongside the question. Defaults to reading the
-  /// inventory providers, which cannot be constructed without Firebase.
   final Future<String> Function(BuildContext context)? contextBuilder;
+  final NovaVoiceService? voiceService;
+  final List<ChatMessage> initialMessages;
+  final String? initialPrompt;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -62,50 +62,141 @@ typedef AskStream =
       List<Map<String, String>> history,
     });
 
+class _LastSendMeta {
+  const _LastSendMeta({
+    required this.query,
+    this.actionId,
+    this.previewMessageId,
+    this.previewDecision,
+    this.fromVoice = false,
+  });
+
+  final String query;
+  final String? actionId;
+  final String? previewMessageId;
+  final bool? previewDecision;
+  final bool fromVoice;
+}
+
 class _AiChatScreenState extends State<AiChatScreen> {
   final List<ChatMessage> _messages = [];
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scroll = ScrollController();
-
-  /// Live answer text. A notifier so only the streaming turn listens.
   final ValueNotifier<String> _streamingText = ValueNotifier('');
 
+  late final NovaVoiceService _voice;
+  late final bool _ownsVoice;
+
   StreamSubscription<Map<String, dynamic>>? _subscription;
+  Completer<void>? _activeCompleter;
+  int _generationId = 0;
+
   bool _isGenerating = false;
+  bool _lastSentByVoice = false;
+  bool _isHoldRecording = false;
+  bool _holdCancelling = false;
+  bool _celebrating = false;
+  Timer? _happyTimer;
 
-  /// Backend status frames for the answer in flight, oldest first. Accumulated
-  /// so the indicator can show what is finished as well as what is running.
+  // Cached voice flags so 60Hz sound-level ticks never rebuild the transcript.
+  bool _prevListening = false;
+  bool _prevSpeaking = false;
+  String? _prevVoiceError;
+
   final List<String> _statusSteps = [];
-
-  String? _lastQuery;
-
-  /// Tracks resolved outcomes for confirm/cancel preview cards so failed
-  /// requests never lock a card as completed and retries stay possible.
+  _LastSendMeta? _lastSend;
   final Map<String, bool> _resolvedDecisions = {};
-
-  /// Whether the transcript is parked at the bottom.
-  ///
-  /// Auto-scroll is conditional on this: the old screen animated to the bottom
-  /// on every token, so scrolling up to read while an answer streamed was
-  /// impossible.
   bool _atBottom = true;
+
+  NovaMood get _headerMood {
+    if (_voice.isListening) return NovaMood.listening;
+    if (_isGenerating) return NovaMood.thinking;
+    if (_voice.isSpeaking) return NovaMood.speaking;
+    if (_celebrating) return NovaMood.happy;
+    if (_messages.isNotEmpty && _messages.last.hasFailed) return NovaMood.oops;
+    return NovaMood.idle;
+  }
+
+  String _headerSubtitleFor(double width) {
+    if (_voice.isListening) return 'Listening…';
+    if (_isGenerating) return 'Checking live stock…';
+    if (_voice.isSpeaking) return 'Speaking aloud…';
+    return width < 400 ? 'Nova co-pilot' : 'Nova · Live stock co-pilot';
+  }
 
   @override
   void initState() {
     super.initState();
+    _ownsVoice = widget.voiceService == null;
+    _voice = widget.voiceService ?? NovaVoiceService();
+    _prevListening = _voice.isListening;
+    _prevSpeaking = _voice.isSpeaking;
+    _prevVoiceError = _voice.error;
+    _voice.addListener(_onVoiceChanged);
+
+    if (widget.initialMessages.isNotEmpty) {
+      _messages.addAll(widget.initialMessages);
+    }
+
     _scroll.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadHistory());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.initialMessages.isEmpty) {
+        _loadHistory();
+      } else {
+        _saveHistory();
+        _scrollToBottom(force: true);
+      }
+      final prompt = widget.initialPrompt?.trim();
+      if (prompt != null && prompt.isNotEmpty && mounted) {
+        unawaited(_send(prompt));
+      }
+    });
   }
 
   @override
   void dispose() {
-    // The previous screen never cancelled this, so a stream outlived the route.
-    _subscription?.cancel();
+    _generationId++;
+    _completeActive();
+    _happyTimer?.cancel();
+    unawaited(_subscription?.cancel() ?? Future<void>.value());
+    _subscription = null;
+    _voice.removeListener(_onVoiceChanged);
+    if (_ownsVoice) {
+      _voice.dispose();
+    } else {
+      unawaited(_voice.stopAll());
+    }
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _controller.dispose();
     _streamingText.dispose();
     super.dispose();
+  }
+
+  void _completeActive() {
+    final completer = _activeCompleter;
+    _activeCompleter = null;
+    if (completer != null && !completer.isCompleted) completer.complete();
+  }
+
+  void _onVoiceChanged() {
+    if (!mounted) return;
+    if (!_isHoldRecording &&
+        _voice.isListening &&
+        _voice.liveTranscript.isNotEmpty) {
+      final text = _voice.liveTranscript;
+      _controller
+        ..text = text
+        ..selection = TextSelection.collapsed(offset: text.length);
+    }
+    final stateChanged =
+        _voice.isListening != _prevListening ||
+        _voice.isSpeaking != _prevSpeaking ||
+        _voice.error != _prevVoiceError;
+    _prevListening = _voice.isListening;
+    _prevSpeaking = _voice.isSpeaking;
+    _prevVoiceError = _voice.error;
+    if (stateChanged) setState(() {});
   }
 
   void _onScroll() {
@@ -124,6 +215,94 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   // ---------------------------------------------------------------------------
+  // Voice actions (tap dictation + hold push-to-talk + full voice sheet)
+  // ---------------------------------------------------------------------------
+
+  Future<void> _toggleDictation() async {
+    if (_isGenerating) return;
+    HapticFeedback.lightImpact();
+    if (_voice.isListening) {
+      final words = (await _voice.stopListening()).trim();
+      if (!mounted) return;
+      if (words.isNotEmpty) {
+        _controller
+          ..text = words
+          ..selection = TextSelection.collapsed(offset: words.length);
+      }
+      return;
+    }
+    await _voice.startListening(
+      onFinalResult: () {
+        if (!mounted || _isHoldRecording) return;
+        final words = _voice.liveTranscript.trim();
+        if (words.isNotEmpty) {
+          _controller
+            ..text = words
+            ..selection = TextSelection.collapsed(offset: words.length);
+        }
+      },
+    );
+  }
+
+  Future<void> _startHoldToTalk() async {
+    if (_isGenerating) return;
+    setState(() {
+      _isHoldRecording = true;
+      _holdCancelling = false;
+    });
+    await _voice.startListening();
+  }
+
+  Future<void> _endHoldToTalk({required bool cancel}) async {
+    if (!_isHoldRecording) return;
+    setState(() {
+      _isHoldRecording = false;
+      _holdCancelling = false;
+    });
+    if (cancel) {
+      await _voice.cancelListening();
+      return;
+    }
+    final words = (await _voice.stopListening()).trim();
+    if (!mounted || words.isEmpty) return;
+    await _send(words, fromVoice: true);
+  }
+
+  void _updateHoldCancel(bool cancelling) {
+    if (_holdCancelling == cancelling) return;
+    HapticFeedback.selectionClick();
+    setState(() => _holdCancelling = cancelling);
+  }
+
+  Future<void> _toggleSpeak(ChatMessage message) async {
+    if (_voice.isSpeaking && _voice.speakingMessageId == message.id) {
+      await _voice.stopSpeaking();
+      return;
+    }
+    await _voice.speak(message.text, messageId: message.id);
+  }
+
+  Future<void> _openVoiceStage() async {
+    await _voice.stopAll();
+    if (!mounted) return;
+    await openNovaVoice(
+      context,
+      startListening: true,
+      seedMessages: List<ChatMessage>.from(_messages),
+      onOpenChat: (updatedTurns) {
+        if (!mounted) return;
+        setState(() {
+          _messages
+            ..clear()
+            ..addAll(updatedTurns);
+        });
+        unawaited(_saveHistory());
+        _scrollToBottom(force: true);
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Persistence
   // ---------------------------------------------------------------------------
 
@@ -132,8 +311,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
       final uid = context.read<AuthProvider>().currentUser?.uid;
       return uid == null ? null : 'chat_history_$uid';
     } catch (_) {
-      // No auth provider in scope. History is a convenience; the chat itself
-      // must still work.
       return null;
     }
   }
@@ -181,35 +358,30 @@ class _AiChatScreenState extends State<AiChatScreen> {
   // Sending
   // ---------------------------------------------------------------------------
 
-  /// The counters the backend cannot cheaply infer.
-  ///
-  /// Trimmed: this used to also send ten low-stock product lines, which the
-  /// backend recomputes from Firestore in `facts.summary_line()` and then
-  /// truncates to 800 characters anyway.
   Future<String> _buildContext() async {
-    final override = widget.contextBuilder;
-    if (override != null) return override(context);
-    final products = context.read<ProductProvider>();
-    if (!products.isAnalyticsLoaded) {
-      await products.loadAnalytics();
+    try {
+      final override = widget.contextBuilder;
+      if (override != null) return await override(context);
+      final products = context.read<ProductProvider>();
+      if (!products.isAnalyticsLoaded) {
+        await products.loadAnalytics();
+      }
+      if (!mounted) return '';
+      final sales = context.read<SalesOrderProvider>();
+      final purchases = context.read<PurchaseOrderProvider>();
+      return 'INVENTORY STATS: Total Products: ${products.totalProducts} | '
+          'Low Stock Alerts: ${products.lowStockCount} | '
+          'Out of Stock: ${products.outOfStockCount} | '
+          'Pending Sales Orders: ${sales.orders.where((o) => o.status.name == 'confirmed').length} | '
+          'Pending Purchase Orders: ${purchases.orders.where((o) => o.status.name == 'sent').length}';
+    } catch (e) {
+      debugPrint('Ask AI: context build failed: $e');
+      return '';
     }
-    if (!mounted) return '';
-    final sales = context.read<SalesOrderProvider>();
-    final purchases = context.read<PurchaseOrderProvider>();
-    return 'INVENTORY STATS: Total Products: ${products.totalProducts} | '
-        'Low Stock Alerts: ${products.lowStockCount} | '
-        'Out of Stock: ${products.outOfStockCount} | '
-        'Pending Sales Orders: ${sales.orders.where((o) => o.status.name == 'confirmed').length} | '
-        'Pending Purchase Orders: ${purchases.orders.where((o) => o.status.name == 'sent').length}';
   }
 
   List<Map<String, String>> _historyPayload() {
-    final tableLine = RegExp(r'^\s*\|.*\|\s*$', multiLine: true);
-    final tagged = RegExp(r'\[(?:STATS|ACTION|PENDING):.*?\]', dotAll: true);
     final blankRuns = RegExp(r'\n{3,}');
-
-    // Drops the turn just added, and any failed turn — a failure is not part of
-    // the conversation the model should reason over.
     final source = _messages
         .take(_messages.isNotEmpty ? _messages.length - 1 : 0)
         .where((m) => !m.hasFailed);
@@ -220,7 +392,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
     final payload = <Map<String, String>>[];
     for (final m in recent) {
-      var content = m.text.replaceAll(tagged, '').replaceAll(tableLine, '');
+      var content = m.text
+          .replaceAll(NovaVoiceService.machineTagsPattern, '')
+          .replaceAll(NovaVoiceService.tableRowPattern, '');
       content = content.replaceAll(blankRuns, '\n\n').trim();
       if (content.isEmpty) continue;
       if (content.length > 600) {
@@ -269,17 +443,41 @@ class _AiChatScreenState extends State<AiChatScreen> {
       ..selection = TextSelection.collapsed(offset: draft.length);
   }
 
+  void _triggerHappy() {
+    _happyTimer?.cancel();
+    _celebrating = true;
+    _happyTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _celebrating = false);
+    });
+  }
+
+  void _announce(String message) {
+    if (!mounted) return;
+    final view = View.maybeOf(context);
+    if (view == null) return;
+    unawaited(
+      SemanticsService.sendAnnouncement(view, message, TextDirection.ltr),
+    );
+  }
+
   Future<void> _send(
     String text, {
     String? actionId,
     String? previewMessageId,
     bool? previewDecision,
+    bool fromVoice = false,
   }) async {
     final question = text.trim();
     if (question.isEmpty || _isGenerating) return;
 
+    final gen = ++_generationId;
+    _completeActive();
+
     HapticFeedback.lightImpact();
+    unawaited(_voice.stopSpeaking());
     _controller.clear();
+    _lastSentByVoice = fromVoice;
+
     final lower = question.toLowerCase();
     final isConfirmWord = lower == 'confirm' || lower == 'yes';
     final isCancelWord = lower == 'cancel' || lower == 'no';
@@ -293,9 +491,16 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final confirmId = actionId ?? inferredTarget?.$2;
 
     setState(() {
-      _lastQuery = question;
+      _lastSend = _LastSendMeta(
+        query: question,
+        actionId: confirmId,
+        previewMessageId: targetPreviewId,
+        previewDecision: resolvedDecision,
+        fromVoice: fromVoice,
+      );
       _messages.add(ChatMessage(text: question, role: ChatRole.user));
       _isGenerating = true;
+      _celebrating = false;
       _statusSteps.clear();
     });
     _streamingText.value = '';
@@ -304,10 +509,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
     final history = _historyPayload();
     final contextText = await _buildContext();
-    if (!mounted) return;
+    if (!mounted || gen != _generationId) return;
 
-    // The placeholder the deltas flow into. It stays `streaming` until done, so
-    // the transcript can render the cursor against it.
     final placeholder = ChatMessage(
       text: '',
       role: ChatRole.assistant,
@@ -319,15 +522,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
     RagResponse? finalResponse;
     var sawDone = false;
 
-    // Not awaited. `askQuestionStream` is an `async*` generator, and cancelling
-    // a subscription whose generator has already finished returns a future that
-    // never completes — so awaiting it here meant the *second* message of every
-    // conversation was never sent. Confirming a previewed change is always a
-    // second message, so that path could never fire at all.
+    // Not awaited: cancelling a finished async* generator returns a future
+    // that never completes, which would block every subsequent send.
     unawaited(_subscription?.cancel() ?? Future<void>.value());
     _subscription = null;
 
     final completer = Completer<void>();
+    _activeCompleter = completer;
 
     final Stream<Map<String, dynamic>> stream;
     if (widget.askStream != null) {
@@ -346,29 +547,28 @@ class _AiChatScreenState extends State<AiChatScreen> {
     }
     _subscription = stream.listen(
       (event) {
+        if (gen != _generationId) return;
         switch (event['type']) {
           case 'status':
-            final msg = (event['message'] as String?)?.trim();
+            final rawMsg = event['message'];
+            final msg = rawMsg is String ? rawMsg.trim() : null;
             if (mounted && msg != null && msg.isNotEmpty) {
-              // Duplicates arrive when a step is re-announced; they would show
-              // as a repeated line.
               if (_statusSteps.isEmpty || _statusSteps.last != msg) {
                 setState(() => _statusSteps.add(msg));
               }
             }
           case 'delta':
-            buffer.write(event['content'] ?? '');
-            // Only the streaming turn rebuilds.
+            final chunk = event['content'];
+            buffer.write(chunk is String ? chunk : '');
             _streamingText.value = buffer.toString();
             _scrollToBottom();
           case 'reset':
-            // The server fell back to non-streaming; discard partial text so it
-            // cannot concatenate with the final answer.
             buffer.clear();
             _streamingText.value = '';
           case 'done':
             sawDone = true;
-            finalResponse = event['response'] as RagResponse?;
+            final rawRes = event['response'];
+            finalResponse = rawRes is RagResponse ? rawRes : null;
         }
       },
       onError: (_) {
@@ -381,61 +581,76 @@ class _AiChatScreenState extends State<AiChatScreen> {
     );
 
     await completer.future;
-    if (!mounted) return;
+    if (!mounted || gen != _generationId) return;
+    _activeCompleter = null;
 
     final response = finalResponse;
     final streamed = buffer.toString().trim();
+    ChatMessage? completedReply;
 
     setState(() {
       final index = _messages.indexWhere((m) => m.id == placeholder.id);
-      if (index == -1) return;
-
-      if (response != null) {
-        if (!response.failed &&
-            targetPreviewId != null &&
-            resolvedDecision != null) {
-          final previewIdx = _messages.indexWhere(
-            (m) => m.id == targetPreviewId,
-          );
-          if (previewIdx != -1) {
-            _messages[previewIdx] = _messages[previewIdx].copyWith(
-              isActionExecuted: true,
+      if (index != -1) {
+        if (response != null) {
+          if (!response.failed &&
+              targetPreviewId != null &&
+              resolvedDecision != null) {
+            final previewIdx = _messages.indexWhere(
+              (m) => m.id == targetPreviewId,
             );
-            _resolvedDecisions[targetPreviewId] = resolvedDecision;
+            if (previewIdx != -1) {
+              _messages[previewIdx] = _messages[previewIdx].copyWith(
+                isActionExecuted: true,
+              );
+              _resolvedDecisions[targetPreviewId] = resolvedDecision;
+            }
           }
+          if (!response.failed && response.pendingAction != null) {
+            _resolveOpenPreviews();
+          }
+          final realTrace =
+              (response.trace != null && response.trace!.isNotEmpty)
+              ? response.trace
+              : (_statusSteps.isNotEmpty
+                    ? _statusSteps
+                          .map((s) => <String, dynamic>{
+                            'step': s,
+                            'kind': 'status',
+                          })
+                          .toList()
+                    : null);
+          completedReply = placeholder.copyWith(
+            text: response.text,
+            status: response.failed ? ChatStatus.failed : ChatStatus.complete,
+            actionPayload: response.actionPayload,
+            statsPayload: response.statsPayload,
+            itemsPayload: response.items,
+            clarificationOptions: response.clarificationOptions,
+            pendingAction: response.pendingAction,
+            responseKind: response.responseKind,
+            answeredBy: response.answeredBy,
+            suggestions: response.suggestions,
+            nudge: response.nudge,
+            visual: response.visual,
+            trace: realTrace,
+            latencyMs: response.latencyMs,
+            intent: response.intent,
+          );
+          _messages[index] = completedReply!;
+          if (!response.failed) _triggerHappy();
+        } else if (sawDone && streamed.isNotEmpty) {
+          completedReply = placeholder.copyWith(
+            text: streamed,
+            status: ChatStatus.complete,
+          );
+          _messages[index] = completedReply!;
+          _triggerHappy();
+        } else {
+          _messages[index] = placeholder.copyWith(
+            text: "Couldn't reach the assistant.",
+            status: ChatStatus.failed,
+          );
         }
-        if (response.pendingAction != null) {
-          _resolveOpenPreviews();
-        }
-        _messages[index] = placeholder.copyWith(
-          text: response.text,
-          // A response object arriving is not the same as an answer arriving.
-          // The fallback path returns one to carry the failure text, and
-          // rendering that as a normal reply left the user with a dead end
-          // dressed as an answer — no error styling and no way to retry.
-          status: response.failed ? ChatStatus.failed : ChatStatus.complete,
-          actionPayload: response.actionPayload,
-          statsPayload: response.statsPayload,
-          itemsPayload: response.items,
-          clarificationOptions: response.clarificationOptions,
-          pendingAction: response.pendingAction,
-          responseKind: response.responseKind,
-          answeredBy: response.answeredBy,
-          suggestions: response.suggestions,
-          nudge: response.nudge,
-        );
-      } else if (sawDone && streamed.isNotEmpty) {
-        _messages[index] = placeholder.copyWith(
-          text: streamed,
-          status: ChatStatus.complete,
-        );
-      } else {
-        // No answer arrived. Previously this became an ordinary assistant
-        // sentence with no way to retry.
-        _messages[index] = placeholder.copyWith(
-          text: "Couldn't reach the assistant.",
-          status: ChatStatus.failed,
-        );
       }
       _isGenerating = false;
       _statusSteps.clear();
@@ -445,22 +660,33 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _scrollToBottom();
     unawaited(_saveHistory());
 
-    // A write the assistant performed changes the numbers the rest of the app
-    // is showing, so refresh them.
+    if (completedReply != null && !completedReply!.hasFailed) {
+      _announce('Nova replied.');
+      if (_lastSentByVoice && completedReply!.text.trim().isNotEmpty) {
+        unawaited(
+          _voice.speak(completedReply!.text, messageId: completedReply!.id),
+        );
+      }
+    } else {
+      _announce("Couldn't reach Nova.");
+    }
+
     final executed = response?.executedActions ?? const [];
     if (executed.isNotEmpty && mounted) {
-      unawaited(context.read<ProductProvider>().loadAnalytics());
+      unawaited(context.read<ProductProvider>().loadAnalytics(force: true));
     }
   }
 
   void _stop() {
-    _subscription?.cancel();
+    _generationId++;
+    unawaited(_subscription?.cancel() ?? Future<void>.value());
+    _subscription = null;
+    _completeActive();
     final partial = _streamingText.value.trim();
     setState(() {
       final index = _messages.lastIndexWhere((m) => m.isStreaming);
       if (index != -1) {
         _messages[index] = partial.isEmpty
-            // Nothing arrived, so leave nothing behind.
             ? _messages[index].copyWith(
                 text: 'Stopped.',
                 status: ChatStatus.complete,
@@ -478,15 +704,23 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   Future<void> _retry() async {
-    final query = _lastQuery;
-    if (query == null || _isGenerating) return;
+    final last = _lastSend;
+    if (last == null || _isGenerating) return;
     setState(() {
-      // Drop the failed turn and the question, then ask it again.
-      if (_messages.isNotEmpty && !_messages.last.isUser)
+      if (_messages.isNotEmpty && !_messages.last.isUser) {
         _messages.removeLast();
-      if (_messages.isNotEmpty && _messages.last.isUser) _messages.removeLast();
+      }
+      if (_messages.isNotEmpty && _messages.last.isUser) {
+        _messages.removeLast();
+      }
     });
-    await _send(query);
+    await _send(
+      last.query,
+      actionId: last.actionId,
+      previewMessageId: last.previewMessageId,
+      previewDecision: last.previewDecision,
+      fromVoice: last.fromVoice,
+    );
   }
 
   Future<void> _clear() async {
@@ -497,11 +731,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
       confirmLabel: 'Clear',
     );
     if (!confirmed || !mounted) return;
+    _generationId++;
+    unawaited(_subscription?.cancel() ?? Future<void>.value());
+    _subscription = null;
+    _completeActive();
+    unawaited(_voice.stopAll());
     setState(() {
       _messages.clear();
       _resolvedDecisions.clear();
-      _lastQuery = null;
+      _statusSteps.clear();
+      _isGenerating = false;
+      _lastSend = null;
     });
+    _streamingText.value = '';
     final key = _historyKey;
     if (key != null) {
       final prefs = await SharedPreferences.getInstance();
@@ -515,12 +757,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
   // ---------------------------------------------------------------------------
 
   Widget? _trailingFor(ChatMessage m) {
-    // A bulk change lists every affected product inside its own confirm card,
-    // so the generic item list would repeat it.
     final isBulk = m.pendingAction?['tool'] == '__bulk__';
 
     final cards = <Widget>[
       if (m.statsPayload != null) ChatStatsCard(stats: m.statsPayload!),
+      if (m.visual != null) ChatVisualCard(visual: m.visual!),
       if (!isBulk && m.itemsPayload != null && m.itemsPayload!.isNotEmpty)
         ChatItemListCard(items: m.itemsPayload!, kind: m.responseKind),
       if (m.responseKind == 'no_history') const ChatNoHistoryCard(),
@@ -561,8 +802,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
             option['barcode']?.toString() ?? option['name']?.toString() ?? '',
           ),
         ),
-      // Follow-ups sit under the latest finished answer only, so older turns
-      // stay readable and a streaming reply does not flash chips mid-sentence.
       if (_messages.isNotEmpty &&
           m.id == _messages.last.id &&
           !m.isStreaming &&
@@ -588,22 +827,76 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Tighter than Responsive.horizontalPadding on a phone. A transcript is
-    // mostly long prose and wide tables, and 16px of gutter each side is 9% of
-    // a 360dp screen spent on nothing. Desktop keeps a comfortable gutter.
+    final screenW = MediaQuery.sizeOf(context).width;
     final narrow = Responsive.isMobile(context);
+    final compactBar = screenW < 380;
     final pad = narrow ? 12.0 : Responsive.horizontalPadding(context);
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
-        title: AppBarTitleRow(
-          icon: Icons.auto_awesome_rounded,
-          color: AppTheme.primary(context),
-          title: 'Ask AI',
+        titleSpacing: 4,
+        title: Row(
+          children: [
+            NovaOrb(size: 30, mood: _headerMood, showAura: false),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Ask AI',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    _headerSubtitleFor(screenW),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: _voice.isListening
+                          ? AppTheme.primaryText(context)
+                          : AppTheme.textTer(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         actions: [
-          if (_messages.isNotEmpty) ...[
+          IconButton(
+            tooltip: 'Voice mode',
+            onPressed: _openVoiceStage,
+            icon: Icon(
+              Icons.graphic_eq_rounded,
+              color: AppTheme.primary(context),
+            ),
+          ),
+          if (_messages.isNotEmpty && compactBar)
+            PopupMenuButton<String>(
+              tooltip: 'More options',
+              onSelected: (v) async {
+                if (v == 'copy') {
+                  final dump = _messages
+                      .map((m) => '${m.isUser ? 'You' : 'Ask AI'}: ${m.text}')
+                      .join('\n\n');
+                  await Clipboard.setData(ClipboardData(text: dump));
+                  _announce('Conversation copied.');
+                } else if (v == 'clear') {
+                  await _clear();
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'copy', child: Text('Copy conversation')),
+                PopupMenuItem(value: 'clear', child: Text('Clear conversation')),
+              ],
+            )
+          else if (_messages.isNotEmpty) ...[
             ChatCopyButton(
               text: _messages
                   .map((m) => '${m.isUser ? 'You' : 'Ask AI'}: ${m.text}')
@@ -620,16 +913,27 @@ class _AiChatScreenState extends State<AiChatScreen> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
+            constraints: BoxConstraints(maxWidth: screenW >= 960 ? 860 : 760),
             child: Column(
               children: [
+                if (_voice.error != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(pad, 6, pad, 0),
+                    child: _VoiceErrorBanner(
+                      message: _voice.error!,
+                      onDismiss: _voice.clearError,
+                    ),
+                  ),
                 Expanded(
                   child: Stack(
                     children: [
                       if (_messages.isEmpty)
                         Padding(
                           padding: EdgeInsets.symmetric(horizontal: pad),
-                          child: ChatEmptyState(onPick: _send),
+                          child: ChatEmptyState(
+                            onPick: _send,
+                            onOpenVoice: _openVoiceStage,
+                          ),
                         )
                       else
                         ListView.builder(
@@ -644,6 +948,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             }
                             final m = _messages[i];
                             final isLast = i == _messages.length - 1;
+                            final isSpeakingThis =
+                                _voice.isSpeaking &&
+                                _voice.speakingMessageId == m.id;
                             return ChatMessageView(
                               key: ValueKey(m.id),
                               message: m,
@@ -651,6 +958,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                   ? _streamingText
                                   : null,
                               trailing: _trailingFor(m),
+                              isSpeaking: isSpeakingThis,
+                              onToggleSpeak:
+                                  m.isUser || m.hasFailed || m.isStreaming
+                                  ? null
+                                  : () => _toggleSpeak(m),
                               onRetry: m.hasFailed && isLast ? _retry : null,
                             );
                           },
@@ -668,17 +980,73 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 ),
                 Padding(
                   padding: EdgeInsets.fromLTRB(pad, 4, pad, 10),
-                  child: ChatComposer(
-                    controller: _controller,
-                    onSend: _send,
-                    onStop: _stop,
-                    isGenerating: _isGenerating,
-                    onScanBill: () => BillScanFlow.start(context),
+                  child: ListenableBuilder(
+                    listenable: _voice,
+                    builder: (context, _) => ChatComposer(
+                      controller: _controller,
+                      onSend: _send,
+                      onStop: _stop,
+                      isGenerating: _isGenerating,
+                      isListening: _voice.isListening,
+                      isHoldRecording: _isHoldRecording,
+                      isCancellingHold: _holdCancelling,
+                      soundLevel: _voice.soundLevel,
+                      liveTranscript: _voice.liveTranscript,
+                      onMicPressed: _toggleDictation,
+                      onMicHoldStart: _startHoldToTalk,
+                      onMicHoldCancelChanged: _updateHoldCancel,
+                      onMicHoldEnd: (cancel) => _endHoldToTalk(cancel: cancel),
+                      onScanBill: () => BillScanFlow.start(context),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VoiceErrorBanner extends StatelessWidget {
+  const _VoiceErrorBanner({required this.message, required this.onDismiss});
+
+  final String message;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final warning = AppTheme.warning(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+        decoration: BoxDecoration(
+          color: AppTheme.tint(context, warning),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+          border: Border.all(color: warning.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.mic_off_rounded, size: 17, color: warning),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.textPri(context),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Dismiss voice error',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              iconSize: 18,
+              onPressed: onDismiss,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
         ),
       ),
     );
@@ -692,20 +1060,30 @@ class _ScrollToBottomButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.surface(context),
-      shape: CircleBorder(side: BorderSide(color: AppTheme.dividerC(context))),
-      elevation: AppTheme.isDark(context) ? 0 : 2,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onPressed,
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: Icon(
-            Icons.arrow_downward_rounded,
-            size: 18,
-            color: AppTheme.textSec(context),
+    return Semantics(
+      button: true,
+      label: 'Scroll to bottom',
+      child: Tooltip(
+        message: 'Scroll to bottom',
+        excludeFromSemantics: true,
+        child: Material(
+          color: AppTheme.surface(context),
+          shape: CircleBorder(
+            side: BorderSide(color: AppTheme.dividerC(context)),
+          ),
+          elevation: AppTheme.isDark(context) ? 0 : 2,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Icon(
+                Icons.arrow_downward_rounded,
+                size: 20,
+                color: AppTheme.textSec(context),
+              ),
+            ),
           ),
         ),
       ),

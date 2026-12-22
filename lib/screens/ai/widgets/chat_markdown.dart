@@ -183,7 +183,7 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context) {
     strong: body.copyWith(fontWeight: FontWeight.w700),
     em: body.copyWith(fontStyle: FontStyle.italic),
     code: TextStyle(
-      color: accent,
+      color: AppTheme.primaryText(context),
       fontSize: (body.fontSize ?? 16) - 2,
       fontWeight: FontWeight.w600,
       fontFamily: 'monospace',
@@ -258,15 +258,15 @@ class _ChatCopyButtonState extends State<ChatCopyButton> {
     if (widget.label == null) {
       return IconButton(
         tooltip: _copied ? 'Copied' : 'Copy',
-        icon: Icon(icon, size: 16, color: color),
-        visualDensity: VisualDensity.compact,
+        icon: Icon(icon, size: 18, color: color),
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
         onPressed: _copy,
       );
     }
 
     return TextButton.icon(
       onPressed: _copy,
-      icon: Icon(icon, size: 15, color: color),
+      icon: Icon(icon, size: 16, color: color),
       label: Text(
         _copied ? 'Copied' : widget.label!,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
@@ -274,11 +274,10 @@ class _ChatCopyButtonState extends State<ChatCopyButton> {
       style: TextButton.styleFrom(
         foregroundColor: color,
         padding: EdgeInsets.symmetric(
-          horizontal: widget.dense ? 8 : 12,
-          vertical: 6,
+          horizontal: widget.dense ? 10 : 12,
+          vertical: 8,
         ),
-        minimumSize: const Size(0, 34),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(0, 44),
       ),
     );
   }

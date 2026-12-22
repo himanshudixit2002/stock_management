@@ -52,6 +52,11 @@ class DeterministicAnswer:
     # The rows behind a list answer, so the client can render tappable cards
     # instead of re-parsing the markdown table it was handed.
     items: Optional[List[Dict[str, Any]]] = None
+    # Only explicit whole-catalog snapshot / health audit answers should attach
+    # the global Inventory health card.
+    include_stats: bool = False
+    # Optional structured visualization matched to the user's question.
+    visual: Optional[Dict[str, Any]] = None
 
     def __post_init__(self) -> None:
         if self.clarification_options:
@@ -104,6 +109,107 @@ def _health_label(health: str) -> str:
     }.get(health, health.title())
 
 
+def _bar_chart_visual(
+    title: str,
+    items: List[Dict[str, Any]],
+    *,
+    subtitle: Optional[str] = None,
+    unit: str = "",
+    format_kind: str = "number",
+    limit: int = 8,
+) -> Optional[Dict[str, Any]]:
+    trimmed = [i for i in items if i.get("label")][:limit]
+    if not trimmed:
+        return None
+    visual: Dict[str, Any] = {
+        "type": "bar_chart",
+        "title": title,
+        "unit": unit,
+        "format": format_kind,
+        "items": trimmed,
+    }
+    if subtitle:
+        visual["subtitle"] = subtitle
+    return visual
+
+
+def _metrics_visual(
+    title: str,
+    metrics: List[Dict[str, Any]],
+    *,
+    subtitle: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    if not metrics:
+        return None
+    visual: Dict[str, Any] = {
+        "type": "metrics",
+        "title": title,
+        "metrics": metrics,
+    }
+    if subtitle:
+        visual["subtitle"] = subtitle
+    return visual
+
+
+def _product_visual(p: ProductFact) -> Dict[str, Any]:
+    margin: Optional[float] = None
+    margin_pct: Optional[float] = None
+    if not p.margin_anomaly and p.selling_price > 0 and p.cost_price > 0:
+        margin = round(p.unit_margin, 2)
+        margin_pct = round((p.unit_margin / p.selling_price) * 100.0, 1)
+    days_of_cover = (
+        None
+        if p.daily_burn_rate <= 0 or p.days_of_supply >= 999
+        else round(p.days_of_supply, 1)
+    )
+    return {
+        "type": "product_card",
+        "name": p.name,
+        "barcode": p.barcode,
+        "category": p.category,
+        "stock": p.quantity,
+        "available": p.available_qty,
+        "held": p.held_quantity,
+        "threshold": p.min_threshold,
+        "unit": p.unit or "units",
+        "cost_price": round(p.cost_price, 2),
+        "selling_price": round(p.selling_price, 2),
+        "margin": margin,
+        "margin_pct": margin_pct,
+        "health": p.health,
+        "status_label": _health_label(p.health),
+        "days_of_cover": days_of_cover,
+        "burn_rate": round(p.daily_burn_rate, 2),
+        "location": p.location,
+        "suggested_reorder_qty": p.suggested_reorder_qty,
+        "stock_value": round(p.stock_value, 2),
+    }
+
+
+def _snapshot_metrics(facts: InventoryFacts, *, can_view_invoices: bool = True) -> Dict[str, Any]:
+    s = facts.summary(include_invoices=can_view_invoices)
+    metrics: List[Dict[str, Any]] = [
+        {"label": "Retail value", "value": round(s["total_inventory_value"], 2), "format": "currency", "tone": "primary"},
+        {"label": "Cost basis", "value": round(s["total_cost_value"], 2), "format": "currency", "tone": "neutral"},
+        {"label": "Unrealised margin", "value": round(s["unrealized_margin"], 2), "format": "currency", "tone": "success" if s["unrealized_margin"] >= 0 else "danger"},
+        {"label": "Needs reorder", "value": s["reorder_count"], "format": "count", "tone": "warning" if s["reorder_count"] > 0 else "success"},
+    ]
+    if facts.history_is_reliable:
+        metrics.append({"label": "Dead stock cost", "value": round(s["dead_stock_value"], 2), "format": "currency", "tone": "warning" if s["dead_stock_count"] > 0 else "neutral"})
+    if can_view_invoices and s.get("realized_margin_lines"):
+        metrics.append({"label": "Realized margin", "value": round(s.get("realized_margin", 0.0), 2), "format": "currency", "tone": "success" if s.get("realized_margin", 0.0) >= 0 else "danger"})
+    return _metrics_visual("Valuation & risk", metrics, subtitle=f"{s['total_products']} SKUs") or {}
+
+
+def wants_snapshot(question: str) -> bool:
+    q = (question or "").lower()
+    return _any(q, [
+        "summary", "snapshot", "stats", "metrics", "overview", "dashboard",
+        "inventory health", "health audit", "health check", "stock audit",
+        "inventory audit", "full audit", "stock snapshot", "haal batao",
+    ])
+
+
 def stats_payload(facts: InventoryFacts) -> str:
     """The `[STATS: {...}]` block the Flutter client parses for its metric cards."""
     s = facts.summary()
@@ -116,10 +222,11 @@ def stats_payload(facts: InventoryFacts) -> str:
             "dead_stock": s["dead_stock_count"],
             "untracked": s["untracked_count"],
             "autopilot_recommendations_count": s["reorder_count"],
-            # ChatStatsCard used to read pending_so/pending_po, which this
-            # payload never carried, so the card always rendered Pending: 0.
-            "pending": s["reorder_count"],
-            "pending_po": s["reorder_count"],
+            "reorder": s["reorder_count"],
+            # Do not spoof reorder counts as pending SO/PO orders; real open
+            # order counts are not present on InventoryFacts.
+            "pending": 0,
+            "pending_po": 0,
             "pending_so": 0,
             "expiring_soon": s.get("expiring_soon_count", 0),
         }
@@ -1030,7 +1137,8 @@ def _setup_overview(facts: InventoryFacts) -> str:
 
 _LOOKUP_RE = re.compile(
     r"(?:stock (?:of|for)|how (?:much|many)|quantity of|do i have|"
-    r"check stock (?:of|for)?|level (?:of|for)|available)\s+(.+?)(?:\?|$|\s+left|\s+in stock)",
+    r"check stock (?:of|for)?|level (?:of|for)|available)\s+(.+?)"
+    r"(?:\?|$|\s+left|\s+in stock|\s+do i have|\s+hai|\s+hain)",
     re.IGNORECASE,
 )
 
@@ -1132,7 +1240,11 @@ def _dispatch(
         "which product to buy", "exact item", "what should i buy", "most urgent",
         "highest priority", "priority purchase",
     ]):
-        return DeterministicAnswer(_priority_purchase(facts))
+        candidates = facts.needs_reorder or sorted(facts.products, key=lambda p: p.days_of_supply)
+        return DeterministicAnswer(
+            _priority_purchase(facts),
+            visual=_product_visual(candidates[0]) if candidates else None,
+        )
 
     if _any(q, [
         "order next", "what to order", "reorder next", "what to buy",
@@ -1141,8 +1253,29 @@ def _dispatch(
         "kya order", "order karna", "kya mangwana", "reorder karna",
         "kya order karun", "kya order karu",
     ]):
+        reorder = facts.needs_reorder
+        chart = (
+            _bar_chart_visual(
+                "Suggested reorder quantities",
+                [
+                    {
+                        "label": p.name,
+                        "value": p.suggested_reorder_qty,
+                        "secondary": f"avail {p.available_qty}",
+                        "tone": "danger" if p.quantity <= 0 else "warning",
+                    }
+                    for p in reorder
+                    if p.suggested_reorder_qty > 0
+                ],
+                unit="units",
+            )
+            if len(reorder) >= 2
+            else None
+        )
         return DeterministicAnswer(
-            _reorder_list(facts), items=item_rows(facts.needs_reorder)
+            _reorder_list(facts),
+            items=item_rows(reorder),
+            visual=chart,
         )
 
     if _any(q, [
@@ -1155,7 +1288,11 @@ def _dispatch(
         "inventory audit", "stock audit", "health audit", "audit report",
         "audit table", "inventory health", "health check", "full audit",
     ]):
-        return DeterministicAnswer(_health_audit(facts))
+        return DeterministicAnswer(
+            _health_audit(facts),
+            include_stats=True,
+            visual=_snapshot_metrics(facts, can_view_invoices=can_view_invoices),
+        )
 
     if _any(q, [
         "overdue", "over due", "payment due", "payments due", "collections",
@@ -1168,9 +1305,27 @@ def _dispatch(
         if not can_view_invoices:
             return _invoice_permission_denied(question)
         parties = facts.overdue_parties()
+        chart = (
+            _bar_chart_visual(
+                "Overdue by customer",
+                [
+                    {
+                        "label": party.customer_name,
+                        "value": round(party.overdue_amount, 2),
+                        "secondary": f"{party.oldest_days}d oldest",
+                        "tone": "danger" if party.oldest_days >= 30 else "warning",
+                    }
+                    for party in parties
+                ],
+                format_kind="currency",
+            )
+            if parties
+            else None
+        )
         return DeterministicAnswer(
             _overdue_collections(facts, question),
             kind="report" if parties else "prose",
+            visual=chart,
         )
 
     if _any(q, [
@@ -1182,10 +1337,29 @@ def _dispatch(
     ]):
         window = parse_day_window(question, DEAD_STOCK_DEFAULT_DAYS)
         items = facts.dead_stock_in_window(window) if facts.history_is_reliable else []
+        chart = (
+            _bar_chart_visual(
+                "Capital tied up (dead stock)",
+                [
+                    {
+                        "label": p.name,
+                        "value": round(p.cost_value, 2),
+                        "secondary": f"{p.quantity} units",
+                        "tone": "warning",
+                    }
+                    for p in sorted(items, key=lambda p: -p.cost_value)
+                    if p.cost_value > 0
+                ],
+                format_kind="currency",
+            )
+            if facts.history_is_reliable and len(items) >= 2
+            else None
+        )
         return DeterministicAnswer(
             _dead_stock(facts, question),
             kind="no_history" if not facts.history_is_reliable else "report",
             items=item_rows(items) if facts.history_is_reliable else None,
+            visual=chart,
         )
 
     if _any(q, [
@@ -1193,27 +1367,116 @@ def _dispatch(
         "thin margin", "kam margin", "low margin items", "margin killers dikhao",
     ]):
         items = facts.low_margin_products()
+        chart = (
+            _bar_chart_visual(
+                "Lowest margins (%)",
+                [
+                    {
+                        "label": p.name,
+                        "value": round((p.unit_margin / p.selling_price) * 100.0, 1),
+                        "secondary": f"margin {_money(p.unit_margin)}",
+                        "tone": "danger" if (p.unit_margin / p.selling_price) * 100.0 < 10 else "warning",
+                    }
+                    for p in items
+                    if p.selling_price > 0
+                ],
+                unit="%",
+            )
+            if len(items) >= 2
+            else None
+        )
         return DeterministicAnswer(
             _low_margin(facts, question),
             kind="report" if items else "prose",
             items=item_rows(items) if items else None,
+            visual=chart,
         )
 
     if _any(q, ["overstock", "over stock", "too much stock", "excess stock", "excess inventory"]):
-        return DeterministicAnswer(_overstocked(facts))
+        over = sorted(facts.overstocked, key=lambda p: -p.days_of_supply)
+        chart = (
+            _bar_chart_visual(
+                "Days of cover (overstocked)",
+                [
+                    {
+                        "label": p.name,
+                        "value": round(p.days_of_supply, 0),
+                        "secondary": f"{p.quantity} units",
+                        "tone": "warning",
+                    }
+                    for p in over
+                    if p.days_of_supply < 999
+                ],
+                unit="d",
+                format_kind="days",
+            )
+            if over
+            else None
+        )
+        return DeterministicAnswer(_overstocked(facts), visual=chart)
 
     if _any(q, [
         "runs out", "run out", "stockout risk", "stock out first", "days of cover",
         "days of supply", "when will i run out", "runway", "how long will",
     ]):
-        return DeterministicAnswer(_runs_out_first(facts))
+        moving = sorted(
+            [p for p in facts.products if p.daily_burn_rate > 0 and p.days_of_supply < 999],
+            key=lambda p: p.days_of_supply,
+        )
+        chart = (
+            _bar_chart_visual(
+                "Projected runway (soonest first)",
+                [
+                    {
+                        "label": p.name,
+                        "value": round(p.days_of_supply, 0),
+                        "secondary": f"lead {p.lead_time_days}d",
+                        "tone": (
+                            "danger"
+                            if p.days_of_supply <= p.lead_time_days
+                            else ("warning" if p.days_of_supply < 14 else "primary")
+                        ),
+                    }
+                    for p in moving
+                ],
+                unit="d",
+                format_kind="days",
+            )
+            if moving
+            else None
+        )
+        return DeterministicAnswer(_runs_out_first(facts), visual=chart)
 
     if _any(q, [
         "best seller", "best selling", "top seller", "fastest moving",
         "most sold", "top movers", "what sells",
         "sabse tez", "kya bik raha", "best sellers dikhao", "tez bikne",
     ]):
-        return DeterministicAnswer(_best_sellers(facts, q))
+        nums = re.findall(r"\b(\d+)\b", q)
+        limit = min(int(nums[0]), 10) if nums else 8
+        moving = sorted(
+            [p for p in facts.products if p.units_out_window > 0],
+            key=lambda p: -p.units_out_window,
+        )
+        chart = (
+            _bar_chart_visual(
+                f"Top movers ({facts.window_days}d)",
+                [
+                    {
+                        "label": p.name,
+                        "value": p.units_out_window,
+                        "secondary": f"{p.daily_burn_rate:.1f}/d",
+                        "tone": "success",
+                    }
+                    for p in moving
+                ],
+                unit="sold",
+                limit=limit,
+            )
+            if moving
+            else None
+        )
+        return DeterministicAnswer(_best_sellers(facts, q), visual=chart)
 
     if _any(q, [
         "expir", "expiry", "expire", "expiring", "expiry date",
@@ -1258,9 +1521,28 @@ def _dispatch(
         "kam stock", "stock kam", "low stock dikhao", "kya low stock",
         "khatam ho gaya", "stock khatam",
     ]):
+        combined = facts.out_of_stock + facts.low_stock
+        chart = (
+            _bar_chart_visual(
+                "Stock on hand vs threshold",
+                [
+                    {
+                        "label": p.name,
+                        "value": p.quantity,
+                        "secondary": f"min {p.min_threshold}",
+                        "tone": "danger" if p.is_out_of_stock else "warning",
+                    }
+                    for p in combined
+                ],
+                unit="units",
+            )
+            if len(combined) >= 2
+            else None
+        )
         return DeterministicAnswer(
             _low_stock(facts, question),
-            items=item_rows(facts.out_of_stock + facts.low_stock),
+            items=item_rows(combined),
+            visual=chart,
         )
 
     if _any(q, [
@@ -1269,7 +1551,20 @@ def _dispatch(
         "capital tied", "worth right now", "how much is my stock",
         "how much is my inventory",
     ]):
-        return DeterministicAnswer(_valuation(facts, can_view_invoices=can_view_invoices))
+        s = facts.summary(include_invoices=can_view_invoices)
+        metrics: List[Dict[str, Any]] = [
+            {"label": "Retail value", "value": round(s["total_inventory_value"], 2), "format": "currency", "tone": "primary"},
+            {"label": "Cost basis", "value": round(s["total_cost_value"], 2), "format": "currency", "tone": "neutral"},
+            {"label": "Unrealised margin", "value": round(s["unrealized_margin"], 2), "format": "currency", "tone": "success" if s["unrealized_margin"] >= 0 else "danger"},
+        ]
+        if can_view_invoices:
+            metrics.append({"label": "Realized margin", "value": round(s.get("realized_margin", 0.0), 2), "format": "currency", "tone": "success" if s.get("realized_margin", 0.0) >= 0 else "danger"})
+        if facts.history_is_reliable:
+            metrics.append({"label": "Dead stock cost", "value": round(s["dead_stock_value"], 2), "format": "currency", "tone": "warning" if s["dead_stock_count"] > 0 else "neutral"})
+        return DeterministicAnswer(
+            _valuation(facts, can_view_invoices=can_view_invoices),
+            visual=_metrics_visual("Inventory valuation", metrics, subtitle=f"{s['total_products']} products"),
+        )
 
     if _any(q, [
         "margin anomal", "bad margin", "negative margin", "zero cost",
@@ -1310,7 +1605,11 @@ def _dispatch(
         "summary", "snapshot", "stats", "metrics", "overview", "dashboard",
         "stock snapshot", "stock dikhao", "haal batao",
     ]):
-        return DeterministicAnswer(_summary(facts))
+        return DeterministicAnswer(
+            _summary(facts),
+            include_stats=True,
+            visual=_snapshot_metrics(facts, can_view_invoices=can_view_invoices),
+        )
 
     if _any(q, [
         "show all", "all products", "product list", "inventory list", "full list",
@@ -1319,7 +1618,28 @@ def _dispatch(
         return DeterministicAnswer(_all_products(facts))
 
     if re.search(r"\b(top|highest|most)\b.*\b(stock|stocked|inventory|items|products)\b", q):
-        return DeterministicAnswer(_top_by_stock(facts, q))
+        nums = re.findall(r"\b(\d+)\b", q)
+        n = min(int(nums[0]), 25) if nums else 5
+        top_items = sorted(facts.products, key=lambda p: -p.quantity)[:n]
+        chart = (
+            _bar_chart_visual(
+                f"Top {len(top_items)} by stock level",
+                [
+                    {
+                        "label": p.name,
+                        "value": p.quantity,
+                        "secondary": p.category or None,
+                        "tone": "primary",
+                    }
+                    for p in top_items
+                ],
+                unit="units",
+                limit=min(n, 10),
+            )
+            if top_items
+            else None
+        )
+        return DeterministicAnswer(_top_by_stock(facts, q), visual=chart)
 
     wants_price = bool(_PRICE_RE.search(q))
     wants_margin = bool(_MARGIN_RE.search(q))
@@ -1337,7 +1657,9 @@ def _dispatch(
         if resolution.status == "resolved":
             product = resolution.product
             text = _product_margin(product) if wants_margin else _product_price(product)
-            return DeterministicAnswer(text, kind="product_detail")
+            return DeterministicAnswer(
+                text, kind="product_detail", visual=_product_visual(product)
+            )
         if resolution.status == "ambiguous":
             return DeterministicAnswer(
                 resolution.clarification(), resolution.options()
@@ -1345,24 +1667,49 @@ def _dispatch(
         focused = memory.focus_product(facts) if memory is not None else None
         if focused is not None:
             text = _product_margin(focused) if wants_margin else _product_price(focused)
-            return DeterministicAnswer(text, kind="product_detail")
+            return DeterministicAnswer(
+                text, kind="product_detail", visual=_product_visual(focused)
+            )
 
     if phrase:
         resolution = ProductResolver(facts.products).resolve(phrase)
         if resolution.status == "resolved":
             product = resolution.product
             if wants_margin:
-                return DeterministicAnswer(_product_margin(product), kind="product_detail")
+                return DeterministicAnswer(
+                    _product_margin(product),
+                    kind="product_detail",
+                    visual=_product_visual(product),
+                )
             if wants_price:
-                return DeterministicAnswer(_product_price(product), kind="product_detail")
+                return DeterministicAnswer(
+                    _product_price(product),
+                    kind="product_detail",
+                    visual=_product_visual(product),
+                )
             return DeterministicAnswer(
-                _product_detail(product, facts), kind='product_detail'
+                _product_detail(product, facts),
+                kind="product_detail",
+                visual=_product_visual(product),
             )
         if resolution.status == "ambiguous":
             # Hand the candidates back so the client can offer them as
             # tappable chips rather than making the user retype a name.
             return DeterministicAnswer(
                 resolution.clarification(), resolution.options()
+            )
+
+    # Bare barcode tap (e.g., picking a "Which one?" disambiguation chip).
+    if re.fullmatch(r"[a-z0-9\-_]{3,40}", q) and any(c.isdigit() for c in q):
+        exact = next(
+            (p for p in facts.products if (p.barcode or "").lower() == q or (p.id or "").lower() == q),
+            None,
+        )
+        if exact is not None:
+            return DeterministicAnswer(
+                _product_detail(exact, facts),
+                kind="product_detail",
+                visual=_product_visual(exact),
             )
 
     return None

@@ -39,6 +39,15 @@ class RagResponse {
   /// A short proactive heads-up from the backend.
   final String? nudge;
 
+  /// Intent-matched structured visual (`bar_chart`, `metrics`, `product_card`).
+  final Map<String, dynamic>? visual;
+
+  /// Real execution trace steps reported by the backend.
+  final List<Map<String, dynamic>>? trace;
+
+  /// Measured backend latency in milliseconds.
+  final int? latencyMs;
+
   /// True when this is not an answer but a report that the request failed.
   ///
   /// Without it the chat screen rendered a transport failure as an ordinary
@@ -59,6 +68,9 @@ class RagResponse {
     this.items,
     this.suggestions,
     this.nudge,
+    this.visual,
+    this.trace,
+    this.latencyMs,
     this.failed = false,
   });
 }
@@ -234,6 +246,9 @@ class RagApiService {
     final rawOptions = data['clarification_options'] as List<dynamic>?;
     final rawItems = data['items'] as List<dynamic>?;
     final rawSuggestions = data['suggestions'] as List<dynamic>?;
+    final rawVisual = data['visual'];
+    final rawTrace = data['trace'];
+    final rawLatency = data['latency_ms'];
 
     return RagResponse(
       answer,
@@ -246,7 +261,9 @@ class RagApiService {
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
       answeredBy: data['answered_by'] as String?,
-      pendingAction: data['pending_action'] as Map<String, dynamic>?,
+      pendingAction: data['pending_action'] is Map
+          ? Map<String, dynamic>.from(data['pending_action'] as Map)
+          : null,
       responseKind: data['response_kind'] as String?,
       items: rawItems
           ?.whereType<Map>()
@@ -257,6 +274,14 @@ class RagApiService {
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
       nudge: data['nudge'] as String?,
+      visual: rawVisual is Map ? Map<String, dynamic>.from(rawVisual) : null,
+      trace: rawTrace is List
+          ? rawTrace
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : null,
+      latencyMs: rawLatency is num ? rawLatency.toInt() : null,
     );
   }
 

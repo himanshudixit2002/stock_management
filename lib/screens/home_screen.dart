@@ -11,6 +11,7 @@ import '../providers/connectivity_provider.dart';
 import '../providers/home_customization_provider.dart';
 import '../config/feature_map.dart';
 import '../config/feature_visibility.dart';
+import '../config/permissions.dart';
 import '../config/theme.dart';
 import '../config/motion.dart';
 import '../models/user_model.dart';
@@ -22,12 +23,12 @@ import 'home/home_tab.dart';
 import 'products/product_list_screen.dart';
 import 'reports/reports_tab.dart';
 import 'ai/ask_ai_launcher.dart';
+import 'ai/widgets/nova_bot_button.dart';
 import 'settings/settings_screen.dart' deferred as settings_screen;
 import '../widgets/deferred_screen_loader.dart';
 import '../widgets/animations.dart';
 import '../widgets/floating_bottom_nav.dart';
 import '../widgets/offline_banner.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import '../widgets/branded_splash.dart';
 import '../widgets/floating_nav_padding.dart';
 import '../widgets/neumorphic.dart';
@@ -281,11 +282,11 @@ class HomeScreenState extends State<HomeScreen>
       hiddenFeatures: hidden,
     );
 
-    // The assistant is the one plan-locked feature in the catalog (Starter and
-    // Growth lock it), and this FAB is its real entry point — it was rendered
-    // unconditionally, with neither a plan nor a permission check, so the tier's
-    // headline paid feature was reachable on every tier.
-    final aiAvailable = plan.allowsFeature('aiAssistant');
+    // Match HomeTab's exact gate so staff without viewReports or workspaces
+    // where aiAssistant is hidden never see the chat/voice launcher.
+    final vis = FeatureVisibility.watch(context);
+    final aiAvailable =
+        vis.allowsId('aiAssistant') && vis.has(AppPermissions.viewReports);
 
     final tabs = _visibleTabs(perms);
 
@@ -310,7 +311,10 @@ class HomeScreenState extends State<HomeScreen>
                   child: _tabTransition(
                     IndexedStack(
                       index: safeIndex,
-                      children: _buildTabBodies(tabs),
+                      children: [
+                        for (final (i, body) in _buildTabBodies(tabs).indexed)
+                          TickerMode(enabled: i == safeIndex, child: body),
+                      ],
                     ),
                   ),
                 ),
@@ -337,7 +341,10 @@ class HomeScreenState extends State<HomeScreen>
                   child: _tabTransition(
                     IndexedStack(
                       index: safeIndex,
-                      children: _buildTabBodies(tabs),
+                      children: [
+                        for (final (i, body) in _buildTabBodies(tabs).indexed)
+                          TickerMode(enabled: i == safeIndex, child: body),
+                      ],
                     ),
                   ),
                 ),
@@ -639,68 +646,14 @@ class HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildAskAIFab(BuildContext context, {required bool isWide}) {
-    final borderRadius = BorderRadius.circular(isWide ? 22 : 24);
-    final fab = Semantics(
-      button: true,
-      label: 'Ask AI',
-      child: Tooltip(
-        message: 'Ask AI',
-        excludeFromSemantics: true,
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: AppTheme.primaryGrad(context),
-            shape: isWide ? BoxShape.rectangle : BoxShape.circle,
-            borderRadius: isWide ? borderRadius : null,
-            boxShadow: AppTheme.coloredShadow(AppTheme.primary(context)),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: borderRadius,
-            child: InkWell(
-              borderRadius: borderRadius,
-              onTap: () {
-                HapticFeedback.lightImpact();
-                openAskAi(context);
-              },
-              child: Padding(
-                padding: isWide
-                    ? const EdgeInsets.symmetric(horizontal: 15, vertical: 10)
-                    : const EdgeInsets.all(12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.auto_awesome_rounded,
-                      color: AppTheme.onPrimary(context),
-                      size: isWide ? 19 : 21,
-                    ),
-                    if (isWide) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        'Ask AI',
-                        style: TextStyle(
-                          color: AppTheme.onPrimary(context),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                          letterSpacing: 0.2,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+    return NovaBotButton(
+      isWide: isWide,
+      onTapChat: () => openAskAi(context),
+      onHoldVoice: (session) => openNovaVoice(
+        context,
+        startListening: true,
+        holdSession: session,
       ),
-    );
-    if (reduceMotion(context)) return fab;
-    return fab.animate().scale(
-      begin: const Offset(0.92, 0.92),
-      end: const Offset(1, 1),
-      delay: 80.ms,
-      duration: 200.ms,
-      curve: Curves.easeOutQuart,
     );
   }
 }

@@ -30,6 +30,10 @@ class ChatMessage {
     this.answeredBy,
     this.suggestions,
     this.nudge,
+    this.visual,
+    this.trace,
+    this.latencyMs,
+    this.intent,
     this.isActionExecuted = false,
   })  : id = id ?? '${DateTime.now().microsecondsSinceEpoch}-${role.name}',
         createdAt = createdAt ?? DateTime.now();
@@ -75,6 +79,18 @@ class ChatMessage {
   /// history can restore it if a future client wants to render it separately.
   final String? nudge;
 
+  /// Intent-matched structured visual (`bar_chart`, `metrics`, `product_card`).
+  final Map<String, dynamic>? visual;
+
+  /// Real execution trace steps from the backend (or received SSE status lines).
+  final List<Map<String, dynamic>>? trace;
+
+  /// End-to-end backend latency in milliseconds, when reported.
+  final int? latencyMs;
+
+  /// Backend intent (`ANALYTICS`, `EXECUTION`, `KNOWLEDGE`).
+  final String? intent;
+
   final bool isActionExecuted;
 
   bool get isUser => role == ChatRole.user;
@@ -93,6 +109,10 @@ class ChatMessage {
     String? answeredBy,
     List<Map<String, dynamic>>? suggestions,
     String? nudge,
+    Map<String, dynamic>? visual,
+    List<Map<String, dynamic>>? trace,
+    int? latencyMs,
+    String? intent,
     bool? isActionExecuted,
   }) {
     return ChatMessage(
@@ -110,6 +130,10 @@ class ChatMessage {
       answeredBy: answeredBy ?? this.answeredBy,
       suggestions: suggestions ?? this.suggestions,
       nudge: nudge ?? this.nudge,
+      visual: visual ?? this.visual,
+      trace: trace ?? this.trace,
+      latencyMs: latencyMs ?? this.latencyMs,
+      intent: intent ?? this.intent,
       isActionExecuted: isActionExecuted ?? this.isActionExecuted,
     );
   }
@@ -133,6 +157,10 @@ class ChatMessage {
         'answeredBy': answeredBy,
         'suggestions': suggestions,
         'nudge': nudge,
+        'visual': visual,
+        'trace': trace,
+        'latencyMs': latencyMs,
+        'intent': intent,
         'isActionExecuted': isActionExecuted,
       };
 
@@ -173,6 +201,14 @@ class ChatMessage {
       answeredBy: json['answeredBy'] as String?,
       suggestions: _list(json['suggestions']),
       nudge: json['nudge'] as String?,
+      visual: _map(json['visual']),
+      trace: _list(json['trace']),
+      latencyMs: json['latencyMs'] is num
+          ? (json['latencyMs'] as num).toInt()
+          : (json['latency_ms'] is num
+                ? (json['latency_ms'] as num).toInt()
+                : null),
+      intent: json['intent'] as String?,
       isActionExecuted: json['isActionExecuted'] == true,
     );
   }
