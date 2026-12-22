@@ -4,9 +4,15 @@ set -euo pipefail
 PROJECT_ID="stockmanagement-27af8"
 REGION="asia-south1"
 SERVICE="rag-backend"
-# Default 0 so an idle revision does not hold a paid instance. Override with
-# MIN_INSTANCES=1 when a deploy needs to avoid cold starts.
+# Strict minimum-cost defaults: scale to 0 when idle, cap at 1 instance,
+# request-only CPU billing (throttled between requests), 1 vCPU / 512Mi RAM,
+# no startup CPU boost. Override via env vars if needed.
 MIN_INSTANCES="${MIN_INSTANCES:-0}"
+MAX_INSTANCES="${MAX_INSTANCES:-1}"
+CPU="${CPU:-1}"
+MEMORY="${MEMORY:-512Mi}"
+CONCURRENCY="${CONCURRENCY:-40}"
+TIMEOUT="${TIMEOUT:-120}"
 
 cd "$(dirname "$0")/rag_backend"
 
@@ -29,20 +35,27 @@ echo "=== Running backend tests before deploy ==="
 "$PYTHON" run_tests.py
 
 echo "=== Deploying $SERVICE to Cloud Run ==="
-# --min-instances=0 is the idle-cost default. The first request after idle
-# takes several seconds; --cpu-boost speeds that start. Set MIN_INSTANCES=1
-# to keep one instance warm (~$8-12/month).
-# --cpu-boost speeds up container start when it does have to scale up.
+# Minimum-bill shape:
+#   --min-instances=0 / --min=0  -> scales to 0 when idle ($0 idle compute)
+#   --max-instances=1 / --max=1  -> never scales past 1 instance
+#   --cpu-throttling             -> request-based billing only (no idle CPU)
+#   --no-cpu-boost               -> no extra startup CPU allocation
+#   --cpu=1 --memory=512Mi       -> smallest config allowing >1 concurrent req
 gcloud run deploy "$SERVICE" \
   --source . \
   --region "$REGION" \
   --project "$PROJECT_ID" \
   --allow-unauthenticated \
   --min-instances="${MIN_INSTANCES}" \
-  --cpu-boost \
-  --concurrency=40 \
-  --memory=1Gi \
-  --timeout=120 \
+  --max-instances="${MAX_INSTANCES}" \
+  --min="${MIN_INSTANCES}" \
+  --max="${MAX_INSTANCES}" \
+  --cpu-throttling \
+  --no-cpu-boost \
+  --cpu="${CPU}" \
+  --memory="${MEMORY}" \
+  --concurrency="${CONCURRENCY}" \
+  --timeout="${TIMEOUT}" \
   --update-env-vars="ROUTER_MODEL=gemini-2.5-flash-lite,AGENT_MODEL=gemini-2.5-flash,HEAVY_MODEL=gemini-2.5-pro,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION,FACTS_TTL_SECONDS=45,FACTS_WINDOW_DAYS=90"
 
 # Set GEMINI_API_KEY explicitly rather than relying on the silent fall-through
