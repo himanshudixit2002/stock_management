@@ -29,7 +29,8 @@ import '../screens/stock/stock_adjustment_screen.dart' deferred as stock_adjust;
 import '../screens/stock/stock_hold_screen.dart' deferred as stock_hold_scr;
 import '../screens/stock/stock_release_screen.dart' deferred as stock_release;
 import '../screens/stock/hold_list_screen.dart' deferred as hold_list_scr;
-import '../screens/stock/transaction_history_screen.dart' deferred as tx_history;
+import '../screens/stock/transaction_history_screen.dart'
+    deferred as tx_history;
 import '../screens/excel/excel_import_screen.dart' deferred as excel_import;
 import '../screens/excel/excel_export_screen.dart' deferred as excel_export;
 import '../screens/excel/excel_update_screen.dart' deferred as excel_update;
@@ -43,32 +44,44 @@ import '../screens/legal/terms_screen.dart' deferred as legal_terms;
 import '../screens/legal/support_screen.dart' deferred as legal_support;
 import '../screens/legal/data_deletion_screen.dart' deferred as legal_deletion;
 import '../screens/orders/purchase_order_list_screen.dart' deferred as po_list;
-import '../screens/orders/create_purchase_order_screen.dart' deferred as po_create;
-import '../screens/orders/purchase_order_detail_screen.dart' deferred as po_detail;
+import '../screens/orders/create_purchase_order_screen.dart'
+    deferred as po_create;
+import '../screens/orders/purchase_order_detail_screen.dart'
+    deferred as po_detail;
 import '../screens/orders/sales_order_list_screen.dart' deferred as so_list;
 import '../screens/orders/create_sales_order_screen.dart' deferred as so_create;
 import '../screens/orders/sales_order_detail_screen.dart' deferred as so_detail;
 import '../screens/returns/returns_list_screen.dart' deferred as returns_list;
-import '../screens/returns/create_return_screen.dart' deferred as returns_create;
-import '../screens/returns/return_detail_screen.dart' deferred as returns_detail;
-import '../screens/customers/customer_list_screen.dart' deferred as customer_list;
-import '../screens/customers/add_edit_customer_screen.dart' deferred as customer_edit;
-import '../screens/customers/customer_detail_screen.dart' deferred as customer_detail;
+import '../screens/returns/create_return_screen.dart'
+    deferred as returns_create;
+import '../screens/returns/return_detail_screen.dart'
+    deferred as returns_detail;
+import '../screens/customers/customer_list_screen.dart'
+    deferred as customer_list;
+import '../screens/customers/add_edit_customer_screen.dart'
+    deferred as customer_edit;
+import '../screens/customers/customer_detail_screen.dart'
+    deferred as customer_detail;
 import '../screens/scanner/barcode_scanner_screen.dart' deferred as scanner;
 import '../screens/batches/batch_list_screen.dart' deferred as batch_list;
 import '../screens/batches/add_batch_screen.dart' deferred as batch_add;
 import '../screens/batches/expiry_alerts_screen.dart' deferred as expiry_alerts;
-import '../screens/inventory/reorder_suggestions_screen.dart' deferred as reorder_scr;
+import '../screens/inventory/reorder_suggestions_screen.dart'
+    deferred as reorder_scr;
 import '../screens/inventory/stock_forecast_screen.dart' deferred as forecast;
-import '../screens/inventory/stock_take_list_screen.dart' deferred as stock_take_list;
-import '../screens/inventory/create_stock_take_screen.dart' deferred as stock_take_create;
-import '../screens/inventory/stock_take_count_screen.dart' deferred as stock_take_count;
+import '../screens/inventory/stock_take_list_screen.dart'
+    deferred as stock_take_list;
+import '../screens/inventory/create_stock_take_screen.dart'
+    deferred as stock_take_create;
+import '../screens/inventory/stock_take_count_screen.dart'
+    deferred as stock_take_count;
 import '../screens/audit/audit_log_screen.dart' deferred as audit_log;
 import '../screens/notifications/notifications_screen.dart' deferred as notifs;
 import '../screens/search/global_search_screen.dart' deferred as search_all;
 import '../screens/onboarding/onboarding_screen.dart' deferred as onboarding;
 import '../screens/features/all_features_screen.dart' deferred as all_features;
-import '../screens/company/company_switcher_screen.dart' deferred as company_switch;
+import '../screens/company/company_switcher_screen.dart'
+    deferred as company_switch;
 import '../screens/favorites/favorites_screen.dart' deferred as favorites_scr;
 import '../screens/settings/settings_screen.dart' deferred as settings_scr;
 import '../screens/settings/settings_appearance_screen.dart'
@@ -87,15 +100,20 @@ import '../screens/activity/activity_timeline_screen.dart' deferred as activity;
 import '../screens/help/help_screen.dart' deferred as help_scr;
 import '../screens/profile/profile_screen.dart' deferred as profile;
 import '../screens/about/about_screen.dart' deferred as about;
-import '../screens/settings/home_customization_screen.dart' deferred as home_custom;
+import '../screens/settings/home_customization_screen.dart'
+    deferred as home_custom;
 import '../screens/settings/data_health_screen.dart' deferred as data_health;
-import '../screens/settings/plan_features_screen.dart' deferred as plan_features;
-import '../screens/super_admin/super_admin_shell.dart' deferred as super_admin_shell;
-import '../screens/super_admin/super_admin_company_screen.dart' deferred as super_admin_company;
+import '../screens/settings/plan_features_screen.dart'
+    deferred as plan_features;
+import '../screens/super_admin/super_admin_shell.dart'
+    deferred as super_admin_shell;
+import '../screens/super_admin/super_admin_company_screen.dart'
+    deferred as super_admin_company;
 import '../models/company_model.dart';
 import '../screens/reports/stock_ledger_screen.dart' deferred as stock_ledger;
 import '../screens/reports/aging_screen.dart' deferred as aging_scr;
-import '../screens/billing/payments_ledger_screen.dart' deferred as payments_ledger;
+import '../screens/billing/payments_ledger_screen.dart'
+    deferred as payments_ledger;
 import '../screens/billing/credit_note_screen.dart' deferred as credit_note;
 import '../screens/roles/role_list_screen.dart' deferred as role_list;
 import '../screens/roles/role_editor_screen.dart' deferred as role_editor;
@@ -192,8 +210,7 @@ import '../screens/commissions/commission_statement_screen.dart'
     deferred as commission_statement;
 import '../screens/budgets/budget_list_screen.dart' deferred as budgets;
 import '../screens/budgets/budget_editor_screen.dart' deferred as budget_edit;
-import '../screens/budgets/budget_detail_screen.dart'
-    deferred as budget_detail;
+import '../screens/budgets/budget_detail_screen.dart' deferred as budget_detail;
 import '../screens/service/service_job_list_screen.dart'
     deferred as service_jobs;
 import '../screens/service/create_service_job_screen.dart'
@@ -233,8 +250,10 @@ PageRouteBuilder _slideRoute(RouteSettings settings, Widget page) {
       final curve = CurveTween(curve: kSlideTransitionCurve);
       final opacity = animation.drive(curve);
       final slide = animation.drive(
-        Tween<Offset>(begin: const Offset(0, 0.025), end: Offset.zero)
-            .chain(curve),
+        Tween<Offset>(
+          begin: const Offset(0, 0.025),
+          end: Offset.zero,
+        ).chain(curve),
       );
       final scale = animation.drive(
         Tween<double>(begin: 0.98, end: 1.0).chain(curve),
@@ -353,13 +372,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     }(),
     AppRoutes.categories => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: categories_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: categories_scr.loadLibrary,
         builder: (_) => categories_scr.CategoryScreen(),
       ),
     ),
 
     // -- Stock --
-    AppRoutes.stockIn => _slideRoute(settings, 
+    AppRoutes.stockIn => _slideRoute(
+      settings,
       StockInScreen(product: settings.arguments as ProductModel?),
     ),
     AppRoutes.billReview => _slideRoute(
@@ -376,7 +397,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
               ),
       ),
     ),
-    AppRoutes.stockOut => _slideRoute(settings, 
+    AppRoutes.stockOut => _slideRoute(
+      settings,
       StockOutScreen(
         product: settings.arguments is ProductModel
             ? settings.arguments as ProductModel
@@ -388,7 +410,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.damageReport => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: stock_damage.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: stock_damage.loadLibrary,
         builder: (_) => stock_damage.DamageReportScreen(
           product: settings.arguments as ProductModel?,
         ),
@@ -396,7 +419,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.stockTransfer => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: stock_transfer.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: stock_transfer.loadLibrary,
         builder: (_) => stock_transfer.StockTransferScreen(
           product: settings.arguments as ProductModel?,
         ),
@@ -404,13 +428,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.lowStock => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: low_stock_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: low_stock_scr.loadLibrary,
         builder: (_) => low_stock_scr.LowStockScreen(),
       ),
     ),
     AppRoutes.stockAdjustment => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: stock_adjust.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: stock_adjust.loadLibrary,
         builder: (_) => stock_adjust.StockAdjustmentScreen(
           product: settings.arguments as ProductModel?,
         ),
@@ -418,7 +444,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.stockHold => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: stock_hold_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: stock_hold_scr.loadLibrary,
         builder: (_) => stock_hold_scr.StockHoldScreen(
           product: settings.arguments as ProductModel?,
         ),
@@ -426,7 +453,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.stockRelease => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: stock_release.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: stock_release.loadLibrary,
         builder: (_) => stock_release.StockReleaseScreen(
           product: settings.arguments is ProductModel
               ? settings.arguments as ProductModel
@@ -439,13 +467,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.stockHolds => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: hold_list_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: hold_list_scr.loadLibrary,
         builder: (_) => hold_list_scr.HoldListScreen(),
       ),
     ),
     AppRoutes.transactionHistory => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: tx_history.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: tx_history.loadLibrary,
         builder: (_) => tx_history.TransactionHistoryScreen(),
       ),
     ),
@@ -455,19 +485,22 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // are dead weight for the majority of sessions that never import a sheet.
     AppRoutes.excelImport => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: excel_import.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: excel_import.loadLibrary,
         builder: (_) => excel_import.ExcelImportScreen(),
       ),
     ),
     AppRoutes.excelExport => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: excel_export.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: excel_export.loadLibrary,
         builder: (_) => excel_export.ExcelExportScreen(),
       ),
     ),
     AppRoutes.excelUpdate => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: excel_update.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: excel_update.loadLibrary,
         builder: (_) => excel_update.ExcelUpdateScreen(),
       ),
     ),
@@ -475,50 +508,66 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Users --
     AppRoutes.userManagement => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: users_mgmt.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: users_mgmt.loadLibrary,
         builder: (_) => users_mgmt.UserManagementScreen(),
       ),
     ),
     AppRoutes.staffPermissions => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: staff_perms.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: staff_perms.loadLibrary,
         builder: (_) => staff_perms.StaffPermissionsScreen(),
       ),
     ),
 
     // -- Reports (deferred) --
-    AppRoutes.reports => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: reports.loadLibrary,
+    AppRoutes.reports => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: reports.loadLibrary,
         builder: (_) => reports.ReportsScreen(isTab: false),
       ),
     ),
-    AppRoutes.dashboard => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: dashboard.loadLibrary,
+    AppRoutes.dashboard => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: dashboard.loadLibrary,
         builder: (_) => dashboard.DashboardScreen(),
       ),
     ),
-    AppRoutes.damageHistory => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: reports_damage.loadLibrary,
+    AppRoutes.damageHistory => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: reports_damage.loadLibrary,
         builder: (_) => reports_damage.DamageHistoryScreen(),
       ),
     ),
-    AppRoutes.profitLoss => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: reports_pl.loadLibrary,
+    AppRoutes.profitLoss => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: reports_pl.loadLibrary,
         builder: (_) => reports_pl.ProfitLossScreen(),
       ),
     ),
-    AppRoutes.abcAnalysis => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: reports_abc.loadLibrary,
+    AppRoutes.abcAnalysis => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: reports_abc.loadLibrary,
         builder: (_) => reports_abc.AbcAnalysisScreen(),
       ),
     ),
-    AppRoutes.valuationTrends => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: reports_val.loadLibrary,
+    AppRoutes.valuationTrends => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: reports_val.loadLibrary,
         builder: (_) => reports_val.ValuationTrendsScreen(),
       ),
     ),
-    AppRoutes.priceHistory => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: reports_price.loadLibrary,
+    AppRoutes.priceHistory => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: reports_price.loadLibrary,
         builder: (_) => reports_price.PriceHistoryScreen(),
       ),
     ),
@@ -526,13 +575,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Vendors --
     AppRoutes.vendors => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: vendor_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: vendor_list.loadLibrary,
         builder: (_) => vendor_list.VendorListScreen(),
       ),
     ),
     AppRoutes.addVendor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: vendor_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: vendor_edit.loadLibrary,
         builder: (_) => vendor_edit.AddEditVendorScreen(),
       ),
     ),
@@ -541,13 +592,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return vendor == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: vendor_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: vendor_list.loadLibrary,
                 builder: (_) => vendor_list.VendorListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: vendor_edit.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: vendor_edit.loadLibrary,
                 builder: (_) => vendor_edit.AddEditVendorScreen(vendor: vendor),
               ),
             );
@@ -557,14 +610,17 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return vendor == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: vendor_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: vendor_list.loadLibrary,
                 builder: (_) => vendor_list.VendorListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: vendor_detail.loadLibrary,
-                builder: (_) => vendor_detail.VendorDetailScreen(vendor: vendor),
+              DeferredLibraryLoader(
+                loadLibrary: vendor_detail.loadLibrary,
+                builder: (_) =>
+                    vendor_detail.VendorDetailScreen(vendor: vendor),
               ),
             );
     }(),
@@ -572,25 +628,29 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Legal (public) --
     AppRoutes.privacyPolicy => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: legal_privacy.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: legal_privacy.loadLibrary,
         builder: (_) => legal_privacy.PrivacyPolicyScreen(),
       ),
     ),
     AppRoutes.terms => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: legal_terms.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: legal_terms.loadLibrary,
         builder: (_) => legal_terms.TermsScreen(),
       ),
     ),
     AppRoutes.support => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: legal_support.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: legal_support.loadLibrary,
         builder: (_) => legal_support.SupportScreen(),
       ),
     ),
     AppRoutes.dataDeletion => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: legal_deletion.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: legal_deletion.loadLibrary,
         builder: (_) => legal_deletion.DataDeletionScreen(),
       ),
     ),
@@ -598,13 +658,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Orders --
     AppRoutes.purchaseOrders => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: po_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: po_list.loadLibrary,
         builder: (_) => po_list.PurchaseOrderListScreen(),
       ),
     ),
     AppRoutes.createPurchaseOrder => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: po_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: po_create.loadLibrary,
         builder: (_) => po_create.CreatePurchaseOrderScreen(),
       ),
     ),
@@ -613,26 +675,31 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return poId == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: po_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: po_list.loadLibrary,
                 builder: (_) => po_list.PurchaseOrderListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: po_detail.loadLibrary,
-                builder: (_) => po_detail.PurchaseOrderDetailScreen(orderId: poId),
+              DeferredLibraryLoader(
+                loadLibrary: po_detail.loadLibrary,
+                builder: (_) =>
+                    po_detail.PurchaseOrderDetailScreen(orderId: poId),
               ),
             );
     }(),
     AppRoutes.salesOrders => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: so_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: so_list.loadLibrary,
         builder: (_) => so_list.SalesOrderListScreen(),
       ),
     ),
     AppRoutes.createSalesOrder => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: so_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: so_create.loadLibrary,
         builder: (_) => so_create.CreateSalesOrderScreen(),
       ),
     ),
@@ -641,13 +708,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return soId == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: so_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: so_list.loadLibrary,
                 builder: (_) => so_list.SalesOrderListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: so_detail.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: so_detail.loadLibrary,
                 builder: (_) => so_detail.SalesOrderDetailScreen(orderId: soId),
               ),
             );
@@ -656,13 +725,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Returns --
     AppRoutes.returns => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: returns_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: returns_list.loadLibrary,
         builder: (_) => returns_list.ReturnsListScreen(),
       ),
     ),
     AppRoutes.createReturn => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: returns_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: returns_create.loadLibrary,
         builder: (_) => returns_create.CreateReturnScreen(),
       ),
     ),
@@ -671,14 +742,17 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return retId == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: returns_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: returns_list.loadLibrary,
                 builder: (_) => returns_list.ReturnsListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: returns_detail.loadLibrary,
-                builder: (_) => returns_detail.ReturnDetailScreen(returnId: retId),
+              DeferredLibraryLoader(
+                loadLibrary: returns_detail.loadLibrary,
+                builder: (_) =>
+                    returns_detail.ReturnDetailScreen(returnId: retId),
               ),
             );
     }(),
@@ -686,13 +760,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Customers --
     AppRoutes.customers => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: customer_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: customer_list.loadLibrary,
         builder: (_) => customer_list.CustomerListScreen(),
       ),
     ),
     AppRoutes.addCustomer => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: customer_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: customer_edit.loadLibrary,
         builder: (_) => customer_edit.AddEditCustomerScreen(),
       ),
     ),
@@ -701,13 +777,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return customer == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: customer_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: customer_list.loadLibrary,
                 builder: (_) => customer_list.CustomerListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: customer_edit.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: customer_edit.loadLibrary,
                 builder: (_) =>
                     customer_edit.AddEditCustomerScreen(customer: customer),
               ),
@@ -718,15 +796,18 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return customerId == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: customer_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: customer_list.loadLibrary,
                 builder: (_) => customer_list.CustomerListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: customer_detail.loadLibrary,
-                builder: (_) =>
-                    customer_detail.CustomerDetailScreen(customerId: customerId),
+              DeferredLibraryLoader(
+                loadLibrary: customer_detail.loadLibrary,
+                builder: (_) => customer_detail.CustomerDetailScreen(
+                  customerId: customerId,
+                ),
               ),
             );
     }(),
@@ -739,26 +820,31 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       // Deferred: carries the `mobile_scanner` package.
       return _slideRoute(
         settings,
-        DeferredLibraryLoader(loadLibrary: scanner.loadLibrary,
-          builder: (_) => scanner.BarcodeScannerScreen(captureOnly: captureOnly),
+        DeferredLibraryLoader(
+          loadLibrary: scanner.loadLibrary,
+          builder: (_) =>
+              scanner.BarcodeScannerScreen(captureOnly: captureOnly),
         ),
       );
     }(),
     AppRoutes.batches => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: batch_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: batch_list.loadLibrary,
         builder: (_) => batch_list.BatchListScreen(),
       ),
     ),
     AppRoutes.addBatch => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: batch_add.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: batch_add.loadLibrary,
         builder: (_) => batch_add.AddBatchScreen(),
       ),
     ),
     AppRoutes.expiryAlerts => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: expiry_alerts.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: expiry_alerts.loadLibrary,
         builder: (_) => expiry_alerts.ExpiryAlertsScreen(),
       ),
     ),
@@ -766,25 +852,29 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Inventory --
     AppRoutes.reorderSuggestions => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: reorder_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: reorder_scr.loadLibrary,
         builder: (_) => reorder_scr.ReorderSuggestionsScreen(),
       ),
     ),
     AppRoutes.stockForecast => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: forecast.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: forecast.loadLibrary,
         builder: (_) => forecast.StockForecastScreen(),
       ),
     ),
     AppRoutes.stockTakes => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: stock_take_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: stock_take_list.loadLibrary,
         builder: (_) => stock_take_list.StockTakeListScreen(),
       ),
     ),
     AppRoutes.createStockTake => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: stock_take_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: stock_take_create.loadLibrary,
         builder: (_) => stock_take_create.CreateStockTakeScreen(),
       ),
     ),
@@ -793,13 +883,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return st == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: stock_take_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: stock_take_list.loadLibrary,
                 builder: (_) => stock_take_list.StockTakeListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: stock_take_count.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: stock_take_count.loadLibrary,
                 builder: (_) =>
                     stock_take_count.StockTakeCountScreen(stockTake: st),
               ),
@@ -809,37 +901,45 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Audit & Notifications --
     AppRoutes.auditLog => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: audit_log.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: audit_log.loadLibrary,
         builder: (_) => audit_log.AuditLogScreen(),
       ),
     ),
     AppRoutes.notifications => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: notifs.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: notifs.loadLibrary,
         builder: (_) => notifs.NotificationsScreen(),
       ),
     ),
     AppRoutes.globalSearch => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: search_all.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: search_all.loadLibrary,
         builder: (_) => search_all.GlobalSearchScreen(),
       ),
     ),
     AppRoutes.activityTimeline => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: activity.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: activity.loadLibrary,
         builder: (_) => activity.ActivityTimelineScreen(),
       ),
     ),
 
     // -- Bulk (deferred) --
-    AppRoutes.bulkStockIn => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: bulk_in.loadLibrary,
+    AppRoutes.bulkStockIn => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: bulk_in.loadLibrary,
         builder: (_) => bulk_in.BulkStockInScreen(),
       ),
     ),
-    AppRoutes.bulkEdit => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: bulk_edit.loadLibrary,
+    AppRoutes.bulkEdit => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: bulk_edit.loadLibrary,
         builder: (_) => bulk_edit.BulkEditScreen(),
       ),
     ),
@@ -847,19 +947,22 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Onboarding & Company --
     AppRoutes.onboarding => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: onboarding.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: onboarding.loadLibrary,
         builder: (_) => onboarding.OnboardingScreen(),
       ),
     ),
     AppRoutes.allFeatures => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: all_features.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: all_features.loadLibrary,
         builder: (_) => all_features.AllFeaturesScreen(),
       ),
     ),
     AppRoutes.companySwitcher => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: company_switch.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: company_switch.loadLibrary,
         builder: (_) => company_switch.CompanySwitcherScreen(),
       ),
     ),
@@ -867,13 +970,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Favorites & Warehouse --
     AppRoutes.favorites => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: favorites_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: favorites_scr.loadLibrary,
         builder: (_) => favorites_scr.FavoritesScreen(),
       ),
     ),
     AppRoutes.warehouseZones => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: warehouse.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: warehouse.loadLibrary,
         builder: (_) => warehouse.WarehouseZonesScreen(),
       ),
     ),
@@ -881,27 +986,30 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Profile & Settings --
     AppRoutes.profile => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: profile.loadLibrary,
-        builder: (_) => profile.ProfileScreen(
-          focusId: settings.arguments as String?,
-        ),
+      DeferredLibraryLoader(
+        loadLibrary: profile.loadLibrary,
+        builder: (_) =>
+            profile.ProfileScreen(focusId: settings.arguments as String?),
       ),
     ),
     AppRoutes.about => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: about.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: about.loadLibrary,
         builder: (_) => about.AboutScreen(),
       ),
     ),
     AppRoutes.help => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: help_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: help_scr.loadLibrary,
         builder: (_) => help_scr.HelpScreen(),
       ),
     ),
     AppRoutes.homeCustomization => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: home_custom.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: home_custom.loadLibrary,
         builder: (_) => home_custom.HomeCustomizationScreen(
           focusId: settings.arguments as String?,
         ),
@@ -909,7 +1017,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.dataHealth => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: data_health.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: data_health.loadLibrary,
         builder: (_) => data_health.DataHealthScreen(),
       ),
     ),
@@ -920,7 +1029,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // the same reason the Settings hub is: none of them is on a hot path.
     AppRoutes.settingsAppearance => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: settings_appearance.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: settings_appearance.loadLibrary,
         builder: (_) => settings_appearance.SettingsAppearanceScreen(
           focusId: settings.arguments as String?,
         ),
@@ -928,7 +1038,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.settingsFeatures => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: settings_features.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: settings_features.loadLibrary,
         builder: (_) => settings_features.SettingsFeaturesScreen(
           focusId: settings.arguments as String?,
         ),
@@ -936,7 +1047,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.settingsCatalog => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: settings_catalog_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: settings_catalog_scr.loadLibrary,
         builder: (_) => settings_catalog_scr.SettingsCatalogScreen(
           focusId: settings.arguments as String?,
         ),
@@ -944,13 +1056,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.unitConversions => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: unit_conversions.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: unit_conversions.loadLibrary,
         builder: (_) => unit_conversions.UnitConversionsScreen(),
       ),
     ),
     AppRoutes.settingsTeam => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: settings_leaf.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: settings_leaf.loadLibrary,
         builder: (_) => settings_leaf.SettingsTeamScreen(
           focusId: settings.arguments as String?,
         ),
@@ -958,7 +1072,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.settingsData => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: settings_leaf.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: settings_leaf.loadLibrary,
         builder: (_) => settings_leaf.SettingsDataScreen(
           focusId: settings.arguments as String?,
         ),
@@ -966,7 +1081,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.settingsHelp => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: settings_leaf.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: settings_leaf.loadLibrary,
         builder: (_) => settings_leaf.SettingsHelpScreen(
           focusId: settings.arguments as String?,
         ),
@@ -974,7 +1090,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.notificationSettings => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: notification_settings.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: notification_settings.loadLibrary,
         builder: (_) => notification_settings.NotificationSettingsScreen(
           focusId: settings.arguments as String?,
         ),
@@ -982,7 +1099,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.planFeatures => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: plan_features.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: plan_features.loadLibrary,
         builder: (_) => plan_features.PlanFeaturesScreen(),
       ),
     ),
@@ -990,7 +1108,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Super admin (cross-tenant; gated by SuperAdminProvider + rules) --
     AppRoutes.superAdmin => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: super_admin_shell.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: super_admin_shell.loadLibrary,
         builder: (_) => super_admin_shell.SuperAdminShell(),
       ),
     ),
@@ -1003,21 +1122,25 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return company == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: super_admin_shell.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: super_admin_shell.loadLibrary,
                 builder: (_) => super_admin_shell.SuperAdminShell(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: super_admin_company.loadLibrary,
-                builder: (_) =>
-                    super_admin_company.SuperAdminCompanyScreen(company: company),
+              DeferredLibraryLoader(
+                loadLibrary: super_admin_company.loadLibrary,
+                builder: (_) => super_admin_company.SuperAdminCompanyScreen(
+                  company: company,
+                ),
               ),
             );
     }(),
     AppRoutes.aging => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: aging_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: aging_scr.loadLibrary,
         builder: (_) => aging_scr.AgingScreen(),
       ),
     ),
@@ -1026,26 +1149,30 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       return invoice == null
           ? _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: billing_list.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: billing_list.loadLibrary,
                 builder: (_) => billing_list.InvoiceListScreen(),
               ),
             )
           : _slideRoute(
               settings,
-              DeferredLibraryLoader(loadLibrary: credit_note.loadLibrary,
+              DeferredLibraryLoader(
+                loadLibrary: credit_note.loadLibrary,
                 builder: (_) => credit_note.CreditNoteScreen(invoice: invoice),
               ),
             );
     }(),
     AppRoutes.paymentsLedger => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: payments_ledger.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: payments_ledger.loadLibrary,
         builder: (_) => payments_ledger.PaymentsLedgerScreen(),
       ),
     ),
     AppRoutes.stockLedger => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: stock_ledger.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: stock_ledger.loadLibrary,
         builder: (_) => stock_ledger.StockLedgerScreen(
           initialProduct: settings.arguments as ProductModel?,
         ),
@@ -1053,7 +1180,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.settings => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: settings_scr.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: settings_scr.loadLibrary,
         builder: (_) => settings_scr.SettingsScreen(
           initialSection: settings.arguments as String?,
         ),
@@ -1063,13 +1191,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Roles --
     AppRoutes.roles => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: role_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: role_list.loadLibrary,
         builder: (_) => role_list.RoleListScreen(),
       ),
     ),
     AppRoutes.roleEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: role_editor.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: role_editor.loadLibrary,
         builder: (_) => role_editor.RoleEditorScreen(
           role: settings.arguments as RoleModel?,
         ),
@@ -1077,15 +1207,19 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
 
     // -- Billing (deferred) --
-    AppRoutes.invoices => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: billing_list.loadLibrary,
+    AppRoutes.invoices => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: billing_list.loadLibrary,
         builder: (_) => billing_list.InvoiceListScreen(),
       ),
     ),
     AppRoutes.createInvoice => () {
       final args = settings.arguments;
-      return _slideRoute(settings, 
-        DeferredLibraryLoader(loadLibrary: billing_create.loadLibrary,
+      return _slideRoute(
+        settings,
+        DeferredLibraryLoader(
+          loadLibrary: billing_create.loadLibrary,
           builder: (_) {
             if (args is Map<String, dynamic>) {
               return billing_create.CreateInvoiceScreen(
@@ -1108,44 +1242,57 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     AppRoutes.invoiceDetail => () {
       final invoiceId = settings.arguments as String?;
       if (invoiceId == null) {
-        return _slideRoute(settings, 
-          DeferredLibraryLoader(loadLibrary: billing_list.loadLibrary,
+        return _slideRoute(
+          settings,
+          DeferredLibraryLoader(
+            loadLibrary: billing_list.loadLibrary,
             builder: (_) => billing_list.InvoiceListScreen(),
           ),
         );
       }
-      return _slideRoute(settings, 
-        DeferredLibraryLoader(loadLibrary: billing_detail.loadLibrary,
+      return _slideRoute(
+        settings,
+        DeferredLibraryLoader(
+          loadLibrary: billing_detail.loadLibrary,
           builder: (_) =>
               billing_detail.InvoiceDetailRouteEntry(routeArgument: invoiceId),
         ),
       );
     }(),
-    AppRoutes.billingSettings => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: billing_settings.loadLibrary,
+    AppRoutes.billingSettings => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: billing_settings.loadLibrary,
         builder: (_) => billing_settings.BillingSettingsScreen(
           focusId: settings.arguments as String?,
         ),
       ),
     ),
-    AppRoutes.billingReports => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: billing_reports.loadLibrary,
+    AppRoutes.billingReports => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: billing_reports.loadLibrary,
         builder: (_) => billing_reports.BillingReportsScreen(),
       ),
     ),
-    AppRoutes.customerStatement => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: billing_cstmt.loadLibrary,
+    AppRoutes.customerStatement => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: billing_cstmt.loadLibrary,
         builder: (_) => billing_cstmt.CustomerStatementScreen(),
       ),
     ),
-    AppRoutes.vendorStatement => _slideRoute(settings, 
-      DeferredLibraryLoader(loadLibrary: billing_vstmt.loadLibrary,
+    AppRoutes.vendorStatement => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: billing_vstmt.loadLibrary,
         builder: (_) => billing_vstmt.VendorStatementScreen(),
       ),
     ),
     AppRoutes.fastPos => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: pos.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: pos.loadLibrary,
         builder: (_) => pos.FastPosScreen(),
       ),
     ),
@@ -1153,13 +1300,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Manufacturing & assembly --
     AppRoutes.boms => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: boms.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: boms.loadLibrary,
         builder: (_) => boms.BomListScreen(),
       ),
     ),
     AppRoutes.bomEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: bom_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: bom_edit.loadLibrary,
         builder: (_) =>
             bom_edit.BomEditorScreen(bom: settings.arguments as BomModel?),
       ),
@@ -1168,7 +1317,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Serial numbers --
     AppRoutes.serials => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: serials.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: serials.loadLibrary,
         builder: (_) => serials.SerialRegisterScreen(),
       ),
     ),
@@ -1176,13 +1326,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Transfer orders --
     AppRoutes.transferOrders => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: transfers.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: transfers.loadLibrary,
         builder: (_) => transfers.TransferOrderListScreen(),
       ),
     ),
     AppRoutes.createTransferOrder => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: transfer_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: transfer_create.loadLibrary,
         builder: (_) => transfer_create.CreateTransferOrderScreen(
           order: settings.arguments as TransferOrderModel?,
         ),
@@ -1198,7 +1350,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
           : (order is String ? order : '');
       return _slideRoute(
         settings,
-        DeferredLibraryLoader(loadLibrary: transfer_detail.loadLibrary,
+        DeferredLibraryLoader(
+          loadLibrary: transfer_detail.loadLibrary,
           builder: (_) =>
               transfer_detail.TransferOrderDetailScreen(orderId: id),
         ),
@@ -1208,13 +1361,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Requisitions --
     AppRoutes.requisitions => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: requisitions.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: requisitions.loadLibrary,
         builder: (_) => requisitions.RequisitionListScreen(),
       ),
     ),
     AppRoutes.createRequisition => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: requisition_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: requisition_create.loadLibrary,
         builder: (_) => requisition_create.CreateRequisitionScreen(
           requisition: settings.arguments as RequisitionModel?,
         ),
@@ -1227,7 +1382,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
           : (requisition is String ? requisition : '');
       return _slideRoute(
         settings,
-        DeferredLibraryLoader(loadLibrary: requisition_detail.loadLibrary,
+        DeferredLibraryLoader(
+          loadLibrary: requisition_detail.loadLibrary,
           builder: (_) =>
               requisition_detail.RequisitionDetailScreen(requisitionId: id),
         ),
@@ -1237,25 +1393,29 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Reports --
     AppRoutes.taxSummary => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: tax_summary.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: tax_summary.loadLibrary,
         builder: (_) => tax_summary.TaxSummaryScreen(),
       ),
     ),
     AppRoutes.deadStock => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: dead_stock.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: dead_stock.loadLibrary,
         builder: (_) => dead_stock.DeadStockScreen(),
       ),
     ),
     AppRoutes.dayBook => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: day_book.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: day_book.loadLibrary,
         builder: (_) => day_book.DayBookScreen(),
       ),
     ),
     AppRoutes.variantGenerator => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: variant_gen.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: variant_gen.loadLibrary,
         builder: (_) => variant_gen.VariantGeneratorScreen(),
       ),
     ),
@@ -1263,13 +1423,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Billing schedules --
     AppRoutes.recurringInvoices => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: recurring_list.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: recurring_list.loadLibrary,
         builder: (_) => recurring_list.RecurringInvoiceListScreen(),
       ),
     ),
     AppRoutes.recurringInvoiceEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: recurring_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: recurring_edit.loadLibrary,
         builder: (_) => recurring_edit.RecurringInvoiceEditorScreen(
           schedule: settings.arguments as RecurringInvoiceModel?,
         ),
@@ -1279,13 +1441,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Customer pricing --
     AppRoutes.priceLists => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: price_lists.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: price_lists.loadLibrary,
         builder: (_) => price_lists.PriceListScreen(),
       ),
     ),
     AppRoutes.priceListEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: price_list_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: price_list_edit.loadLibrary,
         builder: (_) => price_list_edit.PriceListEditorScreen(
           list: settings.arguments as PriceListModel?,
         ),
@@ -1295,7 +1459,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Label printing --
     AppRoutes.labelPrint => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: labels.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: labels.loadLibrary,
         builder: (_) => labels.LabelPrintScreen(
           initialProduct: settings.arguments as ProductModel?,
         ),
@@ -1305,13 +1470,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Landed costs --
     AppRoutes.landedCosts => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: landed_costs.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: landed_costs.loadLibrary,
         builder: (_) => landed_costs.LandedCostListScreen(),
       ),
     ),
     AppRoutes.landedCostEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: landed_cost_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: landed_cost_edit.loadLibrary,
         builder: (_) => landed_cost_edit.LandedCostEditorScreen(
           sheet: settings.arguments as LandedCostModel?,
         ),
@@ -1321,13 +1488,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Quotations --
     AppRoutes.quotations => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: quotations.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: quotations.loadLibrary,
         builder: (_) => quotations.QuotationListScreen(),
       ),
     ),
     AppRoutes.quotationEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: quotation_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: quotation_edit.loadLibrary,
         builder: (_) => quotation_edit.QuotationEditorScreen(
           quotation: settings.arguments as QuotationModel?,
         ),
@@ -1343,10 +1512,10 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
           : (argument is String ? argument : '');
       return _slideRoute(
         settings,
-        DeferredLibraryLoader(loadLibrary: quotation_detail.loadLibrary,
-          builder: (_) => quotation_detail.QuotationDetailScreen(
-            quotationId: id,
-          ),
+        DeferredLibraryLoader(
+          loadLibrary: quotation_detail.loadLibrary,
+          builder: (_) =>
+              quotation_detail.QuotationDetailScreen(quotationId: id),
         ),
       );
     }(),
@@ -1354,13 +1523,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Pick, pack & ship --
     AppRoutes.shipments => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: shipments.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: shipments.loadLibrary,
         builder: (_) => shipments.ShipmentListScreen(),
       ),
     ),
     AppRoutes.createShipment => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: shipment_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: shipment_create.loadLibrary,
         builder: (_) => shipment_create.CreateShipmentScreen(
           salesOrderId: settings.arguments as String?,
         ),
@@ -1368,7 +1539,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.shipmentDetail => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: shipment_detail.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: shipment_detail.loadLibrary,
         builder: (_) => shipment_detail.ShipmentDetailScreen(
           shipmentId: settings.arguments is String
               ? settings.arguments as String
@@ -1380,13 +1552,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Operating expenses --
     AppRoutes.expenses => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: expenses.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: expenses.loadLibrary,
         builder: (_) => expenses.ExpenseListScreen(),
       ),
     ),
     AppRoutes.expenseEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: expense_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: expense_edit.loadLibrary,
         builder: (_) => expense_edit.ExpenseEditorScreen(
           expense: settings.arguments as ExpenseModel?,
         ),
@@ -1396,13 +1570,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Register shifts --
     AppRoutes.registerSessions => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: registers.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: registers.loadLibrary,
         builder: (_) => registers.RegisterSessionListScreen(),
       ),
     ),
     AppRoutes.registerSessionDetail => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: register_detail.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: register_detail.loadLibrary,
         builder: (_) => register_detail.RegisterSessionDetailScreen(
           sessionId: settings.arguments is String
               ? settings.arguments as String
@@ -1414,7 +1590,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Credit control --
     AppRoutes.creditControl => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: credit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: credit.loadLibrary,
         builder: (_) => credit.CreditControlScreen(),
       ),
     ),
@@ -1422,7 +1599,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Vendor scorecard --
     AppRoutes.vendorScorecard => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: vendor_scorecard.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: vendor_scorecard.loadLibrary,
         builder: (_) => vendor_scorecard.VendorScorecardScreen(),
       ),
     ),
@@ -1430,19 +1608,22 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Commissions --
     AppRoutes.commissionStatement => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: commission_statement.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: commission_statement.loadLibrary,
         builder: (_) => commission_statement.CommissionStatementScreen(),
       ),
     ),
     AppRoutes.commissionPlans => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: commission_plans.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: commission_plans.loadLibrary,
         builder: (_) => commission_plans.CommissionPlanListScreen(),
       ),
     ),
     AppRoutes.commissionPlanEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: commission_plan_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: commission_plan_edit.loadLibrary,
         builder: (_) => commission_plan_edit.CommissionPlanEditorScreen(
           plan: settings.arguments as CommissionPlanModel?,
         ),
@@ -1452,13 +1633,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Budgets --
     AppRoutes.budgets => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: budgets.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: budgets.loadLibrary,
         builder: (_) => budgets.BudgetListScreen(),
       ),
     ),
     AppRoutes.budgetEditor => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: budget_edit.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: budget_edit.loadLibrary,
         builder: (_) => budget_edit.BudgetEditorScreen(
           budget: settings.arguments as BudgetModel?,
         ),
@@ -1471,7 +1654,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
           : (argument is String ? argument : '');
       return _slideRoute(
         settings,
-        DeferredLibraryLoader(loadLibrary: budget_detail.loadLibrary,
+        DeferredLibraryLoader(
+          loadLibrary: budget_detail.loadLibrary,
           builder: (_) => budget_detail.BudgetDetailScreen(budgetId: id),
         ),
       );
@@ -1480,13 +1664,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Service & repairs --
     AppRoutes.serviceJobs => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: service_jobs.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: service_jobs.loadLibrary,
         builder: (_) => service_jobs.ServiceJobListScreen(),
       ),
     ),
     AppRoutes.createServiceJob => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: service_job_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: service_job_create.loadLibrary,
         builder: (_) => service_job_create.CreateServiceJobScreen(
           serial: settings.arguments as SerialModel?,
         ),
@@ -1494,7 +1680,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.serviceJobDetail => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: service_job_detail.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: service_job_detail.loadLibrary,
         builder: (_) => service_job_detail.ServiceJobDetailScreen(
           jobId: settings.arguments is String
               ? settings.arguments as String
@@ -1506,13 +1693,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // -- Job work (subcontracting) --
     AppRoutes.jobWork => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: job_work.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: job_work.loadLibrary,
         builder: (_) => job_work.JobWorkListScreen(),
       ),
     ),
     AppRoutes.createJobWork => _slideRoute(
       settings,
-      DeferredLibraryLoader(loadLibrary: job_work_create.loadLibrary,
+      DeferredLibraryLoader(
+        loadLibrary: job_work_create.loadLibrary,
         builder: (_) => job_work_create.CreateJobWorkScreen(
           order: settings.arguments as JobWorkOrderModel?,
         ),
@@ -1525,7 +1714,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
           : (argument is String ? argument : '');
       return _slideRoute(
         settings,
-        DeferredLibraryLoader(loadLibrary: job_work_detail.loadLibrary,
+        DeferredLibraryLoader(
+          loadLibrary: job_work_detail.loadLibrary,
           builder: (_) => job_work_detail.JobWorkDetailScreen(orderId: id),
         ),
       );
@@ -1534,8 +1724,9 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
     // Unknown route: keep a signed-in user inside the app (Home) rather than
     // bouncing them out to the public Landing page. Only signed-out sessions
     // fall back to Landing.
-    _ => context.read<AuthProvider>().isLoggedIn
-        ? MaterialPageRoute(builder: (_) => const HomeScreen())
-        : MaterialPageRoute(builder: (_) => const LandingScreen()),
+    _ =>
+      context.read<AuthProvider>().isLoggedIn
+          ? MaterialPageRoute(builder: (_) => const HomeScreen())
+          : MaterialPageRoute(builder: (_) => const LandingScreen()),
   };
 }
