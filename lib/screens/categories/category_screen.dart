@@ -112,15 +112,11 @@ class _CategoryScreenState extends State<CategoryScreen> {
                 fillColor: AppTheme.inputFill(context),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: AppTheme.inputBorder(context),
-                  ),
+                  borderSide: BorderSide(color: AppTheme.inputBorder(context)),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: AppTheme.inputBorder(context),
-                  ),
+                  borderSide: BorderSide(color: AppTheme.inputBorder(context)),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -145,9 +141,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                       categoryProvider.initialize(
                         companyId: user?.companyId ?? '',
                       );
-                      await Future.delayed(
-                        const Duration(milliseconds: 500),
-                      );
+                      await Future.delayed(const Duration(milliseconds: 500));
                     },
                     child: ListView.builder(
                       padding: EdgeInsets.all(
@@ -293,6 +287,8 @@ class _CategoryScreenState extends State<CategoryScreen> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
           return AlertDialog(
+            scrollable: true,
+            constraints: const BoxConstraints(maxWidth: 440),
             title: Text(title),
             content: Form(
               key: formKey,
@@ -303,6 +299,8 @@ class _CategoryScreenState extends State<CategoryScreen> {
                   TextFormField(
                     controller: nameController,
                     autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    scrollPadding: const EdgeInsets.only(bottom: 100),
                     decoration: const InputDecoration(
                       labelText: 'Category Name *',
                       prefixIcon: Icon(Icons.category),
@@ -337,7 +335,9 @@ class _CategoryScreenState extends State<CategoryScreen> {
                 child: const Text('Cancel'),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(88, 44),
+                ),
                 onPressed: isSaving
                     ? null
                     : () async {

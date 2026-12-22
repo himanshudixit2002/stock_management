@@ -52,14 +52,24 @@ class AppTheme {
   // Every light/dark pair clears WCAG AA in test/config/theme_tokens_test.dart.
   // ---------------------------------------------------------------------------
 
-  static const Color primaryColor = Color(0xFF0E7490); // precision cyan 700 (5.36:1 w/ white)
-  static const Color primaryLight = Color(0xFF22D3EE); // logo electric cyan (10.63:1 w/ darkBg)
-  static const Color primaryDark = Color(0xFF0C5E75); // deep cyan ink (5.87-7.31:1 on light clay)
+  static const Color primaryColor = Color(
+    0xFF0E7490,
+  ); // precision cyan 700 (5.36:1 w/ white)
+  static const Color primaryLight = Color(
+    0xFF22D3EE,
+  ); // logo electric cyan (10.63:1 w/ darkBg)
+  static const Color primaryDark = Color(
+    0xFF0C5E75,
+  ); // deep cyan ink (5.87-7.31:1 on light clay)
   static const Color accentColor = Color(0xFF0284C7); // steel sky blue
-  static const Color _coralGlowLight = Color(0xFF0284C7); // active accent dot / theme indicator
+  static const Color _coralGlowLight = Color(
+    0xFF0284C7,
+  ); // active accent dot / theme indicator
   static const Color _coralGlowDark = Color(0xFF22D3EE);
   static const Color successColor = Color(0xFF047857);
-  static const Color warningColor = Color(0xFFA15107); // 4.87:1 on bg, 5.68:1 on card
+  static const Color warningColor = Color(
+    0xFFA15107,
+  ); // 4.87:1 on bg, 5.68:1 on card
   static const Color dangerColor = Color(0xFFB91C1C);
   static const Color infoColor = Color(0xFF1D4ED8);
 
@@ -103,15 +113,33 @@ class AppTheme {
 
   /// A categorical ramp ordered so adjacent slices alternate hue clearly.
   static const List<Color> chartRampLight = [
-    Color(0xFF0E7490), Color(0xFFA15107), Color(0xFF047857), Color(0xFFBE185D),
-    Color(0xFF4338CA), Color(0xFFB91C1C), Color(0xFF0284C7), Color(0xFF6D28D9),
-    Color(0xFF0F766E), Color(0xFF1D4ED8), Color(0xFF0891B2), Color(0xFF475569),
+    Color(0xFF0E7490),
+    Color(0xFFA15107),
+    Color(0xFF047857),
+    Color(0xFFBE185D),
+    Color(0xFF4338CA),
+    Color(0xFFB91C1C),
+    Color(0xFF0284C7),
+    Color(0xFF6D28D9),
+    Color(0xFF0F766E),
+    Color(0xFF1D4ED8),
+    Color(0xFF0891B2),
+    Color(0xFF475569),
   ];
 
   static const List<Color> chartRampDark = [
-    Color(0xFF22D3EE), Color(0xFFFBBF24), Color(0xFF34D399), Color(0xFFF472B6),
-    Color(0xFF818CF8), Color(0xFFF87171), Color(0xFF38BDF8), Color(0xFFA78BFA),
-    Color(0xFF2DD4BF), Color(0xFF60A5FA), Color(0xFF4ADE80), Color(0xFF94A3B8),
+    Color(0xFF22D3EE),
+    Color(0xFFFBBF24),
+    Color(0xFF34D399),
+    Color(0xFFF472B6),
+    Color(0xFF818CF8),
+    Color(0xFFF87171),
+    Color(0xFF38BDF8),
+    Color(0xFFA78BFA),
+    Color(0xFF2DD4BF),
+    Color(0xFF60A5FA),
+    Color(0xFF4ADE80),
+    Color(0xFF94A3B8),
   ];
 
   static List<Color> chartRamp(BuildContext context) =>
@@ -277,8 +305,9 @@ class AppTheme {
   static Color tint(BuildContext context, Color color) =>
       color.withValues(alpha: isDark(context) ? 0.16 : 0.10);
 
-  static Color primaryTint(BuildContext context) =>
-      isDark(context) ? _primaryDarkMode.withValues(alpha: 0.14) : primaryTintLight;
+  static Color primaryTint(BuildContext context) => isDark(context)
+      ? _primaryDarkMode.withValues(alpha: 0.14)
+      : primaryTintLight;
 
   /// Background for a hovered row on web.
   static Color hoverTint(BuildContext context) =>
@@ -345,21 +374,17 @@ class AppTheme {
       : scaffoldGradient;
 
   // Machined surface tokens (opaque, zero BackdropFilter)
-  static Color glassSurface(BuildContext context) => isDark(context)
-      ? _darkSurface
-      : surfaceColor;
+  static Color glassSurface(BuildContext context) =>
+      isDark(context) ? _darkSurface : surfaceColor;
 
-  static Color glassBorder(BuildContext context) => isDark(context)
-      ? const Color(0xFF233040)
-      : const Color(0xFFDCE4EE);
+  static Color glassBorder(BuildContext context) =>
+      isDark(context) ? const Color(0xFF233040) : const Color(0xFFDCE4EE);
 
-  static Color glassContent(BuildContext context) => isDark(context)
-      ? _darkCard
-      : _cardLight;
+  static Color glassContent(BuildContext context) =>
+      isDark(context) ? _darkCard : _cardLight;
 
-  static Color glassBorderCont(BuildContext context) => isDark(context)
-      ? const Color(0xFF233040)
-      : const Color(0xFFDDE5EE);
+  static Color glassBorderCont(BuildContext context) =>
+      isDark(context) ? const Color(0xFF233040) : const Color(0xFFDDE5EE);
 
   // Legacy token aliases
   static Color get glassSurfaceLight => surfaceColor.withValues(alpha: 0.90);
@@ -608,36 +633,93 @@ class AppTheme {
     required Color ter,
   }) => TextTheme(
     displayLarge: TextStyle(
-      fontSize: 44, fontWeight: FontWeight.w700, color: ink, letterSpacing: -1.2, height: 1.1),
+      fontSize: 44,
+      fontWeight: FontWeight.w700,
+      color: ink,
+      letterSpacing: -1.2,
+      height: 1.1,
+    ),
     displayMedium: TextStyle(
-      fontSize: 36, fontWeight: FontWeight.w700, color: ink, letterSpacing: -0.9, height: 1.15),
+      fontSize: 36,
+      fontWeight: FontWeight.w700,
+      color: ink,
+      letterSpacing: -0.9,
+      height: 1.15,
+    ),
     displaySmall: TextStyle(
-      fontSize: 30, fontWeight: FontWeight.w700, color: ink, letterSpacing: -0.7, height: 1.2),
+      fontSize: 30,
+      fontWeight: FontWeight.w700,
+      color: ink,
+      letterSpacing: -0.7,
+      height: 1.2,
+    ),
     headlineLarge: TextStyle(
-      fontSize: 26, fontWeight: FontWeight.w700, color: ink, letterSpacing: -0.6, height: 1.25),
+      fontSize: 26,
+      fontWeight: FontWeight.w700,
+      color: ink,
+      letterSpacing: -0.6,
+      height: 1.25,
+    ),
     headlineMedium: TextStyle(
-      fontSize: 22, fontWeight: FontWeight.w700, color: ink, letterSpacing: -0.4, height: 1.3),
+      fontSize: 22,
+      fontWeight: FontWeight.w700,
+      color: ink,
+      letterSpacing: -0.4,
+      height: 1.3,
+    ),
     headlineSmall: TextStyle(
-      fontSize: 19, fontWeight: FontWeight.w600, color: ink, letterSpacing: -0.3, height: 1.3),
+      fontSize: 19,
+      fontWeight: FontWeight.w600,
+      color: ink,
+      letterSpacing: -0.3,
+      height: 1.3,
+    ),
     titleLarge: TextStyle(
-      fontSize: 17, fontWeight: FontWeight.w600, color: ink, letterSpacing: -0.2),
+      fontSize: 17,
+      fontWeight: FontWeight.w600,
+      color: ink,
+      letterSpacing: -0.2,
+    ),
     titleMedium: TextStyle(
-      fontSize: 15, fontWeight: FontWeight.w600, color: ink, letterSpacing: -0.1),
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      color: ink,
+      letterSpacing: -0.1,
+    ),
     titleSmall: TextStyle(
-      fontSize: 13, fontWeight: FontWeight.w600, color: sec),
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: sec,
+    ),
     bodyLarge: TextStyle(fontSize: 16, color: ink, height: 1.5),
     // Secondary, not tertiary, ink: any Text that sets no colour lands here,
     // and that includes invoice totals, party names and card titles across
     // the app, which were rendering in the lightest grey.
     bodyMedium: TextStyle(
-      fontSize: 14, color: sec, height: 1.45, letterSpacing: -0.1),
+      fontSize: 14,
+      color: sec,
+      height: 1.45,
+      letterSpacing: -0.1,
+    ),
     bodySmall: TextStyle(fontSize: 12, color: ter, height: 1.4),
     labelLarge: TextStyle(
-      fontSize: 15, fontWeight: FontWeight.w600, color: ink, letterSpacing: 0.1),
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      color: ink,
+      letterSpacing: 0.1,
+    ),
     labelMedium: TextStyle(
-      fontSize: 12, fontWeight: FontWeight.w600, color: sec, letterSpacing: 0.2),
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: sec,
+      letterSpacing: 0.2,
+    ),
     labelSmall: TextStyle(
-      fontSize: 11, fontWeight: FontWeight.w600, color: ter, letterSpacing: 0.4),
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      color: ter,
+      letterSpacing: 0.4,
+    ),
   );
 
   static final ThemeData lightTheme = _buildLightTheme();
@@ -681,7 +763,6 @@ class AppTheme {
         ter: textTertiary,
       ),
 
-
       // ---- Components that previously fell back to raw Material ----
       //
       // TextButton in particular is every dialog's Cancel action, and it was
@@ -712,7 +793,11 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMD),
           ),
-          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: _fontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
 
@@ -745,6 +830,8 @@ class AppTheme {
         backgroundColor: surfaceColor,
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: surfaceColor,
+        clipBehavior: Clip.antiAlias,
+        constraints: const BoxConstraints(maxWidth: 560),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(radiusXL)),
         ),
@@ -762,7 +849,12 @@ class AppTheme {
           color: textPrimary,
           letterSpacing: -0.1,
         ),
-        subtitleTextStyle: TextStyle(fontFamily: _fontFamily, fontSize: 13, color: textTertiary, height: 1.35),
+        subtitleTextStyle: TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 13,
+          color: textTertiary,
+          height: 1.35,
+        ),
         // Deliberately no `shape` or `minVerticalPadding`: several screens set
         // `dense`/`visualDensity` on their own tiles, and a global geometry
         // override fights them and changes row heights app-wide.
@@ -807,9 +899,7 @@ class AppTheme {
             width: 1.5,
           ),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(5),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
 
       radioTheme: RadioThemeData(
@@ -856,7 +946,11 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSM),
           ),
-          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 13, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: _fontFamily,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
 
@@ -868,7 +962,11 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radiusMD),
           side: const BorderSide(color: dividerColor),
         ),
-        textStyle: TextStyle(fontFamily: _fontFamily, fontSize: 14, color: textPrimary),
+        textStyle: TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 14,
+          color: textPrimary,
+        ),
       ),
 
       expansionTileTheme: ExpansionTileThemeData(
@@ -883,7 +981,11 @@ class AppTheme {
       badgeTheme: BadgeThemeData(
         backgroundColor: dangerColor,
         textColor: Colors.white,
-        textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 11, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
       ),
 
       navigationRailTheme: NavigationRailThemeData(
@@ -897,7 +999,11 @@ class AppTheme {
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
-        unselectedLabelTextStyle: TextStyle(fontFamily: _fontFamily, color: textTertiary, fontSize: 12),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: _fontFamily,
+          color: textTertiary,
+          fontSize: 12,
+        ),
       ),
 
       sliderTheme: SliderThemeData(
@@ -938,7 +1044,11 @@ class AppTheme {
             borderRadius: BorderRadius.circular(radiusMD),
           ),
           side: const BorderSide(color: dividerStrong, width: 1.2),
-          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: _fontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
 
@@ -946,9 +1056,11 @@ class AppTheme {
         filled: true,
         fillColor: inputFillColor,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 17,
+          horizontal: 16,
+          vertical: 15,
         ),
+        errorMaxLines: 2,
+        helperMaxLines: 2,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMD),
           borderSide: BorderSide.none,
@@ -963,7 +1075,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMD),
-          borderSide: const BorderSide(color: primaryColor, width: 1.6),
+          borderSide: const BorderSide(color: primaryColor, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMD),
@@ -973,14 +1085,44 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radiusMD),
           borderSide: const BorderSide(color: dangerColor, width: 1.8),
         ),
-        labelStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14.5, color: textTertiary),
-        hintStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14, color: textTertiary),
+        labelStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 14.5,
+          color: textTertiary,
+        ),
+        floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final color = states.contains(WidgetState.error)
+              ? dangerColor
+              : states.contains(WidgetState.focused)
+              ? primaryDark
+              : textSecondary;
+          return TextStyle(
+            fontFamily: _fontFamily,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: color,
+          );
+        }),
+        hintStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 14,
+          color: textTertiary,
+        ),
+        errorStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: dangerColor,
+        ),
         prefixIconColor: textTertiary,
+        suffixIconColor: textTertiary,
       ),
 
       cardTheme: CardThemeData(
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLG)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusLG),
+        ),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         color: surfaceColor,
         surfaceTintColor: Colors.transparent,
@@ -990,7 +1132,9 @@ class AppTheme {
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLG)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusLG),
+        ),
       ),
 
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -1016,12 +1160,86 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: _cardLight,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXL)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusXL),
+          side: const BorderSide(color: dividerColor),
+        ),
         titleTextStyle: const TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 20,
+          fontSize: 19,
           fontWeight: FontWeight.w700,
           color: textPrimary,
+          letterSpacing: -0.2,
+        ),
+        contentTextStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 14,
+          color: textSecondary,
+          height: 1.45,
+        ),
+      ),
+
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: _cardLight,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: primaryColor,
+        headerForegroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusXL),
+          side: const BorderSide(color: dividerColor),
+        ),
+        todayForegroundColor: WidgetStateProperty.all(primaryColor),
+        todayBorder: const BorderSide(color: primaryColor, width: 1.2),
+        dayForegroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.white;
+          if (states.contains(WidgetState.disabled)) return textMuted;
+          return textPrimary;
+        }),
+        dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return primaryColor;
+          return Colors.transparent;
+        }),
+        cancelButtonStyle: TextButton.styleFrom(foregroundColor: textSecondary),
+        confirmButtonStyle: TextButton.styleFrom(
+          foregroundColor: primaryDark,
+          textStyle: const TextStyle(
+            fontFamily: _fontFamily,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: _cardLight,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusXL),
+          side: const BorderSide(color: dividerColor),
+        ),
+        dialHandColor: primaryColor,
+        dialBackgroundColor: surfaceColor,
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? primaryTintLight
+              : surfaceColor,
+        ),
+        hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? primaryDark : textPrimary,
+        ),
+      ),
+
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStateProperty.all(_cardLight),
+          surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
+          shape: WidgetStateProperty.all(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(radiusMD),
+              side: const BorderSide(color: dividerColor),
+            ),
+          ),
         ),
       ),
 
@@ -1034,7 +1252,9 @@ class AppTheme {
           fontSize: 14,
         ),
         actionTextColor: _primaryDarkMode,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMD)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusMD),
+        ),
       ),
 
       chipTheme: ChipThemeData(
@@ -1054,7 +1274,9 @@ class AppTheme {
           color: primaryDark,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusPill)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusPill),
+        ),
         side: const BorderSide(color: dividerColor, width: 1),
       ),
 
@@ -1145,7 +1367,6 @@ class AppTheme {
         ter: _darkTextTer,
       ),
 
-
       // ---- Components that previously fell back to raw Material ----
       //
       // TextButton in particular is every dialog's Cancel action, and it was
@@ -1176,7 +1397,11 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMD),
           ),
-          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: _fontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
 
@@ -1210,6 +1435,8 @@ class AppTheme {
         backgroundColor: darkSurface,
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: darkSurface,
+        clipBehavior: Clip.antiAlias,
+        constraints: const BoxConstraints(maxWidth: 560),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(radiusXL)),
         ),
@@ -1226,7 +1453,12 @@ class AppTheme {
           color: darkText,
           letterSpacing: -0.1,
         ),
-        subtitleTextStyle: TextStyle(fontFamily: _fontFamily, fontSize: 13, color: darkTextTer, height: 1.35),
+        subtitleTextStyle: TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 13,
+          color: darkTextTer,
+          height: 1.35,
+        ),
         // Deliberately no `shape` or `minVerticalPadding`: several screens set
         // `dense`/`visualDensity` on their own tiles, and a global geometry
         // override fights them and changes row heights app-wide.
@@ -1271,9 +1503,7 @@ class AppTheme {
             width: 1.5,
           ),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(5),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
 
       radioTheme: RadioThemeData(
@@ -1320,7 +1550,11 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSM),
           ),
-          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 13, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: _fontFamily,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
 
@@ -1332,7 +1566,11 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radiusMD),
           side: BorderSide(color: darkDividerStrong),
         ),
-        textStyle: TextStyle(fontFamily: _fontFamily, fontSize: 14, color: darkText),
+        textStyle: TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 14,
+          color: darkText,
+        ),
       ),
 
       expansionTileTheme: ExpansionTileThemeData(
@@ -1347,7 +1585,11 @@ class AppTheme {
       badgeTheme: BadgeThemeData(
         backgroundColor: _dangerDarkMode,
         textColor: darkBg,
-        textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 11, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
       ),
 
       navigationRailTheme: NavigationRailThemeData(
@@ -1361,7 +1603,11 @@ class AppTheme {
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
-        unselectedLabelTextStyle: TextStyle(fontFamily: _fontFamily, color: darkTextTer, fontSize: 12),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: _fontFamily,
+          color: darkTextTer,
+          fontSize: 12,
+        ),
       ),
 
       sliderTheme: SliderThemeData(
@@ -1402,7 +1648,11 @@ class AppTheme {
             borderRadius: BorderRadius.circular(radiusMD),
           ),
           side: const BorderSide(color: darkDividerStrong, width: 1.2),
-          textStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: _fontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
 
@@ -1410,9 +1660,11 @@ class AppTheme {
         filled: true,
         fillColor: darkInputFill,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 17,
+          horizontal: 16,
+          vertical: 15,
         ),
+        errorMaxLines: 2,
+        helperMaxLines: 2,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMD),
           borderSide: BorderSide.none,
@@ -1427,7 +1679,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMD),
-          borderSide: const BorderSide(color: primaryLight, width: 1.6),
+          borderSide: const BorderSide(color: primaryLight, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMD),
@@ -1437,14 +1689,44 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radiusMD),
           borderSide: const BorderSide(color: _dangerDarkMode, width: 1.8),
         ),
-        labelStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14.5, color: darkTextSecondary),
-        hintStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 14, color: darkHintText),
+        labelStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 14.5,
+          color: darkTextSecondary,
+        ),
+        floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final color = states.contains(WidgetState.error)
+              ? _dangerDarkMode
+              : states.contains(WidgetState.focused)
+              ? primaryLight
+              : darkTextSecondary;
+          return TextStyle(
+            fontFamily: _fontFamily,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: color,
+          );
+        }),
+        hintStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 14,
+          color: darkHintText,
+        ),
+        errorStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: _dangerDarkMode,
+        ),
         prefixIconColor: darkTextSecondary,
+        suffixIconColor: darkTextSecondary,
       ),
 
       cardTheme: CardThemeData(
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLG)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusLG),
+        ),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         color: darkCard,
         surfaceTintColor: Colors.transparent,
@@ -1454,7 +1736,9 @@ class AppTheme {
         backgroundColor: primaryLight,
         foregroundColor: darkBg,
         elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLG)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusLG),
+        ),
       ),
 
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -1478,6 +1762,8 @@ class AppTheme {
       ),
 
       dialogTheme: DialogThemeData(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusXL),
           side: const BorderSide(color: darkDividerStrong),
@@ -1486,9 +1772,80 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         titleTextStyle: const TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 20,
+          fontSize: 19,
           fontWeight: FontWeight.w700,
           color: darkText,
+          letterSpacing: -0.2,
+        ),
+        contentTextStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 14,
+          color: darkTextSecondary,
+          height: 1.45,
+        ),
+      ),
+
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: darkCard,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: darkSurface,
+        headerForegroundColor: darkText,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusXL),
+          side: const BorderSide(color: darkDividerStrong),
+        ),
+        todayForegroundColor: WidgetStateProperty.all(primaryLight),
+        todayBorder: const BorderSide(color: primaryLight, width: 1.2),
+        dayForegroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return darkBg;
+          if (states.contains(WidgetState.disabled)) return darkTextTer;
+          return darkText;
+        }),
+        dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return primaryLight;
+          return Colors.transparent;
+        }),
+        cancelButtonStyle: TextButton.styleFrom(
+          foregroundColor: darkTextSecondary,
+        ),
+        confirmButtonStyle: TextButton.styleFrom(
+          foregroundColor: primaryLight,
+          textStyle: const TextStyle(
+            fontFamily: _fontFamily,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: darkCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusXL),
+          side: const BorderSide(color: darkDividerStrong),
+        ),
+        dialHandColor: primaryLight,
+        dialBackgroundColor: darkSurface,
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? primaryLight.withValues(alpha: 0.2)
+              : darkSurface,
+        ),
+        hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? primaryLight : darkText,
+        ),
+      ),
+
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStateProperty.all(darkCard),
+          surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
+          shape: WidgetStateProperty.all(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(radiusMD),
+              side: const BorderSide(color: darkDividerStrong),
+            ),
+          ),
         ),
       ),
 
@@ -1524,7 +1881,9 @@ class AppTheme {
           color: primaryLight,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusPill)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusPill),
+        ),
         side: const BorderSide(color: darkDividerStrong, width: 1),
       ),
 

@@ -100,11 +100,17 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
   @override
   Widget build(BuildContext context) {
     final sym = Money.symbolOrFallback(widget.currencySymbol);
+    final primary = AppTheme.primary(context);
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
     return SlideUpSheet(
       title: 'Record Payment',
+      subtitle: widget.invoiceNumber?.trim().isNotEmpty == true
+          ? '${widget.invoiceNumber!} · Due $sym${Money.number(widget.amountDue)}'
+          : 'Amount due: $sym${Money.number(widget.amountDue)}',
       child: Form(
         key: _formKey,
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.fromLTRB(
             20,
             12,
@@ -115,39 +121,19 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.invoiceNumber != null &&
-                  widget.invoiceNumber!.trim().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    widget.invoiceNumber!,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPri(context),
-                    ),
-                  ),
-                ),
-              Text(
-                'Amount due: $sym${Money.number(widget.amountDue)}',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-              const SizedBox(height: 20),
               TextFormField(
                 controller: _amountCtrl,
+                textInputAction: TextInputAction.next,
+                scrollPadding: const EdgeInsets.only(bottom: 120),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPri(context),
+                  fontFeatures: AppTheme.tabular,
+                ),
                 decoration: InputDecoration(
                   labelText: 'Amount',
                   prefixText: '$sym ',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
@@ -160,6 +146,34 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
                   }
                   return null;
                 },
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ActionChip(
+                    label: Text(
+                      'Full ($sym${Money.number(widget.amountDue)})',
+                      style: const TextStyle(fontFeatures: AppTheme.tabular),
+                    ),
+                    onPressed: () => setState(
+                      () => _amountCtrl.text = widget.amountDue.toStringAsFixed(
+                        2,
+                      ),
+                    ),
+                  ),
+                  ActionChip(
+                    label: Text(
+                      '50% ($sym${Money.number(widget.amountDue / 2)})',
+                      style: const TextStyle(fontFeatures: AppTheme.tabular),
+                    ),
+                    onPressed: () => setState(
+                      () => _amountCtrl.text = (widget.amountDue / 2)
+                          .toStringAsFixed(2),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               Text(
@@ -177,6 +191,7 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
                 children: _methods.map((m) {
                   final selected = _method == m.$1;
                   return ChoiceChip(
+                    showCheckmark: false,
                     label: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -184,26 +199,31 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
                           m.$3,
                           size: 16,
                           color: selected
-                              ? Colors.white
+                              ? onPrimary
                               : AppTheme.textSec(context),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 6),
                         Text(
                           m.$2,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 12.5,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: selected
-                                ? Colors.white
+                                ? onPrimary
                                 : AppTheme.textPri(context),
                           ),
                         ),
                       ],
                     ),
                     selected: selected,
-                    selectedColor: AppTheme.primaryColor,
+                    selectedColor: primary,
                     onSelected: (_) => setState(() => _method = m.$1),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
                   );
                 }).toList(),
               ),
@@ -212,80 +232,77 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
               // than the reference field beside it.
               IntrinsicHeight(
                 child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _refCtrl,
-                      decoration: InputDecoration(
-                        labelText: 'Reference # (optional)',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _refCtrl,
+                        textInputAction: TextInputAction.next,
+                        scrollPadding: const EdgeInsets.only(bottom: 120),
+                        decoration: const InputDecoration(
+                          labelText: 'Reference # (optional)',
                         ),
-                        contentPadding: const EdgeInsets.symmetric(
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _date,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => _date = picked);
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 14,
-                          vertical: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.inputFill(context),
+                          border: Border.all(
+                            color: AppTheme.inputBorder(context),
+                          ),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusMD,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.calendar_today_rounded,
+                              size: 16,
+                              color: AppTheme.primary(context),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              DateFormat('dd MMM').format(_date),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textPri(context),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _date,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now(),
-                      );
-                      if (picked != null && mounted) {
-                        setState(() => _date = picked);
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppTheme.dividerC(context)),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today,
-                            size: 16,
-                            color: AppTheme.textTer(context),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            DateFormat('dd MMM').format(_date),
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _notesCtrl,
-                decoration: InputDecoration(
+                textInputAction: TextInputAction.done,
+                scrollPadding: const EdgeInsets.only(bottom: 120),
+                onFieldSubmitted: (_) => _isSaving ? null : _save(),
+                decoration: const InputDecoration(
                   labelText: 'Notes (optional)',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
                 ),
               ),
               const SizedBox(height: 20),

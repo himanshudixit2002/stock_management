@@ -166,10 +166,7 @@ class _Summary extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               requisition.justification,
-              style: TextStyle(
-                fontSize: 13,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
           ],
         ],
@@ -283,7 +280,9 @@ class _DecisionNote extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            rejected ? Icons.report_problem_rounded : Icons.check_circle_rounded,
+            rejected
+                ? Icons.report_problem_rounded
+                : Icons.check_circle_rounded,
             size: 18,
             color: color,
           ),
@@ -337,11 +336,14 @@ class _Actions extends StatelessWidget {
         builder: (ctx, setDialogState) {
           final text = controller.text.trim();
           return AlertDialog(
+            scrollable: true,
+            constraints: const BoxConstraints(maxWidth: 440),
             title: Text(approved ? 'Approve request' : 'Reject request'),
             content: TextField(
               controller: controller,
               autofocus: true,
               maxLines: 3,
+              scrollPadding: const EdgeInsets.only(bottom: 100),
               onChanged: (_) => setDialogState(() {}),
               decoration: InputDecoration(
                 labelText: approved ? 'Note (optional)' : 'Reason',
@@ -384,10 +386,7 @@ class _Actions extends StatelessWidget {
     );
     if (!context.mounted) return;
     if (ok) {
-      showSuccessSnackBar(
-        context,
-        approved ? 'Approved.' : 'Rejected.',
-      );
+      showSuccessSnackBar(context, approved ? 'Approved.' : 'Rejected.');
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Decision failed.');
     }

@@ -307,6 +307,8 @@ class _FastPosScreenState extends State<FastPosScreen> {
     }
     return showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: AppTheme.surface(context),
       constraints: Responsive.sheetConstraints(context),
       shape: const RoundedRectangleBorder(
@@ -314,6 +316,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
       ),
       builder: (ctx) {
         return SafeArea(
+          top: false,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -522,13 +525,27 @@ class _FastPosScreenState extends State<FastPosScreen> {
     );
     final value = await showDialog<double>(
       context: context,
-      builder: (context) {
+      builder: (dialogCtx) {
+        void apply() {
+          final parsed = double.tryParse(controller.text.trim());
+          if (parsed == null || parsed < 0) {
+            showInfoSnackBar(dialogCtx, 'Enter a valid price');
+            return;
+          }
+          Navigator.pop(dialogCtx, parsed);
+        }
+
         return AlertDialog(
+          scrollable: true,
+          constraints: const BoxConstraints(maxWidth: 440),
           title: Text('Set price • ${line.product.name}'),
           content: TextField(
             controller: controller,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.done,
+            scrollPadding: const EdgeInsets.only(bottom: 100),
             autofocus: true,
+            onSubmitted: (_) => apply(),
             decoration: const InputDecoration(
               labelText: 'Unit Price',
               hintText: 'Enter amount',
@@ -536,20 +553,10 @@ class _FastPosScreenState extends State<FastPosScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogCtx),
               child: const Text('Cancel'),
             ),
-            FilledButton(
-              onPressed: () {
-                final parsed = double.tryParse(controller.text.trim());
-                if (parsed == null || parsed < 0) {
-                  showInfoSnackBar(context, 'Enter a valid price');
-                  return;
-                }
-                Navigator.pop(context, parsed);
-              },
-              child: const Text('Apply'),
-            ),
+            FilledButton(onPressed: apply, child: const Text('Apply')),
           ],
         );
       },

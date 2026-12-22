@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../config/motion.dart';
@@ -67,55 +66,64 @@ Future<bool> showConfirmDialog(
 }) async {
   final result = await _showAppDialog<bool>(
     context,
-    builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(_kDialogRadius),
-      ),
-      title: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AnimatedIconBadge(icon: icon, color: iconColor, size: 40),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
+    builder: (ctx) {
+      final btnBg = confirmColor ?? iconColor;
+      final btnFg = btnBg.computeLuminance() > 0.45
+          ? const Color(0xFF0B0F14)
+          : Colors.white;
+      return AlertDialog(
+        scrollable: true,
+        constraints: const BoxConstraints(maxWidth: 440),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_kDialogRadius),
+          side: BorderSide(color: AppTheme.dividerC(ctx)),
+        ),
+        title: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedIconBadge(icon: icon, color: iconColor, size: 40),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  title,
+                  style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
+          ],
+        ),
+        content: Text(
+          message,
+          style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+            color: AppTheme.textSec(ctx),
+            height: 1.45,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(cancelLabel),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              HapticFeedback.heavyImpact();
+              Navigator.pop(ctx, true);
+            },
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(88, 44),
+              backgroundColor: btnBg,
+              foregroundColor: btnFg,
+            ),
+            child: Text(confirmLabel),
           ),
         ],
-      ),
-      content: Text(
-        message,
-        style: TextStyle(
-          fontSize: 14,
-          color: AppTheme.textTer(context),
-          height: 1.4,
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(cancelLabel),
-        ),
-        ElevatedButton(
-          onPressed: () {
-            HapticFeedback.heavyImpact();
-            Navigator.pop(ctx, true);
-          },
-          style: ElevatedButton.styleFrom(
-            minimumSize: const Size(88, 44),
-            backgroundColor: confirmColor ?? iconColor,
-          ),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
+      );
+    },
   );
   return result ?? false;
 }
@@ -186,11 +194,7 @@ void showSuccessSnackBar(BuildContext context, String message) {
       : AppTheme.successColor;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: _snackContent(
-        Icons.check_circle_rounded,
-        message,
-        Colors.white,
-      ),
+      content: _snackContent(Icons.check_circle_rounded, message, Colors.white),
       backgroundColor: successBg,
       behavior: SnackBarBehavior.floating,
       shape: _snackShape,
@@ -353,9 +357,7 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
             builder: (context, _) {
               // Under reduce-motion, show a static full bar (no churn); the
               // countdown still drives auto-dismiss via the status listener.
-              final t = reduceMotion(context)
-                  ? 1.0
-                  : (1.0 - _controller.value);
+              final t = reduceMotion(context) ? 1.0 : (1.0 - _controller.value);
               return ClipRRect(
                 borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(16),
@@ -387,65 +389,119 @@ Future<String?> showAddNameDialog(
   String hint = '',
   String? Function(String?)? validator,
   required Future<bool> Function(String) onAdd,
-}) async {
-  final nameController = TextEditingController();
-  String? errorText;
-
+}) {
   return _showAppDialog<String>(
     context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDialogState) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(_kDialogRadius),
-          ),
-          title: Text(title),
-          content: TextField(
-            controller: nameController,
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: labelText,
-              hintText: hint,
-              errorText: errorText,
-            ),
-            textCapitalization: TextCapitalization.words,
-            onChanged: (_) {
-              if (errorText != null) setDialogState(() => errorText = null);
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-              onPressed: () async {
-                final name = nameController.text.trim();
-                if (name.isEmpty) {
-                  setDialogState(() => errorText = 'Enter a name');
-                  return;
-                }
-                if (validator != null) {
-                  final vError = validator(name);
-                  if (vError != null) {
-                    setDialogState(() => errorText = vError);
-                    return;
-                  }
-                }
-                final ok = await onAdd(name);
-                if (!ctx.mounted) return;
-                if (ok) {
-                  Navigator.pop(ctx, name);
-                } else {
-                  setDialogState(() => errorText = 'Already exists');
-                }
-              },
-              child: const Text('Add'),
-            ),
-          ],
-        );
-      },
+    builder: (_) => _AddNameDialog(
+      title: title,
+      labelText: labelText,
+      hint: hint,
+      validator: validator,
+      onAdd: onAdd,
     ),
-  ).whenComplete(nameController.dispose);
+  );
+}
+
+class _AddNameDialog extends StatefulWidget {
+  const _AddNameDialog({
+    required this.title,
+    required this.labelText,
+    required this.hint,
+    required this.validator,
+    required this.onAdd,
+  });
+
+  final String title;
+  final String labelText;
+  final String hint;
+  final String? Function(String?)? validator;
+  final Future<bool> Function(String) onAdd;
+
+  @override
+  State<_AddNameDialog> createState() => _AddNameDialogState();
+}
+
+class _AddNameDialogState extends State<_AddNameDialog> {
+  final _nameController = TextEditingController();
+  String? _errorText;
+  bool _isSaving = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSaving) return;
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _errorText = 'Enter a name');
+      return;
+    }
+    if (widget.validator != null) {
+      final vError = widget.validator!(name);
+      if (vError != null) {
+        setState(() => _errorText = vError);
+        return;
+      }
+    }
+    setState(() => _isSaving = true);
+    final ok = await widget.onAdd(name);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, name);
+    } else {
+      setState(() {
+        _isSaving = false;
+        _errorText = 'Already exists';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      constraints: const BoxConstraints(maxWidth: 440),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_kDialogRadius),
+        side: BorderSide(color: AppTheme.dividerC(context)),
+      ),
+      title: Text(widget.title),
+      content: TextField(
+        controller: _nameController,
+        autofocus: true,
+        enabled: !_isSaving,
+        textInputAction: TextInputAction.done,
+        scrollPadding: const EdgeInsets.only(bottom: 100),
+        decoration: InputDecoration(
+          labelText: widget.labelText,
+          hintText: widget.hint,
+          errorText: _errorText,
+        ),
+        textCapitalization: TextCapitalization.words,
+        onChanged: (_) {
+          if (_errorText != null) setState(() => _errorText = null);
+        },
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+          onPressed: _isSaving ? null : _submit,
+          child: _isSaving
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Add'),
+        ),
+      ],
+    );
+  }
 }

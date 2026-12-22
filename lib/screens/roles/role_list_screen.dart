@@ -89,7 +89,10 @@ class _RoleListBody extends StatelessWidget {
       children.add(const SizedBox(height: 4));
       for (final r in systemRoles) {
         children.add(
-          AnimatedListItem(index: index++, child: _RoleCard(role: r)),
+          AnimatedListItem(
+            index: index++,
+            child: _RoleCard(role: r),
+          ),
         );
       }
       children.add(const SizedBox(height: 12));
@@ -99,7 +102,10 @@ class _RoleListBody extends StatelessWidget {
       children.add(const SizedBox(height: 4));
       for (final r in customRoles) {
         children.add(
-          AnimatedListItem(index: index++, child: _RoleCard(role: r)),
+          AnimatedListItem(
+            index: index++,
+            child: _RoleCard(role: r),
+          ),
         );
       }
     }
@@ -117,47 +123,52 @@ class _RoleListBody extends StatelessWidget {
   void _showInfoSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       constraints: Responsive.sheetConstraints(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'About Roles',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textPri(context),
+      builder: (_) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'About Roles',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textPri(context),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Roles define what users can see and do in the app. '
-              'System roles (Owner, Admin, Manager, Staff, Viewer) are built-in and '
-              'cover common use cases. You can create custom roles with specific '
-              'permission combinations for your team.',
-              style: TextStyle(
-                fontSize: 14,
-                color: AppTheme.textTer(context),
-                height: 1.5,
+              const SizedBox(height: 16),
+              Text(
+                'Roles define what users can see and do in the app. '
+                'System roles (Owner, Admin, Manager, Staff, Viewer) are built-in and '
+                'cover common use cases. You can create custom roles with specific '
+                'permission combinations for your team.',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.textTer(context),
+                  height: 1.5,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Users can also have per-user permission overrides on top of their role.',
-              style: TextStyle(
-                fontSize: 14,
-                color: AppTheme.textTer(context),
-                height: 1.5,
+              const SizedBox(height: 12),
+              Text(
+                'Users can also have per-user permission overrides on top of their role.',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.textTer(context),
+                  height: 1.5,
+                ),
               ),
-            ),
-            const SizedBox(height: 24),
-          ],
+              const SizedBox(height: 24),
+            ],
+          ),
         ),
       ),
     );
@@ -282,29 +293,10 @@ class _RoleCard extends StatelessWidget {
   }
 
   void _duplicateRole(BuildContext context) async {
-    final nameController = TextEditingController(text: '${role.name} (Copy)');
     final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Duplicate Role'),
-        content: TextField(
-          controller: nameController,
-          decoration: const InputDecoration(labelText: 'New Role Name'),
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-            onPressed: () => Navigator.pop(ctx, nameController.text.trim()),
-            child: const Text('Create'),
-          ),
-        ],
-      ),
-    ).whenComplete(nameController.dispose);
+      builder: (_) => _DuplicateRoleDialog(initialName: '${role.name} (Copy)'),
+    );
     if (result != null && result.isNotEmpty && context.mounted) {
       final roles = context.read<RoleProvider>();
       final created = await roles.duplicateRole(role, result);
@@ -395,5 +387,60 @@ class _RoleCard extends StatelessWidget {
       default:
         return Icons.badge_rounded;
     }
+  }
+}
+
+class _DuplicateRoleDialog extends StatefulWidget {
+  final String initialName;
+
+  const _DuplicateRoleDialog({required this.initialName});
+
+  @override
+  State<_DuplicateRoleDialog> createState() => _DuplicateRoleDialogState();
+}
+
+class _DuplicateRoleDialogState extends State<_DuplicateRoleDialog> {
+  late final TextEditingController _nameController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.pop(context, _nameController.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      constraints: const BoxConstraints(maxWidth: 440),
+      title: const Text('Duplicate Role'),
+      content: TextField(
+        controller: _nameController,
+        decoration: const InputDecoration(labelText: 'New Role Name'),
+        textInputAction: TextInputAction.done,
+        scrollPadding: const EdgeInsets.only(bottom: 100),
+        onSubmitted: (_) => _submit(),
+        autofocus: true,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+          onPressed: _submit,
+          child: const Text('Create'),
+        ),
+      ],
+    );
   }
 }

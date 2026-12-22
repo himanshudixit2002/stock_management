@@ -120,54 +120,23 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
   int _getQty(_ReorderItem item) =>
       _editedQty[item.product.id] ?? item.suggestedQty;
 
-  void _showEditQtyDialog(_ReorderItem item) {
-    final controller = TextEditingController(text: _getQty(item).toString());
-    showDialog(
+  Future<void> _showEditQtyDialog(_ReorderItem item) async {
+    final result = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'Reorder Qty: ${item.product.name}',
-          style: const TextStyle(fontSize: 16),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            labelText: 'Quantity',
-            hintText: 'Suggested: ${item.suggestedQty}',
-          ),
-          onSubmitted: (_) {
-            final val = int.tryParse(controller.text.trim());
-            if (val != null && val > 0) {
-              setState(() => _editedQty[item.product.id] = val);
-            }
-            Navigator.pop(ctx);
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              setState(() => _editedQty.remove(item.product.id));
-              Navigator.pop(ctx);
-            },
-            child: const Text('Reset'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-            onPressed: () {
-              final val = int.tryParse(controller.text.trim());
-              if (val != null && val > 0) {
-                setState(() => _editedQty[item.product.id] = val);
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Set'),
-          ),
-        ],
+      builder: (_) => _EditReorderQtyDialog(
+        productName: item.product.name,
+        initialQty: _getQty(item),
+        suggestedQty: item.suggestedQty,
       ),
-    ).whenComplete(controller.dispose);
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      if (result <= 0) {
+        _editedQty.remove(item.product.id);
+      } else {
+        _editedQty[item.product.id] = result;
+      }
+    });
   }
 
   Future<void> _createPO(List<_ReorderItem> selected) async {
@@ -491,157 +460,56 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
                       child: AnimatedListItem(
                         index: index,
                         child: GlassCard(
-                        onTap: () => setState(() {
-                          if (_selectedIds.contains(item.product.id)) {
-                            _selectedIds.remove(item.product.id);
-                          } else {
-                            _selectedIds.add(item.product.id);
-                          }
-                        }),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            border: Border(
-                              left: BorderSide(color: color, width: 4),
-                            ),
-                          ),
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Checkbox(
-                                    value: item.selected,
-                                    onChanged: (v) => setState(() {
-                                      if (v == true) {
-                                        _selectedIds.add(item.product.id);
-                                      } else {
-                                        _selectedIds.remove(item.product.id);
-                                      }
-                                    }),
-                                    activeColor: AppTheme.primaryColor,
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          item.product.name,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14,
-                                            color: AppTheme.textPri(context),
-                                          ),
-                                        ),
-                                        if (item
-                                            .product
-                                            .categoryName
-                                            .isNotEmpty)
-                                          Text(
-                                            item.product.categoryName,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: AppTheme.textSec(context),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: color.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      item.daysUntilStockout >= 999
-                                          ? 'No usage'
-                                          : '${item.daysUntilStockout}d left',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: color,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                          onTap: () => setState(() {
+                            if (_selectedIds.contains(item.product.id)) {
+                              _selectedIds.remove(item.product.id);
+                            } else {
+                              _selectedIds.add(item.product.id);
+                            }
+                          }),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border(
+                                left: BorderSide(color: color, width: 4),
                               ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  _StatChip(
-                                    label: 'Stock',
-                                    value: '${item.product.quantity}',
-                                    color: AppTheme.textPri(context),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _StatChip(
-                                    label: 'Threshold',
-                                    value: '${item.product.lowStockThreshold}',
-                                    color: AppTheme.warningColor,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _StatChip(
-                                    label: 'Avg/Day',
-                                    value: item.avgDailyUsage.toStringAsFixed(
-                                      1,
+                            ),
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Checkbox(
+                                      value: item.selected,
+                                      onChanged: (v) => setState(() {
+                                        if (v == true) {
+                                          _selectedIds.add(item.product.id);
+                                        } else {
+                                          _selectedIds.remove(item.product.id);
+                                        }
+                                      }),
+                                      activeColor: AppTheme.primaryColor,
+                                      visualDensity: VisualDensity.compact,
                                     ),
-                                    color: AppTheme.infoColor,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => _showEditQtyDialog(item),
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isEdited
-                                              ? AppTheme.primaryColor
-                                                    .withValues(alpha: 0.1)
-                                              : null,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                          border: Border.all(
-                                            color: AppTheme.primaryColor
-                                                .withValues(alpha: 0.3),
-                                          ),
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  '$qty',
-                                                  style: TextStyle(
-                                                    fontSize: 15,
-                                                    fontWeight: FontWeight.w700,
-                                                    color:
-                                                        AppTheme.primaryColor,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 2),
-                                                Icon(
-                                                  Icons.edit_rounded,
-                                                  size: 12,
-                                                  color: AppTheme.primaryColor,
-                                                ),
-                                              ],
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            item.product.name,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 14,
+                                              color: AppTheme.textPri(context),
                                             ),
+                                          ),
+                                          if (item
+                                              .product
+                                              .categoryName
+                                              .isNotEmpty)
                                             Text(
-                                              'Reorder',
+                                              item.product.categoryName,
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color: AppTheme.textSec(
@@ -649,18 +517,124 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
                                                 ),
                                               ),
                                             ),
-                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: color.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        item.daysUntilStockout >= 999
+                                            ? 'No usage'
+                                            : '${item.daysUntilStockout}d left',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: color,
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    _StatChip(
+                                      label: 'Stock',
+                                      value: '${item.product.quantity}',
+                                      color: AppTheme.textPri(context),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _StatChip(
+                                      label: 'Threshold',
+                                      value:
+                                          '${item.product.lowStockThreshold}',
+                                      color: AppTheme.warningColor,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _StatChip(
+                                      label: 'Avg/Day',
+                                      value: item.avgDailyUsage.toStringAsFixed(
+                                        1,
+                                      ),
+                                      color: AppTheme.infoColor,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap: () => _showEditQtyDialog(item),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isEdited
+                                                ? AppTheme.primaryColor
+                                                      .withValues(alpha: 0.1)
+                                                : null,
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                            border: Border.all(
+                                              color: AppTheme.primaryColor
+                                                  .withValues(alpha: 0.3),
+                                            ),
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    '$qty',
+                                                    style: TextStyle(
+                                                      fontSize: 15,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color:
+                                                          AppTheme.primaryColor,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 2),
+                                                  Icon(
+                                                    Icons.edit_rounded,
+                                                    size: 12,
+                                                    color:
+                                                        AppTheme.primaryColor,
+                                                  ),
+                                                ],
+                                              ),
+                                              Text(
+                                                'Reorder',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: AppTheme.textSec(
+                                                    context,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
                     );
                   },
                 ),
@@ -939,6 +913,78 @@ class _StatChip extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _EditReorderQtyDialog extends StatefulWidget {
+  final String productName;
+  final int initialQty;
+  final int suggestedQty;
+
+  const _EditReorderQtyDialog({
+    required this.productName,
+    required this.initialQty,
+    required this.suggestedQty,
+  });
+
+  @override
+  State<_EditReorderQtyDialog> createState() => _EditReorderQtyDialogState();
+}
+
+class _EditReorderQtyDialogState extends State<_EditReorderQtyDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialQty.toString());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final val = int.tryParse(_controller.text.trim());
+    Navigator.pop(context, (val != null && val > 0) ? val : null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      constraints: const BoxConstraints(maxWidth: 440),
+      title: Text(
+        'Reorder Qty: ${widget.productName}',
+        style: const TextStyle(fontSize: 16),
+      ),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        scrollPadding: const EdgeInsets.only(bottom: 100),
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          labelText: 'Quantity',
+          hintText: 'Suggested: ${widget.suggestedQty}',
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, 0),
+          child: const Text('Reset'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+          onPressed: _submit,
+          child: const Text('Set'),
+        ),
+      ],
     );
   }
 }

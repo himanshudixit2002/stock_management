@@ -159,6 +159,7 @@ class _PriceHistoryScreenState extends State<PriceHistoryScreen> {
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         return StatefulBuilder(
@@ -172,58 +173,71 @@ class _PriceHistoryScreenState extends State<PriceHistoryScreen> {
                         ),
                       )
                       .toList();
+            final kb = MediaQuery.viewInsetsOf(ctx).bottom;
 
-            return Container(
-              height: MediaQuery.sizeOf(context).height * 0.7,
-              decoration: BoxDecoration(
-                color: AppTheme.surface(context),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
+            return Padding(
+              padding: EdgeInsets.only(bottom: kb),
+              child: Container(
+                height: MediaQuery.sizeOf(ctx).height * 0.72,
+                decoration: BoxDecoration(
+                  color: AppTheme.surface(ctx),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(AppTheme.radiusXL),
+                  ),
                 ),
-              ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 8),
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.emptyIcon(context),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: TextField(
-                      autofocus: true,
-                      decoration: const InputDecoration(
-                        hintText: 'Search products...',
-                        prefixIcon: Icon(Icons.search_rounded),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppTheme.dividerStrongC(ctx),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
-                      onChanged: (v) => setModalState(() => _productSearch = v),
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: filtered.length,
-                      itemBuilder: (ctx, i) {
-                        final p = filtered[i];
-                        return ListTile(
-                          onTap: () {
-                            setState(() => _selectedProduct = p);
-                            Navigator.pop(ctx);
-                          },
-                          leading: const Icon(Icons.inventory_2_rounded),
-                          title: Text(
-                            p.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: TextField(
+                          autofocus: true,
+                          textInputAction: TextInputAction.search,
+                          decoration: const InputDecoration(
+                            hintText: 'Search products...',
+                            prefixIcon: Icon(Icons.search_rounded),
                           ),
-                          subtitle: Text(p.categoryName),
-                        );
-                      },
-                    ),
+                          onChanged: (v) =>
+                              setModalState(() => _productSearch = v),
+                        ),
+                      ),
+                      Expanded(
+                        child: ListView.builder(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          itemCount: filtered.length,
+                          itemBuilder: (ctx, i) {
+                            final p = filtered[i];
+                            return ListTile(
+                              onTap: () {
+                                setState(() => _selectedProduct = p);
+                                Navigator.pop(ctx);
+                              },
+                              leading: const Icon(Icons.inventory_2_rounded),
+                              title: Text(
+                                p.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(p.categoryName),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             );
           },
@@ -326,7 +340,11 @@ class _PriceHistoryScreenState extends State<PriceHistoryScreen> {
                       showTitles: true,
                       reservedSize: 48,
                       getTitlesWidget: (value, meta) => Text(
-                        Money.withSymbol(currencySymbol, value.toInt(), decimals: 0),
+                        Money.withSymbol(
+                          currencySymbol,
+                          value.toInt(),
+                          decimals: 0,
+                        ),
                         style: TextStyle(
                           fontSize: 12,
                           color: AppTheme.textSec(context),
@@ -374,7 +392,9 @@ class _PriceHistoryScreenState extends State<PriceHistoryScreen> {
                       ),
                       belowBarData: BarAreaData(
                         show: true,
-                        color: AppTheme.success(context).withValues(alpha: 0.08),
+                        color: AppTheme.success(
+                          context,
+                        ).withValues(alpha: 0.08),
                       ),
                     ),
                 ],

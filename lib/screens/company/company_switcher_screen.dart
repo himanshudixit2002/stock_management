@@ -82,121 +82,41 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     }
   }
 
-  void _showCreateCompanyDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    showDialog(
+  void _showCreateCompanyDialog(BuildContext context) async {
+    final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Create New Company'),
-        content: TextField(
-          controller: nameCtrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'Company Name',
-            hintText: 'e.g. My Warehouse',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-            onPressed: () async {
-              final name = nameCtrl.text.trim();
-              if (name.isEmpty) return;
-              Navigator.pop(ctx);
-              final auth = context.read<AuthProvider>();
-              final m = await auth.createNewCompany(name);
-              if (!mounted) return;
-              if (m != null) {
-                showSuccessSnackBar(context, 'Created "$name"');
-                await _loadSwitcherMeta();
-              } else {
-                showErrorSnackBar(
-                  context,
-                  auth.errorMessage ?? 'Failed to create company',
-                );
-              }
-            },
-            child: const Text('Create'),
-          ),
-        ],
-      ),
-    ).whenComplete(nameCtrl.dispose);
+      builder: (_) => const _CreateCompanyDialog(),
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    final m = await auth.createNewCompany(name);
+    if (!mounted) return;
+    if (m != null) {
+      showSuccessSnackBar(context, 'Created "$name"');
+      await _loadSwitcherMeta();
+    } else {
+      showErrorSnackBar(
+        context,
+        auth.errorMessage ?? 'Failed to create company',
+      );
+    }
   }
 
-  void _showJoinCompanyDialog(BuildContext context) {
-    final codeCtrl = TextEditingController();
-    showDialog(
+  void _showJoinCompanyDialog(BuildContext context) async {
+    final code = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Join Company'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Enter a 6-character code. You can use either:',
-                style: TextStyle(fontSize: 13, color: AppTheme.textSec(ctx)),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '• Company code — permanent; share with your team.\n'
-                '• Invite code — expires in 7 days (from an admin).',
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.45,
-                  color: AppTheme.textPri(ctx),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: codeCtrl,
-                autofocus: true,
-                textCapitalization: TextCapitalization.characters,
-                maxLength: 6,
-                decoration: const InputDecoration(
-                  labelText: 'Code',
-                  hintText: 'e.g. ABC123',
-                  counterText: '',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-            onPressed: () async {
-              final code = codeCtrl.text.trim().toUpperCase();
-              if (code.length < 6) return;
-              Navigator.pop(ctx);
-              final auth = context.read<AuthProvider>();
-              final ok = await auth.joinCompany(code);
-              if (!mounted) return;
-              if (ok) {
-                showSuccessSnackBar(context, 'Joined company successfully');
-                await _loadSwitcherMeta();
-              } else {
-                showErrorSnackBar(
-                  context,
-                  auth.errorMessage ?? 'Failed to join',
-                );
-              }
-            },
-            child: const Text('Join'),
-          ),
-        ],
-      ),
-    ).whenComplete(codeCtrl.dispose);
+      builder: (_) => const _JoinCompanyDialog(),
+    );
+    if (code == null || code.length < 6 || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.joinCompany(code);
+    if (!mounted) return;
+    if (ok) {
+      showSuccessSnackBar(context, 'Joined company successfully');
+      await _loadSwitcherMeta();
+    } else {
+      showErrorSnackBar(context, auth.errorMessage ?? 'Failed to join');
+    }
   }
 
   void _showInviteCodeDialog(BuildContext context) async {
@@ -892,6 +812,139 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CreateCompanyDialog extends StatefulWidget {
+  const _CreateCompanyDialog();
+
+  @override
+  State<_CreateCompanyDialog> createState() => _CreateCompanyDialogState();
+}
+
+class _CreateCompanyDialogState extends State<_CreateCompanyDialog> {
+  final _nameCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) return;
+    Navigator.pop(context, name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      constraints: const BoxConstraints(maxWidth: 440),
+      title: const Text('Create New Company'),
+      content: TextField(
+        controller: _nameCtrl,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.done,
+        scrollPadding: const EdgeInsets.only(bottom: 100),
+        onSubmitted: (_) => _submit(),
+        decoration: const InputDecoration(
+          labelText: 'Company Name',
+          hintText: 'e.g. My Warehouse',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+          onPressed: _submit,
+          child: const Text('Create'),
+        ),
+      ],
+    );
+  }
+}
+
+class _JoinCompanyDialog extends StatefulWidget {
+  const _JoinCompanyDialog();
+
+  @override
+  State<_JoinCompanyDialog> createState() => _JoinCompanyDialogState();
+}
+
+class _JoinCompanyDialogState extends State<_JoinCompanyDialog> {
+  final _codeCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final code = _codeCtrl.text.trim().toUpperCase();
+    if (code.length < 6) return;
+    Navigator.pop(context, code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      constraints: const BoxConstraints(maxWidth: 440),
+      title: const Text('Join Company'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Enter a 6-character code. You can use either:',
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '• Company code — permanent; share with your team.\n'
+            '• Invite code — expires in 7 days (from an admin).',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _codeCtrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.characters,
+            textInputAction: TextInputAction.done,
+            scrollPadding: const EdgeInsets.only(bottom: 100),
+            maxLength: 6,
+            onSubmitted: (_) => _submit(),
+            decoration: const InputDecoration(
+              labelText: 'Code',
+              hintText: 'e.g. ABC123',
+              counterText: '',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+          onPressed: _submit,
+          child: const Text('Join'),
+        ),
+      ],
     );
   }
 }

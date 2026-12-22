@@ -31,13 +31,22 @@ class FadeSlideIn extends StatelessWidget {
     if (reduceMotion(context)) return child;
     final dur = duration ?? kEntranceDuration;
     final effectiveDelay = delay ?? staggerDelay(index);
-    final animated = child.animate(delay: effectiveDelay).fadeIn(
-          duration: dur,
-          curve: kEntranceCurve,
-        );
+    final animated = child
+        .animate(delay: effectiveDelay)
+        .fadeIn(duration: dur, curve: kEntranceCurve);
     return direction == Axis.vertical
-        ? animated.moveY(begin: slideOffset, end: 0, duration: dur, curve: kEntranceCurve)
-        : animated.moveX(begin: slideOffset, end: 0, duration: dur, curve: kEntranceCurve);
+        ? animated.moveY(
+            begin: slideOffset,
+            end: 0,
+            duration: dur,
+            curve: kEntranceCurve,
+          )
+        : animated.moveX(
+            begin: slideOffset,
+            end: 0,
+            duration: dur,
+            curve: kEntranceCurve,
+          );
   }
 }
 
@@ -60,7 +69,10 @@ class ScaleFadeIn extends StatelessWidget {
   Widget build(BuildContext context) {
     if (reduceMotion(context)) return child;
     final dur = duration ?? kEntranceDuration;
-    return child.animate(delay: delay ?? Duration.zero).fadeIn(duration: dur, curve: kEntranceCurve).scale(
+    return child
+        .animate(delay: delay ?? Duration.zero)
+        .fadeIn(duration: dur, curve: kEntranceCurve)
+        .scale(
           begin: Offset(beginScale, beginScale),
           end: const Offset(1, 1),
           duration: dur,
@@ -95,12 +107,12 @@ class CountUpText extends StatelessWidget {
   Widget build(BuildContext context) {
     final fmt = formatter ?? (v) => v.round().toString();
     Widget textOf(num v) => Text(
-          fmt(v),
-          style: style,
-          textAlign: textAlign,
-          maxLines: maxLines,
-          overflow: overflow,
-        );
+      fmt(v),
+      style: style,
+      textAlign: textAlign,
+      maxLines: maxLines,
+      overflow: overflow,
+    );
     if (reduceMotion(context) || value == 0) return textOf(value);
     return RepaintBoundary(
       child: TweenAnimationBuilder<double>(
@@ -295,7 +307,10 @@ class _ShimmerButtonState extends State<ShimmerButton> {
     final child = ElevatedButton(
       onPressed: widget.onPressed,
       style: ElevatedButton.styleFrom(
-        minimumSize: Size(widget.fullWidth ? double.infinity : 0, widget.height),
+        minimumSize: Size(
+          widget.fullWidth ? double.infinity : 0,
+          widget.height,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
         disabledBackgroundColor: isDark
             ? const Color(0xFF1F2B38)
@@ -339,12 +354,10 @@ class _ShimmerButtonState extends State<ShimmerButton> {
     }
 
     final sweep = _hovered
-        ? button
-              .animate()
-              .shimmer(
-                duration: const Duration(milliseconds: 520),
-                color: Colors.white.withValues(alpha: 0.22),
-              )
+        ? button.animate().shimmer(
+            duration: const Duration(milliseconds: 520),
+            color: Colors.white.withValues(alpha: 0.22),
+          )
         : button;
 
     return MouseRegion(
@@ -460,7 +473,11 @@ class PulsingDot extends StatefulWidget {
   final Color color;
   final double size;
 
-  const PulsingDot({super.key, this.color = AppTheme.dangerColor, this.size = 10});
+  const PulsingDot({
+    super.key,
+    this.color = AppTheme.dangerColor,
+    this.size = 10,
+  });
 
   @override
   State<PulsingDot> createState() => _PulsingDotState();
@@ -546,6 +563,8 @@ class _PulsingDotState extends State<PulsingDot>
 class SlideUpSheet extends StatelessWidget {
   final Widget child;
   final String? title;
+  final String? subtitle;
+  final bool showCloseButton;
 
   /// When false, only the surface + handle styling is applied (no entrance).
   final bool animate;
@@ -554,56 +573,112 @@ class SlideUpSheet extends StatelessWidget {
     super.key,
     required this.child,
     this.title,
+    this.subtitle,
+    this.showCloseButton = true,
     this.animate = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
+    final borderColor = AppTheme.dividerC(context);
     final surface = Container(
       decoration: BoxDecoration(
         color: AppTheme.surface(context),
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppTheme.radiusXL),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.16),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
-          ),
-        ],
+        border: Border.all(
+          color: borderColor.withValues(alpha: isDark ? 0.95 : 0.65),
+          width: isDark ? 1 : 0.8,
+        ),
+        boxShadow: isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.14),
+                  blurRadius: 24,
+                  offset: const Offset(0, -6),
+                ),
+              ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 10),
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppTheme.dividerStrongC(context),
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-          ),
-          if (title != null) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: Text(
-                title!,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.dividerStrongC(context),
+                  borderRadius: BorderRadius.circular(4),
                 ),
               ),
             ),
+            if (title != null) ...[
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  10,
+                  showCloseButton ? 10 : 20,
+                  subtitle != null ? 4 : 0,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title!,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPri(context),
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          if (subtitle != null && subtitle!.trim().isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                subtitle!,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textSec(context),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (showCloseButton)
+                      IconButton(
+                        tooltip: 'Close',
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 20,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            Flexible(child: child),
           ],
-          Flexible(child: child),
-        ],
+        ),
       ),
     );
 
@@ -611,6 +686,11 @@ class SlideUpSheet extends StatelessWidget {
     return surface
         .animate()
         .fadeIn(duration: kSheetDuration)
-        .moveY(begin: 24, end: 0, duration: kSheetDuration, curve: kSpringCurve);
+        .moveY(
+          begin: 24,
+          end: 0,
+          duration: kSheetDuration,
+          curve: kSpringCurve,
+        );
   }
 }

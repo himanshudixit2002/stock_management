@@ -238,12 +238,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           return AlertDialog(
+            scrollable: true,
+            constraints: const BoxConstraints(maxWidth: 440),
             title: const Text('Add new sub-category'),
             content: Form(
               key: formKey,
               child: TextFormField(
                 controller: nameController,
                 autofocus: true,
+                textInputAction: TextInputAction.done,
+                scrollPadding: const EdgeInsets.only(bottom: 100),
                 decoration: InputDecoration(
                   labelText: 'Sub-category name',
                   hintText: 'e.g. Small, Medium, Type A',
@@ -261,7 +265,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 child: const Text('Cancel'),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(88, 44),
+                ),
                 onPressed: () async {
                   final name = nameController.text.trim();
                   if (name.isEmpty) {
@@ -296,6 +302,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     return showDialog<CategoryModel>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        constraints: const BoxConstraints(maxWidth: 440),
         title: const Text('Create New Category'),
         content: Form(
           key: formKey,
@@ -304,6 +312,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             children: [
               TextFormField(
                 controller: nameController,
+                textInputAction: TextInputAction.next,
+                scrollPadding: const EdgeInsets.only(bottom: 100),
                 decoration: const InputDecoration(
                   labelText: 'Category Name *',
                   prefixIcon: Icon(Icons.category),
@@ -372,10 +382,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
+        constraints: const BoxConstraints(maxWidth: 440),
         title: const Text('New Company / Brand'),
         content: TextField(
           controller: controller,
           autofocus: true,
+          textInputAction: TextInputAction.done,
+          scrollPadding: const EdgeInsets.only(bottom: 100),
           decoration: const InputDecoration(hintText: 'Enter company name'),
           textCapitalization: TextCapitalization.words,
           onSubmitted: (_) async {
@@ -597,10 +611,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         onPopInvokedWithResult: (didPop, _) async {
           if (didPop) return;
           final canLeave = await confirmDiscardChanges(
-          context,
-          hasChanges: _hasUnsavedChanges,
-        );
-        if (canLeave && context.mounted) {
+            context,
+            hasChanges: _hasUnsavedChanges,
+          );
+          if (canLeave && context.mounted) {
             Navigator.of(context).pop();
           }
         },
@@ -623,881 +637,906 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 gradient: AppTheme.scaffoldGrad(context),
               ),
               child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.formMaxWidth(context),
-                ),
-                child: SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.all(
-                    Responsive.horizontalPadding(context),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
                   ),
-                  child: Form(
-                    key: _formKey,
-                    autovalidateMode: _submitted
-                        ? AutovalidateMode.onUserInteraction
-                        : AutovalidateMode.disabled,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        GlassSectionCard(
-                          title: 'Basic Info',
-                          icon: Icons.inventory_2_rounded,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              CustomTextField(
-                                controller: _nameController,
-                                formFieldKey: _nameFormKey,
-                                label: 'Product Name *',
-                                hint: 'e.g., Product Name',
-                                prefixIcon: Icons.inventory_2_rounded,
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return 'Please enter product name';
-                                  }
-                                  if (value.trim().length < 2) {
-                                    return 'Name must be at least 2 characters';
-                                  }
-                                  if (value.trim().length > 100) {
-                                    return 'Name must be under 100 characters';
-                                  }
-                                  return null;
-                                },
-                              ),
-
-                              if (settingsProvider.barcodeEnabled)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: AppTheme.spacingLG,
-                                  ),
-                                  child: TextFormField(
-                                    controller: _barcodeController,
-                                    decoration: InputDecoration(
-                                      labelText: 'Barcode',
-                                      hintText:
-                                          'Auto-generated or enter manually',
-                                      prefixIcon: const Icon(
-                                        Icons.qr_code_rounded,
-                                      ),
-                                      suffixIcon: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            icon: Icon(
-                                              kIsWeb
-                                                  ? Icons.keyboard_rounded
-                                                  : Icons
-                                                        .qr_code_scanner_rounded,
-                                              size: 20,
-                                            ),
-                                            tooltip: kIsWeb
-                                                ? 'Enter barcode'
-                                                : 'Scan barcode',
-                                            onPressed: _openBarcodeCapture,
-                                          ),
-                                          if (_barcodeController
-                                              .text
-                                              .isNotEmpty)
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.copy_rounded,
-                                                size: 18,
-                                              ),
-                                              tooltip: 'Copy barcode',
-                                              onPressed: () {
-                                                Clipboard.setData(
-                                                  ClipboardData(
-                                                    text:
-                                                        _barcodeController.text,
-                                                  ),
-                                                );
-                                                HapticFeedback.selectionClick();
-                                                showInfoSnackBar(
-                                                  context,
-                                                  'Barcode copied',
-                                                );
-                                              },
-                                            ),
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.refresh_rounded,
-                                              size: 20,
-                                            ),
-                                            tooltip: 'Generate new barcode',
-                                            onPressed: () {
-                                              setState(() {
-                                                _barcodeController.text =
-                                                    _generateBarcode();
-                                              });
-                                              HapticFeedback.lightImpact();
-                                            },
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    keyboardType: TextInputType.text,
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.allow(
-                                        RegExp(r'[a-zA-Z0-9\-\._ ]'),
-                                      ),
-                                      LengthLimitingTextInputFormatter(64),
-                                    ],
-                                    onChanged: (_) => setState(() {}),
-                                  ),
-                                ),
-
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                child: FormField<String>(
-                                  key: _categoryFormKey,
-                                  initialValue: _selectedCategoryId ?? '',
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.all(
+                      Responsive.horizontalPadding(context),
+                    ),
+                    child: Form(
+                      key: _formKey,
+                      autovalidateMode: _submitted
+                          ? AutovalidateMode.onUserInteraction
+                          : AutovalidateMode.disabled,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          GlassSectionCard(
+                            title: 'Basic Info',
+                            icon: Icons.inventory_2_rounded,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                CustomTextField(
+                                  controller: _nameController,
+                                  formFieldKey: _nameFormKey,
+                                  label: 'Product Name *',
+                                  hint: 'e.g., Product Name',
+                                  prefixIcon: Icons.inventory_2_rounded,
                                   validator: (value) {
-                                    if (value == null ||
-                                        value.isEmpty ||
-                                        value == '__create_new__') {
-                                      return 'Please select a category';
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Please enter product name';
+                                    }
+                                    if (value.trim().length < 2) {
+                                      return 'Name must be at least 2 characters';
+                                    }
+                                    if (value.trim().length > 100) {
+                                      return 'Name must be under 100 characters';
                                     }
                                     return null;
                                   },
-                                  builder: (formState) {
-                                    final categoryName =
-                                        _selectedCategoryId != null
-                                        ? (categoryProvider
-                                                  .getCategoryById(
-                                                    _selectedCategoryId!,
-                                                  )
-                                                  ?.name ??
-                                              ((_pendingNewCategory?.id ==
-                                                      _selectedCategoryId)
-                                                  ? _pendingNewCategory!.name
-                                                  : null))
-                                        : null;
-                                    return GestureDetector(
-                                      onTap: () async {
-                                        final result = await showSearchablePicker(
-                                          context: context,
-                                          title: 'Category',
-                                          selectedValue: _selectedCategoryId,
-                                          addNewLabel: 'Add new category',
-                                          addNewValue: '__create_new__',
-                                          items: [
-                                            ...categoryProvider.categories.map(
-                                              (c) => PickerItem(
-                                                value: c.id,
-                                                label: c.name,
-                                                icon: Icons.category_rounded,
+                                ),
+
+                                if (settingsProvider.barcodeEnabled)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: AppTheme.spacingLG,
+                                    ),
+                                    child: TextFormField(
+                                      controller: _barcodeController,
+                                      decoration: InputDecoration(
+                                        labelText: 'Barcode',
+                                        hintText:
+                                            'Auto-generated or enter manually',
+                                        prefixIcon: const Icon(
+                                          Icons.qr_code_rounded,
+                                        ),
+                                        suffixIcon: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              icon: Icon(
+                                                kIsWeb
+                                                    ? Icons.keyboard_rounded
+                                                    : Icons
+                                                          .qr_code_scanner_rounded,
+                                                size: 20,
                                               ),
+                                              tooltip: kIsWeb
+                                                  ? 'Enter barcode'
+                                                  : 'Scan barcode',
+                                              onPressed: _openBarcodeCapture,
                                             ),
-                                            if (_pendingNewCategory != null &&
-                                                !categoryProvider.categories
-                                                    .any(
-                                                      (c) =>
-                                                          c.id ==
-                                                          _pendingNewCategory!
-                                                              .id,
-                                                    ))
-                                              PickerItem(
-                                                value: _pendingNewCategory!.id,
-                                                label:
-                                                    _pendingNewCategory!.name,
-                                                icon: Icons.category_rounded,
+                                            if (_barcodeController
+                                                .text
+                                                .isNotEmpty)
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.copy_rounded,
+                                                  size: 18,
+                                                ),
+                                                tooltip: 'Copy barcode',
+                                                onPressed: () {
+                                                  Clipboard.setData(
+                                                    ClipboardData(
+                                                      text: _barcodeController
+                                                          .text,
+                                                    ),
+                                                  );
+                                                  HapticFeedback.selectionClick();
+                                                  showInfoSnackBar(
+                                                    context,
+                                                    'Barcode copied',
+                                                  );
+                                                },
                                               ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.refresh_rounded,
+                                                size: 20,
+                                              ),
+                                              tooltip: 'Generate new barcode',
+                                              onPressed: () {
+                                                setState(() {
+                                                  _barcodeController.text =
+                                                      _generateBarcode();
+                                                });
+                                                HapticFeedback.lightImpact();
+                                              },
+                                            ),
                                           ],
-                                        );
-                                        if (result == null || !mounted) return;
-                                        if (result == '__create_new__') {
-                                          final newCategory =
-                                              await _showCreateCategoryDialog(
-                                                context,
-                                                categoryProvider,
+                                        ),
+                                      ),
+                                      keyboardType: TextInputType.text,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.allow(
+                                          RegExp(r'[a-zA-Z0-9\-\._ ]'),
+                                        ),
+                                        LengthLimitingTextInputFormatter(64),
+                                      ],
+                                      onChanged: (_) => setState(() {}),
+                                    ),
+                                  ),
+
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: FormField<String>(
+                                    key: _categoryFormKey,
+                                    initialValue: _selectedCategoryId ?? '',
+                                    validator: (value) {
+                                      if (value == null ||
+                                          value.isEmpty ||
+                                          value == '__create_new__') {
+                                        return 'Please select a category';
+                                      }
+                                      return null;
+                                    },
+                                    builder: (formState) {
+                                      final categoryName =
+                                          _selectedCategoryId != null
+                                          ? (categoryProvider
+                                                    .getCategoryById(
+                                                      _selectedCategoryId!,
+                                                    )
+                                                    ?.name ??
+                                                ((_pendingNewCategory?.id ==
+                                                        _selectedCategoryId)
+                                                    ? _pendingNewCategory!.name
+                                                    : null))
+                                          : null;
+                                      return GestureDetector(
+                                        onTap: () async {
+                                          final result = await showSearchablePicker(
+                                            context: context,
+                                            title: 'Category',
+                                            selectedValue: _selectedCategoryId,
+                                            addNewLabel: 'Add new category',
+                                            addNewValue: '__create_new__',
+                                            items: [
+                                              ...categoryProvider.categories
+                                                  .map(
+                                                    (c) => PickerItem(
+                                                      value: c.id,
+                                                      label: c.name,
+                                                      icon: Icons
+                                                          .category_rounded,
+                                                    ),
+                                                  ),
+                                              if (_pendingNewCategory != null &&
+                                                  !categoryProvider.categories
+                                                      .any(
+                                                        (c) =>
+                                                            c.id ==
+                                                            _pendingNewCategory!
+                                                                .id,
+                                                      ))
+                                                PickerItem(
+                                                  value:
+                                                      _pendingNewCategory!.id,
+                                                  label:
+                                                      _pendingNewCategory!.name,
+                                                  icon: Icons.category_rounded,
+                                                ),
+                                            ],
+                                          );
+                                          if (result == null || !mounted)
+                                            return;
+                                          if (result == '__create_new__') {
+                                            final newCategory =
+                                                await _showCreateCategoryDialog(
+                                                  context,
+                                                  categoryProvider,
+                                                );
+                                            if (newCategory != null &&
+                                                mounted) {
+                                              setState(() {
+                                                _selectedCategoryId =
+                                                    newCategory.id;
+                                                _pendingNewCategory =
+                                                    newCategory;
+                                              });
+                                              formState.didChange(
+                                                newCategory.id,
                                               );
-                                          if (newCategory != null && mounted) {
+                                            } else if (mounted) {
+                                              setState(() {
+                                                _selectedCategoryId = null;
+                                                _pendingNewCategory = null;
+                                              });
+                                              formState.didChange('');
+                                            }
+                                          } else {
                                             setState(() {
-                                              _selectedCategoryId =
-                                                  newCategory.id;
-                                              _pendingNewCategory = newCategory;
-                                            });
-                                            formState.didChange(newCategory.id);
-                                          } else if (mounted) {
-                                            setState(() {
-                                              _selectedCategoryId = null;
+                                              _selectedCategoryId = result;
                                               _pendingNewCategory = null;
                                             });
-                                            formState.didChange('');
+                                            formState.didChange(result);
                                           }
-                                        } else {
-                                          setState(() {
-                                            _selectedCategoryId = result;
-                                            _pendingNewCategory = null;
-                                          });
-                                          formState.didChange(result);
-                                        }
-                                      },
-                                      child: InputDecorator(
-                                        decoration: InputDecoration(
-                                          labelText: 'Category *',
-                                          prefixIcon: const Icon(
-                                            Icons.category_rounded,
-                                          ),
-                                          errorText: formState.errorText,
-                                          suffixIcon:
-                                              _selectedCategoryId != null
-                                              ? IconButton(
-                                                  icon: const Icon(
-                                                    Icons.close_rounded,
-                                                    size: 18,
+                                        },
+                                        child: InputDecorator(
+                                          decoration: InputDecoration(
+                                            labelText: 'Category *',
+                                            prefixIcon: const Icon(
+                                              Icons.category_rounded,
+                                            ),
+                                            errorText: formState.errorText,
+                                            suffixIcon:
+                                                _selectedCategoryId != null
+                                                ? IconButton(
+                                                    icon: const Icon(
+                                                      Icons.close_rounded,
+                                                      size: 18,
+                                                    ),
+                                                    onPressed: () {
+                                                      setState(() {
+                                                        _selectedCategoryId =
+                                                            null;
+                                                        _pendingNewCategory =
+                                                            null;
+                                                      });
+                                                      formState.didChange('');
+                                                    },
+                                                  )
+                                                : const Icon(
+                                                    Icons.arrow_drop_down,
                                                   ),
-                                                  onPressed: () {
-                                                    setState(() {
-                                                      _selectedCategoryId =
-                                                          null;
-                                                      _pendingNewCategory =
-                                                          null;
-                                                    });
-                                                    formState.didChange('');
-                                                  },
-                                                )
-                                              : const Icon(
-                                                  Icons.arrow_drop_down,
-                                                ),
-                                        ),
-                                        child: Text(
-                                          categoryName ?? 'Select Category',
-                                          style: TextStyle(
-                                            color: _selectedCategoryId != null
-                                                ? AppTheme.textPri(context)
-                                                : AppTheme.textSec(context),
+                                          ),
+                                          child: Text(
+                                            categoryName ?? 'Select Category',
+                                            style: TextStyle(
+                                              color: _selectedCategoryId != null
+                                                  ? AppTheme.textPri(context)
+                                                  : AppTheme.textSec(context),
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                child: GestureDetector(
-                                  onTap: () async {
-                                    final result = await showSearchablePicker(
-                                      context: context,
-                                      title: 'Company / Brand',
-                                      selectedValue: _selectedCompany,
-                                      addNewLabel: 'Add new company',
-                                      addNewValue: '__create_new__',
-                                      items: settingsProvider.companies
-                                          .map(
-                                            (c) => PickerItem(
-                                              value: c,
-                                              label: c,
-                                              icon: Icons.business_rounded,
-                                            ),
-                                          )
-                                          .toList(),
-                                    );
-                                    if (result == null || !mounted) return;
-                                    if (result == '__create_new__') {
-                                      _showCreateCompanyDialog(
-                                        settingsProvider,
                                       );
-                                    } else {
-                                      setState(() => _selectedCompany = result);
-                                    }
-                                  },
-                                  child: InputDecorator(
-                                    decoration: InputDecoration(
-                                      labelText: 'Company / Brand',
-                                      prefixIcon: const Icon(
-                                        Icons.business_rounded,
-                                      ),
-                                      suffixIcon: _selectedCompany != null
-                                          ? IconButton(
-                                              icon: const Icon(
-                                                Icons.close_rounded,
-                                                size: 18,
-                                              ),
-                                              onPressed: () => setState(
-                                                () => _selectedCompany = null,
-                                              ),
-                                            )
-                                          : const Icon(Icons.arrow_drop_down),
-                                    ),
-                                    child: Text(
-                                      _selectedCompany ?? 'Select Company',
-                                      style: TextStyle(
-                                        color: _selectedCompany != null
-                                            ? AppTheme.textPri(context)
-                                            : AppTheme.textSec(context),
-                                      ),
-                                    ),
+                                    },
                                   ),
                                 ),
-                              ),
 
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                child: GestureDetector(
-                                  onTap: () async {
-                                    final result = await showSearchablePicker(
-                                      context: context,
-                                      title: 'Sub-Category',
-                                      selectedValue: _selectedSize,
-                                      addNewLabel: 'Add new sub-category',
-                                      addNewValue: '__create_new__',
-                                      items: settingsProvider.sizes
-                                          .map(
-                                            (s) => PickerItem(
-                                              value: s,
-                                              label: s,
-                                              icon: Icons.label_rounded,
-                                            ),
-                                          )
-                                          .toList(),
-                                    );
-                                    if (result == null || !mounted) return;
-                                    if (result == '__create_new__') {
-                                      final newSize = await _showAddSizeDialog(
-                                        context,
-                                        settingsProvider,
-                                      );
-                                      if (newSize != null && mounted) {
-                                        setState(() => _selectedSize = newSize);
-                                      }
-                                    } else {
-                                      setState(() => _selectedSize = result);
-                                    }
-                                  },
-                                  child: InputDecorator(
-                                    decoration: InputDecoration(
-                                      labelText: 'Sub-Category',
-                                      prefixIcon: const Icon(
-                                        Icons.label_rounded,
-                                      ),
-                                      suffixIcon: _selectedSize != null
-                                          ? IconButton(
-                                              icon: const Icon(
-                                                Icons.close_rounded,
-                                                size: 18,
-                                              ),
-                                              onPressed: () => setState(
-                                                () => _selectedSize = null,
-                                              ),
-                                            )
-                                          : const Icon(Icons.arrow_drop_down),
-                                    ),
-                                    child: Text(
-                                      _selectedSize ?? 'Select Sub-Category',
-                                      style: TextStyle(
-                                        color: _selectedSize != null
-                                            ? AppTheme.textPri(context)
-                                            : AppTheme.textSec(context),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              CustomTextField(
-                                controller: _hsnController,
-                                label: 'HSN / SAC Code (optional)',
-                                hint: 'e.g., 8471',
-                                prefixIcon: Icons.receipt_long_rounded,
-                              ),
-
-                              CustomTextField(
-                                controller: _descriptionController,
-                                label: 'Description',
-                                hint:
-                                    'Brief details (variant, color, material...)',
-                                prefixIcon: Icons.description_rounded,
-                                maxLines: 2,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        GlassSectionCard(
-                          title: 'Stock Settings',
-                          icon: Icons.settings_rounded,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (rule != null && ruleFit != null)
-                                _ConversionRuleTile(
-                                  rule: rule,
-                                  fit: ruleFit,
-                                  useRule: _useRule,
-                                  countedIn: isEditing
-                                      ? widget.product!.baseUnit
-                                      : _selectedBaseUnit,
-                                  onChanged: (value) =>
-                                      setState(() => _useRule = value),
-                                  onOpenSettings: () => Navigator.pushNamed(
-                                    context,
-                                    AppRoutes.unitConversions,
-                                  ),
-                                ),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 16,
-                                      ),
-                                      child: DropdownButtonFormField<String>(
-                                        // Keyed on the value: initialValue is
-                                        // read once, and a conversion from
-                                        // Settings changes it from outside.
-                                        key: ValueKey(
-                                          'baseUnit-$_selectedBaseUnit',
-                                        ),
-                                        initialValue: _selectedBaseUnit,
-                                        decoration: InputDecoration(
-                                          labelText: 'Base Unit',
-                                          prefixIcon: const Icon(
-                                            Icons.straighten_rounded,
-                                          ),
-                                          helperText: _baseUnitLocked
-                                              ? 'Holds stock: rename or '
-                                                    'convert it in Settings'
-                                              : null,
-                                          helperMaxLines: 2,
-                                        ),
-                                        items: unitOptions.map((unit) {
-                                          return DropdownMenuItem(
-                                            value: unit,
-                                            child: Text(unit),
-                                          );
-                                        }).toList(),
-                                        onChanged:
-                                            _baseUnitLocked || ruleLocksUnits
-                                            ? null
-                                            : (value) {
-                                                setState(() {
-                                                  _selectedBaseUnit =
-                                                      value ?? 'pcs';
-                                                });
-                                              },
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 16,
-                                      ),
-                                      child: DropdownButtonFormField<String>(
-                                        key: ValueKey(
-                                          'packUnit-$_selectedPackUnit',
-                                        ),
-                                        initialValue: _selectedPackUnit,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Pack Unit',
-                                          prefixIcon: Icon(
-                                            Icons.inventory_rounded,
-                                          ),
-                                        ),
-                                        items: unitOptions.map((unit) {
-                                          return DropdownMenuItem(
-                                            value: unit,
-                                            child: Text(unit),
-                                          );
-                                        }).toList(),
-                                        onChanged: ruleLocksUnits
-                                            ? null
-                                            : (value) {
-                                                setState(() {
-                                                  _selectedPackUnit =
-                                                      value ?? 'box';
-                                                });
-                                              },
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: CustomTextField(
-                                      controller: _unitsPerPackController,
-                                      label: 'Units per Pack',
-                                      hint: 'e.g., 10',
-                                      enabled: !ruleLocksUnits,
-                                      helperText:
-                                          '1 $_selectedPackUnit = N '
-                                          '$_selectedBaseUnit',
-                                      prefixIcon: Icons.calculate_rounded,
-                                      keyboardType: TextInputType.number,
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.digitsOnly,
-                                      ],
-                                      validator: (value) {
-                                        final parsed = int.tryParse(value ?? '');
-                                        if (parsed == null || parsed <= 0) {
-                                          return 'Enter valid conversion';
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: CustomTextField(
-                                      controller: _lowStockController,
-                                      formFieldKey: _lowStockFormKey,
-                                      label: 'Low Stock Alert',
-                                      hint: 'e.g., 10',
-                                      helperText: 'Alert threshold',
-                                      prefixIcon: Icons.warning_amber_rounded,
-                                      keyboardType: TextInputType.number,
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.digitsOnly,
-                                      ],
-                                      validator: (value) {
-                                        if (value != null && value.isNotEmpty) {
-                                          final threshold = int.tryParse(value);
-                                          if (threshold == null ||
-                                              threshold < 0) {
-                                            return 'Invalid';
-                                          }
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Consumer<SettingsProvider>(
-                          builder: (context, settings, _) {
-                            if (!settings.pricingEnabled) {
-                              return const SizedBox.shrink();
-                            }
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const SizedBox(height: 16),
-                                GlassSectionCard(
-                                  title: 'Pricing',
-                                  icon: Icons.money_rounded,
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: CustomTextField(
-                                          controller: _costPriceController,
-                                          formFieldKey: _costPriceFormKey,
-                                          label: 'Cost Price',
-                                          hint: '0.00',
-                                          prefixIcon: Icons.money_rounded,
-                                          keyboardType:
-                                              const TextInputType.numberWithOptions(
-                                                decimal: true,
-                                              ),
-                                          inputFormatters: [
-                                            FilteringTextInputFormatter.allow(
-                                              RegExp(r'^\d*\.?\d{0,2}'),
-                                            ),
-                                          ],
-                                          validator: (v) {
-                                            if (v != null && v.isNotEmpty) {
-                                              final val = double.tryParse(v);
-                                              if (val != null && val < 0) {
-                                                return 'Price cannot be negative';
-                                              }
-                                            }
-                                            return null;
-                                          },
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: CustomTextField(
-                                          controller: _sellingPriceController,
-                                          formFieldKey: _sellingPriceFormKey,
-                                          label: 'Selling Price',
-                                          hint: '0.00',
-                                          prefixIcon: Icons.sell_rounded,
-                                          keyboardType:
-                                              const TextInputType.numberWithOptions(
-                                                decimal: true,
-                                              ),
-                                          inputFormatters: [
-                                            FilteringTextInputFormatter.allow(
-                                              RegExp(r'^\d*\.?\d{0,2}'),
-                                            ),
-                                          ],
-                                          validator: (v) {
-                                            if (v != null && v.isNotEmpty) {
-                                              final val = double.tryParse(v);
-                                              if (val != null && val < 0) {
-                                                return 'Price cannot be negative';
-                                              }
-                                            }
-                                            return null;
-                                          },
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-
-                        Consumer<SettingsProvider>(
-                          builder: (context, settings, _) {
-                            if (!settings.vendorsEnabled) {
-                              return const SizedBox.shrink();
-                            }
-                            final vendorProvider = context
-                                .watch<VendorProvider>();
-                            final activeVendors = vendorProvider.activeVendors;
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const SizedBox(height: 16),
-                                GlassSectionCard(
-                                  title: 'Vendor',
-                                  icon: Icons.local_shipping_rounded,
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
                                   child: GestureDetector(
                                     onTap: () async {
                                       final result = await showSearchablePicker(
                                         context: context,
-                                        title: 'Preferred Vendor',
-                                        selectedValue: _selectedVendorId,
-                                        items: activeVendors
+                                        title: 'Company / Brand',
+                                        selectedValue: _selectedCompany,
+                                        addNewLabel: 'Add new company',
+                                        addNewValue: '__create_new__',
+                                        items: settingsProvider.companies
                                             .map(
-                                              (v) => PickerItem(
-                                                value: v.id,
-                                                label: v.name,
-                                                subtitle: v.email.isNotEmpty
-                                                    ? v.email
-                                                    : null,
-                                                icon: Icons
-                                                    .local_shipping_rounded,
-                                                iconColor:
-                                                    AppTheme.primaryColor,
+                                              (c) => PickerItem(
+                                                value: c,
+                                                label: c,
+                                                icon: Icons.business_rounded,
                                               ),
                                             )
                                             .toList(),
                                       );
-                                      if (result != null) {
-                                        final v = vendorProvider.getVendorById(
-                                          result,
+                                      if (result == null || !mounted) return;
+                                      if (result == '__create_new__') {
+                                        _showCreateCompanyDialog(
+                                          settingsProvider,
                                         );
-                                        setState(() {
-                                          _selectedVendorId = result;
-                                          _selectedVendorName = v?.name;
-                                        });
+                                      } else {
+                                        setState(
+                                          () => _selectedCompany = result,
+                                        );
                                       }
                                     },
                                     child: InputDecorator(
                                       decoration: InputDecoration(
-                                        labelText: 'Preferred Vendor',
+                                        labelText: 'Company / Brand',
                                         prefixIcon: const Icon(
-                                          Icons.local_shipping_rounded,
+                                          Icons.business_rounded,
                                         ),
-                                        suffixIcon: _selectedVendorId != null
+                                        suffixIcon: _selectedCompany != null
                                             ? IconButton(
                                                 icon: const Icon(
                                                   Icons.close_rounded,
                                                   size: 18,
                                                 ),
-                                                onPressed: () => setState(() {
-                                                  _selectedVendorId = null;
-                                                  _selectedVendorName = null;
-                                                }),
+                                                onPressed: () => setState(
+                                                  () => _selectedCompany = null,
+                                                ),
                                               )
-                                            : null,
+                                            : const Icon(Icons.arrow_drop_down),
                                       ),
                                       child: Text(
-                                        _selectedVendorName ??
-                                            'Select preferred vendor',
+                                        _selectedCompany ?? 'Select Company',
                                         style: TextStyle(
-                                          color: _selectedVendorName != null
-                                              ? null
+                                          color: _selectedCompany != null
+                                              ? AppTheme.textPri(context)
                                               : AppTheme.textSec(context),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ],
-                            );
-                          },
-                        ),
 
-                        if (isEditing &&
-                            widget.product!.locationQuantities.isNotEmpty) ...[
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: GestureDetector(
+                                    onTap: () async {
+                                      final result = await showSearchablePicker(
+                                        context: context,
+                                        title: 'Sub-Category',
+                                        selectedValue: _selectedSize,
+                                        addNewLabel: 'Add new sub-category',
+                                        addNewValue: '__create_new__',
+                                        items: settingsProvider.sizes
+                                            .map(
+                                              (s) => PickerItem(
+                                                value: s,
+                                                label: s,
+                                                icon: Icons.label_rounded,
+                                              ),
+                                            )
+                                            .toList(),
+                                      );
+                                      if (result == null || !mounted) return;
+                                      if (result == '__create_new__') {
+                                        final newSize =
+                                            await _showAddSizeDialog(
+                                              context,
+                                              settingsProvider,
+                                            );
+                                        if (newSize != null && mounted) {
+                                          setState(
+                                            () => _selectedSize = newSize,
+                                          );
+                                        }
+                                      } else {
+                                        setState(() => _selectedSize = result);
+                                      }
+                                    },
+                                    child: InputDecorator(
+                                      decoration: InputDecoration(
+                                        labelText: 'Sub-Category',
+                                        prefixIcon: const Icon(
+                                          Icons.label_rounded,
+                                        ),
+                                        suffixIcon: _selectedSize != null
+                                            ? IconButton(
+                                                icon: const Icon(
+                                                  Icons.close_rounded,
+                                                  size: 18,
+                                                ),
+                                                onPressed: () => setState(
+                                                  () => _selectedSize = null,
+                                                ),
+                                              )
+                                            : const Icon(Icons.arrow_drop_down),
+                                      ),
+                                      child: Text(
+                                        _selectedSize ?? 'Select Sub-Category',
+                                        style: TextStyle(
+                                          color: _selectedSize != null
+                                              ? AppTheme.textPri(context)
+                                              : AppTheme.textSec(context),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+
+                                CustomTextField(
+                                  controller: _hsnController,
+                                  label: 'HSN / SAC Code (optional)',
+                                  hint: 'e.g., 8471',
+                                  prefixIcon: Icons.receipt_long_rounded,
+                                ),
+
+                                CustomTextField(
+                                  controller: _descriptionController,
+                                  label: 'Description',
+                                  hint:
+                                      'Brief details (variant, color, material...)',
+                                  prefixIcon: Icons.description_rounded,
+                                  maxLines: 2,
+                                ),
+                              ],
+                            ),
+                          ),
                           const SizedBox(height: 16),
                           GlassSectionCard(
-                            title: 'Stock by Location',
-                            icon: Icons.location_on_rounded,
+                            title: 'Stock Settings',
+                            icon: Icons.settings_rounded,
                             child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                ...widget.product!.locationQuantities.entries.map((
-                                  e,
-                                ) {
-                                  final isLast =
-                                      e.key ==
-                                      widget
-                                          .product!
-                                          .locationQuantities
-                                          .keys
-                                          .last;
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 12,
+                                if (rule != null && ruleFit != null)
+                                  _ConversionRuleTile(
+                                    rule: rule,
+                                    fit: ruleFit,
+                                    useRule: _useRule,
+                                    countedIn: isEditing
+                                        ? widget.product!.baseUnit
+                                        : _selectedBaseUnit,
+                                    onChanged: (value) =>
+                                        setState(() => _useRule = value),
+                                    onOpenSettings: () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.unitConversions,
                                     ),
-                                    decoration: BoxDecoration(
-                                      border: isLast
-                                          ? null
-                                          : Border(
-                                              bottom: BorderSide(
-                                                color: AppTheme.dividerC(
-                                                  context,
-                                                ),
-                                              ),
+                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 16,
+                                        ),
+                                        child: DropdownButtonFormField<String>(
+                                          // Keyed on the value: initialValue is
+                                          // read once, and a conversion from
+                                          // Settings changes it from outside.
+                                          key: ValueKey(
+                                            'baseUnit-$_selectedBaseUnit',
+                                          ),
+                                          initialValue: _selectedBaseUnit,
+                                          decoration: InputDecoration(
+                                            labelText: 'Base Unit',
+                                            prefixIcon: const Icon(
+                                              Icons.straighten_rounded,
                                             ),
+                                            helperText: _baseUnitLocked
+                                                ? 'Holds stock: rename or '
+                                                      'convert it in Settings'
+                                                : null,
+                                            helperMaxLines: 2,
+                                          ),
+                                          items: unitOptions.map((unit) {
+                                            return DropdownMenuItem(
+                                              value: unit,
+                                              child: Text(unit),
+                                            );
+                                          }).toList(),
+                                          onChanged:
+                                              _baseUnitLocked || ruleLocksUnits
+                                              ? null
+                                              : (value) {
+                                                  setState(() {
+                                                    _selectedBaseUnit =
+                                                        value ?? 'pcs';
+                                                  });
+                                                },
+                                        ),
+                                      ),
                                     ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 16,
+                                        ),
+                                        child: DropdownButtonFormField<String>(
+                                          key: ValueKey(
+                                            'packUnit-$_selectedPackUnit',
+                                          ),
+                                          initialValue: _selectedPackUnit,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Pack Unit',
+                                            prefixIcon: Icon(
+                                              Icons.inventory_rounded,
+                                            ),
+                                          ),
+                                          items: unitOptions.map((unit) {
+                                            return DropdownMenuItem(
+                                              value: unit,
+                                              child: Text(unit),
+                                            );
+                                          }).toList(),
+                                          onChanged: ruleLocksUnits
+                                              ? null
+                                              : (value) {
+                                                  setState(() {
+                                                    _selectedPackUnit =
+                                                        value ?? 'box';
+                                                  });
+                                                },
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: CustomTextField(
+                                        controller: _unitsPerPackController,
+                                        label: 'Units per Pack',
+                                        hint: 'e.g., 10',
+                                        enabled: !ruleLocksUnits,
+                                        helperText:
+                                            '1 $_selectedPackUnit = N '
+                                            '$_selectedBaseUnit',
+                                        prefixIcon: Icons.calculate_rounded,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter
+                                              .digitsOnly,
+                                        ],
+                                        validator: (value) {
+                                          final parsed = int.tryParse(
+                                            value ?? '',
+                                          );
+                                          if (parsed == null || parsed <= 0) {
+                                            return 'Enter valid conversion';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: CustomTextField(
+                                        controller: _lowStockController,
+                                        formFieldKey: _lowStockFormKey,
+                                        label: 'Low Stock Alert',
+                                        hint: 'e.g., 10',
+                                        helperText: 'Alert threshold',
+                                        prefixIcon: Icons.warning_amber_rounded,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter
+                                              .digitsOnly,
+                                        ],
+                                        validator: (value) {
+                                          if (value != null &&
+                                              value.isNotEmpty) {
+                                            final threshold = int.tryParse(
+                                              value,
+                                            );
+                                            if (threshold == null ||
+                                                threshold < 0) {
+                                              return 'Invalid';
+                                            }
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          Consumer<SettingsProvider>(
+                            builder: (context, settings, _) {
+                              if (!settings.pricingEnabled) {
+                                return const SizedBox.shrink();
+                              }
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SizedBox(height: 16),
+                                  GlassSectionCard(
+                                    title: 'Pricing',
+                                    icon: Icons.money_rounded,
                                     child: Row(
                                       children: [
-                                        Icon(
-                                          Icons.location_on_outlined,
-                                          size: 16,
-                                          color: AppTheme.primaryColor,
-                                        ),
-                                        const SizedBox(width: 10),
                                         Expanded(
-                                          child: Text(
-                                            e.key,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w500,
-                                              fontSize: 14,
-                                            ),
+                                          child: CustomTextField(
+                                            controller: _costPriceController,
+                                            formFieldKey: _costPriceFormKey,
+                                            label: 'Cost Price',
+                                            hint: '0.00',
+                                            prefixIcon: Icons.money_rounded,
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
+                                            inputFormatters: [
+                                              FilteringTextInputFormatter.allow(
+                                                RegExp(r'^\d*\.?\d{0,2}'),
+                                              ),
+                                            ],
+                                            validator: (v) {
+                                              if (v != null && v.isNotEmpty) {
+                                                final val = double.tryParse(v);
+                                                if (val != null && val < 0) {
+                                                  return 'Price cannot be negative';
+                                                }
+                                              }
+                                              return null;
+                                            },
                                           ),
                                         ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.primaryColor
-                                                .withValues(alpha: 0.1),
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            '${e.value} ${widget.product!.unit}',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 13,
-                                              color: AppTheme.primaryColor,
-                                            ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: CustomTextField(
+                                            controller: _sellingPriceController,
+                                            formFieldKey: _sellingPriceFormKey,
+                                            label: 'Selling Price',
+                                            hint: '0.00',
+                                            prefixIcon: Icons.sell_rounded,
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
+                                            inputFormatters: [
+                                              FilteringTextInputFormatter.allow(
+                                                RegExp(r'^\d*\.?\d{0,2}'),
+                                              ),
+                                            ],
+                                            validator: (v) {
+                                              if (v != null && v.isNotEmpty) {
+                                                final val = double.tryParse(v);
+                                                if (val != null && val < 0) {
+                                                  return 'Price cannot be negative';
+                                                }
+                                              }
+                                              return null;
+                                            },
                                           ),
                                         ),
                                       ],
                                     ),
-                                  );
-                                }),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 10,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primaryColor.withValues(
-                                      alpha: 0.05,
-                                    ),
-                                    borderRadius: const BorderRadius.vertical(
-                                      bottom: Radius.circular(14),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        'Total',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14,
-                                          color: AppTheme.textPri(context),
-                                        ),
-                                      ),
-                                      Text(
-                                        '${widget.product!.quantity} ${widget.product!.unit}',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14,
-                                          color: AppTheme.primaryColor,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              );
+                            },
                           ),
-                          const SizedBox(height: 16),
+
+                          Consumer<SettingsProvider>(
+                            builder: (context, settings, _) {
+                              if (!settings.vendorsEnabled) {
+                                return const SizedBox.shrink();
+                              }
+                              final vendorProvider = context
+                                  .watch<VendorProvider>();
+                              final activeVendors =
+                                  vendorProvider.activeVendors;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SizedBox(height: 16),
+                                  GlassSectionCard(
+                                    title: 'Vendor',
+                                    icon: Icons.local_shipping_rounded,
+                                    child: GestureDetector(
+                                      onTap: () async {
+                                        final result = await showSearchablePicker(
+                                          context: context,
+                                          title: 'Preferred Vendor',
+                                          selectedValue: _selectedVendorId,
+                                          items: activeVendors
+                                              .map(
+                                                (v) => PickerItem(
+                                                  value: v.id,
+                                                  label: v.name,
+                                                  subtitle: v.email.isNotEmpty
+                                                      ? v.email
+                                                      : null,
+                                                  icon: Icons
+                                                      .local_shipping_rounded,
+                                                  iconColor:
+                                                      AppTheme.primaryColor,
+                                                ),
+                                              )
+                                              .toList(),
+                                        );
+                                        if (result != null) {
+                                          final v = vendorProvider
+                                              .getVendorById(result);
+                                          setState(() {
+                                            _selectedVendorId = result;
+                                            _selectedVendorName = v?.name;
+                                          });
+                                        }
+                                      },
+                                      child: InputDecorator(
+                                        decoration: InputDecoration(
+                                          labelText: 'Preferred Vendor',
+                                          prefixIcon: const Icon(
+                                            Icons.local_shipping_rounded,
+                                          ),
+                                          suffixIcon: _selectedVendorId != null
+                                              ? IconButton(
+                                                  icon: const Icon(
+                                                    Icons.close_rounded,
+                                                    size: 18,
+                                                  ),
+                                                  onPressed: () => setState(() {
+                                                    _selectedVendorId = null;
+                                                    _selectedVendorName = null;
+                                                  }),
+                                                )
+                                              : null,
+                                        ),
+                                        child: Text(
+                                          _selectedVendorName ??
+                                              'Select preferred vendor',
+                                          style: TextStyle(
+                                            color: _selectedVendorName != null
+                                                ? null
+                                                : AppTheme.textSec(context),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+
+                          if (isEditing &&
+                              widget
+                                  .product!
+                                  .locationQuantities
+                                  .isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            GlassSectionCard(
+                              title: 'Stock by Location',
+                              icon: Icons.location_on_rounded,
+                              child: Column(
+                                children: [
+                                  ...widget.product!.locationQuantities.entries
+                                      .map((e) {
+                                        final isLast =
+                                            e.key ==
+                                            widget
+                                                .product!
+                                                .locationQuantities
+                                                .keys
+                                                .last;
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            border: isLast
+                                                ? null
+                                                : Border(
+                                                    bottom: BorderSide(
+                                                      color: AppTheme.dividerC(
+                                                        context,
+                                                      ),
+                                                    ),
+                                                  ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.location_on_outlined,
+                                                size: 16,
+                                                color: AppTheme.primaryColor,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Text(
+                                                  e.key,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w500,
+                                                    fontSize: 14,
+                                                  ),
+                                                ),
+                                              ),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: AppTheme.primaryColor
+                                                      .withValues(alpha: 0.1),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  '${e.value} ${widget.product!.unit}',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: 13,
+                                                    color:
+                                                        AppTheme.primaryColor,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.primaryColor.withValues(
+                                        alpha: 0.05,
+                                      ),
+                                      borderRadius: const BorderRadius.vertical(
+                                        bottom: Radius.circular(14),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'Total',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14,
+                                            color: AppTheme.textPri(context),
+                                          ),
+                                        ),
+                                        Text(
+                                          '${widget.product!.quantity} ${widget.product!.unit}',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14,
+                                            color: AppTheme.primaryColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
+                          if (!isEditing)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: Text(
+                                'Stock quantity and locations are managed via Stock In operations after creating the product.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textSec(context),
+                                ),
+                              ),
+                            ),
+
+                          const SizedBox(height: 8),
+
+                          _isLoading
+                              ? ElevatedButton.icon(
+                                  onPressed: null,
+                                  icon: const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  label: Text(
+                                    isEditing
+                                        ? 'Update Product'
+                                        : 'Add Product',
+                                  ),
+                                )
+                              : ShimmerButton(
+                                  label: isEditing
+                                      ? 'Update Product'
+                                      : 'Add Product',
+                                  icon: isEditing
+                                      ? Icons.save_rounded
+                                      : Icons.add_rounded,
+                                  onPressed: _saveProduct,
+                                ),
+
+                          const SizedBox(height: 12),
                         ],
-
-                        if (!isEditing)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: Text(
-                              'Stock quantity and locations are managed via Stock In operations after creating the product.',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.textSec(context),
-                              ),
-                            ),
-                          ),
-
-                        const SizedBox(height: 8),
-
-                        _isLoading
-                            ? ElevatedButton.icon(
-                                onPressed: null,
-                                icon: const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                label: Text(
-                                  isEditing ? 'Update Product' : 'Add Product',
-                                ),
-                              )
-                            : ShimmerButton(
-                                label: isEditing
-                                    ? 'Update Product'
-                                    : 'Add Product',
-                                icon: isEditing
-                                    ? Icons.save_rounded
-                                    : Icons.add_rounded,
-                                onPressed: _saveProduct,
-                              ),
-
-                        const SizedBox(height: 12),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
             ),
           ),
         ),
@@ -1551,9 +1590,7 @@ class _ConversionRuleTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.violetColor.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppTheme.violetColor.withValues(alpha: 0.25),
-        ),
+        border: Border.all(color: AppTheme.violetColor.withValues(alpha: 0.25)),
       ),
       child: Row(
         children: [
