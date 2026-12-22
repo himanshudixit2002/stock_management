@@ -8,7 +8,7 @@ sys.path.insert(0, ".")
 import testkit  # sets OFFLINE_MODE
 
 import deterministic
-from facts import derive_invoice_fact, fact_store, invoice_outstanding
+from facts import DEFAULT_TZ, derive_invoice_fact, fact_store, invoice_outstanding
 from graph import rag_pipeline
 import asyncio
 
@@ -40,7 +40,9 @@ def excludes(label, haystack, needle):
 
 
 def iso(days):
-    return (datetime.now(timezone.utc) + timedelta(days=days)).date().isoformat()
+    # By the Indian calendar, as days overdue are counted. By UTC this was a day
+    # out from midnight to 5:30 am.
+    return (datetime.now(DEFAULT_TZ) + timedelta(days=days)).date().isoformat()
 
 
 def ask(question, company_id=CID):
