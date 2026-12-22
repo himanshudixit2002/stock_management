@@ -249,18 +249,29 @@ Future<T?> showResponsiveBottomSheet<T>({
 /// Useful for form fields like Name + Email, Price + Quantity.
 class ResponsiveFormRow extends StatelessWidget {
   final List<Widget> children;
+
+  /// Between fields sitting side by side.
   final double spacing;
+
+  /// Between fields stacked on a phone. Pass 0 when each field already brings
+  /// its own bottom padding.
+  final double stackedSpacing;
 
   const ResponsiveFormRow({
     super.key,
     required this.children,
     this.spacing = 12,
+    this.stackedSpacing = 16,
   });
 
   @override
   Widget build(BuildContext context) {
     if (Responsive.isMobile(context) || children.length < 2) {
-      return Column(mainAxisSize: MainAxisSize.min, children: children);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: stackedSpacing,
+        children: children,
+      );
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

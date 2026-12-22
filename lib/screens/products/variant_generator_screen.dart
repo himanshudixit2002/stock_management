@@ -200,7 +200,8 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    initialValue: categories.any((c) => c.id == _selectedCategoryId)
+                    initialValue:
+                        categories.any((c) => c.id == _selectedCategoryId)
                         ? _selectedCategoryId
                         : null,
                     decoration: const InputDecoration(labelText: 'Category *'),
@@ -212,6 +213,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   ),
                   const SizedBox(height: 12),
                   ResponsiveFormRow(
+                    stackedSpacing: 12,
                     children: [
                       TextFormField(
                         controller: _costCtrl,
@@ -235,6 +237,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   ),
                   const SizedBox(height: 12),
                   ResponsiveFormRow(
+                    stackedSpacing: 12,
                     children: [
                       TextFormField(
                         controller: _hsnCtrl,
@@ -275,6 +278,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   ),
                   const SizedBox(height: 10),
                   ResponsiveFormRow(
+                    stackedSpacing: 12,
                     children: [
                       TextFormField(
                         controller: _attr1KeyCtrl,
@@ -295,6 +299,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   ),
                   const SizedBox(height: 12),
                   ResponsiveFormRow(
+                    stackedSpacing: 12,
                     children: [
                       TextFormField(
                         controller: _attr2KeyCtrl,
