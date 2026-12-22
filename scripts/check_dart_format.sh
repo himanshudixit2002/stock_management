@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Fail if Dart files changed in this PR/push are not formatter-clean.
 #
+# Generated output (lib/firebase_options*, lib/services/generated/) is skipped:
+# its exact contents are owned by the generator and checked by the API
+# contract drift gate, which would reject a formatter-rewritten copy.
+#
 # A full-tree `dart format --set-exit-if-changed` is deliberately not used:
 # most of lib/ and test/ predate the formatter gate, and rewriting them in one
 # commit would hide every real review. New and edited files still have to land
@@ -26,7 +30,7 @@ collect_changed() {
 files=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && files+=("$line")
-done < <(collect_changed | awk 'NF && $0 !~ /^lib\/firebase_options/ { print }')
+done < <(collect_changed | awk 'NF && $0 !~ /^lib\/firebase_options/ && $0 !~ /^lib\/services\/generated\// { print }')
 
 if [[ ${#files[@]} -eq 0 ]]; then
   echo "No Dart files changed; format gate skipped."
