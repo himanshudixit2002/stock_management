@@ -67,6 +67,7 @@ import '../screens/audit/audit_log_screen.dart' deferred as audit_log;
 import '../screens/notifications/notifications_screen.dart' deferred as notifs;
 import '../screens/search/global_search_screen.dart' deferred as search_all;
 import '../screens/onboarding/onboarding_screen.dart' deferred as onboarding;
+import '../screens/features/all_features_screen.dart' deferred as all_features;
 import '../screens/company/company_switcher_screen.dart' deferred as company_switch;
 import '../screens/favorites/favorites_screen.dart' deferred as favorites_scr;
 import '../screens/settings/settings_screen.dart' deferred as settings_scr;
@@ -848,6 +849,12 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       settings,
       DeferredLibraryLoader(loadLibrary: onboarding.loadLibrary,
         builder: (_) => onboarding.OnboardingScreen(),
+      ),
+    ),
+    AppRoutes.allFeatures => _slideRoute(
+      settings,
+      DeferredLibraryLoader(loadLibrary: all_features.loadLibrary,
+        builder: (_) => all_features.AllFeaturesScreen(),
       ),
     ),
     AppRoutes.companySwitcher => _slideRoute(

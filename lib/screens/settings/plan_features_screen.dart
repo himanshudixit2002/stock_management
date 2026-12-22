@@ -70,7 +70,11 @@ class PlanFeaturesScreen extends StatelessWidget {
     }
 
     final available = FeatureMap.all
-        .where((e) => resolveFeatureAccess(e, permissions, gates, plan: plan) == FeatureAccess.available)
+        .where(
+          (e) =>
+              resolveFeatureAccess(e, permissions, gates, plan: plan) ==
+              FeatureAccess.available,
+        )
         .length;
 
     return Scaffold(
@@ -90,42 +94,42 @@ class PlanFeaturesScreen extends StatelessWidget {
               maxWidth: Responsive.formMaxWidth(context),
             ),
             child: ListView(
-          padding: EdgeInsets.symmetric(
-            horizontal: Responsive.horizontalPadding(context),
-            vertical: 16,
-          ),
-          children: [
-            _PlanCard(
-              plan: plan,
-              productCount: productCount,
-              available: available,
-              total: FeatureMap.all.length,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Features',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+              padding: EdgeInsets.symmetric(
+                horizontal: Responsive.horizontalPadding(context),
+                vertical: 16,
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Everything this app offers, and what you can reach today.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 10),
-            for (final category in FeatureCategory.values)
-              if (grouped[category] != null)
-                _CategoryBlock(
-                  category: category,
-                  entries: grouped[category]!,
-                  permissions: permissions,
-                  gates: gates,
+              children: [
+                _PlanCard(
                   plan: plan,
+                  productCount: productCount,
+                  available: available,
+                  total: FeatureMap.all.length,
                 ),
-            const SizedBox(height: 32),
-          ],
-        ),
+                const SizedBox(height: 16),
+                Text(
+                  'Features',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Everything this app offers, and what you can reach today.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                for (final category in FeatureCategory.values)
+                  if (grouped[category] != null)
+                    _CategoryBlock(
+                      category: category,
+                      entries: grouped[category]!,
+                      permissions: permissions,
+                      gates: gates,
+                      plan: plan,
+                    ),
+                const SizedBox(height: 32),
+              ],
+            ),
           ),
         ),
       ),
@@ -211,18 +215,25 @@ class _PlanCard extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: AppTheme.onGradient.withValues(alpha: 0.6),
                         decoration: TextDecoration.lineThrough,
-                        decorationColor: AppTheme.onGradient.withValues(alpha: 0.6),
+                        decorationColor: AppTheme.onGradient.withValues(
+                          alpha: 0.6,
+                        ),
                         decorationThickness: 2.0,
                       ),
                     ),
                   ),
                 if (plan.definition.promotionalPrice == 0)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      boxShadow: AppTheme.coloredShadow(Colors.black.withValues(alpha: 0.1)),
+                      boxShadow: AppTheme.coloredShadow(
+                        Colors.black.withValues(alpha: 0.1),
+                      ),
                     ),
                     child: const Text(
                       'FREE FOREVER',
@@ -235,13 +246,13 @@ class _PlanCard extends StatelessWidget {
                     ),
                   )
                 else if (plan.definition.promotionalPrice != null)
-                   Text(
-                      '${_platformPrice(plan.definition.promotionalPrice!)}/mo',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        color: AppTheme.onGradient,
-                        fontWeight: FontWeight.w900,
-                      ),
+                  Text(
+                    '${_platformPrice(plan.definition.promotionalPrice!)}/mo',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      color: AppTheme.onGradient,
+                      fontWeight: FontWeight.w900,
                     ),
+                  ),
               ],
             ),
             const SizedBox(height: 24),
@@ -305,7 +316,12 @@ class _PlanCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           PlanLimitKeys.labelOf(e.key),
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppTheme.onGradient.withValues(alpha: 0.9)),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppTheme.onGradient.withValues(
+                                  alpha: 0.9,
+                                ),
+                              ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -324,7 +340,12 @@ class _PlanCard extends StatelessWidget {
               ),
             if (plan.note.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text(plan.note, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppTheme.onGradient.withValues(alpha: 0.8))),
+              Text(
+                plan.note,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.onGradient.withValues(alpha: 0.8),
+                ),
+              ),
             ],
           ],
         ),
@@ -352,7 +373,12 @@ class _MiniStat extends StatelessWidget {
             color: color,
           ),
         ),
-        Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color?.withValues(alpha: 0.8))),
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: color?.withValues(alpha: 0.8)),
+        ),
       ],
     );
   }
@@ -378,7 +404,11 @@ class _CategoryBlock extends StatelessWidget {
     final meta = FeatureMap.categoryMeta[category];
     final color = FeatureMap.categoryColor(category, context);
     final usable = entries
-        .where((e) => resolveFeatureAccess(e, permissions, gates, plan: plan) == FeatureAccess.available)
+        .where(
+          (e) =>
+              resolveFeatureAccess(e, permissions, gates, plan: plan) ==
+              FeatureAccess.available,
+        )
         .length;
 
     return Padding(
@@ -406,10 +436,7 @@ class _CategoryBlock extends StatelessWidget {
             ),
             title: Text(
               meta?.title ?? category.name,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
             subtitle: Text(
               '$usable of ${entries.length} available',
@@ -419,7 +446,12 @@ class _CategoryBlock extends StatelessWidget {
                 .map(
                   (e) => _FeatureRow(
                     entry: e,
-                    access: resolveFeatureAccess(e, permissions, gates, plan: plan),
+                    access: resolveFeatureAccess(
+                      e,
+                      permissions,
+                      gates,
+                      plan: plan,
+                    ),
                     gates: gates,
                   ),
                 )
@@ -455,9 +487,10 @@ class _FeatureRow extends StatelessWidget {
     final reason = switch (access) {
       FeatureAccess.available => null,
       FeatureAccess.needsPermission => 'Ask an admin for access',
-      FeatureAccess.featureOff => offGate.isEmpty
-          ? 'Switched off in Workspace features'
-          : '$offGate is switched off for this workspace',
+      FeatureAccess.featureOff =>
+        offGate.isEmpty
+            ? 'Switched off in What the app shows'
+            : '$offGate is switched off for this workspace',
       FeatureAccess.needsPlan =>
         'Not included in your plan — ask your platform administrator to '
             'upgrade this workspace',
@@ -475,8 +508,7 @@ class _FeatureRow extends StatelessWidget {
                 ? Icons.check_circle_rounded
                 : switch (access) {
                     FeatureAccess.featureOff => Icons.toggle_off_rounded,
-                    FeatureAccess.needsPlan =>
-                      Icons.workspace_premium_outlined,
+                    FeatureAccess.needsPlan => Icons.workspace_premium_outlined,
                     _ => Icons.lock_outline_rounded,
                   },
             size: 18,

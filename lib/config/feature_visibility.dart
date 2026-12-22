@@ -23,11 +23,16 @@ class FeatureVisibility {
     required this.permissions,
     this.gates = const FeatureGateState(),
     this.plan,
+    this.tailored = false,
   });
 
   final Map<String, bool> permissions;
   final FeatureGateState gates;
   final CompanyPlan? plan;
+
+  /// The owner has said what this business does, so what is switched on is a
+  /// choice rather than the default. Home then leads with it.
+  final bool tailored;
 
   /// Rebuilds the caller only when permissions, gates, or plan actually change.
   factory FeatureVisibility.watch(BuildContext context) {
@@ -43,6 +48,7 @@ class FeatureVisibility {
         pricing: s.pricingEnabled,
         hiddenFeatures: s.hiddenFeatures,
         plan: s.plan,
+        tailored: s.isSetUp,
       ),
     );
     final billing = context.select<BillingSettingsProvider, bool>(
@@ -58,6 +64,7 @@ class FeatureVisibility {
         hiddenFeatures: settingsKey.hiddenFeatures,
       ),
       plan: settingsKey.plan,
+      tailored: settingsKey.tailored,
     );
   }
 
@@ -87,6 +94,7 @@ class FeatureVisibility {
         hiddenFeatures: settings.hiddenFeatures,
       ),
       plan: settings.plan,
+      tailored: settings.isSetUp,
     );
   }
 
@@ -171,7 +179,9 @@ class _SettingsGateKey {
     required this.pricing,
     required this.hiddenFeatures,
     required this.plan,
+    required this.tailored,
   });
+  final bool tailored;
   final bool barcode;
   final bool vendors;
   final bool pricing;
@@ -185,6 +195,7 @@ class _SettingsGateKey {
       vendors == other.vendors &&
       pricing == other.pricing &&
       plan == other.plan &&
+      tailored == other.tailored &&
       setEquals(hiddenFeatures, other.hiddenFeatures);
 
   @override
@@ -193,6 +204,7 @@ class _SettingsGateKey {
     vendors,
     pricing,
     plan,
+    tailored,
     Object.hashAllUnordered(hiddenFeatures),
   );
 }

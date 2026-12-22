@@ -65,6 +65,7 @@ import 'screens/company/company_switcher_screen.dart'
     deferred as company_switch;
 import 'config/dev_emulators.dart';
 import 'config/firebase_app_options.dart';
+import 'services/feature_usage.dart';
 import 'services/firestore_config.dart';
 import 'services/local_notification_service.dart';
 import 'utils/notification_routing.dart';
@@ -126,6 +127,7 @@ class StockManagementApp extends StatelessWidget {
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
   static final _RootHashObserver _rootHashObserver = _RootHashObserver();
+  static final FeatureUsageObserver _usageObserver = FeatureUsageObserver();
 
   @override
   Widget build(BuildContext context) {
@@ -176,7 +178,7 @@ class StockManagementApp extends StatelessWidget {
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) => MaterialApp(
           navigatorKey: navigatorKey,
-          navigatorObservers: [_rootHashObserver],
+          navigatorObservers: [_rootHashObserver, _usageObserver],
           title: 'SmartShelfKart',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
@@ -808,10 +810,7 @@ class _AuthWrapperState extends State<AuthWrapper>
           const SizedBox(height: 6),
           Text(
             'Simple Inventory Management',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppTheme.textSec(context),
-            ),
+            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           ),
           const SizedBox(height: 32),
           const SizedBox(
@@ -1075,9 +1074,9 @@ class _AuthWrapperState extends State<AuthWrapper>
         if (!_onboardingChecked) {
           _onboardingChecked = true;
           final categories = context.read<CategoryProvider>().categories;
-          // The wizard saves workspace settings, so it only opens by itself
-          // for someone allowed to save them. A new Staff member used to land
-          // in it and have every step refused.
+          // Setup saves workspace settings, so it only opens by itself for
+          // someone allowed to save them. A new Staff member used to land in
+          // it and have every step refused.
           final canSetUp =
               context
                   .read<AuthProvider>()
@@ -1086,6 +1085,7 @@ class _AuthWrapperState extends State<AuthWrapper>
                   .manageCompanySettings] ==
               true;
           if (canSetUp &&
+              !settings.isSetUp &&
               settings.locations.isEmpty &&
               categories.isEmpty) {
             WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -1196,7 +1196,10 @@ class _ProviderInitErrorScreen extends StatelessWidget {
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: AppTheme.textTer(context)),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.textTer(context),
+                ),
               ),
               const SizedBox(height: 24),
               ElevatedButton.icon(
@@ -1280,9 +1283,7 @@ class _WorkspaceUnavailableScreen extends StatelessWidget {
                     ? Icons.pause_circle_rounded
                     : Icons.remove_circle_rounded,
                 size: 64,
-                color: suspended
-                    ? AppTheme.warningColor
-                    : AppTheme.dangerColor,
+                color: suspended ? AppTheme.warningColor : AppTheme.dangerColor,
               ),
               const SizedBox(height: 20),
               Text(

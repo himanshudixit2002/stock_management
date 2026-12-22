@@ -1160,6 +1160,230 @@
         "title": "QueryResponse",
         "type": "object"
       },
+      "SetupDetailsModel": {
+        "properties": {
+          "address": {
+            "default": "",
+            "title": "Address",
+            "type": "string"
+          },
+          "business_name": {
+            "default": "",
+            "title": "Business Name",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "title": "Email",
+            "type": "string"
+          },
+          "gstin": {
+            "default": "",
+            "title": "Gstin",
+            "type": "string"
+          },
+          "owner_name": {
+            "default": "",
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
+          },
+          "state": {
+            "default": "",
+            "title": "State",
+            "type": "string"
+          },
+          "upi_id": {
+            "default": "",
+            "title": "Upi Id",
+            "type": "string"
+          }
+        },
+        "title": "SetupDetailsModel",
+        "type": "object"
+      },
+      "SetupItemModel": {
+        "properties": {
+          "category": {
+            "default": "",
+            "title": "Category",
+            "type": "string"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "default": "",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SetupItemModel",
+        "type": "object"
+      },
+      "SetupPlanRequest": {
+        "properties": {
+          "business_name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Business Name",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "title": "SetupPlanRequest",
+        "type": "object"
+      },
+      "SetupPlanResponse": {
+        "properties": {
+          "brands": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Brands",
+            "type": "array"
+          },
+          "business_label": {
+            "default": "",
+            "title": "Business Label",
+            "type": "string"
+          },
+          "business_type": {
+            "title": "Business Type",
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "details": {
+            "$ref": "#/components/schemas/SetupDetailsModel"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SetupItemModel"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "locations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Locations",
+            "type": "array"
+          },
+          "needs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Needs",
+            "type": "array"
+          },
+          "sizes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sizes",
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Units",
+            "type": "array"
+          },
+          "unsure": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsure",
+            "type": "array"
+          }
+        },
+        "required": [
+          "business_type",
+          "details",
+          "needs",
+          "unsure",
+          "categories",
+          "units",
+          "sizes",
+          "locations",
+          "brands",
+          "items"
+        ],
+        "title": "SetupPlanResponse",
+        "type": "object"
+      },
       "SpeakRequest": {
         "properties": {
           "lang": {
@@ -2665,6 +2889,79 @@
           }
         },
         "summary": "Observability Summary"
+      }
+    },
+    "/api/setup/plan": {
+      "post": {
+        "description": "Propose how the app should be set up for this business. Writes nothing.",
+        "operationId": "plan_workspace_setup_api_setup_plan_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Plan Workspace Setup"
       }
     },
     "/api/speak": {

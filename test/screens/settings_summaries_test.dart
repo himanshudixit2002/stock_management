@@ -108,52 +108,24 @@ void main() {
   });
 
   group('featuresSummary', () {
-    test('splits the switches into on and off', () {
+    test('says what the business is and how much is on', () {
       expect(
-        featuresSummary(
-          pricing: true,
-          vendors: false,
-          barcode: true,
-          billing: false,
-          loaded: true,
-        ),
-        'Pricing, Barcode on · Vendors, Billing off',
+        featuresSummary(businessLabel: 'Medical store', on: 12, loaded: true),
+        'Medical store · 12 things on',
       );
     });
 
-    test('collapses the all-on and all-off cases', () {
+    test('leaves out a business nobody has described', () {
       expect(
-        featuresSummary(
-          pricing: true,
-          vendors: true,
-          barcode: true,
-          billing: true,
-          loaded: true,
-        ),
-        'All four features on',
-      );
-      expect(
-        featuresSummary(
-          pricing: false,
-          vendors: false,
-          barcode: false,
-          billing: false,
-          loaded: true,
-        ),
-        'All four features off',
+        featuresSummary(businessLabel: '', on: 1, loaded: true),
+        '1 thing on',
       );
     });
 
     test('falls back before the company doc loads', () {
       expect(
-        featuresSummary(
-          pricing: true,
-          vendors: true,
-          barcode: true,
-          billing: true,
-          loaded: false,
-        ),
-        'Pricing, vendors, barcode and billing',
+        featuresSummary(businessLabel: '', on: 0, loaded: false),
+        'Choose what your business needs',
       );
     });
   });
@@ -217,7 +189,7 @@ void main() {
           invoicePrefix: 'INV',
           nextInvoiceNumber: 1,
         ),
-        'Company profile, tax and numbering',
+        'Business name, GST, bill numbers and UPI',
       );
     });
   });
@@ -272,7 +244,7 @@ void main() {
           canManageUsers: true,
           vendorsOn: true,
         ),
-        '4 roles · users & overrides · vendors',
+        '4 roles · staff access · suppliers',
       );
       expect(
         teamSummary(
@@ -293,7 +265,7 @@ void main() {
           canManageUsers: true,
           vendorsOn: true,
         ),
-        'Users, roles, vendors and customers',
+        'Who works here and who you trade with',
       );
     });
   });
@@ -390,33 +362,8 @@ void main() {
           canManageUsers: true,
           vendorsOn: false,
         ),
-        'No custom roles · users & overrides',
+        'No custom roles · staff access',
       );
     });
-  });
-
-  test('the features summary counts hidden modules', () {
-    expect(
-      featuresSummary(
-        pricing: true,
-        vendors: true,
-        barcode: true,
-        billing: true,
-        loaded: true,
-        hiddenModules: 19,
-      ),
-      'All four features on · 19 modules hidden',
-    );
-    expect(
-      featuresSummary(
-        pricing: true,
-        vendors: true,
-        barcode: true,
-        billing: true,
-        loaded: true,
-        hiddenModules: 1,
-      ),
-      'All four features on · 1 module hidden',
-    );
   });
 }

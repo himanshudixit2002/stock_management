@@ -4,7 +4,10 @@ import '../models/company_plan_model.dart';
 
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../config/business_needs.dart';
+import '../config/feature_access.dart';
 import '../config/constants.dart';
+import '../config/home_actions.dart' show HomeActionFeatureGate;
 import '../models/product_model.dart';
 import '../models/unit_conversion_rule.dart';
 import '../services/company_settings_writer.dart';
@@ -12,6 +15,24 @@ import '../services/database_service.dart';
 import '../services/stats_cache.dart';
 import '../utils/error_helpers.dart';
 import '../utils/unit_conversion.dart';
+
+/// What setup learned about a business, kept as `settings.setup`.
+class WorkspaceSetupRecord {
+  const WorkspaceSetupRecord({
+    required this.businessType,
+    required this.label,
+    required this.source,
+  });
+
+  /// A `kShopTypePresets` id.
+  final String businessType;
+  final String label;
+
+  /// How it was worked out: `ai`, `words`, `preset` or `records`.
+  final String source;
+
+  Map<String, dynamic> toMap() => {'label': label, 'source': source};
+}
 
 class SettingsProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -42,9 +63,12 @@ class SettingsProvider extends ChangeNotifier {
   List<String> _units = List.of(kDefaultUnits);
   List<UnitConversionRule> _unitConversions = [];
 
-  /// Optional Day-1 shop type (`kirana`, `pharmacy`, `hardware`,
-  /// `general_retail`). Empty on workspaces created before the picker existed.
+  /// The kind of business, one of `kShopTypePresets`. Empty on workspaces
+  /// created before the app asked.
   String _shopType = '';
+
+  /// `settings.setup`: written once the owner has said what the business does.
+  Map<String, dynamic>? _setup;
 
   bool get pricingEnabled => _pricingEnabled;
   bool get vendorsEnabled => _vendorsEnabled;
@@ -71,8 +95,7 @@ class SettingsProvider extends ChangeNotifier {
   /// this is what lets the app say so instead of surfacing permission errors.
   bool get isWorkspaceUsable => _company?.isUsable ?? true;
 
-  CompanyStatus get workspaceStatus =>
-      _company?.status ?? CompanyStatus.active;
+  CompanyStatus get workspaceStatus => _company?.status ?? CompanyStatus.active;
 
   String get workspaceStatusNote => _company?.statusNote ?? '';
   String? get warningMessage => _warningMessage;
@@ -84,14 +107,20 @@ class SettingsProvider extends ChangeNotifier {
       List.unmodifiable(_unitConversions);
   String get shopType => _shopType;
 
+  /// Whether the owner has told the app what this business does. Until then
+  /// Home cannot tell what matters here, and offers to be set up.
+  bool get isSetUp => _setup != null;
+
+  /// What the owner calls this kind of business, or empty.
+  String get businessLabel => _setup?['label']?.toString() ?? '';
+
   DocumentReference get _companyDoc =>
       _firestore.collection('companies').doc(_companyId);
 
   /// Writes into the nested `settings` map. See [CompanySettingsWriter] for
   /// why this must never be `set({'settings.x': ...}, merge: true)`.
-  CompanySettingsWriter get _settingsWriter => CompanySettingsWriter(
-    _firestore.collection('companies').doc(_companyId),
-  );
+  CompanySettingsWriter get _settingsWriter =>
+      CompanySettingsWriter(_firestore.collection('companies').doc(_companyId));
 
   Future<void> _writeSetting(String key, Object? value) =>
       _settingsWriter.write(key, value);
@@ -121,6 +150,7 @@ class SettingsProvider extends ChangeNotifier {
     _units = List.of(kDefaultUnits);
     _unitConversions = [];
     _shopType = '';
+    _setup = null;
     notifyListeners();
   }
 
@@ -146,6 +176,7 @@ class SettingsProvider extends ChangeNotifier {
     _units = List.of(kDefaultUnits);
     _unitConversions = [];
     _shopType = '';
+    _setup = null;
     _errorMessage = null;
     _rawSettings = null;
 
@@ -197,6 +228,9 @@ class SettingsProvider extends ChangeNotifier {
             settings['unitConversions'],
           );
           _shopType = settings['shopType']?.toString().trim() ?? '';
+          _setup = settings['setup'] is Map
+              ? Map<String, dynamic>.from(settings['setup'] as Map)
+              : null;
         }
       }
     } catch (e) {
@@ -306,6 +340,145 @@ class SettingsProvider extends ChangeNotifier {
     }
   }
 
+  /// Shows what a business with [needs] uses and hides the rest, for everyone
+  /// in the workspace. See [BusinessNeeds].
+  ///
+  /// Everything goes in one write, so a dropped connection cannot leave the
+  /// workspace half changed. The lists are only ever added to, and nothing
+  /// already recorded is touched: hiding a feature keeps its records.
+  ///
+  /// [setup] marks the workspace as set up. [billingOn] is the billing switch,
+  /// which lives with the billing settings; see `WorkspaceNeeds`. With
+  /// [fromScratch], for a workspace nobody has used yet, features hidden so
+  /// far are not treated as anyone's choice.
+  Future<bool> applyNeeds(
+    Set<String> needs, {
+    required bool billingOn,
+    bool fromScratch = false,
+    WorkspaceSetupRecord? setup,
+    List<String> locations = const [],
+    List<String> sizes = const [],
+    List<String> brands = const [],
+    List<String> units = const [],
+  }) async {
+    if (_companyId.isEmpty) {
+      _errorMessage = 'Settings not initialized. Please restart the app.';
+      notifyListeners();
+      return false;
+    }
+    final undo = _snapshotForUndo();
+
+    bool gateOn(HomeActionFeatureGate gate) =>
+        BusinessNeeds.all.any((n) => n.gate == gate && needs.contains(n.id));
+
+    _hiddenFeatures = BusinessNeeds.hiddenFeaturesFor(
+      needs,
+      current: fromScratch
+          ? null
+          : FeatureGateState(
+              billing: billingOn,
+              barcode: _barcodeEnabled,
+              vendors: _vendorsEnabled,
+              pricing: _pricingEnabled,
+              hiddenFeatures: _hiddenFeatures,
+            ),
+    );
+    _vendorsEnabled = gateOn(HomeActionFeatureGate.vendors);
+    _barcodeEnabled = gateOn(HomeActionFeatureGate.barcode);
+    _locations = _merged(_locations, locations, sorted: true);
+    _sizes = _merged(_sizes, sizes, sorted: true);
+    _companies = _merged(_companies, brands, sorted: true);
+    // A workspace that never edited its units has the app's general list. A
+    // pharmacy wants strips and bottles, not dozens and bundles, so the
+    // chosen units replace that list; one edited by hand is only added to.
+    final hasOwnUnits = _rawSettings?['units'] is List;
+    if (units.isNotEmpty) {
+      _units = _merged(hasOwnUnits ? _units : const [], [
+        ...units,
+        kDefaultUnit,
+      ]);
+    }
+    if (setup != null) {
+      _shopType = setup.businessType;
+      _setup = setup.toMap();
+    }
+    _errorMessage = null;
+    notifyListeners();
+
+    final hidden = _hiddenFeatures.toList()..sort();
+    try {
+      await _settingsWriter.writeAll({
+        'hiddenFeatures': hidden,
+        'vendorsEnabled': _vendorsEnabled,
+        'barcodeEnabled': _barcodeEnabled,
+        if (locations.isNotEmpty) 'locations': [..._locations],
+        if (sizes.isNotEmpty) 'sizes': [..._sizes],
+        if (brands.isNotEmpty) 'companies': [..._companies],
+        if (units.isNotEmpty) 'units': [..._units],
+        if (setup != null) ...{
+          'shopType': _shopType,
+          'setup': {..._setup!, 'completedAt': FieldValue.serverTimestamp()},
+        },
+      });
+      if (units.isNotEmpty) {
+        _rawSettings = {...?_rawSettings, 'units': _units};
+      }
+      unawaited(
+        _statsCache.saveSettingsToggles(
+          _companyId,
+          pricingEnabled: _pricingEnabled,
+          vendorsEnabled: _vendorsEnabled,
+          barcodeEnabled: _barcodeEnabled,
+          hiddenFeatures: _hiddenFeatures,
+        ),
+      );
+      return true;
+    } catch (e) {
+      undo();
+      _errorMessage = friendlyError(e, fallback: 'Could not save the setup.');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Remembers everything [applyNeeds] changes, and returns how to put it back.
+  VoidCallback _snapshotForUndo() {
+    final hidden = _hiddenFeatures;
+    final (vendors, barcode) = (_vendorsEnabled, _barcodeEnabled);
+    final (locations, sizes) = (_locations, _sizes);
+    final (companies, units) = (_companies, _units);
+    final (shopType, setup) = (_shopType, _setup);
+    return () {
+      _hiddenFeatures = hidden;
+      _vendorsEnabled = vendors;
+      _barcodeEnabled = barcode;
+      _locations = locations;
+      _sizes = sizes;
+      _companies = companies;
+      _units = units;
+      _shopType = shopType;
+      _setup = setup;
+    };
+  }
+
+  /// [current] plus whatever in [added] it does not already have.
+  static List<String> _merged(
+    List<String> current,
+    List<String> added, {
+    bool sorted = false,
+  }) {
+    final result = [...current];
+    for (final raw in added) {
+      final value = raw.trim();
+      if (value.isEmpty || result.any((v) => sameLabel(v, value))) continue;
+      result.add(value);
+    }
+    if (sorted) {
+      result.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    }
+    return result;
+  }
+
   Future<bool> toggleBarcode(bool enabled) async {
     if (_companyId.isEmpty) {
       _errorMessage = 'Settings not initialized. Please restart the app.';
@@ -395,7 +568,8 @@ class SettingsProvider extends ChangeNotifier {
       final rules = renameBrandInRules(_unitConversions, actual, newTrimmed);
       await _settingsWriter.writeAll({
         'companies': List<String>.from(_companies),
-        if (rules != null) 'unitConversions': [for (final r in rules) r.toMap()],
+        if (rules != null)
+          'unitConversions': [for (final r in rules) r.toMap()],
       });
       if (rules != null) _unitConversions = rules;
       var page = await _products
@@ -522,7 +696,8 @@ class SettingsProvider extends ChangeNotifier {
       final rules = renameSizeInRules(_unitConversions, actual, newTrimmed);
       await _settingsWriter.writeAll({
         'sizes': List<String>.from(_sizes),
-        if (rules != null) 'unitConversions': [for (final r in rules) r.toMap()],
+        if (rules != null)
+          'unitConversions': [for (final r in rules) r.toMap()],
       });
       if (rules != null) _unitConversions = rules;
       var page = await _products
@@ -648,7 +823,8 @@ class SettingsProvider extends ChangeNotifier {
       final rules = renameUnitInRules(_unitConversions, actual, newTrimmed);
       await _settingsWriter.writeAll({
         'units': List<String>.from(_units),
-        if (rules != null) 'unitConversions': [for (final r in rules) r.toMap()],
+        if (rules != null)
+          'unitConversions': [for (final r in rules) r.toMap()],
       });
       if (rules != null) {
         _unitConversions = rules;
@@ -808,7 +984,7 @@ class SettingsProvider extends ChangeNotifier {
     }
   }
 
-  /// Records the Day-1 shop type on `settings.shopType`.
+  /// Records the kind of business on `settings.shopType`.
   ///
   /// Optional and merge-written so older company docs without the field keep
   /// loading. Unknown ids are stored as typed so a future preset can land
@@ -904,11 +1080,7 @@ class SettingsProvider extends ChangeNotifier {
       // next unpaged query naturally returns the remainder. Paging with a
       // cursor positioned on a document that has left the result set is
       // undefined, and it silently skipped products past the first page.
-      await _renameProductLocationKey(
-        'locationQuantities',
-        actual,
-        newTrimmed,
-      );
+      await _renameProductLocationKey('locationQuantities', actual, newTrimmed);
       // heldLocationQuantities was never migrated, so every reservation was
       // left pointing at a name that no longer held any stock — which the app's
       // own Data Health scan then reported as critical, and which stopped

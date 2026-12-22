@@ -61,17 +61,17 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(AppListRow), findsNWidgets(9));
     // The profile card is the Account row; a second one led to the same screen.
-    expect(find.text('Account & security'), findsNothing);
+    expect(find.text('Your account'), findsNothing);
     for (final title in const [
-      'Appearance & home',
-      'Notifications',
-      'Workspace features',
-      'Billing & invoicing',
-      'Catalog & lists',
-      'Team & partners',
-      'Data & tools',
-      'Plan & workspace',
-      'Help, legal & about',
+      'Bills and GST',
+      'What the app shows',
+      'Product lists',
+      'Staff, customers and suppliers',
+      'Look and home screen',
+      'Alerts',
+      'Import, export and tools',
+      'Your plan',
+      'Help and about',
     ]) {
       expect(find.text(title), findsOneWidget, reason: title);
     }

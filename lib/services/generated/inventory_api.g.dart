@@ -916,6 +916,223 @@ class QueryResponse {
   ];
 }
 
+/// `SetupDetailsModel` from the API contract.
+class SetupDetailsModel {
+  final String address;
+  final String businessName;
+  final String email;
+  final String gstin;
+  final String ownerName;
+  final String phone;
+  final String state;
+  final String upiId;
+
+  const SetupDetailsModel({
+    this.address = "",
+    this.businessName = "",
+    this.email = "",
+    this.gstin = "",
+    this.ownerName = "",
+    this.phone = "",
+    this.state = "",
+    this.upiId = "",
+  });
+
+  factory SetupDetailsModel.fromJson(Map<String, dynamic> json) => SetupDetailsModel(
+        address: json['address'] as String? ?? "",
+        businessName: json['business_name'] as String? ?? "",
+        email: json['email'] as String? ?? "",
+        gstin: json['gstin'] as String? ?? "",
+        ownerName: json['owner_name'] as String? ?? "",
+        phone: json['phone'] as String? ?? "",
+        state: json['state'] as String? ?? "",
+        upiId: json['upi_id'] as String? ?? "",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'address': address,
+        'business_name': businessName,
+        'email': email,
+        'gstin': gstin,
+        'owner_name': ownerName,
+        'phone': phone,
+        'state': state,
+        'upi_id': upiId,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'address',
+    'business_name',
+    'email',
+    'gstin',
+    'owner_name',
+    'phone',
+    'state',
+    'upi_id',
+  ];
+}
+
+/// `SetupItemModel` from the API contract.
+class SetupItemModel {
+  final String category;
+  final double? cost;
+  final String name;
+  final double? price;
+  final int? quantity;
+  final String unit;
+
+  const SetupItemModel({
+    this.category = "",
+    this.cost,
+    required this.name,
+    this.price,
+    this.quantity,
+    this.unit = "",
+  });
+
+  factory SetupItemModel.fromJson(Map<String, dynamic> json) => SetupItemModel(
+        category: json['category'] as String? ?? "",
+        cost: (json['cost'] as num?)?.toDouble(),
+        name: json['name'] as String,
+        price: (json['price'] as num?)?.toDouble(),
+        quantity: json['quantity'] as int?,
+        unit: json['unit'] as String? ?? "",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'category': category,
+        'cost': cost,
+        'name': name,
+        'price': price,
+        'quantity': quantity,
+        'unit': unit,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'category',
+    'cost',
+    'name',
+    'price',
+    'quantity',
+    'unit',
+  ];
+}
+
+/// `SetupPlanRequest` from the API contract.
+class SetupPlanRequest {
+  final String businessName;
+  final String description;
+
+  const SetupPlanRequest({
+    this.businessName = "",
+    required this.description,
+  });
+
+  factory SetupPlanRequest.fromJson(Map<String, dynamic> json) => SetupPlanRequest(
+        businessName: json['business_name'] as String? ?? "",
+        description: json['description'] as String,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'business_name': businessName,
+        'description': description,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'business_name',
+    'description',
+  ];
+}
+
+/// `SetupPlanResponse` from the API contract.
+class SetupPlanResponse {
+  final List<String> brands;
+  final String businessLabel;
+  final String businessType;
+  final List<String> categories;
+  final SetupDetailsModel details;
+  final List<SetupItemModel> items;
+  final List<String> locations;
+  final List<String> needs;
+  final List<String> sizes;
+  final String summary;
+  final double? taxRate;
+  final List<String> units;
+  final List<String> unsure;
+
+  const SetupPlanResponse({
+    required this.brands,
+    this.businessLabel = "",
+    required this.businessType,
+    required this.categories,
+    required this.details,
+    required this.items,
+    required this.locations,
+    required this.needs,
+    required this.sizes,
+    this.summary = "",
+    this.taxRate,
+    required this.units,
+    required this.unsure,
+  });
+
+  factory SetupPlanResponse.fromJson(Map<String, dynamic> json) => SetupPlanResponse(
+        brands: (json['brands'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+        businessLabel: json['business_label'] as String? ?? "",
+        businessType: json['business_type'] as String,
+        categories: (json['categories'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+        details: SetupDetailsModel.fromJson(Map<String, dynamic>.from(json['details'] as Map)),
+        items: (json['items'] as List<dynamic>?)?.map((dynamic e) => SetupItemModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+        locations: (json['locations'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+        needs: (json['needs'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+        sizes: (json['sizes'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+        summary: json['summary'] as String? ?? "",
+        taxRate: (json['tax_rate'] as num?)?.toDouble(),
+        units: (json['units'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+        unsure: (json['unsure'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'brands': brands,
+        'business_label': businessLabel,
+        'business_type': businessType,
+        'categories': categories,
+        'details': details.toJson(),
+        'items': items.map((e) => e.toJson()).toList(),
+        'locations': locations,
+        'needs': needs,
+        'sizes': sizes,
+        'summary': summary,
+        'tax_rate': taxRate,
+        'units': units,
+        'unsure': unsure,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'brands',
+    'business_label',
+    'business_type',
+    'categories',
+    'details',
+    'items',
+    'locations',
+    'needs',
+    'sizes',
+    'summary',
+    'tax_rate',
+    'units',
+    'unsure',
+  ];
+}
+
 /// `SpeakRequest` from the API contract.
 class SpeakRequest {
   final String lang;

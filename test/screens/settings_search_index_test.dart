@@ -71,7 +71,7 @@ void main() {
   group('breadcrumbs', () {
     test('name the page and the group a hit lives in', () {
       final hits = searchSettings('gst', ctx: _admin());
-      expect(hits.first.breadcrumb, 'Billing & invoicing · Tax');
+      expect(hits.first.breadcrumb, 'Bills and GST · Tax');
     });
 
     test('fall back to the category when a leaf has no group', () {
@@ -83,7 +83,7 @@ void main() {
         accent: SettingsCatalog.leaves.first.accent,
         destination: SettingsCatalog.leaves.first.destination,
       );
-      expect(breadcrumbFor(leaf), 'Data & tools');
+      expect(breadcrumbFor(leaf), 'Import, export and tools');
     });
   });
 

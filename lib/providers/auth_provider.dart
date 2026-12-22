@@ -141,8 +141,7 @@ class AuthProvider extends ChangeNotifier {
       ? 'You no longer have access to your workspace.'
       : 'You no longer have access to $companyName.';
 
-  static String _removedByAdminNotice(String companyName) =>
-      companyName.isEmpty
+  static String _removedByAdminNotice(String companyName) => companyName.isEmpty
       ? 'An admin removed you from your workspace.'
       : 'An admin removed you from $companyName.';
 
@@ -203,30 +202,32 @@ class AuthProvider extends ChangeNotifier {
     _stopWatchingUserDoc();
     _userDocSubUid = uid;
     late final StreamSubscription<DocumentSnapshot<Map<String, dynamic>>> sub;
-    sub = _authService.watchUserDoc(uid).listen(
-      (snap) {
-        _userDocWatchFailures = 0;
-        _onUserDocSnapshot(snap);
-      },
-      // Firestore closes a listener that errors. The usual cause is the session
-      // briefly belonging to another account (adding staff signs in as the new
-      // account and back), which is not a removal. Forget this one. The auth
-      // listener starts a fresh one when the session is back on this account,
-      // or, if it already is, a retry below does.
-      onError: (Object _) {
-        if (!identical(_userDocSub, sub)) return;
-        _userDocSub = null;
-        _userDocSubUid = null;
-        if (++_userDocWatchFailures > 5) return;
-        Future<void>.delayed(const Duration(seconds: 2), () {
-          if (_userDocSub == null &&
-              _currentUser?.uid == uid &&
-              _authService.currentUser?.uid == uid) {
-            _watchUserDoc();
-          }
-        });
-      },
-    );
+    sub = _authService
+        .watchUserDoc(uid)
+        .listen(
+          (snap) {
+            _userDocWatchFailures = 0;
+            _onUserDocSnapshot(snap);
+          },
+          // Firestore closes a listener that errors. The usual cause is the session
+          // briefly belonging to another account (adding staff signs in as the new
+          // account and back), which is not a removal. Forget this one. The auth
+          // listener starts a fresh one when the session is back on this account,
+          // or, if it already is, a retry below does.
+          onError: (Object _) {
+            if (!identical(_userDocSub, sub)) return;
+            _userDocSub = null;
+            _userDocSubUid = null;
+            if (++_userDocWatchFailures > 5) return;
+            Future<void>.delayed(const Duration(seconds: 2), () {
+              if (_userDocSub == null &&
+                  _currentUser?.uid == uid &&
+                  _authService.currentUser?.uid == uid) {
+                _watchUserDoc();
+              }
+            });
+          },
+        );
     _userDocSub = sub;
   }
 
@@ -620,6 +621,45 @@ class AuthProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = AuthService.getErrorMessage(e);
       _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Renames the active workspace. For a workspace that is still on its
+  /// signup name; see [AuthService.renameWorkspace].
+  Future<bool> renameWorkspace(String name) async {
+    final user = _currentUser;
+    final trimmed = name.trim();
+    if (user == null || trimmed.isEmpty) return false;
+    if (trimmed == user.companyName) return true;
+    final memberships = [
+      for (final m in user.companyMemberships)
+        m.companyId == user.companyId
+            ? CompanyMembership(
+                companyId: m.companyId,
+                companyName: trimmed,
+                role: m.role,
+                roleId: m.roleId,
+              )
+            : m,
+    ];
+    try {
+      await _authService.renameWorkspace(
+        uid: user.uid,
+        companyId: user.companyId,
+        name: trimmed,
+        memberships: memberships,
+      );
+      _currentUser = user.copyWith(
+        companyName: trimmed,
+        companyMemberships: memberships,
+      );
+      _resolveUserPermissions();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = AuthService.getErrorMessage(e);
       notifyListeners();
       return false;
     }

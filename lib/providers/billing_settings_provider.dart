@@ -145,6 +145,40 @@ class BillingSettingsProvider extends ChangeNotifier {
     }
   }
 
+  /// Whether bills are made here, and whether they carry tax.
+  Future<bool> updateSwitches({
+    required bool billingEnabled,
+    required bool enableTax,
+  }) async {
+    if (_companyId.isEmpty) return false;
+    final previous = _settings;
+    if (previous.billingEnabled == billingEnabled &&
+        previous.enableTax == enableTax) {
+      return true;
+    }
+    _settings = _settings.copyWith(
+      billingEnabled: billingEnabled,
+      enableTax: enableTax,
+    );
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _writeBilling({
+        'billingEnabled': billingEnabled,
+        'enableTax': enableTax,
+      });
+      return true;
+    } catch (e) {
+      _settings = previous;
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Failed to update billing settings.',
+      );
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<bool> updateSettings(BillingSettings updated) async {
     if (_companyId.isEmpty) return false;
     final previous = _settings;

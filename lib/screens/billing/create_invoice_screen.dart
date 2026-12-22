@@ -640,7 +640,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'An admin can turn it on in Settings → Workspace features.',
+                  'An admin can turn it on in Settings → What the app shows.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,
