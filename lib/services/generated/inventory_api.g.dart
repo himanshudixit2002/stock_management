@@ -723,6 +723,7 @@ class ProductIngestRequest {
 /// `QueryRequest` from the API contract.
 class QueryRequest {
   final String? actionId;
+  final List<String>? alternatives;
   final String businessType;
   final bool clientActions;
   final String companyId;
@@ -730,9 +731,11 @@ class QueryRequest {
   final List<ChatMessage>? history;
   final String question;
   final String? sessionId;
+  final String? userName;
 
   const QueryRequest({
     this.actionId,
+    this.alternatives,
     this.businessType = "retail_store",
     this.clientActions = false,
     this.companyId = "default",
@@ -740,10 +743,12 @@ class QueryRequest {
     this.history,
     required this.question,
     this.sessionId,
+    this.userName,
   });
 
   factory QueryRequest.fromJson(Map<String, dynamic> json) => QueryRequest(
         actionId: json['action_id'] as String?,
+        alternatives: (json['alternatives'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList(),
         businessType: json['business_type'] as String? ?? "retail_store",
         clientActions: json['client_actions'] as bool? ?? false,
         companyId: json['company_id'] as String? ?? "default",
@@ -751,10 +756,12 @@ class QueryRequest {
         history: (json['history'] as List<dynamic>?)?.map((dynamic e) => ChatMessage.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         question: json['question'] as String,
         sessionId: json['session_id'] as String?,
+        userName: json['user_name'] as String?,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'action_id': actionId,
+        'alternatives': alternatives,
         'business_type': businessType,
         'client_actions': clientActions,
         'company_id': companyId,
@@ -762,12 +769,14 @@ class QueryRequest {
         'history': history?.map((e) => e.toJson()).toList(),
         'question': question,
         'session_id': sessionId,
+        'user_name': userName,
       };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
   static const List<String> wireKeys = <String>[
     'action_id',
+    'alternatives',
     'business_type',
     'client_actions',
     'company_id',
@@ -775,6 +784,7 @@ class QueryRequest {
     'history',
     'question',
     'session_id',
+    'user_name',
   ];
 }
 
@@ -787,6 +797,7 @@ class QueryResponse {
   final List<Map<String, dynamic>>? clarificationOptions;
   final Map<String, dynamic>? evidence;
   final List<Map<String, dynamic>> executedActions;
+  final bool? expectsReply;
   final String intent;
   final List<Map<String, dynamic>>? items;
   final int? latencyMs;
@@ -795,6 +806,7 @@ class QueryResponse {
   final String responseKind;
   final int retries;
   final List<Map<String, dynamic>>? sections;
+  final Map<String, dynamic>? speech;
   final List<Map<String, dynamic>>? suggestions;
   final List<Map<String, dynamic>>? trace;
   final List<Map<String, dynamic>>? updatedCatalog;
@@ -808,6 +820,7 @@ class QueryResponse {
     this.clarificationOptions,
     this.evidence,
     this.executedActions = const [],
+    this.expectsReply,
     this.intent = "KNOWLEDGE",
     this.items,
     this.latencyMs,
@@ -816,6 +829,7 @@ class QueryResponse {
     this.responseKind = "prose",
     this.retries = 0,
     this.sections,
+    this.speech,
     this.suggestions,
     this.trace,
     this.updatedCatalog,
@@ -830,6 +844,7 @@ class QueryResponse {
         clarificationOptions: (json['clarification_options'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
         evidence: json['evidence'] == null ? null : Map<String, dynamic>.from(json['evidence'] as Map),
         executedActions: (json['executed_actions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList() ?? const [],
+        expectsReply: json['expects_reply'] as bool?,
         intent: json['intent'] as String? ?? "KNOWLEDGE",
         items: (json['items'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
         latencyMs: json['latency_ms'] as int?,
@@ -838,6 +853,7 @@ class QueryResponse {
         responseKind: json['response_kind'] as String? ?? "prose",
         retries: json['retries'] as int? ?? 0,
         sections: (json['sections'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        speech: json['speech'] == null ? null : Map<String, dynamic>.from(json['speech'] as Map),
         suggestions: (json['suggestions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
         trace: (json['trace'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
         updatedCatalog: (json['updated_catalog'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
@@ -852,6 +868,7 @@ class QueryResponse {
         'clarification_options': clarificationOptions,
         'evidence': evidence,
         'executed_actions': executedActions,
+        'expects_reply': expectsReply,
         'intent': intent,
         'items': items,
         'latency_ms': latencyMs,
@@ -860,6 +877,7 @@ class QueryResponse {
         'response_kind': responseKind,
         'retries': retries,
         'sections': sections,
+        'speech': speech,
         'suggestions': suggestions,
         'trace': trace,
         'updated_catalog': updatedCatalog,
@@ -876,6 +894,7 @@ class QueryResponse {
     'clarification_options',
     'evidence',
     'executed_actions',
+    'expects_reply',
     'intent',
     'items',
     'latency_ms',
@@ -884,10 +903,39 @@ class QueryResponse {
     'response_kind',
     'retries',
     'sections',
+    'speech',
     'suggestions',
     'trace',
     'updated_catalog',
     'visual',
+  ];
+}
+
+/// `SpeakRequest` from the API contract.
+class SpeakRequest {
+  final String lang;
+  final String text;
+
+  const SpeakRequest({
+    this.lang = "hi-IN",
+    required this.text,
+  });
+
+  factory SpeakRequest.fromJson(Map<String, dynamic> json) => SpeakRequest(
+        lang: json['lang'] as String? ?? "hi-IN",
+        text: json['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'lang': lang,
+        'text': text,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'lang',
+    'text',
   ];
 }
 

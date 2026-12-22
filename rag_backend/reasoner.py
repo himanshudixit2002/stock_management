@@ -235,8 +235,8 @@ _STATUS_NOT = {
     "in_stock": "is not in stock",
 }
 _STATUS_HI = {
-    "low": "kam chal rahe hain",
-    "out": "khatam ho chuke hain",
+    "low": "kam hain",
+    "out": "khatam hain",
     "dead": "{days} din se nahi bike",
     "overstocked": "zaroorat se zyada hain",
     "reorder": "order karne chahiye",
@@ -245,6 +245,19 @@ _STATUS_HI = {
     "low_margin": f"ka margin {LOW_MARGIN_PCT:.0f}% se kam hai",
     "loss": "cost ya usse kam pe bik rahe hain",
     "in_stock": "stock mein hain",
+}
+# One thing takes the singular: "Maggi kam hai", never "hain".
+_STATUS_HI_ONE = {
+    "low": "kam hai",
+    "out": "khatam hai",
+    "dead": "{days} din se nahi bika",
+    "overstocked": "zaroorat se zyada hai",
+    "reorder": "mangwana chahiye",
+    "expiring": "{days} din mein expire hoga",
+    "expired": "expire ho chuka hai",
+    "low_margin": f"ka margin {LOW_MARGIN_PCT:.0f}% se kam hai",
+    "loss": "cost ya usse kam pe bik raha hai",
+    "in_stock": "stock mein hai",
 }
 _STATUS_STEP = {
     "low": "Kept what is at or below its minimum",
@@ -401,12 +414,20 @@ class Solver:
         if self.q.excluded:
             text += f" outside {_and([n for names in self.q.excluded.values() for n in names])}"
         for r in self.q.ranges:
-            text += f" {self.range_text(r)}"
+            text += f" ({self._range_hi(r)})" if self.hi else f" {self.range_text(r)}"
         return text
+
+    def _range_hi(self, r: Range) -> str:
+        measure = MEASURES[r.field]
+        label = {"price": "rate", "stock": "stock", "cost": "laagat"}.get(r.field, measure.label.lower())
+        if r.low is not None and r.high is not None:
+            return f"{label} {measure.show(r.low)} se {measure.show(r.high)}"
+        return f"{label} {measure.show(r.low)} se zyada" if r.low is not None else f"{label} {measure.show(r.high)} se kam"
 
     def predicate(self, n: int) -> str:
         if self.hi:
-            said = [_STATUS_HI[s].format(days=self.days(s)) for s in self.q.statuses]
+            wording = _STATUS_HI_ONE if n == 1 else _STATUS_HI
+            said = [wording[s].format(days=self.days(s)) for s in self.q.statuses]
             return " aur ".join(said)
         said = [_STATUS_EN[s][0 if n == 1 else 1].format(days=self.days(s)) for s in self.q.statuses]
         return _and(said).replace("within 0 days", "today").replace("within 1 days", "by tomorrow")
@@ -479,7 +500,7 @@ class Solver:
             self.q.ranges = ranges
             return f"No {base} {_and([self.range_text(r) for r in ranges])}." + closest
         if self.hi:
-            return f"Koi bhi {self.noun(2)} nahi — {len(scope)} check kiye."
+            return f"Aisa kuch nahi hai, **{len(scope)}** {self.noun(2)} dekhe."
         return f"No {self.noun(2)} {self.predicate(2)}. I checked {everything}."
 
     def _lead(self, rows: List[ProductFact]) -> str:
@@ -513,14 +534,17 @@ class Solver:
         else:
             rows = sorted(rows, key=lambda p: p.name.lower())
 
+        # Said first, so the answer is whole before the table: how many, which
+        # ones, and the one thing worth doing about it.
         lead = self._lead(rows)
-        text = lead + self._table_for(rows, measure)
+        advice = self._advice(rows)
         if len(rows) == 1 and not expiry:
             p = rows[0]
-            text = f"{lead}: **{p.name}**, {self._stock_phrase(p)}."
-        if q.agg == "sum" or counted and len(rows) > MAX_ROWS:
-            text = lead + "."
-        text += self._advice(rows)
+            text = f"{lead}: **{p.name}**, {self._stock_phrase(p)}.{advice}"
+        elif q.agg == "sum" or counted and len(rows) > MAX_ROWS:
+            text = f"{lead}.{advice}"
+        else:
+            text = f"{lead}{self._who(rows)}.{advice}{self._table_for(rows, measure)}"
         return Part(
             text,
             visual=self._list_visual(rows, measure),
@@ -529,9 +553,20 @@ class Solver:
             data={"count": len(rows), "products": [self._row(p) for p in rows[:MAX_ROWS]]},
         )
 
+    def _who(self, rows: List[ProductFact]) -> str:
+        """": **Milk** and **Atta**", or the first two of a longer list."""
+        names = [f"**{p.name}**" for p in rows]
+        if len(names) <= 3:
+            return f": {_and(names)}"
+        if self.hi:
+            return f", jaise {names[0]} aur {names[1]}"
+        return f", including {names[0]} and {names[1]}"
+
     def _stock_phrase(self, p: ProductFact) -> str:
         unit = p.unit or "units"
         n = self.units(p)
+        if self.hi:
+            return f"{'sirf ' if p.is_low_stock else ''}{n} bache hain" if n > 0 else "ek bhi nahi bacha"
         minimum = f"{p.min_threshold} minimum"
         return f"{n} {unit} left against a {minimum}" if n > 0 else f"none left, {minimum}"
 
@@ -573,7 +608,7 @@ class Solver:
             for p in rows[:MAX_ROWS]
         ]
         more = f"\n\n_{len(rows) - MAX_ROWS} more not shown._" if len(rows) > MAX_ROWS else ""
-        return ":\n\n" + _table(["Product", *(name for name, _ in columns)], body) + more
+        return "\n\n" + _table(["Product", *(name for name, _ in columns)], body) + more
 
     def _status_word(self, p: ProductFact) -> str:
         if self.units(p) <= 0:
@@ -590,14 +625,8 @@ class Solver:
             return ""
         first = max(moving, key=lambda p: p.daily_burn_rate if self.units(p) <= 0 else p.daily_burn_rate / (1 + p.days_of_supply))
         if self.hi:
-            return (
-                f"\n\nSabse pehle **{first.name}** mangwao: roz {first.daily_burn_rate:.1f} bikta hai, "
-                f"**{first.suggested_reorder_qty}** order karna theek rahega."
-            )
-        return (
-            f"\n\nStart with **{first.name}**: it sells {first.daily_burn_rate:.1f} a day, "
-            f"so ordering **{first.suggested_reorder_qty}** gets you back to a safe level."
-        )
+            return f" Pehle **{first.suggested_reorder_qty} {first.name}** mangwaiye."
+        return f" Order **{first.suggested_reorder_qty} {first.name}** first."
 
     def _list_visual(self, rows: List[ProductFact], measure: Optional[str]) -> Optional[Dict[str, Any]]:
         q = self.q
@@ -657,7 +686,7 @@ class Solver:
 
         if name == "stock":
             text = (
-                f"{about}: kul **{_num(total)} units** hain."
+                f"Kul **{_num(total)} units** hain, **{len(rows)}** products mein."
                 if self.hi
                 else f"You have **{_num(total)} units** across {about}."
             )
@@ -761,7 +790,12 @@ class Solver:
             who = _and([f"**{p.name}**" for p in tied[:4]])
             scope = self._scope_suffix()
             if self.hi:
-                text = f"{who} — {word}{scope}, **{amount}**."
+                hindi = {
+                    ("price", True): "sabse mehenga", ("price", False): "sabse sasta",
+                    ("sold", True): "sabse zyada bikta hai", ("sold", False): "sabse kam bikta hai",
+                }.get((name, highest), f"sabse {'zyada' if highest else 'kam'} {spec.label.lower()} wala")
+                sold = f"{self.facts.window_days} din mein **{_num(value)}**"
+                text = f"{who} {hindi}{'' if name == 'sold' else ' hai'}{scope}: {sold if name == 'sold' else f'**{amount}**'}."
             elif name in {"price", "sold"}:
                 verb = "is" if len(tied) == 1 else "are"
                 noun = "" if name == "sold" else (" product" if len(tied) == 1 else " products")
@@ -1009,7 +1043,12 @@ class Solver:
         asked = [m for m in q.measures if m in MEASURES]
         if not asked:
             ranked = sorted(products, key=lambda p: -p.units_out_window)
-            if ranked[0].units_out_window > ranked[1].units_out_window:
+            hinglish = language.is_hinglish("")
+            if ranked[0].units_out_window > ranked[1].units_out_window and hinglish:
+                lead = f"**{ranked[0].name}** zyada bikta hai, {self.facts.window_days} din mein **{ranked[0].units_out_window}**, doosra **{ranked[1].units_out_window}**"
+            elif hinglish:
+                lead = "Dono barabar bikte hain"
+            elif ranked[0].units_out_window > ranked[1].units_out_window:
                 lead = f"**{ranked[0].name}** sells faster ({ranked[0].units_out_window} vs {ranked[1].units_out_window} in {self.facts.window_days} days)"
             else:
                 lead = "They sell at about the same pace"
@@ -1017,7 +1056,11 @@ class Solver:
             known = [m for m in margins if m[1] is not None]
             if len(known) == len(products) and len({m[1] for m in known}) > 1:
                 top = max(known, key=lambda m: m[1])
-                lead += f", and **{top[0].name}** keeps the better margin at {top[1]:.1f}%"
+                lead += (
+                    f". Kamai **{top[0].name}** mein zyada hai, {top[1]:.1f}%"
+                    if hinglish
+                    else f", and **{top[0].name}** keeps the better margin at {top[1]:.1f}%"
+                )
             return lead + "."
         out = []
         for name in asked:
@@ -1054,6 +1097,16 @@ class Solver:
             self.step(_STATUS_STEP[status].format(days=self.days(status)).replace("Kept what", "Checked whether it"), "yes" if yes else "no")
             if status == "dead" and not self.facts.history_is_reliable:
                 said.append(f"I can't tell whether **{p.name}** is selling: too few stock movements are recorded.")
+            elif self.hi:
+                state = _STATUS_HI_ONE[status].format(days=self.days(status))
+                said.append(
+                    f"Haan, **{p.name}** {state}, {self._stock_phrase(p)}."
+                    if yes
+                    else f"Nahi nahi, **{p.name}** theek hai, {self._stock_phrase(p)}."
+                )
+                if status == "reorder" and yes:
+                    said.append(f"**{p.suggested_reorder_qty}** mangwa lijiye.")
+                continue
             elif yes:
                 said.append(f"Yes, **{p.name}** {verdict}: {self._stock_phrase(p)}.")
             else:
@@ -1069,23 +1122,53 @@ class Solver:
             if name == "stock" and self.shelves and not self.units(p):
                 held = [f"**{k}** ({_num(n)})" for k, n in p.location_quantities.items() if n > 0]
                 said.append(
-                    f"There is no **{p.name}** in {_and(self.shelves)}"
+                    f"**{p.name}** {_and(self.shelves)} mein nahi hai"
+                    + (f", {_and(held)} mein hai." if held else ", kahin bhi nahi.")
+                    if self.hi
+                    else f"There is no **{p.name}** in {_and(self.shelves)}"
                     + (f". It is in {_and(held)}." if held else ", or anywhere else.")
                 )
             elif name == "stock":
-                said.append(f"You have **{_num(self.units(p))} {unit}** of **{p.name}**" + (f" in {_and(self.shelves)}" if self.shelves else "") + ".")
+                n = self.units(p)
+                where = _and(self.shelves)
+                if self.hi:
+                    said.append(
+                        f"**{p.name}** {f'{where} mein ' if where else ''}khatam hai!"
+                        if n <= 0
+                        else f"{f'{where} mein ' if where else ''}**{p.name}** ke **{_num(n)} {unit}** hain"
+                        + (", thoda kam hai." if p.is_low_stock and not where else ".")
+                    )
+                else:
+                    said.append(f"You have **{_num(n)} {unit}** of **{p.name}**" + (f" in {where}" if where else "") + ".")
             elif name == "sold":
-                said.append(f"**{p.name}** sold **{_num(v or 0)} {unit}** in the last {self.facts.window_days} days, about {p.daily_burn_rate:.1f} a day.")
+                said.append(
+                    f"**{p.name}** {self.facts.window_days} din mein **{_num(v or 0)}** bike, roz kareeb {p.daily_burn_rate:.1f}."
+                    if self.hi
+                    else f"**{p.name}** sold **{_num(v or 0)} {unit}** in the last {self.facts.window_days} days, about {p.daily_burn_rate:.1f} a day."
+                )
             elif name == "cover":
                 said.append(
-                    f"At {p.daily_burn_rate:.1f} a day, **{p.name}** lasts about **{v:.0f} days**."
+                    (
+                        f"**{p.name}** kareeb **{v:.0f} din** aur chalega."
+                        if v is not None
+                        else f"**{p.name}** ki bikri record nahi hai, isliye kitne din chalega nahi bata sakti."
+                    )
+                    if self.hi
+                    else f"At {p.daily_burn_rate:.1f} a day, **{p.name}** lasts about **{v:.0f} days**."
                     if v is not None
                     else f"I can't project how long **{p.name}** lasts: no sales are recorded in the last {self.facts.window_days} days."
                 )
             elif name == "price":
-                said.append(f"**{p.name}** sells for **{_money(p.selling_price)}**.")
+                said.append(
+                    f"**{p.name}** ka rate **{_money(p.selling_price)}** hai."
+                    if self.hi
+                    else f"**{p.name}** sells for **{_money(p.selling_price)}**."
+                )
             elif name == "cost":
-                said.append(f"**{p.name}** costs you **{_money(p.cost_price)}**." if p.cost_price else f"No cost price is recorded for **{p.name}**.")
+                if self.hi:
+                    said.append(f"**{p.name}** aapko **{_money(p.cost_price)}** ka padta hai." if p.cost_price else f"**{p.name}** ka kharid rate likha nahi hai.")
+                else:
+                    said.append(f"**{p.name}** costs you **{_money(p.cost_price)}**." if p.cost_price else f"No cost price is recorded for **{p.name}**.")
             elif name == "threshold":
                 said.append(f"The minimum for **{p.name}** is **{p.min_threshold} {unit}**; its reorder point works out at {p.reorder_point}.")
             elif v is None:
@@ -1106,11 +1189,17 @@ class Solver:
             supplier = self.graph.supplier_of(p)
             self.step(f"Followed {p.name} to its supplier", supplier or "none on record", "link")
             if not supplier:
-                said.append(f"No supplier is set for **{p.name}**, and no purchase invoice names one.")
+                said.append(
+                    f"**{p.name}** ka supplier abhi likha nahi hai."
+                    if self.hi
+                    else f"No supplier is set for **{p.name}**, and no purchase invoice names one."
+                )
                 continue
             others = len(self.graph.suppliers.get(supplier, [])) - 1
             more = f" They supply {_plural(others, 'other product')} too." if others > 0 else ""
-            if p.vendor_name:
+            if self.hi:
+                said.append(f"**{p.name}** **{supplier}** se aata hai" + (f", {p.lead_time_days} din lagte hain." if p.vendor_name else "."))
+            elif p.vendor_name:
                 said.append(f"**{supplier}** supplies **{p.name}**, with a lead time of {_plural(p.lead_time_days, 'day')}.{more}")
             else:
                 said.append(f"You last bought **{p.name}** from **{supplier}**. It has no preferred supplier set.{more}")
@@ -1134,13 +1223,17 @@ class Solver:
                 shelves = {p.location: p.quantity}
             self.step(f"Followed {p.name} to its shelves", _and(list(shelves)) or "none set", "link")
             if not shelves:
-                said.append(f"No location is set for **{p.name}**.")
+                said.append(f"**{p.name}** ki jagah likhi nahi hai." if self.hi else f"No location is set for **{p.name}**.")
             elif len(shelves) == 1:
                 place, n = next(iter(shelves.items()))
-                said.append(f"**{p.name}** is in **{place}**, {_num(n)} {p.unit or 'units'} there.")
+                said.append(
+                    f"**{p.name}** **{place}** mein hai, {_num(n)} {p.unit or 'units'}."
+                    if self.hi
+                    else f"**{p.name}** is in **{place}**, {_num(n)} {p.unit or 'units'} there."
+                )
             else:
                 listed = _and([f"**{k}** ({_num(v)})" for k, v in sorted(shelves.items(), key=lambda kv: -kv[1])])
-                said.append(f"**{p.name}** is split across {listed}.")
+                said.append(f"**{p.name}** {listed} mein rakha hai." if self.hi else f"**{p.name}** is split across {listed}.")
         self.used["products"] = len(self.q.products)
         return Part(" ".join(said), kind="product_detail" if len(self.q.products) == 1 else "prose",
                     data={"locations": {p.name: p.location_quantities or p.location for p in self.q.products}})
@@ -1181,7 +1274,12 @@ class Solver:
         self.step(f"Followed {p.name} through its invoices", _plural(len(buyers), "customer"), "link")
         self.used.update(products=1, customers=len(buyers))
         if not buyers:
-            return Part(f"No sales invoice on file includes **{p.name}**, so I can't say who bought it.", kind="prose")
+            return Part(
+                f"**{p.name}** kisi bill mein nahi hai, isliye kisne liya nahi bata sakti."
+                if self.hi
+                else f"No sales invoice on file includes **{p.name}**, so I can't say who bought it.",
+                kind="prose",
+            )
         name, units = buyers[0]
         if len(buyers) == 1:
             text = f"**{name}** is the only customer who bought **{p.name}**: {_num(units)} {p.unit or 'units'}."
@@ -1257,7 +1355,15 @@ class Solver:
             self.used.update(customers=len(names), invoices=sum(len(r[3]) for r in rows))
             said = []
             for name, owed, overdue, invoices, late in rows:
-                if owed <= 0.01:
+                if self.hi:
+                    late_by = max((i.days_overdue() for i in late), default=0)
+                    said.append(
+                        f"**{name}** ka kuch baki nahi hai, hisaab saaf!"
+                        if owed <= 0.01
+                        else f"**{name}** se **{_money(owed)}** lena hai"
+                        + (f", **{late_by}** din se late hai." if late_by else ", par abhi time hai.")
+                    )
+                elif owed <= 0.01:
                     said.append(f"**{name}** owes nothing right now.")
                 elif overdue <= 0.01:
                     said.append(f"**{name}** owes **{_money(owed)}** on {_plural(len(invoices), 'invoice')}, none of it overdue yet.")
@@ -1283,7 +1389,7 @@ class Solver:
                 kind="report", data={"remaining": round(total, 2)},
             )
         if not kept:
-            return Part("No customer has an overdue payment today.", kind="prose")
+            return Part("Kisi ka payment late nahi hai!" if self.hi else "No customer has an overdue payment today.", kind="prose")
         self.step("Added up what is overdue", _money(total), "compute")
         ranked = sorted(kept, key=lambda p: p.overdue_amount, reverse=q.order != "asc")
         if q.agg == "count" and not q.order:
@@ -1291,6 +1397,14 @@ class Solver:
         else:
             top = ranked[0]
             lead = f"**{top.customer_name}** owes the {'least' if q.order == 'asc' else 'most'}: **{_money(top.overdue_amount)}**, {_plural(top.oldest_days, 'day')} overdue"
+        if self.hi:
+            first = ranked[0]
+            lead = (
+                f"**{len(kept)}** logon se **{_money(total)}** lena hai"
+                if q.agg == "count" and not q.order
+                else f"Sabse {'kam' if q.order == 'asc' else 'zyada'} **{first.customer_name}** se: "
+                f"**{_money(first.overdue_amount)}**, {first.oldest_days} din se late"
+            )
         ranked = ranked[: q.limit or MAX_ROWS]
         body = [f"| **{p.customer_name}** | {_money(p.overdue_amount)} | {p.oldest_days}d |" for p in ranked]
         return Part(
@@ -1309,10 +1423,12 @@ class Solver:
         said = " ".join(self.q.unknown).title()
         self.step(f"Looked for a customer called “{said}”", "none on your invoices", "link")
         owing = self.facts.overdue_parties()[:5]
-        text = f"I don't have a customer called **{said}**."
+        text = (
+            f"**{said}** naam ka koi customer nahi mila." if self.hi else f"I don't have a customer called **{said}**."
+        )
         if owing:
             listed = _and([f"**{p.customer_name}** ({_money(p.overdue_amount)})" for p in owing])
-            text += f" Overdue right now: {listed}."
+            text += f" Inka baki hai: {listed}." if self.hi else f" Overdue right now: {listed}."
         return Part(text, kind="prose")
 
     def _unknown_scope(self) -> Part:

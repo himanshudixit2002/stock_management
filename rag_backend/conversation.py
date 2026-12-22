@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 
 import language
+import persona
 from facts import InventoryFacts
 
 
@@ -262,49 +263,42 @@ def said_before(history, marker: str) -> bool:
 def _hook(facts: InventoryFacts) -> str:
     """A true, specific sentence about this workspace, right now."""
     s = facts.summary()
-    out = facts.out_of_stock
-    low = facts.low_stock
+    out, low = facts.out_of_stock, facts.low_stock
+    hi = language.is_hinglish("")
     if out:
         name = out[0].name
-        return (
-            f"Right now **{len(out)}** of your products are at zero — "
-            f"**{name}** among them."
-        )
+        if len(out) == 1:
+            return f"**{name}** khatam hai." if hi else f"**{name}** is out of stock."
+        if hi:
+            return f"**{len(out)}** cheezein khatam hain, **{name}** bhi."
+        return f"**{len(out)}** products are out of stock, **{name}** among them."
     if low:
         name = sorted(low, key=lambda p: p.quantity)[0].name
-        return (
-            f"Right now **{len(low)}** products are below their threshold, and "
-            f"**{name}** is the thinnest."
-        )
+        if len(low) == 1:
+            return f"**{name}** kam bacha hai." if hi else f"**{name}** is running low."
+        if hi:
+            return f"**{len(low)}** cheezein kam hain, sabse zyada **{name}**."
+        return f"**{len(low)}** products are running low, **{name}** the most."
     if s["total_products"]:
-        return (
-            f"Right now all **{s['total_products']}** of your products are above "
-            f"their thresholds — nothing needs rescuing today."
-        )
-    return "Your catalog is empty so far, so there's nothing for me to watch yet."
+        return "Aaj sab shelves bhari hain!" if hi else "Nothing is running low today."
+    return "Abhi catalog khaali hai, pehla product daalte hain?" if hi else "Your catalog is empty so far."
 
 
 def _next_step(facts: InventoryFacts) -> str:
     """The most useful thing this workspace could do next, as an invitation."""
     s = facts.summary()
+    hi = language.is_hinglish("")
     if s["reorder_count"]:
-        return (
-            f"Try *order what each low stock item needs* — I'll draft all "
-            f"**{s['reorder_count']}** purchase orders for you to check before "
-            f"anything is sent."
-        )
+        return "Boliye *kya order karna hai*, list bana deti hoon." if hi else "Ask *what should I order?* for the list."
     if s["low_stock_count"]:
-        return (
-            "Try *restock all low stock items to their minimum* — I'll show you "
-            "the whole list before a single number moves."
-        )
+        return "Boliye *low stock dikhao*." if hi else "Say *restock all low stock items to their minimum* to fix it."
     if s["history_coverage_pct"] < 25:
         return (
-            "The one thing that would unlock the rest: record stock going out as "
-            "you sell. Do that for a few weeks and I can tell you what's actually "
-            "moving, what's dead, and what to reorder."
+            "Bikri likhte jaiye, phir main order bhi bata doongi."
+            if hi
+            else "Record stock going out as you sell, and I can tell you what to order."
         )
-    return "Try *what should I order next?* and I'll work from your real burn rate."
+    return "Aaj kya dekhein?" if hi else "Ask *what should I order next?* any time."
 
 
 # ---------------------------------------------------------------------------
@@ -312,23 +306,7 @@ def _next_step(facts: InventoryFacts) -> str:
 # ---------------------------------------------------------------------------
 
 def _greeting(facts: InventoryFacts, business_type: str, history, lang: str = "english") -> str:
-    if lang == "hinglish":
-        openers = (
-            "Namaste — main Nova hoon, aapki dukaan ke numbers mere paas already open hain.",
-            "Hello! Seedha kaam ki baat karte hain.",
-            "Hi — sahi time pe aaye, shelves pe nazar hai.",
-        )
-        return (
-            f"{_pick(openers, history)}\n\n{_hook(facts)}\n\n{_next_step(facts)}"
-        )
-    openers = (
-        "Hey — I'm Nova, and I've already got your shelves open.",
-        "Hi. Good timing — your live numbers are right here.",
-        "Hello. Let's get straight to what the shop needs.",
-    )
-    return (
-        f"{_pick(openers, history)}\n\n{_hook(facts)}\n\n{_next_step(facts)}"
-    )
+    return f"{persona.greeting(lang == 'hinglish')} {_hook(facts)} {_next_step(facts)}"
 
 
 def _capabilities(
@@ -343,129 +321,88 @@ def _capabilities(
         # They have read the menu and are telling me it didn't help. Asking is
         # more useful than printing it again.
         return (
-            "I've already shown you the menu, so let me skip it and just ask: "
-            "what are you actually trying to get done?\n\n"
-            f"Off the top of my head I could reorder the **{s['reorder_count']}** "
-            f"products sitting below their reorder point, top up the "
-            f"**{s['low_stock_count']}** running low, or walk you through how "
-            f"your **{s['total_products']}** products are organised. Say which — "
-            "or just describe the problem in your own words and I'll work the "
-            "rest out."
+            "Let me just ask: what are you actually trying to get done? I could "
+            f"reorder the **{s['reorder_count']}** products that need it, or top up the "
+            f"**{s['low_stock_count']}** running low."
         )
 
-    biz = business_type.replace("_", " ").lower()
     rows = [
-        "| **Find anything** | *How many gauze pads do I have?* |",
-        "| **Change one product** | *Add 50 units of Cannula 18G* |",
-        "| **Change hundreds at once** | *Add 10 units to every low stock item* |",
-        "| **Top everything back up** | *Restock all low stock items to their minimum* |",
+        "| **Check stock** | *How many gauze pads do I have?* |",
+        "| **Change stock** | *Add 50 units of Cannula 18G* |",
         "| **Order what's needed** | *Order what each low stock item needs* |",
-        "| **See what's at risk** | *What runs out first?* |",
-        "| **Find trapped cash** | *What isn't selling?* |",
-        "| **Collect overdue payments** | *Which customers have overdue payments today?* |",
-        "| **Catch expiring batches** | *What stock is expiring in the next 30 days?* |",
-        "| **Spot margin killers** | *Show low-margin items* |",
-        "| **Audit the whole shop** | *Run an inventory audit* |",
-        "| **Explain your setup** | *How is my inventory configured?* |",
+        "| **Collect payments** | *Who owes me money?* |",
+        "| **Find problems** | *What is expiring soon?* |",
     ]
     intro = (
-        f"Main **Nova** hoon — aapki {biz} shop ke saath. "
-        f"Main aapke **{s['total_products']}** products padh sakti hoon aur, "
-        f"aapki haan ke baad, unhe change bhi kar sakti hoon.\n\n"
+        "Main **Nova** hoon, aapki dukaan ki saathi. Stock ya payment poochiye, order banwaiye, "
+        "sab bol ke ho jayega!"
         if lang == "hinglish"
-        else (
-            f"I'm **Nova** — I keep an eye on the {biz} side of things with you. "
-            f"I can read all **{s['total_products']}** of your products and, with your "
-            f"say-so, change them.\n\n"
-        )
+        else "I'm **Nova**. Ask me about stock, orders, payments or expiry, or tell me "
+        "what to change."
     )
     return (
         intro
+        + "\n\n"
         + _table(["What I do", "Just say"], rows)
-        + f"\n\n{_hook(facts)}\n\n"
-        "Two things I'm **not**: a window on the outside world (no market trends, "
-        "no competitor prices, no web), and a guesser — every number above comes "
-        "from your live stock, and I'd rather ask than invent one."
+        + (
+            "\n\nMain sirf aapki dukaan dekhti hoon, not market prices or the web."
+            if lang == "hinglish"
+            else "\n\nI only see your shop, not market prices or the web."
+        )
     )
 
 
 def _identity(facts: InventoryFacts, history) -> str:
-    openers = (
-        "Yes — I'm software, not a person.",
-        "Bot, through and through.",
-    )
+    if language.is_hinglish(""):
+        return (
+            "Main Nova hoon, aapki dukaan ki AI saathi: software, not a person. Live stock dekhti "
+            "hoon, aur aapki haan ke bina kuch nahi badalti."
+        )
     return (
-        f"{_pick(openers, history)} I'm the assistant built into this app: a "
-        "language model wired directly to your inventory, so I can look things up "
-        "and make changes you approve.\n\n"
-        "The useful part isn't the model — it's that I'm not guessing. I read your "
-        "actual products and transactions, and I check my own answers against them "
-        "before you see them.\n\n"
-        f"{_next_step(facts)}"
+        "I'm Nova, your shop's AI buddy: software, not a person. I read your live stock and "
+        "sales, and only change what you approve."
     )
 
 
 def _how_it_works(facts: InventoryFacts, history) -> str:
     s = facts.summary()
-    coverage = s["history_coverage_pct"]
     return (
-        "Fair question — here's the honest version.\n\n"
-        f"Every figure I give you is read from your live inventory: "
-        f"**{s['total_products']}** products and the stock movements recorded "
-        f"against them over the last **{facts.window_days}** days. Nothing is "
-        "estimated and nothing comes from outside your workspace. The counts I "
-        "report are the same ones your Reports screen shows — if they ever "
-        "disagree, trust the screen and tell me.\n\n"
-        "Where I'm weak: I can only be as good as what's recorded. "
-        f"Right now **{coverage}%** of your catalog has any movement history, so "
-        + (
-            "demand, burn rate and dead stock are real numbers I can stand behind."
-            if coverage >= 25
-            else "I can tell you what you *hold*, but not yet what *sells*."
-        )
-        + "\n\nAnd before I change anything, I show you exactly what will change "
-        "and wait for a yes."
+        f"Every number is read from your live inventory: **{s['total_products']}** "
+        f"products and the last **{facts.window_days}** days of movement. I can only be as "
+        f"good as what's recorded, and **{s['history_coverage_pct']}%** of your products "
+        "have sales history. Before I change anything, I show you and wait for a yes."
     )
 
 
 def _thanks(facts: InventoryFacts, history) -> str:
-    return _pick(
-        (
-            f"Any time. {_next_step(facts)}",
-            f"Glad it landed. {_hook(facts)}",
-            "That's what I'm here for — shout when you need the next one.",
-        ),
-        history,
-    )
+    who = persona.ji(True)
+    if language.is_hinglish(""):
+        return persona.pick((f"Arre{who}, yeh toh mera kaam hai!", f"Hamesha{who}!", "Khushi hui. Aur kuch?"))
+    return persona.pick((f"Any time{who}!", f"Happy to help{who}!", "Always. Anything else?"))
 
 
 def _goodbye(facts: InventoryFacts, history) -> str:
-    low = facts.low_stock + facts.out_of_stock
-    tail = (
-        f" I'll keep an eye on the **{len(low)}** products running thin while "
-        "you're gone."
-        if low
-        else " Everything's above its threshold, so nothing should surprise you."
-    )
-    return _pick(("See you.", "Right — until next time.", "Cheers."), history) + tail
+    low = len(facts.low_stock) + len(facts.out_of_stock)
+    if language.is_hinglish(""):
+        tail = f" **{low}** cheezein mangwani hain, yaad rakhiyega." if low else " Dukaan ekdum set hai!"
+        return persona.pick(("Phir milte hain!", "Chaliye, milte hain.", "Bye! Achha din ho.")) + tail
+    tail = f" **{low}** product{'s' if low != 1 else ''} still need{'' if low != 1 else 's'} restocking." if low else " Your shop is all set!"
+    return persona.pick(("See you!", "Until next time!", "Bye for now!")) + tail
 
 
 def _confused(facts: InventoryFacts, history) -> str:
+    if language.is_hinglish(""):
+        return "Sorry ji, phir se samjhaati hoon. Kaunsi baat clear nahi hui? Ya poochiye *kya kam hai* ya *kya order karna hai*."
     return (
-        "That's on me, not you — let me try again in plainer terms.\n\n"
-        "Tell me which bit lost you and I'll unpack just that. Or start somewhere "
-        "concrete and I'll follow: *what's running low?*, *what should I order "
-        "next?*, or *how is my inventory configured?*\n\n"
-        f"{_hook(facts)}"
+        "Sorry, let me try again in plainer terms. Which part was unclear? Or ask "
+        "*what's running low?* or *what should I order next?*"
     )
 
 
 def _smalltalk(facts: InventoryFacts, history) -> str:
-    return (
-        "Happy to chat — and even happier to be useful. I'm Nova, your shop's "
-        "inventory co-pilot: stock, reorders, and the numbers behind them.\n\n"
-        f"{_hook(facts)}\n\n{_next_step(facts)}"
-    )
+    if language.is_hinglish(""):
+        return f"Haha, gappe bhi chalti hain! Main Nova, aapke stock pe nazar rakhti hoon. {_hook(facts)}"
+    return f"Always up for a chat! I'm Nova, I look after your stock. {_hook(facts)}"
 
 
 def _own_trend_offer(facts: InventoryFacts) -> str:
@@ -477,38 +414,20 @@ def _own_trend_offer(facts: InventoryFacts) -> str:
         )[:3]
         if movers:
             named = ", ".join(f"**{p.name}**" for p in movers)
-            return (
-                f"What I *can* read is your own demand, which is the trend that "
-                f"actually pays you: {named} are moving fastest right now. Ask me "
-                f"*what sells fastest* or *what should I order next* and I'll work "
-                f"from that."
-            )
-    return (
-        "Your own sales are the better signal anyway — that's the trend that "
-        f"actually pays you. Right now only "
-        f"{facts.summary()['history_coverage_pct']}% of your catalog has any "
-        "recorded movement, so I can't read it yet. Record stock going out as you "
-        "sell, and within a few weeks I can tell you what's trending **in your "
-        "shop** — which beats a national average you can't act on."
-    )
+            return f"Selling fastest in your shop: {named}."
+    return "Record stock going out as you sell, and I can show what's trending in your shop."
 
 
 def out_of_scope(topic: str, facts: InventoryFacts) -> str:
     return (
-        f"Straight answer: I can't see {topic}. There's no feed of the outside "
-        f"world reaching me — no market data, no competitor prices, no browsing. "
-        f"Everything I say comes from your own stock and your own transactions.\n\n"
-        + _own_trend_offer(facts)
+        f"I can't see {topic}: no market data, competitor prices or web, only your own "
+        f"stock and sales. {_own_trend_offer(facts)}"
     )
 
 
 def scope_note(topic: str) -> str:
     """Appended when a question asks for one thing I have and one I don't."""
-    return (
-        f"\n\n> On {topic}: I can't see those — no outside feed reaches me, only "
-        f"your own stock and sales. Say the word and I'll show you what's moving "
-        f"in your shop instead."
-    )
+    return f"\n\n> On {topic}: no outside feed reaches me, only your own stock and sales."
 
 
 def repair(question: str, facts: InventoryFacts, history=None) -> str:
@@ -520,34 +439,20 @@ def repair(question: str, facts: InventoryFacts, history=None) -> str:
     topic = external_topic(question)
     opening = _pick(
         (
-            "Fair enough — that wasn't the answer you asked for.",
-            "You're right, and I'll stop doing that.",
-            "Fair hit. Let me actually answer you.",
+            "Sorry, that wasn't the answer you asked for.",
+            "You're right, sorry.",
+            "Fair point, sorry.",
         ),
         history,
     )
-
     if topic:
         return (
-            f"{opening} You asked about {topic}, and I kept handing you a stock "
-            f"table.\n\nThe reason is dull but honest: I can't see outside your "
-            f"shop. No market feed, no competitor prices, no web. "
+            f"{opening} You asked about {topic}, and I can't see outside your shop. "
             f"{_own_trend_offer(facts)}"
         )
-
-    s = facts.summary()
-    rows = [
-        f"| **What's low** | {s['low_stock_count']} need attention | *what's running low?* |",
-        f"| **What to order** | {s['reorder_count']} below reorder point | *what should I order next?* |",
-        "| **Change stock** | One product, or all of them | *add 10 units to every low stock item* |",
-        f"| **Your setup** | {s['total_products']} products, how they're filed | *how is my inventory configured?* |",
-    ]
     return (
-        f"{opening} Let me be concrete about what I'm actually good for — all of "
-        f"this is your live data, one message away:\n\n"
-        + _table(["I can", "Right now", "Just say"], rows)
-        + "\n\nAnd if I've misread you, say the question again however you like — "
-        "I'd rather ask than guess."
+        f"{opening} Tell me again in your own words, or try *what's running low?* or "
+        "*what should I order next?*"
     )
 
 
@@ -560,9 +465,9 @@ def fallback(question: str, facts: InventoryFacts, history=None) -> str:
     """
     opening = _pick(
         (
-            "I didn't quite catch what you're after.",
-            "That one got past me — I'm not sure what you're asking for.",
-            "I don't want to guess at that one and give you a confident wrong answer.",
+            "I didn't quite catch that.",
+            "I'm not sure what you mean.",
+            "I don't want to guess at that one.",
         ),
         history,
     )
@@ -571,14 +476,14 @@ def fallback(question: str, facts: InventoryFacts, history=None) -> str:
         return out_of_scope(topic, facts)
 
     s = facts.summary()
+    if language.is_hinglish(""):
+        return (
+            persona.pick(("Yeh theek se samajh nahi aaya.", "Hmm, yeh pakad nahi paayi.", "Ek baar aur boliye?"))
+            + " Aise poochiye: *kya kam hai*, *maggi kitna hai*, ya *20 maggi add karo*."
+        )
     return (
-        f"{opening}\n\nHere's what I'm certain about, though: you have "
-        f"**{s['total_products']}** products, **{s['low_stock_count']}** are "
-        f"running low and **{s['reorder_count']}** are below their reorder point. "
-        f"I can dig into any of that, change stock on one product or hundreds at "
-        f"once, or draft the purchase orders.\n\n"
-        f"Try putting it another way, or start with *{_example(facts)}* — I'll "
-        "follow from there."
+        f"{opening} Try asking another way, like *{_example(facts)}* You have "
+        f"**{s['total_products']}** products, **{s['low_stock_count']}** running low."
     )
 
 

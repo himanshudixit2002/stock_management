@@ -8,6 +8,7 @@ through a Hinglish template.
 
 from __future__ import annotations
 
+import contextvars
 import re
 from typing import Optional
 
@@ -25,6 +26,14 @@ _MARKERS = frozenset({
     "saman", "maal", "dukaan", "dukan", "bikri", "munafa", "khatam",
     "baki", "baaki", "saara", "apna", "apni", "daalo", "dalo", "badhao",
     "ghatao", "nikalo", "chahiye", "wala", "wali", "wale", "ji",
+    "mein", "aur", "ka", "ki", "ko", "kar", "kis", "kaun", "kaunsa", "kab", "daal", "dal", "daalo", "nikal", "nikaal", "nikaalo",
+    "mangwa", "mangwao", "mangwana", "manga", "jod", "badha", "chadha", "hata", "ghata", "gaya", "gaye", "gayi", "aaya", "aaye",
+    "bik", "bika", "bech", "becha", "doodh", "cheeni", "chini", "namak", "chawal", "makhan", "dahi", "tel", "bacha", "bachi",
+    "rehne", "chhodo", "galat", "sahi", "bilkul", "ruko", "arre", "bees", "tees", "pachaas", "chalis", "paanch", "teen",
+    "chaar", "saat", "aath", "nau", "sau", "dedh", "dhai", "darjan", "ek", "paisa", "udhaar", "udhar", "kaunsi", "doosra", "pehla",
+    "ne", "diya", "diye", "liya", "liye", "lena", "dena", "rakh", "rakho", "mangao", "yaad", "dila", "dilao", "kal", "aaj",
+    "parso", "mila", "mili", "tha", "thi", "rupaye", "sabse", "paas", "kharch", "hisaab", "bhejo", "bhej", "kuch", "bhi",
+    "phir", "raha", "rahi", "bolo", "sunao", "suno", "zara", "jara",
 })
 
 _WORD = re.compile(r"[a-zA-Z]+")
@@ -34,8 +43,28 @@ def tokens(text: str) -> list:
     return [w.lower() for w in _WORD.findall(text or "")]
 
 
+_SPOKEN: contextvars.ContextVar = contextvars.ContextVar("nova_language", default="")
+
+
+def use(lang: str) -> None:
+    """Settle the language of this turn.
+
+    Decided once, from what was really said. By the time an answer is written
+    the question has been tidied into words Nova knows, and "bees maggi daal
+    do" no longer looks like Hindi.
+    """
+    _SPOKEN.set(lang or "")
+
+
 def detect(question: Optional[str]) -> str:
     """Return ``hinglish`` or ``english``."""
+    return _SPOKEN.get() or read(question)
+
+
+def read(question: Optional[str]) -> str:
+    """The language [question] itself is written in, whatever this turn is."""
+    if re.search(r"[\u0900-\u097F]", question or ""):
+        return "hinglish"
     words = tokens(question or "")
     if not words:
         return "english"

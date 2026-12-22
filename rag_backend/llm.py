@@ -56,6 +56,19 @@ def model_for(tier: str) -> str:
     return os.environ.get(env_name, default)
 
 
+def thinking_budget(model: str) -> Optional[int]:
+    """Reasoning tokens a call may spend before it starts to answer.
+
+    2.5 Flash decides this for itself when nobody says otherwise, and spends
+    seconds on it. The figures here come from tools and are checked afterwards,
+    so that wait buys little, and it is silence to whoever just asked out loud.
+    None leaves the model's own default: 2.5 Pro cannot be set to zero.
+    """
+    if not model.startswith("gemini-2.5-flash"):
+        return None
+    return int(os.environ.get("FLASH_THINKING_BUDGET", "0"))
+
+
 def is_valid_api_key(key: Optional[str]) -> bool:
     if not key:
         return False
@@ -137,6 +150,7 @@ def _build(tier: str, temperature: float) -> Tuple[Optional[Any], str]:
                     temperature=temperature,
                     google_api_key=key,
                     timeout=LLM_TIMEOUT_SECONDS,
+                    thinking_budget=thinking_budget(model),
                 ),
                 f"google-genai:{model}",
             )
@@ -162,6 +176,7 @@ def _build(tier: str, temperature: float) -> Tuple[Optional[Any], str]:
                 project=GCP_PROJECT,
                 location=GCP_LOCATION,
                 timeout=LLM_TIMEOUT_SECONDS,
+                thinking_budget=thinking_budget(model),
             ),
             f"vertex:{model}",
         )

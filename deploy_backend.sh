@@ -13,6 +13,11 @@ CPU="${CPU:-1}"
 MEMORY="${MEMORY:-512Mi}"
 CONCURRENCY="${CONCURRENCY:-40}"
 TIMEOUT="${TIMEOUT:-120}"
+# Nova's natural Indian voice (rag_backend/voice_cloud.py). "Sulafat" turns it on,
+# "off" turns it off, and empty leaves the service as it is. Needs, once:
+#   gcloud services enable texttospeech.googleapis.com --project "$PROJECT_ID"
+# Free up to 1,000,000 characters a month; it stops itself at 900,000.
+NOVA_CLOUD_VOICE="${NOVA_CLOUD_VOICE:-}"
 
 cd "$(dirname "$0")/rag_backend"
 
@@ -56,7 +61,7 @@ gcloud run deploy "$SERVICE" \
   --memory="${MEMORY}" \
   --concurrency="${CONCURRENCY}" \
   --timeout="${TIMEOUT}" \
-  --update-env-vars="ROUTER_MODEL=gemini-2.5-flash-lite,AGENT_MODEL=gemini-2.5-flash,HEAVY_MODEL=gemini-2.5-pro,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION,FACTS_TTL_SECONDS=45,FACTS_WINDOW_DAYS=90"
+  --update-env-vars="ROUTER_MODEL=gemini-2.5-flash-lite,AGENT_MODEL=gemini-2.5-flash,HEAVY_MODEL=gemini-2.5-pro,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION,FACTS_TTL_SECONDS=45,FACTS_WINDOW_DAYS=90${NOVA_CLOUD_VOICE:+,NOVA_CLOUD_VOICE=$NOVA_CLOUD_VOICE}"
 
 # Set GEMINI_API_KEY explicitly rather than relying on the silent fall-through
 # to Vertex, so which provider serves a request is never a mystery:

@@ -46,6 +46,12 @@ def _nudge_blocked(question: str, kind: str, state: Optional[Dict[str, Any]] = N
     if is_confirmation(question) or is_cancellation(question):
         return True
     if state:
+        if state.get("intent") == "KNOWLEDGE":
+            # "Thanks" and "hello" are talk. Tacking a stock warning onto them
+            # makes every reply longer than the thing it replies to.
+            return True
+        if state.get("offer"):
+            return True                           # one thing to respond to is enough
         if state.get("executed_actions"):
             return True
         if state.get("pending_action"):
@@ -91,13 +97,13 @@ def pick_nudge(
         n = s["out_of_stock_count"]
         if hinglish:
             text = (
-                f"> **Dhyan do:** abhi **{n}** products zero pe hain, "
-                f"**{name}** bhi unmein hai."
+                f"> **Dhyan do:** **{name}** khatam hai"
+                + (f", aur {n - 1} aur bhi." if n > 1 else ".")
             )
         else:
             text = (
-                f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
-                f"{'are' if n != 1 else 'is'} at zero right now, including **{name}**."
+                f"> **Heads-up:** **{name}** is out of stock"
+                + (f", and {n - 1} more." if n > 1 else ".")
             )
         candidates.append(("out_of_stock", text))
 
@@ -111,14 +117,12 @@ def pick_nudge(
         n = s["low_stock_count"]
         if hinglish:
             text = (
-                f"> **Dhyan do:** **{n}** products apne threshold se neeche hain. "
-                f"Bolo *low stock dikhao* to main list nikaal doon."
+                f"> **Dhyan do:** **{n}** products apne threshold se neeche hain."
             )
         else:
             text = (
                 f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
-                f"{'are' if n != 1 else 'is'} below threshold. "
-                f"Ask *what's running low?* and I'll list them."
+                f"{'are' if n != 1 else 'is'} below threshold."
             )
         candidates.append(("low_stock", text))
 
@@ -145,14 +149,12 @@ def pick_nudge(
         name = anomalies[0].name
         if hinglish:
             text = (
-                f"> **Dhyan do:** **{n}** products ka margin seedha nahi nikal "
-                f"sakti — **{name}** pe cost 0 hai ya price cost se neeche hai."
+                f"> **Dhyan do:** **{n}** products ki price check karo, jaise **{name}**."
             )
         else:
             text = (
                 f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
-                f"{'have' if n != 1 else 'has'} a margin I can't honestly quote, "
-                f"including **{name}**."
+                f"{'need' if n != 1 else 'needs'} a price check, including **{name}**."
             )
         candidates.append(("margin", text))
 

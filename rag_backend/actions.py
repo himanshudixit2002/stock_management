@@ -383,10 +383,11 @@ class AddExpense(Action):
     example = "add expense 500 for tea"
 
     def match(self, h: Heard) -> Optional[Slots]:
-        if h.names("customer") or h.products or h.families:
+        named = h.has(r"expenses?|kharch\w*|spent|spend")
+        # "Expense 500 for tea" is tea somebody drank, not the tea on the shelf.
+        if h.names("customer") or (h.products or h.families) and not named:
             return None
         head = next((key for key, _, pattern in _EXPENSE_HEADS if h.has(pattern)), None)
-        named = h.has(r"expenses?|kharch\w*|spent|spend")
         paid = h.has(r"paid|pay|bill|gave|diya|diye") and head is not None and h.amount() is not None
         if not (named or paid) or h.has(r"report|summary|total"):
             return None
@@ -400,7 +401,9 @@ class AddExpense(Action):
 
     @staticmethod
     def _label(h: Heard, head: Optional[str]) -> str:
-        hit = re.search(r"\b(?:for|on|towards|of)\s+(?!rs|₹|\d)(.+)$", h.raw, re.IGNORECASE)
+        hit = re.search(r"\b(?:for|on|towards|of)\s+(?!rs|₹|\d)(.+)$", h.raw, re.IGNORECASE) or re.search(
+            r"^(?:aaj |kal )?([^\W\d]+(?: [^\W\d]+)?) (?:pe|par|ke liye|mein|me|ka|ki|ke) (?=.*\d)", h.raw, re.IGNORECASE
+        )
         said = hit.group(1) if hit else ""
         said = re.split(r"\b(?:by|via|in cash|using|through|yesterday|today)\b", said, flags=re.IGNORECASE)[0]
         said = " ".join(w for w in re.sub(r"[^\w&' ]+", " ", said).split() if not w.isdigit())

@@ -12,6 +12,15 @@ class GraphState(TypedDict, total=False):
     business_type: str
     session_id: str
     original_question: str
+    # The recogniser's other guesses at the same words, best first.
+    alternatives: List[str]
+    heard: Any                    # hearing.Heard: the sentence, understood
+    change: Any                   # stock_talk.Change being put together
+    user_name: Optional[str]
+    speech: Optional[Dict[str, str]]      # {text, lang}: the answer as it is said
+    expects_reply: bool
+    declined: bool                # said no to the last offer
+    offer: Optional[str]          # what a bare yes to this answer would mean
     confirm_action_id: Optional[str]
     # The app can carry out actions itself (actions.py). Older ones cannot, and
     # are never sent a card they have no way to run.

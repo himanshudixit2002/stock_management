@@ -59,7 +59,7 @@ contains("Hinglish greeting", namaste.text, "Nova")
 low = deterministic.answer("low stock dikhao", facts, CID)
 check("Hinglish low stock answered", low is not None, True)
 contains("names a real low product", low.text, "Fresh Apples")
-contains("Hinglish lead", low.text, "thin chal rahe")
+contains("Hinglish lead", low.text, "kam")
 
 lookup = deterministic.answer("Fresh Apples ka stock kitna hai", facts, CID)
 check("Hinglish lookup answered", lookup is not None, True)

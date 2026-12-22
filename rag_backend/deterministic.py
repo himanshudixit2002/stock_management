@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 import conversation
 import language
 import money
+import persona
 # Re-exported: nodes.py routes on these before spending a model call.
 from conversation import external_topic, is_frustrated  # noqa: F401
 from facts import (
@@ -255,25 +256,28 @@ def _table(headers: List[str], rows: List[str]) -> str:
     return "\n".join([head, sep] + rows)
 
 
+def _hi() -> bool:
+    """Whether this turn is in Hinglish."""
+    return language.is_hinglish("")
+
+
+def _named(products: List[Any], limit: int = 3, hinglish: bool = False) -> str:
+    """"**Milk**, **Atta** and 4 more": who a list is about, short enough to say."""
+    names = [f"**{getattr(p, 'name', p)}**" for p in products]
+    word = "aur" if hinglish else "and"
+    if len(names) > limit:
+        rest = len(names) - limit + 1
+        return f"{', '.join(names[: limit - 1])} {f'aur {rest} cheezein' if hinglish else f'and {rest} more'}"
+    return f" {word} ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else "".join(names)
+
+
 def _no_history_note(facts: InventoryFacts) -> str:
     """Say plainly when the ledger cannot support demand-based conclusions."""
     if facts.history_is_reliable:
         return ""
-    s = facts.summary()
-    if s["history_coverage_pct"] == 0:
-        detail = (
-            f"No stock movements are recorded in the last {facts.window_days} days"
-        )
-    else:
-        detail = (
-            f"Only {s['history_coverage_pct']}% of your {s['total_products']} SKUs have "
-            f"any recorded movement in the last {facts.window_days} days"
-        )
     return (
-        f"\n\n> **Demand figures unavailable.** {detail}, so burn rate, days of cover "
-        f"and dead-stock analysis can't be calculated. This reflects missing "
-        f"transaction records rather than products that aren't selling. Recording "
-        f"stock-out movements as you sell will turn all of this on."
+        f"\n\n> Only {facts.summary()['history_coverage_pct']}% of products have sales "
+        "recorded, so days of cover can't be worked out yet. Record stock-out as you sell."
     )
 
 
@@ -291,34 +295,32 @@ def _priority_purchase(facts: InventoryFacts) -> str:
     p = candidates[0]
     qty = p.suggested_reorder_qty or max(10, p.min_threshold * 2 - p.available_qty)
     if p.quantity <= 0:
-        urgency = "CRITICAL — out of stock"
+        urgency = "it is out of stock"
     elif p.days_of_supply < 7:
-        urgency = "CRITICAL — under a week of cover"
+        urgency = "under a week of stock left"
     elif p.is_low_stock:
-        urgency = "HIGH — below safety threshold"
+        urgency = "it is below its minimum"
     else:
-        urgency = "MEDIUM"
+        urgency = "it runs out soonest"
 
     rows = [
-        f"| **Product** | **{p.name}** |",
-        f"| **Barcode** | `{p.barcode}` |",
-        f"| **Current stock** | **{p.quantity} units**"
+        f"| Stock | **{p.quantity}**"
         + (f" ({p.available_qty} available, {p.held_quantity} held)" if p.held_quantity else "")
         + " |",
-        f"| **Daily burn rate** | {p.daily_burn_rate:.2f} units/day |",
-        f"| **Days of cover** | {_cover(p)} |",
-        f"| **Reorder point** | {p.reorder_point} units |",
-        f"| **Suggested order** | **+{qty} units** |",
-        f"| **Lead time** | {p.lead_time_days} days"
-        + (f" ({p.vendor_name})" if p.vendor_name else "")
-        + " |",
-        f"| **Urgency** | **{urgency}** |",
+        f"| Reorder point | {p.reorder_point} |",
+        f"| Days of cover | {_cover(p)} |",
+        f"| Supplier | {p.vendor_name or '-'}, {p.lead_time_days} days |",
     ]
     return (
-        "### Priority purchase\n\n"
-        "The single most urgent item to order right now:\n\n"
+        (
+            f"Abhi **{qty} {p.name}** mangwaiye, "
+            + ("yeh khatam hai." if p.quantity <= 0 else "yeh sabse pehle khatam hoga.")
+            if _hi()
+            else f"Order **{qty} {p.name}** now: {urgency}."
+        )
+        + "\n\n"
         + _table(["Detail", "Value"], rows)
-        + f"\n\nReply **\"Order {qty} units of {p.name}\"** and I'll raise the purchase order."
+        + f"\n\nSay **\"Order {qty} units of {p.name}\"** and I'll raise it."
         + _no_history_note(facts)
     )
 
@@ -327,12 +329,17 @@ def _reorder_list(facts: InventoryFacts) -> str:
     items = facts.needs_reorder
     if not items:
         return (
-            "Nothing needs reordering right now — every product is above its "
-            "reorder point once lead time and demand variability are accounted for."
+            persona.flavour(
+                "fine",
+                "Abhi kuch mangwane ki zaroorat nahi, sab bharpoor hai."
+                if _hi()
+                else "Nothing needs reordering. Every product is above its reorder point.",
+                _hi(),
+            )
             + _no_history_note(facts)
         )
     rows = [
-        f"| **{p.name}** | `{p.barcode}` | **{p.available_qty}** | {p.reorder_point} | "
+        f"| **{p.name}** | **{p.available_qty}** | {p.reorder_point} | "
         f"{_cover(p)} | **+{p.suggested_reorder_qty}** |"
         for p in items[:MAX_TABLE_ROWS]
     ]
@@ -342,11 +349,16 @@ def _reorder_list(facts: InventoryFacts) -> str:
         else ""
     )
     return (
-        f"**{len(items)} products** are at or below their reorder point "
-        f"(demand over the last {facts.window_days} days + supplier lead time):\n\n"
-        + _table(
-            ["Product", "Barcode", "Available", "Reorder pt", "Cover", "Order"], rows
+        (
+            f"Sabse pehle **{items[0].suggested_reorder_qty} {items[0].name}** mangwaiye. "
+            f"Kul **{len(items)}** cheezein reorder point pe hain."
+            if _hi()
+            else f"Order **{items[0].suggested_reorder_qty} {items[0].name}** first. "
+            f"**{len(items)} product{'s are' if len(items) != 1 else ' is'}** at or below "
+            f"reorder point."
         )
+        + "\n\n"
+        + _table(["Product", "Available", "Reorder pt", "Cover", "Order"], rows)
         + extra
         + _no_history_note(facts)
     )
@@ -362,13 +374,14 @@ def _health_audit(facts: InventoryFacts) -> str:
         ),
     )
     rows = [
-        f"| **{p.name}** | `{p.barcode}` | **{p.quantity}** | {p.min_threshold} | "
+        f"| **{p.name}** | **{p.quantity}** | {p.min_threshold} | "
         f"{p.daily_burn_rate:.2f} | {_cover(p)} | {_health_label(p.health)} |"
         for p in ranked[:MAX_TABLE_ROWS]
     ]
     return (
-        f"### Inventory health audit\n\n"
-        f"- **{s['total_products']}** products, **{_money(s['total_inventory_value'])}** retail value\n"
+        f"**{s['at_risk_count']}** of your **{s['total_products']}** products are at risk "
+        f"and **{s['reorder_count']}** need reordering.\n\n"
+        f"- **{_money(s['total_inventory_value'])}** retail value\n"
         f"- **{s['at_risk_count']}** at risk (under 14 days of cover or out of stock)\n"
         + (
             f"- **{s['dead_stock_count']}** dead stock, tying up **{_money(s['dead_stock_value'])}** at cost\n"
@@ -379,21 +392,41 @@ def _health_audit(facts: InventoryFacts) -> str:
         f"- **{s['reorder_count']}** below reorder point\n\n"
         f"#### Priority items\n\n"
         + _table(
-            ["Product", "Barcode", "Stock", "Min", "Burn/day", "Cover", "Status"], rows
+            ["Product", "Stock", "Min", "Burn/day", "Cover", "Status"], rows
         )
         + _no_history_note(facts)
     )
 
 
+def _short_items(facts: InventoryFacts, question: str = "") -> List[ProductFact]:
+    """What is out or low. Asked only what is *out*, low stock is not the answer."""
+    q = (question or "").lower()
+    only_out = re.search(r"out of stock|stockout|finished|khatam", q) and not re.search(
+        r"\blow\b|\bkam\b|threshold|alert", q
+    )
+    return list(facts.out_of_stock) + ([] if only_out else list(facts.low_stock))
+
+
 def _low_stock(facts: InventoryFacts, question: str = "") -> str:
-    combined = facts.out_of_stock + facts.low_stock
+    combined = _short_items(facts, question)
+    out = [p for p in combined if p.is_out_of_stock]
+    low = [p for p in combined if not p.is_out_of_stock]
+    hinglish = language.is_hinglish(question)
+    if not combined and facts.low_stock:
+        if hinglish:
+            return f"Kuch khatam nahi hua, par {_named(facts.low_stock, hinglish=True)} kam hai."
+        return f"Nothing is out of stock, but {_named(facts.low_stock)} is getting low."
     if not combined:
-        if language.is_hinglish(question):
-            return "Har product apne threshold ke upar hai — kuch bhi low nahi chal raha."
-        return "Every product is above its safety threshold — nothing is running low."
+        return persona.flavour(
+            "fine",
+            "Kuch bhi kam nahi hai, saari shelves bhari hain."
+            if hinglish
+            else "Nothing is running low. Every product is above its minimum.",
+            hinglish,
+        )
     rows = [
-        f"| **{p.name}** | `{p.barcode}` | **{p.quantity}** | {p.min_threshold} | "
-        f"{_cover(p)} | {'Out of stock' if p.is_out_of_stock else 'Low stock'} |"
+        f"| **{p.name}** | **{p.quantity}** | {p.min_threshold} | {_cover(p)} | "
+        f"{'Out of stock' if p.is_out_of_stock else 'Low stock'} |"
         for p in combined[:MAX_TABLE_ROWS]
     ]
     extra = (
@@ -401,18 +434,27 @@ def _low_stock(facts: InventoryFacts, question: str = "") -> str:
         if len(combined) > MAX_TABLE_ROWS
         else ""
     )
-    lead = (
-        f"Yeh rahe woh items jo abhi thin chal rahe hain — "
-        f"**{len(facts.out_of_stock)} out of stock**, **{len(facts.low_stock)} low**:\n\n"
-        if language.is_hinglish(question)
-        else (
-            f"Here's what's running thin right now — "
-            f"**{len(facts.out_of_stock)} out of stock**, **{len(facts.low_stock)} low**:\n\n"
+    said = []
+    if out:
+        said.append(
+            f"{_named(out, hinglish=True)} khatam {'hai' if len(out) == 1 else 'hain'}."
+            if hinglish
+            else f"{_named(out)} {'is' if len(out) == 1 else 'are'} out of stock."
         )
-    )
+    if low:
+        said.append(
+            (
+                f"{_named(low, hinglish=True)} bhi kam {'hai' if len(low) == 1 else 'hain'}."
+                if out
+                else f"{_named(low, hinglish=True)} kam bach{'a hai' if len(low) == 1 else 'e hain'}."
+            )
+            if hinglish
+            else f"{_named(low)} {'is' if len(low) == 1 else 'are'} running low."
+        )
     return (
-        lead
-        + _table(["Product", "Barcode", "Stock", "Min", "Cover", "Status"], rows)
+        persona.flavour("short" if out else "", " ".join(said), hinglish)
+        + "\n\n"
+        + _table(["Product", "Stock", "Min", "Cover", "Status"], rows)
         + extra
     )
 
@@ -449,23 +491,15 @@ def _dead_stock(facts: InventoryFacts, question: str = "") -> str:
         s = facts.summary()
         if hinglish:
             return (
-                f"Abhi yeh nahi bata sakti ki kya nahi bik raha.\n\n"
-                f"**{s['untracked_count']} of {s['total_products']} SKUs** pe last "
-                f"{facts.window_days} din mein koi movement record nahi hai. Iska "
-                f"matlab yeh nahi ki woh dead stock hain — sales record hi nahi ho "
-                f"rahi. Stock-out likhna shuru karo, phir main genuine dead stock "
-                f"dikha sakti hoon."
+                f"Abhi nahi bata sakti: **{s['untracked_count']} of {s['total_products']}** "
+                "products ki sales record nahi ho rahi. Stock-out likhna shuru karo, "
+                "phir dead stock dikhaungi."
             )
         return (
-            f"I can't tell you what isn't selling yet.\n\n"
-            f"**{s['untracked_count']} of your {s['total_products']} SKUs** have no stock "
-            f"movement recorded in the last {facts.window_days} days. That means the "
-            f"movements aren't being recorded — it is not evidence that those products "
-            f"aren't selling, so I won't label them dead stock or tell you capital is "
-            f"trapped in them.\n\n"
-            f"Record stock-out transactions as you sell, and within a few weeks I can "
-            f"show you real burn rates, days of cover, genuine dead stock, and "
-            f"reorder points based on your actual demand."
+            f"I can't tell yet: **{s['untracked_count']} of your {s['total_products']}** "
+            f"products have no stock movement recorded in {facts.window_days} days. That "
+            "means it isn't being tracked, not that they aren't selling. Record stock-out "
+            "as you sell and I can show you."
         )
 
     items = facts.dead_stock_in_window(window)
@@ -493,43 +527,42 @@ def _dead_stock(facts: InventoryFacts, question: str = "") -> str:
         )
     tied = sum(p.cost_value for p in items)
     rows = [
-        f"| **{p.name}** | `{p.barcode}` | **{p.quantity}** | {_money(p.cost_value)} | "
+        f"| **{p.name}** | **{p.quantity}** | {_money(p.cost_value)} | "
         f"{p.days_since_last_sale if p.days_since_last_sale is not None else f'{effective_window}+'}d |"
         for p in items[:MAX_TABLE_ROWS]
     ]
+    n = len(items)
+    top = max(items, key=lambda p: p.cost_value)
     if hinglish:
         lead = (
-            f"**{len(items)} products** last **{effective_window}** din se nahi bike, "
-            f"**{_money(tied)}** working capital fansa hua hai:\n\n"
+            f"**{n} product{'s' if n != 1 else ''}** **{effective_window}** din se nahi "
+            f"bike, **{_money(tied)}** fansa hai. Sabse zyada **{top.name}** mein.\n\n"
         )
     else:
         lead = (
-            f"**{len(items)} products** haven't sold in {effective_window} days, "
-            f"tying up **{_money(tied)}** of working capital:\n\n"
+            f"**{n} product{'s' if n != 1 else ''}** {'have' if n != 1 else 'has'} not sold "
+            f"in {effective_window} days, tying up **{_money(tied)}**. "
+            f"Clear **{top.name}** first.\n\n"
         )
     return (
         lead
-        + _table(["Product", "Barcode", "Stock", "Cost tied up", "Last sold"], rows)
+        + _table(["Product", "Stock", "Cost tied up", "Last sold"], rows)
         + window_note
-        + (
-            "\n\nSabse upar wale items pe clearance price lagana cash sabse jaldi wapas laata hai."
-            if hinglish
-            else "\n\nClearance-pricing the top few recovers cash fastest."
-        )
     )
 
 
 def _overstocked(facts: InventoryFacts) -> str:
     items = sorted(facts.overstocked, key=lambda p: -p.days_of_supply)
     if not items:
-        return "Nothing is significantly overstocked — no product holds more than 90 days of cover."
+        return "Nothing is overstocked. No product holds more than 90 days of cover."
     rows = [
-        f"| **{p.name}** | `{p.barcode}` | **{p.quantity}** | {_cover(p)} | {_money(p.cost_value)} |"
+        f"| **{p.name}** | **{p.quantity}** | {_cover(p)} | {_money(p.cost_value)} |"
         for p in items[:MAX_TABLE_ROWS]
     ]
     return (
-        f"**{len(items)} products** hold more than 90 days of cover:\n\n"
-        + _table(["Product", "Barcode", "Stock", "Cover", "Cost tied up"], rows)
+        f"{_named(items)} {'holds' if len(items) == 1 else 'hold'} more than 90 days "
+        "of cover. Cut the next order.\n\n"
+        + _table(["Product", "Stock", "Cover", "Cost tied up"], rows)
     )
 
 
@@ -537,32 +570,36 @@ def _runs_out_first(facts: InventoryFacts) -> str:
     moving = [p for p in facts.products if p.daily_burn_rate > 0]
     if not moving:
         return (
-            f"No stock-out movements are recorded in the last {facts.window_days} days, "
-            f"so I can't project which product runs out first. Record stock-out "
-            f"transactions and this becomes available immediately."
+            f"I can't tell yet: no sales are recorded in the last {facts.window_days} days. "
+            "Record stock-out as you sell and I can."
         )
     moving.sort(key=lambda p: p.days_of_supply)
     rows = [
-        f"| **{p.name}** | `{p.barcode}` | **{p.quantity}** | {p.daily_burn_rate:.2f} | "
+        f"| **{p.name}** | **{p.quantity}** | {p.daily_burn_rate:.2f} | "
         f"**{p.days_of_supply:.0f} days** | {p.lead_time_days}d |"
         for p in moving[:MAX_TABLE_ROWS]
     ]
     first = moving[0]
-    warn = (
-        f"\n\n**{first.name}** runs out in about **{first.days_of_supply:.0f} days**, "
-        f"and its supplier needs **{first.lead_time_days} days** — "
-        + (
-            "you are already inside the lead time, so order today."
-            if first.days_of_supply <= first.lead_time_days
-            else f"order within {max(0, int(first.days_of_supply - first.lead_time_days))} days."
+    spare = int(first.days_of_supply - first.lead_time_days)
+    days = f"{first.days_of_supply:.0f}"
+    if first.quantity <= 0:
+        lead = (
+            f"**{first.name}** toh khatam ho chuka hai. Aaj hi mangwa lijiye."
+            if _hi()
+            else f"**{first.name}** is already finished. Order it today."
         )
-    )
+    elif _hi():
+        lead = f"Sabse pehle **{first.name}** khatam hoga, kareeb **{days} din** mein. " + (
+            f"**{spare}** din ke andar mangwa lijiye." if spare > 0 else "Aaj hi mangwa lijiye."
+        )
+    else:
+        lead = f"**{first.name}** runs out first, in about **{days} days**. " + (
+            f"Order it within {spare} days." if spare > 0 else "Order it today."
+        )
     return (
-        "Projected stockouts, soonest first:\n\n"
-        + _table(
-            ["Product", "Barcode", "Stock", "Burn/day", "Runs out in", "Lead time"], rows
-        )
-        + warn
+        lead
+        + "\n\n"
+        + _table(["Product", "Stock", "Burn/day", "Runs out in", "Lead time"], rows)
     )
 
 
@@ -583,7 +620,17 @@ def _valuation(facts: InventoryFacts, *, can_view_invoices: bool = True) -> str:
     ]
     if s["held_units"]:
         rows.append(f"| Units held / reserved | **{s['held_units']}** |")
-    return "### Inventory valuation\n\n" + _table(["Metric", "Amount"], rows)
+    return (
+        (
+            f"Aapka stock **{_money(s['total_inventory_value'])}** ka hai, laagat "
+            f"**{_money(s['total_cost_value'])}**."
+            if _hi()
+            else f"Your stock is worth **{_money(s['total_inventory_value'])}** at selling price, "
+            f"**{_money(s['total_cost_value'])}** at cost."
+        )
+        + "\n\n"
+        + _table(["Metric", "Amount"], rows)
+    )
 
 
 def _summary(facts: InventoryFacts) -> str:
@@ -602,8 +649,18 @@ def _summary(facts: InventoryFacts) -> str:
         f"| Retail value | **{_money(s['total_inventory_value'])}** |",
         f"| Cost basis | **{_money(s['total_cost_value'])}** |",
     ]
+    out, low = s["out_of_stock_count"], s["low_stock_count"]
     return (
-        "### Inventory snapshot\n\n"
+        (
+            f"Dukaan mein **{s['total_products']} products** hain, "
+            f"**{_money(s['total_inventory_value'])}** ke. "
+            + (f"**{out}** khatam, **{low}** kam." if out or low else "Sab bharpoor hai!")
+            if _hi()
+            else f"You have **{s['total_products']} products** worth "
+            f"**{_money(s['total_inventory_value'])}**. "
+            + (f"**{out}** out of stock, **{low}** low." if out or low else "Nothing is low.")
+        )
+        + "\n\n"
         + _table(["Metric", "Value"], rows)
         + _no_history_note(facts)
     )
@@ -646,21 +703,35 @@ def _best_sellers(facts: InventoryFacts, question: str) -> str:
     moving = [p for p in facts.products if p.units_out_window > 0]
     if not moving:
         return (
-            f"No stock-out movements are recorded in the last {facts.window_days} days, "
-            f"so I can't rank sellers yet."
+            f"I can't rank sellers yet: no sales are recorded in the last "
+            f"{facts.window_days} days."
         )
     nums = re.findall(r"\b(\d+)\b", question)
     n = min(int(nums[0]), 25) if nums else 10
     moving.sort(key=lambda p: -p.units_out_window)
     rows = [
-        f"| **{p.name}** | `{p.barcode}` | **{p.units_out_window}** | "
+        f"| **{p.name}** | **{p.units_out_window}** | "
         f"{p.daily_burn_rate:.2f} | **{p.quantity}** | {_cover(p)} |"
         for p in moving[:n]
     ]
     return (
-        f"**Top {min(n, len(moving))} movers over the last {facts.window_days} days:**\n\n"
+        persona.flavour(
+            "hit",
+            f"**{moving[0].name}** sabse zyada bikta hai: {facts.window_days} din mein "
+            f"**{moving[0].units_out_window}**."
+            if _hi()
+            else f"**{moving[0].name}** sells best: **{moving[0].units_out_window}** in "
+            f"{facts.window_days} days.",
+            _hi(),
+        )
+        + (
+            f" {'Phir' if _hi() else 'Next:'} {_named(moving[1:n][:2], hinglish=_hi())}."
+            if moving[1:n]
+            else ""
+        )
+        + "\n\n"
         + _table(
-            ["Product", "Barcode", f"Sold ({facts.window_days}d)", "Burn/day", "Stock", "Cover"],
+            ["Product", f"Sold ({facts.window_days}d)", "Burn/day", "Stock", "Cover"],
             rows,
         )
     )
@@ -670,7 +741,7 @@ def _product_detail(p: ProductFact, facts: InventoryFacts) -> str:
     stock = f"**{p.quantity} {p.unit or 'units'}**"
     if p.has_pack:
         stock += f" ({p.in_packs(p.quantity)})"
-    rows = [f"| Stock | {stock} |"]
+    rows = [f"| Stock | {stock} |", f"| Barcode | `{p.barcode}` |"]
     if p.held_quantity:
         rows.append(f"| Available to sell | **{p.available_qty}** ({p.held_quantity} held) |")
     rows.append(f"| Safety threshold | {p.min_threshold} |")
@@ -701,9 +772,23 @@ def _product_detail(p: ProductFact, facts: InventoryFacts) -> str:
     if p.needs_reorder:
         rows.append(f"| Reorder point | {p.reorder_point} units |")
         rows.append(f"| Suggested order | **+{p.suggested_reorder_qty} units** |")
-    held = f", {p.available_qty} of them free to sell" if p.held_quantity else ""
+    if _hi():
+        lead = (
+            f"**{p.name}** khatam hai!"
+            if p.quantity <= 0
+            else f"**{p.name}** ke {stock} hain" + (", thoda kam hai." if p.is_low_stock else ".")
+        )
+        if p.held_quantity and p.quantity > 0:
+            lead += f" Inmein se **{p.available_qty}** bech sakte hain."
+    else:
+        held = f", {p.available_qty} of them free to sell" if p.held_quantity else ""
+        lead = (
+            f"**{p.name}** is finished."
+            if p.quantity <= 0
+            else f"You have {stock} of **{p.name}**{held}." + (" That's running low." if p.is_low_stock else "")
+        )
     return (
-        f"You have {stock} of **{p.name}** (`{p.barcode}`){held}.\n\n"
+        f"{lead}\n\n"
         + _table(["Detail", "Value"], rows)
     )
 
@@ -762,33 +847,41 @@ def _growth_plan(facts: InventoryFacts, repeat: bool = False) -> str:
         f"| **1. Close the stockout gap** | Reorder your **{len(risk)}** below-reorder-point items, starting with **{top_risk}** | Protects revenue you are currently losing |",
         second,
         f"| **3. Right-size the overstock** | **{s['overstocked_count']}** SKUs hold 90+ days of cover; cut their next order | Lower holding cost |",
-        "| **4. Tighten reorder points** | Set thresholds from real burn rate + lead time rather than flat numbers | Fewer emergency orders |",
-        "| **5. Bundle slow with fast** | Pair non-movers with your top sellers | Higher basket value |",
     ]
     if repeat:
         # Asked twice means the list didn't land. Stop listing, start doing.
         offer = (
-            f"Want me to just do the first one? Say *order what each low stock "
-            f"item needs* and I'll draft all **{len(risk)}** purchase orders for "
-            f"you to check before anything is sent."
+            f"Say *order what each low stock item needs* and I'll draft all "
+            f"**{len(risk)}** purchase orders for you to check."
             if risk
-            else "Say *restock all low stock items to their minimum* and I'll put "
-                 "the change in front of you to approve."
+            else "Say *restock all low stock items to their minimum* to fix it."
         )
         return (
-            "Same five levers as a moment ago — so rather than list them again, "
-            f"here's the one that's actually costing you money today: "
-            f"**{len(risk)}** products are below their reorder point"
+            f"Rather than list them again: **{len(risk)}** products are below their "
+            "reorder point"
             + (f", starting with **{top_risk}**" if risk else "")
-            + f".\n\n{offer}\n\n"
-            + _table(["Priority", "What to do", "Why"], rows)
-            + _no_history_note(facts)
+            + f". {offer}"
         )
 
     return (
-        f"Here's where your growth actually is — **{s['total_products']} products**, "
-        f"**{_money(s['total_inventory_value'])}** of retail value, and five levers "
-        f"worth pulling, in the order I'd pull them:\n\n"
+        (
+            "Growth ke liye "
+            + (f"pehle **{top_risk}** mangwaiye. " if risk else "best sellers kabhi khatam mat hone dijiye. ")
+            + (
+                f"Phir **{top_dead}** pe offer lagaiye, paisa khulega."
+                if facts.history_is_reliable and dead
+                else "Phir jo zyada pada hai, uska order kam kijiye."
+            )
+            if _hi()
+            else "For growth, "
+            + (f"restock **{top_risk}** first. " if risk else "keep your best sellers in stock. ")
+            + (
+                f"Then clear **{top_dead}** to free cash."
+                if facts.history_is_reliable and dead
+                else "Then trim what you hold too much of."
+            )
+        )
+        + "\n\n"
         + _table(["Priority", "What to do", "Why"], rows)
         + _no_history_note(facts)
     )
@@ -804,32 +897,22 @@ def _expiry(facts: InventoryFacts, question: str = "") -> str:
     if not facts.batches:
         if hinglish:
             return (
-                "Is workspace mein koi batch record nahi hai, isliye expiry "
-                "dates main invent nahi karungi. Batches screen pe batch aur "
-                f"expiry daalo, phir main bata sakti hoon kya {window} din mein "
-                "khatam hoga.\n\n"
-                "Abhi ke liye *low stock dikhao* ya *which product will run "
-                "out first?* pooch sakte ho."
+                "Koi batch record nahi hai, isliye expiry nahi bata sakti. Batches "
+                "screen pe expiry date daalo."
             )
         return (
-            "There are no batch records in this workspace, so I don't have "
-            "expiry dates to read — and I won't invent any.\n\n"
-            "Add batches with expiry dates on the Batches screen and I can "
-            f"tell you what expires within {window} days. Until then I can show "
-            "what's running low, or which product will run out first from "
-            "recorded sales."
+            "There are no batch records yet, so I have no expiry dates to read. Add "
+            "them on the Batches screen."
         )
 
     if not soon and not expired:
         if hinglish:
             return (
-                f"**{len(facts.batches)}** batches loaded hain, lekin agle "
-                f"**{window}** din mein koi active batch expire "
-                f"nahi ho raha."
+                f"Agle **{window}** din mein kuch expire nahi ho raha."
             )
         return (
-            f"**{len(facts.batches)}** batches are on file, and none of the "
-            f"active ones expire within **{window}** days."
+            f"Nothing expires within **{window}** days. I checked "
+            f"**{len(facts.batches)}** batches."
         )
 
     rows = []
@@ -847,19 +930,27 @@ def _expiry(facts: InventoryFacts, question: str = "") -> str:
     if total > MAX_TABLE_ROWS:
         extra = f"\n\n_{total - MAX_TABLE_ROWS} more not shown._"
 
-    lead = (
-        f"**{len(soon)}** active batch{'es' if len(soon) != 1 else ''} expire "
-        f"within **{window}** days"
-        + (f", and **{len(expired)}** already expired" if expired else "")
-        + ":\n\n"
-    )
+    n = len(soon)
+    lead = f"**{n}** batch{'es' if n != 1 else ''} expire{'' if n != 1 else 's'} within **{window}** days"
     if hinglish:
-        lead = (
-            f"**{len(soon)}** active batches **{window}** din mein "
-            f"expire honge"
-            + (f", aur **{len(expired)}** pehle hi expire ho chuke hain" if expired else "")
-            + ":\n\n"
+        lead = f"**{n}** batches **{window}** din mein expire honge"
+    if expired:
+        lead += (
+            f", aur **{len(expired)}** expire ho chuke hain"
+            if hinglish
+            else f", and **{len(expired)}** already expired"
         )
+    lead += "."
+    if soon:
+        first, left = soon[0], soon[0].days_until_expiry()
+        who = first.product_name or first.product_id or first.batch_number
+        when_ = "today" if left == 0 else f"in {left} day{'s' if left != 1 else ''}"
+        lead += (
+            f" Pehle **{who}**, {'aaj' if left == 0 else f'{left} din mein'}."
+            if hinglish
+            else f" First is **{who}**, {when_}."
+        )
+    lead += "\n\n"
     return (
         lead
         + _table(["Product", "Batch", "Qty", "Expiry", "When"], rows)
@@ -875,39 +966,31 @@ def _overdue_collections(facts: InventoryFacts, question: str = "") -> str:
     if load_failed and not facts.invoices:
         if hinglish:
             return (
-                "Receivables abhi load nahi ho paye, isliye main overdue "
-                "figures invent nahi karungi. Billing invoices check karke "
-                "phir poochho."
+                "Invoices abhi load nahi ho paye. Thodi der mein phir poochho."
             )
         return (
-            "I couldn't read receivables for this workspace, so I won't invent "
-            "overdue figures. Check that invoices are loading, then ask again."
+            "I couldn't load your invoices just now. Try again in a moment."
         )
 
     if not facts.has_receivables_data:
         if hinglish:
             return (
-                "Is workspace mein koi invoice / receivables data nahi hai, "
-                "isliye kis party ka paisa baki hai yeh main invent nahi "
-                "karungi. Sales invoices banao, phir main overdue collections "
-                "nikaal dungi."
+                "Abhi koi sales invoice nahi hai, isliye kisi ka baki nahi dikha sakti."
             )
         return (
-            "There are no invoices or receivables on file for this workspace, "
-            "so I don't have overdue collections to read — and I won't invent "
-            "customer names or amounts."
+            "There are no sales invoices yet, so there is nothing overdue to show."
         )
 
     parties = facts.overdue_parties()
     if not parties:
         if hinglish:
             return (
-                f"**{len(facts.invoices)}** invoices loaded hain, lekin aaj "
-                f"kisi customer ka payment overdue nahi hai."
+                persona.flavour("fine", "Kisi ka payment late nahi hai.", True)
+                + f" **{len(facts.invoices)}** invoices dekhe."
             )
         return (
-            f"**{len(facts.invoices)}** invoices are on file, and none of the "
-            f"open sales invoices are overdue today."
+            f"Nobody is overdue today: none of the **{len(facts.invoices)}** invoices "
+            f"on file."
         )
 
     total = facts.total_overdue()
@@ -927,40 +1010,34 @@ def _overdue_collections(facts: InventoryFacts, question: str = "") -> str:
     if len(parties) > MAX_TABLE_ROWS:
         extra = f"\n\n_{len(parties) - MAX_TABLE_ROWS} more not shown._"
 
-    # Invoice-level breakdown for the top parties, still from live outstanding.
-    detail_rows = []
-    for party in parties[:5]:
-        for inv in party.invoices[:4]:
-            due = inv.due_date.date().isoformat() if inv.due_date else "-"
-            detail_rows.append(
-                f"| **{party.customer_name}** | `{inv.invoice_number or inv.id}` | "
-                f"**{_money(inv.outstanding)}** | {due} | {inv.days_overdue()}d |"
-            )
-
+    top = parties[0]
     if hinglish:
         lead = (
-            f"Aaj **{len(parties)}** parties ka payment overdue hai — "
-            f"kul **{_money(total)}** baki:\n\n"
+            (
+                f"**{len(parties)}** logon se **{_money(total)}** lena baki hai, overdue ho chuka. "
+                f"Sabse zyada **{top.customer_name}**: **{_money(top.overdue_amount)}**.\n\n"
+                if len(parties) != 1
+                else f"**{top.customer_name}** se **{_money(total)}** lena hai, **{top.oldest_days}** din "
+                f"se overdue.\n\n"
+            )
+        )
+    elif len(parties) == 1:
+        lead = (
+            f"**{top.customer_name}** owes **{_money(total)}**, "
+            f"{top.oldest_days} days overdue.\n\n"
         )
     else:
         lead = (
-            f"**{len(parties)}** customer{'s' if len(parties) != 1 else ''} "
-            f"{'have' if len(parties) != 1 else 'has'} overdue payments today — "
-            f"**{_money(total)}** outstanding:\n\n"
+            f"**{len(parties)} customers** owe **{_money(total)}** in overdue payments. "
+            f"The most is **{top.customer_name}**: **{_money(top.overdue_amount)}**.\n\n"
         )
-    body = lead + _table(
-        ["Customer", "Overdue", "Invoices", "Oldest invoice", "Days overdue"],
-        rows,
+    return (
+        lead
+        + _table(
+            ["Customer", "Overdue", "Invoices", "Oldest invoice", "Days overdue"], rows
+        )
+        + extra
     )
-    if detail_rows:
-        heading = (
-            "\n\nInvoice breakdown:\n\n" if not hinglish else "\n\nInvoice breakdown:\n\n"
-        )
-        body += heading + _table(
-            ["Customer", "Invoice", "Due", "Due date", "Days overdue"],
-            detail_rows,
-        )
-    return body + extra
 
 
 def _low_margin(facts: InventoryFacts, question: str = "") -> str:
@@ -973,27 +1050,21 @@ def _low_margin(facts: InventoryFacts, question: str = "") -> str:
     if missing:
         names = ", ".join(f"**{p.name}**" for p in missing[:8])
         extra_n = f" _+{len(missing) - 8} more_" if len(missing) > 8 else ""
-        if hinglish:
-            missing_note = (
-                f"\n\n**{len(missing)} products** pe cost price missing / 0 hai "
-                f"({names}{extra_n}), isliye unka margin invent nahi kiya."
-            )
-        else:
-            missing_note = (
-                f"\n\n**{len(missing)} products** have no usable cost price "
-                f"({names}{extra_n}), so their margin is left unquoted."
-            )
+        missing_note = (
+            f"\n\n{names}{extra_n}: cost price nahi hai, isliye margin nahi nikla."
+            if hinglish
+            else f"\n\nNo cost price for {names}{extra_n}, so no margin for "
+            f"{'them' if len(missing) != 1 else 'it'}."
+        )
 
     if not items:
         if hinglish:
             empty = (
-                f"Cost aur selling price dono verified products mein koi "
-                f"**{threshold:.0f}%** se kam margin nahi dikh raha."
+                f"Kisi bhi product ka margin **{threshold:.0f}%** se kam nahi hai."
             )
         else:
             empty = (
-                f"No verified product is sitting under a **{threshold:.0f}%** "
-                f"margin. Figures use live selling price and cost price only."
+                f"No product is under a **{threshold:.0f}%** margin."
             )
         return empty + missing_note
 
@@ -1001,23 +1072,25 @@ def _low_margin(facts: InventoryFacts, question: str = "") -> str:
     for p in items[:MAX_TABLE_ROWS]:
         pct = (p.unit_margin / p.selling_price) * 100.0 if p.selling_price else 0.0
         rows.append(
-            f"| **{p.name}** | `{p.barcode}` | {_money(p.selling_price)} | "
+            f"| **{p.name}** | {_money(p.selling_price)} | "
             f"{_money(p.cost_price)} | **{_money(p.unit_margin)}** | **{pct:.1f}%** |"
         )
+    n, worst = len(items), items[0]
+    worst_pct = worst.unit_margin / worst.selling_price * 100 if worst.selling_price else 0.0
     if hinglish:
         lead = (
-            f"**{len(items)} products** ka margin **{threshold:.0f}%** se kam hai "
-            f"— yeh selling price aur cost price se nikla hai:\n\n"
+            f"**{n} product{'s' if n != 1 else ''}** ka margin **{threshold:.0f}%** se kam "
+            f"hai. Sabse kam **{worst.name}**: **{worst_pct:.1f}%**.\n\n"
         )
     else:
         lead = (
-            f"**{len(items)} products** are margin killers under "
-            f"**{threshold:.0f}%**, from verified selling price and cost price:\n\n"
+            f"**{n} product{'s make' if n != 1 else ' makes'}** under **{threshold:.0f}%** "
+            f"margin. Lowest is **{worst.name}** at **{worst_pct:.1f}%**.\n\n"
         )
     return (
         lead
         + _table(
-            ["Product", "Barcode", "Price", "Cost", "Margin", "Margin %"],
+            ["Product", "Price", "Cost", "Margin", "Margin %"],
             rows,
         )
         + missing_note
@@ -1031,7 +1104,12 @@ def _product_price(p: ProductFact) -> str:
         f"| Stock | **{p.quantity} {p.unit or 'units'}** |",
     ]
     return (
-        f"**{p.name}** (`{p.barcode}`) sells for **{_money(p.selling_price)}**.\n\n"
+        (
+            f"**{p.name}** ka rate **{_money(p.selling_price)}** hai."
+            if _hi()
+            else f"**{p.name}** sells for **{_money(p.selling_price)}**."
+        )
+        + "\n\n"
         + _table(["Detail", "Value"], rows)
     )
 
@@ -1039,17 +1117,14 @@ def _product_price(p: ProductFact) -> str:
 def _product_margin(p: ProductFact) -> str:
     if p.cost_price == 0:
         return (
-            f"**{p.name}** (`{p.barcode}`) has a cost price of **0**, so I "
-            f"can't compute a real margin. Selling price is "
-            f"**{_money(p.selling_price)}**. Set a cost price and I can quote "
-            f"the margin from that."
+            f"**{p.name}** has a cost price of **0**, so there is no margin to work "
+            f"out. It sells for **{_money(p.selling_price)}**. Set its cost price first."
         )
     if p.selling_price <= p.cost_price:
         return (
-            f"**{p.name}** (`{p.barcode}`) is not making a margin: selling "
-            f"price **{_money(p.selling_price)}** is at or below cost "
-            f"**{_money(p.cost_price)}**. I won't invent a past margin to "
-            f"paper over that."
+            f"**{p.name}** makes no margin: it sells for "
+            f"**{_money(p.selling_price)}**, at or below its cost of "
+            f"**{_money(p.cost_price)}**."
         )
     pct = p.unit_margin / p.selling_price * 100 if p.selling_price else 0.0
     rows = [
@@ -1060,8 +1135,14 @@ def _product_margin(p: ProductFact) -> str:
         f"| Stock | **{p.quantity}** |",
     ]
     return (
-        f"**{p.name}** (`{p.barcode}`) makes **{_money(p.unit_margin)}** a unit, "
-        f"a **{pct:.1f}%** margin.\n\n" + _table(["Detail", "Value"], rows)
+        (
+            f"Har **{p.name}** pe **{_money(p.unit_margin)}** bachte hain, "
+            f"yaani **{pct:.1f}%** margin."
+            if _hi()
+            else f"**{p.name}** makes **{_money(p.unit_margin)}** a unit, "
+            f"a **{pct:.1f}%** margin."
+        )
+        + "\n\n" + _table(["Detail", "Value"], rows)
     )
 
 
@@ -1069,8 +1150,7 @@ def _margin_anomalies(facts: InventoryFacts) -> str:
     items = facts.margin_anomalies
     if not items:
         return (
-            "Every product has a cost price above zero and a selling price "
-            "above cost — no margin anomalies in the catalog."
+            "All good: every product has a cost price and sells above it."
         )
     rows = []
     for p in items[:MAX_TABLE_ROWS]:
@@ -1080,13 +1160,13 @@ def _margin_anomalies(facts: InventoryFacts) -> str:
             else "selling price ≤ cost"
         )
         rows.append(
-            f"| **{p.name}** | `{p.barcode}` | {_money(p.cost_price)} | "
+            f"| **{p.name}** | {_money(p.cost_price)} | "
             f"{_money(p.selling_price)} | {reason} |"
         )
     return (
-        f"**{len(items)} products** have a margin I can't honestly compute "
-        f"or that is zero/negative:\n\n"
-        + _table(["Product", "Barcode", "Cost", "Price", "Issue"], rows)
+        f"Check the prices of {_named(items)}: the cost is missing or not below the "
+        "selling price.\n\n"
+        + _table(["Product", "Cost", "Price", "Issue"], rows)
     )
 
 
@@ -1126,14 +1206,9 @@ def _setup_overview(facts: InventoryFacts) -> str:
     ]
 
     detail = (
-        "\n\n**How the numbers are decided**\n\n"
-        "- **Low stock** is a product at or below *its own* threshold — each "
-        "product carries one, so there is no single company-wide number.\n"
-        "- **Out of stock** is zero on hand.\n"
-        f"- **Burn rate, days of cover and dead stock** are derived from stock "
-        f"movements recorded in the last {facts.window_days} days.\n"
-        "- **Available** stock excludes units held against open orders.\n"
-        "- **Value** uses selling price; **cost basis** uses cost price."
+        "\n\n- **Low stock** is at or below that product's own threshold.\n"
+        f"- **Days of cover** and dead stock come from the last {facts.window_days} days "
+        "of movement."
     )
     gaps = []
     if not locations:
@@ -1150,7 +1225,9 @@ def _setup_overview(facts: InventoryFacts) -> str:
     )
 
     return (
-        "Here's how your workspace is set up.\n\n"
+        f"You track **{s['total_products']} products** in **{len(locations)}** "
+        f"location{'s' if len(locations) != 1 else ''} and **{len(categories)}** "
+        f"categor{'ies' if len(categories) != 1 else 'y'}.\n\n"
         + _table(["Setting", "Value"], rows)
         + detail
         + gap_note
@@ -1184,6 +1261,19 @@ _MARGIN_RE = re.compile(
     r"\b(margin|markup|munafa|profit per|unit margin)\b",
     re.IGNORECASE,
 )
+
+
+# Asked about the shop as a whole. Matched on the entire message, because with
+# one more word ("how much stock do I have of rice") it is about a product.
+_WHOLE_SHOP = frozenset({
+    "how much stock do i have", "how much stock is there", "how much stock do we have",
+    "how many products do i have", "how many products do we have",
+    "how many products are there", "how many items do i have", "total products",
+    "total stock", "my stock", "how is my stock", "how is my shop", "how is my shop doing",
+    "how's my shop doing", "stock kitna hai", "kitna stock hai", "kitna maal hai",
+    "kitna saman hai", "maal kitna hai", "kitne products hai", "kitne products hain",
+    "dukaan ka haal", "dukan ka haal",
+})
 
 
 def _any(question: str, phrases: List[str]) -> bool:
@@ -1475,7 +1565,8 @@ def _dispatch(
 
     if _any(q, [
         "best seller", "best selling", "top seller", "fastest moving",
-        "most sold", "top movers", "what sells",
+        "most sold", "top movers", "what sells", "selling well", "selling the most",
+        "sells the most", "selling most", "what is selling", "what's selling",
         "sabse tez", "kya bik raha", "best sellers dikhao", "tez bikne",
     ]):
         nums = re.findall(r"\b(\d+)\b", q)
@@ -1545,9 +1636,9 @@ def _dispatch(
         "low stock", "out of stock", "stock alert", "stockout list",
         "running low", "below threshold",
         "kam stock", "stock kam", "low stock dikhao", "kya low stock",
-        "khatam ho gaya", "stock khatam",
+        "khatam ho gaya", "stock khatam", "kya khatam", "finished",
     ]):
-        combined = facts.out_of_stock + facts.low_stock
+        combined = _short_items(facts, q)
         chart = (
             _bar_chart_visual(
                 "Stock on hand vs threshold",
@@ -1573,10 +1664,11 @@ def _dispatch(
         )
 
     if _any(q, [
-        "total value", "inventory value", "inventory worth", "how much worth",
+        "total value", "stock value", "value of my stock", "value of stock",
+        "inventory value", "inventory worth", "how much worth",
         "stock worth", "portfolio value", "total cost", "valuation",
         "capital tied", "worth right now", "how much is my stock",
-        "how much is my inventory",
+        "how much is my inventory", "shop worth", "store worth",
     ]):
         s = facts.summary(include_invoices=can_view_invoices)
         metrics: List[Dict[str, Any]] = [
@@ -1609,6 +1701,8 @@ def _dispatch(
         "advise me", "what would you do", "your suggestion", "suggest something",
         "where should i start", "what next", "help me improve", "anything wrong",
         "improve my business", "make more money", "more profit",
+        "business kaise", "business badha", "dhandha", "sale badha", "bikri badha", "munafa badha", "kya karun",
+        "kya karna chahiye", "zyada kamai", "kamai badha",
     ]):
         return DeterministicAnswer(
             _growth_plan(facts, repeat=conversation.said_before(history, "growth")),
@@ -1631,7 +1725,7 @@ def _dispatch(
     if _any(q, [
         "summary", "snapshot", "stats", "metrics", "overview", "dashboard",
         "stock snapshot", "stock dikhao", "haal batao",
-    ]):
+    ]) or q.strip(" .?!") in _WHOLE_SHOP:
         return DeterministicAnswer(
             _summary(facts),
             include_stats=True,

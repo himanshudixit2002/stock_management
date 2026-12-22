@@ -26,7 +26,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import language
 import money
+import persona
 from facts import InventoryFacts, ProductFact
 
 # A chat message is a bad place to authorise a five-hundred-product write. Past
@@ -332,6 +334,29 @@ _OPERATION_WORDS = _ADD_WORDS + _DEDUCT_WORDS + _ORDER_WORDS + _AUDIT_WORDS + (
 )
 
 
+_EVERY = re.compile(r"\b(?:sab|sabhi|sabko|saare|saari|sare|saara|har ek|har|poore|poori)\b(?: (?:ke|ki|ka))?")
+_THINGS = re.compile(r"\ball (?:cheez\w*|chiz\w*|saman|samaan|maal|kuch|products?|items?)\b")
+
+
+def _in_english(q: str) -> str:
+    """[q] with "sab" and its verb in the words this module reads.
+
+    "Sab dairy mein 5 daal do" is as plain an instruction as "add 5 to all
+    dairy". Questions are left as they are, so they cannot turn into one.
+    """
+    import hearing
+
+    if hearing.is_question(q):
+        return q
+    q = _THINGS.sub("all items", _EVERY.sub("all", q))
+    if _any(q, _OPERATION_WORDS):
+        return q
+    for op, word in (("order", "order"), ("out", "remove"), ("in", "add")):
+        if re.search(rf"(?<!\S)(?:{hearing.VERBS[op]})(?!\S)", q):
+            return f"{q} {word}"
+    return q
+
+
 def _reads_as_write(q: str, qty: Optional[int]) -> bool:
     """Is this an instruction, or a question about the same products?"""
     if _LIST_REQUEST_RE.search(q):
@@ -351,7 +376,7 @@ def is_bulk_write(question: str) -> bool:
     the same place through the `bulk_action` tool; a false positive would turn
     a question into a confirmation card.
     """
-    q = " ".join((question or "").lower().split())
+    q = _in_english(" ".join((question or "").lower().split()))
     if not q:
         return False
     # The same test the parser uses, or "restock everything that's low" parses
@@ -361,6 +386,16 @@ def is_bulk_write(question: str) -> bool:
     if not _any(q, _OPERATION_WORDS) and not _TO_MIN_RE.search(q):
         return False
     return _reads_as_write(q, _quantity(q))
+
+
+def is_hindi_write(question: str, facts: InventoryFacts) -> bool:
+    """A change to a group, said the Hindi way: "saare biscuits mein 10 daal do".
+
+    Settled before anything reads it as a question. English has its own checks,
+    where "low stock in Dairy" must not be taken for *stock in*.
+    """
+    q = " ".join((question or "").lower().split())
+    return _in_english(q) != q and parse(q, facts) is not None
 
 
 def _quantity(question: str) -> Optional[int]:
@@ -388,8 +423,10 @@ class BulkPlan:
     targets: List[ProductFact]
     args: Dict[str, Any] = field(default_factory=dict)
     # Set when the quantity is computed per product rather than shared.
-    mode: str = "fixed"             # fixed | to_min | suggested
+    # "each" when every product was given its own number in one breath.
+    mode: str = "fixed"             # fixed | to_min | suggested | each
     truncated_from: int = 0
+    amounts: Dict[str, int] = field(default_factory=dict)
 
     @property
     def count(self) -> int:
@@ -397,6 +434,8 @@ class BulkPlan:
 
     def qty_for(self, product: ProductFact) -> int:
         """Units this product moves by, under this plan."""
+        if self.mode == "each":
+            return int(self.amounts.get(product.id, 0))
         if self.mode == "to_min":
             return max(0, product.min_threshold - product.quantity)
         if self.mode == "suggested":
@@ -442,7 +481,7 @@ def parse(question: str, facts: InventoryFacts) -> Optional[BulkPlan]:
     Returns a plan even when the selector matches nothing — the caller needs to
     say *"nothing is low"* rather than fall through to product creation.
     """
-    q = " ".join((question or "").lower().split())
+    q = _in_english(" ".join((question or "").lower().split()))
     if not q:
         return None
 
@@ -598,6 +637,7 @@ def preview(plan: BulkPlan, facts: InventoryFacts) -> str:
                 f"**{counted - p.quantity:+d}** |"
             )
 
+    total_change = sum(plan.qty_for(p) for p in plan.targets)
     for p in plan.targets:
         change = plan.qty_for(p)
         if plan.tool == "update_stock" and change < 0 and p.available_qty < abs(change):
@@ -621,16 +661,32 @@ def preview(plan: BulkPlan, facts: InventoryFacts) -> str:
     hidden = len(plan.targets) - len(rows)
     more = f"\n\n_{hidden} more not shown — all {plan.count} are included._" if hidden > 0 else ""
 
-    if plan.mode == "to_min":
+    if plan.mode == "each":
+        op = "order" if plan.tool == "create_purchase_order" else "in" if total_change >= 0 else "out"
+        headline = persona.propose_many(
+            op, [f"**{abs(plan.qty_for(p))} {p.name}**" for p in plan.targets], language.is_hinglish("")
+        )
+    elif plan.mode == "to_min":
         headline = (
             f"Top **{plan.count} {plan.selector_label}** back up to their own "
             f"thresholds — **{total_units} units** in total."
+        )
+    elif plan.mode == "suggested" and language.is_hinglish(""):
+        headline = (
+            f"**{plan.count}** cheezein order karni hain, kul **{total_units}** units, "
+            f"**{money.money(total_cost)}** ka maal. {persona.go_ahead(True)}"
         )
     elif plan.mode == "suggested":
         headline = (
             f"Draft purchase orders for **{plan.count} {plan.selector_label}** at the "
             f"quantity each one needs — **{total_units} units**, "
             f"**{money.money(total_cost)}** at cost."
+        )
+    elif plan.tool == "update_stock" and language.is_hinglish(""):
+        delta = int(plan.args.get("qty_change", 0))
+        headline = (
+            f"**{plan.count}** cheezein, har ek {'mein' if delta > 0 else 'se'} **{abs(delta)}** "
+            f"{'add' if delta > 0 else 'kam'}, kul **{total_units}** units. {persona.go_ahead(True)}"
         )
     elif plan.tool == "update_stock":
         delta = int(plan.args.get("qty_change", 0))
@@ -663,7 +719,7 @@ def preview(plan: BulkPlan, facts: InventoryFacts) -> str:
             f"{MAX_BULK_TARGETS}. Narrow it down — by category or location — to "
             f"cover the rest."
         )
-    if plan.tool == "update_stock" and int(plan.args.get("qty_change", 0)) < 0:
+    if plan.tool == "update_stock" and total_change < 0:
         short = [p.name for p in plan.targets if p.available_qty < abs(plan.qty_for(p))]
         if short:
             warning += (
@@ -722,8 +778,12 @@ def execute(
             qty = (
                 max(0, product.min_threshold - product.quantity)
                 if mode == "to_min"
+                else int(row.get("change") or 0)
+                if mode == "each"
                 else int(args.get("qty_change", 0))
             )
+            if mode == "each" and len(product.location_quantities or {}) > 1:
+                call_args["location"] = args.get("location") or product.location
             if qty == 0:
                 skipped.append(product.name)
                 continue
@@ -733,6 +793,8 @@ def execute(
                 int(product.suggested_reorder_qty or 0)
                 or max(0, product.min_threshold - product.quantity)
                 if mode == "suggested"
+                else int(row.get("change") or 0)
+                if mode == "each"
                 else int(args.get("reorder_qty", 0))
             )
             if qty <= 0:
@@ -783,7 +845,11 @@ def _report(
 
     lines: List[str] = []
     if applied:
-        lines.append(f"Done. {verb} **{len(applied)} products**.")
+        lines.append(
+            f"Ho gaya! **{len(applied)}** cheezein {'order mein daal di' if inner == 'create_purchase_order' else 'update kar di'}."
+            if language.is_hinglish("")
+            else f"Done. {verb} **{len(applied)} products**."
+        )
         rows = []
         for entry in applied[:PREVIEW_ROWS]:
             result = entry["result"]

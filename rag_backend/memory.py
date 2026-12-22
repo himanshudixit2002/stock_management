@@ -95,6 +95,11 @@ class SessionState:
     last_list: List[Dict[str, Any]] = field(default_factory=list)
     language: str = "english"
     nudges_shown: List[str] = field(default_factory=list)
+    # What a bare "haan" would mean right now, and what was offered lately.
+    offer: str = ""
+    offered: List[str] = field(default_factory=list)
+    # Whose account was last talked about, for "yaad dila do".
+    customer: str = ""
     turn: int = 0
     updated_at: float = field(default_factory=time.time)
 
@@ -107,6 +112,9 @@ class SessionState:
             "last_list": list(self.last_list),
             "language": self.language,
             "nudges_shown": list(self.nudges_shown),
+            "offer": self.offer,
+            "offered": list(self.offered),
+            "customer": self.customer,
             "turn": self.turn,
         }
 
@@ -120,6 +128,9 @@ class SessionState:
             last_list=[dict(r) for r in (raw.get("last_list") or []) if isinstance(r, dict)],
             language=str(raw.get("language") or "english"),
             nudges_shown=[str(s) for s in (raw.get("nudges_shown") or []) if s],
+            offer=str(raw.get("offer") or ""),
+            offered=[str(s) for s in (raw.get("offered") or []) if s],
+            customer=str(raw.get("customer") or ""),
             turn=int(raw.get("turn") or 0),
         )
 
@@ -393,6 +404,18 @@ def observe_turn(
     memory.turn += 1
     memory.last_intent = str(state.get("intent") or memory.last_intent or "")
     memory.language = language.detect(question)
+    memory.offer = str(state.get("offer") or "")
+    if memory.offer:
+        memory.offered = [*memory.offered, memory.offer][-3:]
+    asked = [
+        name
+        for query in getattr(state.get("plan"), "queries", None) or []
+        for name in (getattr(query, "scopes", None) or {}).get("customer") or []
+    ]
+    named = str(((state.get("pending_action") or {}).get("args") or {}).get("customer") or "")
+    if named or asked:
+        # Two people at once is nobody in particular.
+        memory.customer = named or (asked[0] if len(set(asked)) == 1 else "")
 
     kind = state.get("response_kind") or ""
     pending = state.get("pending_action") or {}

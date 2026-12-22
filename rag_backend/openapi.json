@@ -787,6 +787,20 @@
             ],
             "title": "Action Id"
           },
+          "alternatives": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternatives"
+          },
           "business_type": {
             "anyOf": [
               {
@@ -855,6 +869,17 @@
               }
             ],
             "title": "Session Id"
+          },
+          "user_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Name"
           }
         },
         "required": [
@@ -950,6 +975,17 @@
             "default": [],
             "title": "Executed Actions"
           },
+          "expects_reply": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expects Reply"
+          },
           "intent": {
             "anyOf": [
               {
@@ -1043,6 +1079,18 @@
             ],
             "title": "Sections"
           },
+          "speech": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speech"
+          },
           "suggestions": {
             "anyOf": [
               {
@@ -1105,6 +1153,24 @@
           "answer"
         ],
         "title": "QueryResponse",
+        "type": "object"
+      },
+      "SpeakRequest": {
+        "properties": {
+          "lang": {
+            "default": "hi-IN",
+            "title": "Lang",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SpeakRequest",
         "type": "object"
       },
       "SwarmEventRequest": {
@@ -2596,6 +2662,78 @@
         "summary": "Observability Summary"
       }
     },
+    "/api/speak": {
+      "post": {
+        "description": "One line in the natural voice, or 204 to say it with the phone's own.",
+        "operationId": "speak_api_speak_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/mpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Speak"
+      }
+    },
     "/api/swarm/approve_po": {
       "post": {
         "operationId": "approve_pending_po_endpoint_api_swarm_approve_po_post",
@@ -2924,6 +3062,67 @@
           }
         },
         "summary": "Trigger Swarm Event"
+      }
+    },
+    "/api/warm": {
+      "post": {
+        "description": "Load the shop before the question arrives.\n\nThe app calls this when someone presses the mic. Reading a whole shop is the\nslowest part of most answers, and it can happen while they are still\nspeaking. A snapshot that is already fresh costs nothing to ask for again.",
+        "operationId": "warm_api_warm_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Warm"
       }
     },
     "/health": {

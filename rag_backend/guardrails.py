@@ -6,7 +6,9 @@ Enforces strict business policies, financial spending limits, and database safet
 from typing import Dict, Any, List, Optional
 from dataclasses import dataclass
 
-AUTO_APPROVE_MAX_COST = 1000.0  # Max USD for auto-approval without human sign-off
+import money
+
+AUTO_APPROVE_MAX_COST = 1000.0  # Most an order can cost, in the shop's currency, without human sign-off
 MIN_STOCK_FLOOR = 0             # Stock can never be updated to negative values
 MAX_SINGLE_ITEM_REORDER = 10000 # Max units for a single item reorder
 
@@ -49,7 +51,7 @@ class InventoryGuardrails:
                 risk_level = "HIGH"
 
             if total_cost > self.max_auto_cost:
-                reasons.append(f"Total PO cost ${total_cost:.2f} exceeds auto-approval threshold of ${self.max_auto_cost:.2f}.")
+                reasons.append(f"This order comes to {money.money(total_cost)}, over the {money.money(self.max_auto_cost)} limit for ordering without a check.")
                 requires_human = True
                 risk_level = "MEDIUM" if risk_level == "LOW" else risk_level
 
@@ -74,7 +76,7 @@ class InventoryGuardrails:
                 cost_price = cost_price or current_db_item.get("cost_price", 0.0)
 
             if new_price < cost_price:
-                reasons.append(f"Selling price ${new_price:.2f} is below cost price ${cost_price:.2f} (negative margin).")
+                reasons.append(f"Selling price {money.money(new_price)} is below cost price {money.money(cost_price)}, so each one sells at a loss.")
                 requires_human = True
                 risk_level = "HIGH"
 

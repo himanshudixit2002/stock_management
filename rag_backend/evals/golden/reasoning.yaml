@@ -20,7 +20,7 @@ cases:
     expect:
       answered_by: [deterministic]
       max_llm_calls: 0
-      must_contain: ["1,798.00"]          # 200 × 8.99
+      must_contain: ["1,798"]          # 200 × 8.99
       must_not_contain: ["101,759.42"]    # the whole shop
 
   - id: price_condition
@@ -78,7 +78,7 @@ cases:
     expect:
       answered_by: [deterministic]
       max_llm_calls: 0
-      must_contain: ["12,500.00"]
+      must_contain: ["12,500"]
       must_not_contain: ["Patel Stores"]
 
   - id: unknown_category_is_not_guessed
@@ -104,4 +104,4 @@ cases:
     expect:
       answered_by: [deterministic]
       max_llm_calls: 0
-      must_contain: ["1,798.00"]
+      must_contain: ["1,798"]

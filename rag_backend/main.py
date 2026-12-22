@@ -22,13 +22,14 @@ import os
 import re
 import time
 import voice
+import voice_cloud
 from typing import Any, Dict, List, Optional, Set
 
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse, StreamingResponse
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 load_dotenv()
@@ -37,15 +38,18 @@ import actions
 import auth
 import bill_ocr
 import bills
+import hearing
 import llm as llm_factory
 import planner
 import reasoner
+import stock_talk
 import telemetry
 import writes
 from cache import answer_cache
 from facts import fact_store
 from graph import rag_pipeline
 from inventory_db import db_instance
+from knowledge_graph import graph_for
 from memory import has_pronoun, observe_turn, session_memory
 from nodes import can_view_invoices
 from pending import is_cancellation, is_confirmation, is_preview_edit, pending_actions
@@ -119,6 +123,10 @@ class ChatMessage(BaseModel):
 
 class QueryRequest(BaseModel):
     question: str
+    # What else the speech recogniser thought it might have been, best first.
+    alternatives: Optional[List[str]] = None
+    # First name of whoever is asking, so Nova can use it now and then.
+    user_name: Optional[str] = None
     context: Optional[str] = None
     history: Optional[List[ChatMessage]] = None
     company_id: Optional[str] = "default"
@@ -163,6 +171,10 @@ class QueryResponse(BaseModel):
     # sent as the next message; `open` names a screen.
     actions: Optional[List[Dict[str, Any]]] = None
     latency_ms: Optional[int] = None
+    # The answer as it should be spoken: {text, lang}. Hindi is in its own script.
+    speech: Optional[Dict[str, Any]] = None
+    # Nova asked something, so the app can open the mic for the reply.
+    expects_reply: Optional[bool] = None
 
 
 def _data_step(facts: Any, *, include_invoices: bool = True) -> Dict[str, Any]:
@@ -248,7 +260,7 @@ def _evidence(facts: Any, state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 # Everything about an answer that is still true the next time it is asked.
 _CACHED_FIELDS = (
     "analytics_data", "clarification_options", "response_kind", "items", "suggestions",
-    "visual", "sections", "evidence", "trace_steps", "reasoned", "actions",
+    "visual", "sections", "evidence", "trace_steps", "reasoned", "actions", "offer", "speech", "expects_reply",
 )
 
 
@@ -332,6 +344,8 @@ def _inputs(
     company_id = principal.company_id
     return {
         "question": request.question,
+        "alternatives": [a[:300] for a in (request.alternatives or [])[:5]],
+        "user_name": (request.user_name or "")[:40],
         "retries": 0,
         "provided_context": request.context,
         "history": [h.model_dump() for h in request.history] if request.history else [],
@@ -376,6 +390,21 @@ def _catalog_if_mutated(state: Dict[str, Any], company_id: str) -> Optional[List
 _UNCACHEABLE_KINDS = {"preview", "bulk_preview", "clarification"}
 
 
+def _cache_may_answer(request: "QueryRequest", principal: "auth.Principal", facts: Any) -> bool:
+    """Whether an earlier answer to these words would be an answer to them now."""
+    if _bypass_cache(request.question) or request.alternatives:
+        return False
+    company_id, sid = principal.company_id, _sid(request, principal)
+    if pending_actions.get(company_id, sid):
+        # Something is waiting for a reply. "Maggi" is now the answer to "which
+        # one?", whatever it meant the last time somebody said it.
+        return False
+    heard = hearing.listen(request.question, facts)
+    if _bypass_cache(heard.text) or _is_request(request, facts):
+        return False
+    return stock_talk.read(heard, facts, session_memory.get(company_id, sid).focus_product(facts)) is None
+
+
 def _bypass_cache(question: str) -> bool:
     q = (question or "").strip().lower()
     # Pronoun follow-ups and preview edits depend on this session's memory,
@@ -416,6 +445,7 @@ def _remember_cached(
                 "pending_action": cached.get("pending_action"),
                 "executed_actions": cached.get("executed_actions") or [],
                 "nudge_kind": cached.get("nudge_kind"),
+                "offer": cached.get("offer"),
             },
             request.question,
             facts,
@@ -470,7 +500,7 @@ async def chat_endpoint(
         facts = await asyncio.to_thread(fact_store.get, company_id)
         cached = (
             None
-            if _bypass_cache(request.question) or _is_request(request, facts)
+            if not _cache_may_answer(request, principal, facts)
             else answer_cache.get(
                 request.question, company_id, facts.fingerprint, business_type, scope=scope
             )
@@ -503,6 +533,8 @@ async def chat_endpoint(
                 ),
                 latency_ms=latency_ms,
                 sections=cached.get("sections"),
+                speech=cached.get("speech"),
+                expects_reply=cached.get("expects_reply"),
                 actions=cached.get("actions"),
                 evidence=_evidence(facts, cached),
             )
@@ -555,6 +587,8 @@ async def chat_endpoint(
             ),
             latency_ms=latency_ms,
             sections=state.get("sections"),
+            speech=state.get("speech"),
+            expects_reply=state.get("expects_reply"),
             actions=state.get("actions"),
             evidence=_evidence(facts, state),
         )
@@ -596,7 +630,7 @@ async def stream_chat_endpoint(
 
         cached = (
             None
-            if _bypass_cache(request.question) or _is_request(request, facts)
+            if not _cache_may_answer(request, principal, facts)
             else answer_cache.get(
                 request.question, company_id, facts.fingerprint, business_type, scope=scope
             )
@@ -633,6 +667,8 @@ async def stream_chat_endpoint(
                     "trace": steps,
                     "latency_ms": latency_ms,
                     "sections": cached.get("sections"),
+                    "speech": cached.get("speech"),
+                    "expects_reply": cached.get("expects_reply"),
                     "actions": cached.get("actions"),
                     "evidence": _evidence(facts, cached),
                 }
@@ -770,6 +806,8 @@ async def stream_chat_endpoint(
                 ),
                 "latency_ms": latency_ms,
                 "sections": state.get("sections"),
+                "speech": state.get("speech"),
+                "expects_reply": state.get("expects_reply"),
                 "actions": state.get("actions"),
                 "evidence": _evidence(facts, state),
             }
@@ -1554,6 +1592,38 @@ async def validate_guardrails(
 # ---------------------------------------------------------------------------
 # Ops
 # ---------------------------------------------------------------------------
+
+@app.post("/api/warm")
+async def warm(principal: auth.Principal = Depends(auth.verified_principal)):
+    """Load the shop before the question arrives.
+
+    The app calls this when someone presses the mic. Reading a whole shop is the
+    slowest part of most answers, and it can happen while they are still
+    speaking. A snapshot that is already fresh costs nothing to ask for again.
+    """
+    facts = await asyncio.to_thread(fact_store.get, principal.company_id)
+    await asyncio.to_thread(graph_for, facts)
+    return {"status": "ready", "natural_voice": voice_cloud.enabled()}
+
+
+class SpeakRequest(BaseModel):
+    text: str
+    lang: str = "hi-IN"
+
+
+@app.post("/api/speak", response_class=Response, responses={200: {"content": {"audio/mpeg": {}}}, 204: {}})
+async def speak(
+    request: SpeakRequest,
+    # Not counted against the questions a shop may ask: every answer is followed
+    # by one of these. It has a monthly limit of its own.
+    _: auth.Principal = Depends(auth.verified_principal),
+):
+    """One line in the natural voice, or 204 to say it with the phone's own."""
+    clip, why = await asyncio.to_thread(voice_cloud.say, request.text, request.lang)
+    if clip is None:
+        return Response(status_code=204, headers={"x-nova-voice": why})
+    return Response(clip, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
 
 class ActionDoneRequest(BaseModel):
     session_id: Optional[str] = None
