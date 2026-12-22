@@ -1255,6 +1255,9 @@ class FactStore:
         self._lock = threading.RLock()
         self._cache: Dict[str, InventoryFacts] = {}
         self._versions: Dict[str, int] = {}
+        # One load per company at a time, and when the last one began.
+        self._gates: Dict[str, threading.Lock] = {}
+        self._began: Dict[str, float] = {}
         self._loads = 0
         self._serves = 0
 
@@ -1278,19 +1281,51 @@ class FactStore:
     # -- access ------------------------------------------------------------
 
     def get(self, company_id: Optional[str] = "default", force: bool = False) -> InventoryFacts:
+        """The company's snapshot, loading it when there is no fresh one.
+
+        A load holds a whole shop in memory, so people who arrive together
+        share one instead of each starting their own. With `force`, only a load
+        that began after this call will do: an earlier one may predate the
+        write the caller wants to see.
+        """
         cid = self._cid(company_id)
-        now = time.time()
+        asked = time.monotonic()
         with self._lock:
-            cached = self._cache.get(cid)
-            if cached and not force and (now - cached.generated_at) < self.ttl:
+            cached = None if force else self._fresh(cid)
+            if cached:
                 self._serves += 1
                 return cached
+            gate = self._gates.setdefault(cid, threading.Lock())
 
-        facts = self._build(cid)
-        with self._lock:
-            self._cache[cid] = facts
-            self._loads += 1
-        return facts
+        with gate:
+            with self._lock:
+                cached = self._fresh(cid)
+                if cached and (not force or self._began.get(cid, 0.0) >= asked):
+                    self._serves += 1
+                    return cached
+                began = time.monotonic()
+            facts = self._build(cid)
+            with self._lock:
+                self._loads += 1
+                self._drop_expired()
+                # A write during the load makes this snapshot out of date. The
+                # caller still gets an answer, but nobody after them reuses it.
+                if self._versions.get(cid, 0) == facts.version:
+                    self._cache[cid] = facts
+                    self._began[cid] = began
+            return facts
+
+    def _fresh(self, cid: str) -> Optional[InventoryFacts]:
+        cached = self._cache.get(cid)
+        if cached and (time.time() - cached.generated_at) < self.ttl:
+            return cached
+        return None
+
+    def _drop_expired(self) -> None:
+        """Let go of snapshots too old to serve, so memory follows the shops in
+        use now rather than every shop seen since the server started."""
+        for cid in [c for c in self._cache if self._fresh(c) is None]:
+            del self._cache[cid]
 
     def stats(self) -> Dict[str, Any]:
         return {
