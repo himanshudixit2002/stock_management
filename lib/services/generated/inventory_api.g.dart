@@ -32,8 +32,7 @@ class BillCandidateModel {
     this.unit = "pcs",
   });
 
-  factory BillCandidateModel.fromJson(Map<String, dynamic> json) =>
-      BillCandidateModel(
+  factory BillCandidateModel.fromJson(Map<String, dynamic> json) => BillCandidateModel(
         barcode: json['barcode'] as String? ?? "",
         costPrice: (json['cost_price'] as num?)?.toDouble() ?? 0.0,
         currentStock: json['current_stock'] as int? ?? 0,
@@ -45,15 +44,15 @@ class BillCandidateModel {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'barcode': barcode,
-    'cost_price': costPrice,
-    'current_stock': currentStock,
-    'location': location,
-    'name': name,
-    'product_id': productId,
-    'score': score,
-    'unit': unit,
-  };
+        'barcode': barcode,
+        'cost_price': costPrice,
+        'current_stock': currentStock,
+        'location': location,
+        'name': name,
+        'product_id': productId,
+        'score': score,
+        'unit': unit,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -100,34 +99,34 @@ class BillCommitLine {
   });
 
   factory BillCommitLine.fromJson(Map<String, dynamic> json) => BillCommitLine(
-    barcode: json['barcode'] as String?,
-    buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0.0,
-    checked: json['checked'] as bool? ?? true,
-    createNew: json['create_new'] as bool? ?? false,
-    lineId: json['line_id'] as String?,
-    location: json['location'] as String?,
-    name: json['name'] as String?,
-    productId: json['product_id'] as String?,
-    qty: (json['qty'] as num?)?.toDouble() ?? 0,
-    rawName: json['raw_name'] as String?,
-    status: json['status'] as String? ?? "matched",
-    unit: json['unit'] as String? ?? "pcs",
-  );
+        barcode: json['barcode'] as String?,
+        buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0.0,
+        checked: json['checked'] as bool? ?? true,
+        createNew: json['create_new'] as bool? ?? false,
+        lineId: json['line_id'] as String?,
+        location: json['location'] as String?,
+        name: json['name'] as String?,
+        productId: json['product_id'] as String?,
+        qty: (json['qty'] as num?)?.toDouble() ?? 0,
+        rawName: json['raw_name'] as String?,
+        status: json['status'] as String? ?? "matched",
+        unit: json['unit'] as String? ?? "pcs",
+      );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'barcode': barcode,
-    'buy_rate': buyRate,
-    'checked': checked,
-    'create_new': createNew,
-    'line_id': lineId,
-    'location': location,
-    'name': name,
-    'product_id': productId,
-    'qty': qty,
-    'raw_name': rawName,
-    'status': status,
-    'unit': unit,
-  };
+        'barcode': barcode,
+        'buy_rate': buyRate,
+        'checked': checked,
+        'create_new': createNew,
+        'line_id': lineId,
+        'location': location,
+        'name': name,
+        'product_id': productId,
+        'qty': qty,
+        'raw_name': rawName,
+        'status': status,
+        'unit': unit,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -163,30 +162,21 @@ class BillCommitRequest {
     this.supplierName = "",
   });
 
-  factory BillCommitRequest.fromJson(
-    Map<String, dynamic> json,
-  ) => BillCommitRequest(
-    billDate: json['bill_date'] as String? ?? "",
-    billNumber: json['bill_number'] as String? ?? "",
-    idempotencyKey: json['idempotency_key'] as String?,
-    lines:
-        (json['lines'] as List<dynamic>?)
-            ?.map(
-              (dynamic e) =>
-                  BillCommitLine.fromJson(Map<String, dynamic>.from(e as Map)),
-            )
-            .toList() ??
-        const [],
-    supplierName: json['supplier_name'] as String? ?? "",
-  );
+  factory BillCommitRequest.fromJson(Map<String, dynamic> json) => BillCommitRequest(
+        billDate: json['bill_date'] as String? ?? "",
+        billNumber: json['bill_number'] as String? ?? "",
+        idempotencyKey: json['idempotency_key'] as String?,
+        lines: (json['lines'] as List<dynamic>?)?.map((dynamic e) => BillCommitLine.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+        supplierName: json['supplier_name'] as String? ?? "",
+      );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'bill_date': billDate,
-    'bill_number': billNumber,
-    'idempotency_key': idempotencyKey,
-    'lines': lines.map((e) => e.toJson()).toList(),
-    'supplier_name': supplierName,
-  };
+        'bill_date': billDate,
+        'bill_number': billNumber,
+        'idempotency_key': idempotencyKey,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'supplier_name': supplierName,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -219,34 +209,25 @@ class BillCommitResponse {
     this.supplierName = "",
   });
 
-  factory BillCommitResponse.fromJson(Map<String, dynamic> json) =>
-      BillCommitResponse(
+  factory BillCommitResponse.fromJson(Map<String, dynamic> json) => BillCommitResponse(
         added: json['added'] as int? ?? 0,
         billNumber: json['bill_number'] as String? ?? "",
         error: json['error'] as String?,
         message: json['message'] as String? ?? "",
-        results:
-            (json['results'] as List<dynamic>?)
-                ?.map(
-                  (dynamic e) => BillCommitResultLine.fromJson(
-                    Map<String, dynamic>.from(e as Map),
-                  ),
-                )
-                .toList() ??
-            const [],
+        results: (json['results'] as List<dynamic>?)?.map((dynamic e) => BillCommitResultLine.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
         success: json['success'] as bool,
         supplierName: json['supplier_name'] as String? ?? "",
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'added': added,
-    'bill_number': billNumber,
-    'error': error,
-    'message': message,
-    'results': results.map((e) => e.toJson()).toList(),
-    'success': success,
-    'supplier_name': supplierName,
-  };
+        'added': added,
+        'bill_number': billNumber,
+        'error': error,
+        'message': message,
+        'results': results.map((e) => e.toJson()).toList(),
+        'success': success,
+        'supplier_name': supplierName,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -285,8 +266,7 @@ class BillCommitResultLine {
     this.quantity,
   });
 
-  factory BillCommitResultLine.fromJson(Map<String, dynamic> json) =>
-      BillCommitResultLine(
+  factory BillCommitResultLine.fromJson(Map<String, dynamic> json) => BillCommitResultLine(
         barcode: json['barcode'] as String?,
         buyRate: (json['buy_rate'] as num?)?.toDouble(),
         costPrice: (json['cost_price'] as num?)?.toDouble(),
@@ -299,16 +279,16 @@ class BillCommitResultLine {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'barcode': barcode,
-    'buy_rate': buyRate,
-    'cost_price': costPrice,
-    'kind': kind,
-    'new_stock': newStock,
-    'old_stock': oldStock,
-    'product_id': productId,
-    'product_name': productName,
-    'quantity': quantity,
-  };
+        'barcode': barcode,
+        'buy_rate': buyRate,
+        'cost_price': costPrice,
+        'kind': kind,
+        'new_stock': newStock,
+        'old_stock': oldStock,
+        'product_id': productId,
+        'product_name': productName,
+        'quantity': quantity,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -339,8 +319,7 @@ class BillNewItemModel {
     this.unit = "pcs",
   });
 
-  factory BillNewItemModel.fromJson(Map<String, dynamic> json) =>
-      BillNewItemModel(
+  factory BillNewItemModel.fromJson(Map<String, dynamic> json) => BillNewItemModel(
         buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0.0,
         name: json['name'] as String,
         qty: (json['qty'] as num?)?.toDouble() ?? 0,
@@ -348,11 +327,11 @@ class BillNewItemModel {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'buy_rate': buyRate,
-    'name': name,
-    'qty': qty,
-    'unit': unit,
-  };
+        'buy_rate': buyRate,
+        'name': name,
+        'qty': qty,
+        'unit': unit,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -404,35 +383,18 @@ class BillScanLineModel {
     this.unit = "pcs",
   });
 
-  factory BillScanLineModel.fromJson(Map<String, dynamic> json) =>
-      BillScanLineModel(
+  factory BillScanLineModel.fromJson(Map<String, dynamic> json) => BillScanLineModel(
         afterStock: json['after_stock'] as int?,
         beforeStock: json['before_stock'] as int?,
         buyRate: (json['buy_rate'] as num?)?.toDouble() ?? 0.0,
-        candidates:
-            (json['candidates'] as List<dynamic>?)
-                ?.map(
-                  (dynamic e) => BillCandidateModel.fromJson(
-                    Map<String, dynamic>.from(e as Map),
-                  ),
-                )
-                .toList() ??
-            const [],
+        candidates: (json['candidates'] as List<dynamic>?)?.map((dynamic e) => BillCandidateModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
         checked: json['checked'] as bool? ?? true,
         confidence: (json['confidence'] as num?)?.toDouble() ?? 0.0,
         lineId: json['line_id'] as String,
         lowConfidenceQty: json['low_confidence_qty'] as bool? ?? false,
         lowConfidenceRate: json['low_confidence_rate'] as bool? ?? false,
-        matchedProduct: json['matched_product'] == null
-            ? null
-            : BillCandidateModel.fromJson(
-                Map<String, dynamic>.from(json['matched_product'] as Map),
-              ),
-        newItem: json['new_item'] == null
-            ? null
-            : BillNewItemModel.fromJson(
-                Map<String, dynamic>.from(json['new_item'] as Map),
-              ),
+        matchedProduct: json['matched_product'] == null ? null : BillCandidateModel.fromJson(Map<String, dynamic>.from(json['matched_product'] as Map)),
+        newItem: json['new_item'] == null ? null : BillNewItemModel.fromJson(Map<String, dynamic>.from(json['new_item'] as Map)),
         qty: (json['qty'] as num?)?.toDouble() ?? 0,
         qtyConfidence: (json['qty_confidence'] as num?)?.toDouble() ?? 0.0,
         rateConfidence: (json['rate_confidence'] as num?)?.toDouble() ?? 0.0,
@@ -442,24 +404,24 @@ class BillScanLineModel {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'after_stock': afterStock,
-    'before_stock': beforeStock,
-    'buy_rate': buyRate,
-    'candidates': candidates.map((e) => e.toJson()).toList(),
-    'checked': checked,
-    'confidence': confidence,
-    'line_id': lineId,
-    'low_confidence_qty': lowConfidenceQty,
-    'low_confidence_rate': lowConfidenceRate,
-    'matched_product': matchedProduct?.toJson(),
-    'new_item': newItem?.toJson(),
-    'qty': qty,
-    'qty_confidence': qtyConfidence,
-    'rate_confidence': rateConfidence,
-    'raw_name': rawName,
-    'status': status,
-    'unit': unit,
-  };
+        'after_stock': afterStock,
+        'before_stock': beforeStock,
+        'buy_rate': buyRate,
+        'candidates': candidates.map((e) => e.toJson()).toList(),
+        'checked': checked,
+        'confidence': confidence,
+        'line_id': lineId,
+        'low_confidence_qty': lowConfidenceQty,
+        'low_confidence_rate': lowConfidenceRate,
+        'matched_product': matchedProduct?.toJson(),
+        'new_item': newItem?.toJson(),
+        'qty': qty,
+        'qty_confidence': qtyConfidence,
+        'rate_confidence': rateConfidence,
+        'raw_name': rawName,
+        'status': status,
+        'unit': unit,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -506,20 +468,11 @@ class BillScanResponse {
     this.wrote = false,
   });
 
-  factory BillScanResponse.fromJson(Map<String, dynamic> json) =>
-      BillScanResponse(
+  factory BillScanResponse.fromJson(Map<String, dynamic> json) => BillScanResponse(
         billDate: json['bill_date'] as String? ?? "",
         billNumber: json['bill_number'] as String? ?? "",
         lineCount: json['line_count'] as int? ?? 0,
-        lines:
-            (json['lines'] as List<dynamic>?)
-                ?.map(
-                  (dynamic e) => BillScanLineModel.fromJson(
-                    Map<String, dynamic>.from(e as Map),
-                  ),
-                )
-                .toList() ??
-            const [],
+        lines: (json['lines'] as List<dynamic>?)?.map((dynamic e) => BillScanLineModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
         mimeType: json['mime_type'] as String? ?? "",
         supplierName: json['supplier_name'] as String? ?? "",
         totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
@@ -527,15 +480,15 @@ class BillScanResponse {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'bill_date': billDate,
-    'bill_number': billNumber,
-    'line_count': lineCount,
-    'lines': lines.map((e) => e.toJson()).toList(),
-    'mime_type': mimeType,
-    'supplier_name': supplierName,
-    'total_amount': totalAmount,
-    'wrote': wrote,
-  };
+        'bill_date': billDate,
+        'bill_number': billNumber,
+        'line_count': lineCount,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'mime_type': mimeType,
+        'supplier_name': supplierName,
+        'total_amount': totalAmount,
+        'wrote': wrote,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -556,21 +509,27 @@ class ChatMessage {
   final String content;
   final String role;
 
-  const ChatMessage({required this.content, required this.role});
+  const ChatMessage({
+    required this.content,
+    required this.role,
+  });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
-    content: json['content'] as String,
-    role: json['role'] as String,
-  );
+        content: json['content'] as String,
+        role: json['role'] as String,
+      );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'content': content,
-    'role': role,
-  };
+        'content': content,
+        'role': role,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['content', 'role'];
+  static const List<String> wireKeys = <String>[
+    'content',
+    'role',
+  ];
 }
 
 /// `GuardrailValidationRequest` from the API contract.
@@ -585,22 +544,17 @@ class GuardrailValidationRequest {
     required this.payload,
   });
 
-  factory GuardrailValidationRequest.fromJson(Map<String, dynamic> json) =>
-      GuardrailValidationRequest(
+  factory GuardrailValidationRequest.fromJson(Map<String, dynamic> json) => GuardrailValidationRequest(
         actionType: json['action_type'] as String,
         barcode: json['barcode'] as String?,
-        payload:
-            (json['payload'] == null
-                ? null
-                : Map<String, dynamic>.from(json['payload'] as Map)) ??
-            const {},
+        payload: (json['payload'] == null ? null : Map<String, dynamic>.from(json['payload'] as Map)) ?? const {},
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'action_type': actionType,
-    'barcode': barcode,
-    'payload': payload,
-  };
+        'action_type': actionType,
+        'barcode': barcode,
+        'payload': payload,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -615,38 +569,46 @@ class GuardrailValidationRequest {
 class InventorySyncRequest {
   final List<Map<String, dynamic>> products;
 
-  const InventorySyncRequest({required this.products});
+  const InventorySyncRequest({
+    required this.products,
+  });
 
-  factory InventorySyncRequest.fromJson(Map<String, dynamic> json) =>
-      InventorySyncRequest(
-        products:
-            (json['products'] as List<dynamic>?)
-                ?.map((dynamic e) => Map<String, dynamic>.from(e as Map))
-                .toList() ??
-            const [],
+  factory InventorySyncRequest.fromJson(Map<String, dynamic> json) => InventorySyncRequest(
+        products: (json['products'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList() ?? const [],
       );
 
-  Map<String, dynamic> toJson() => <String, dynamic>{'products': products};
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'products': products,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['products'];
+  static const List<String> wireKeys = <String>[
+    'products',
+  ];
 }
 
 /// `POApprovalRequest` from the API contract.
 class POApprovalRequest {
   final String poId;
 
-  const POApprovalRequest({required this.poId});
+  const POApprovalRequest({
+    required this.poId,
+  });
 
-  factory POApprovalRequest.fromJson(Map<String, dynamic> json) =>
-      POApprovalRequest(poId: json['po_id'] as String);
+  factory POApprovalRequest.fromJson(Map<String, dynamic> json) => POApprovalRequest(
+        poId: json['po_id'] as String,
+      );
 
-  Map<String, dynamic> toJson() => <String, dynamic>{'po_id': poId};
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'po_id': poId,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['po_id'];
+  static const List<String> wireKeys = <String>[
+    'po_id',
+  ];
 }
 
 /// `ProductIngestItem` from the API contract.
@@ -673,8 +635,7 @@ class ProductIngestItem {
     required this.stock,
   });
 
-  factory ProductIngestItem.fromJson(Map<String, dynamic> json) =>
-      ProductIngestItem(
+  factory ProductIngestItem.fromJson(Map<String, dynamic> json) => ProductIngestItem(
         barcode: json['barcode'] as String,
         category: json['category'] as String? ?? "General",
         costPrice: (json['cost_price'] as num?)?.toDouble() ?? 0.0,
@@ -687,16 +648,16 @@ class ProductIngestItem {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'barcode': barcode,
-    'category': category,
-    'cost_price': costPrice,
-    'lead_time_days': leadTimeDays,
-    'min_threshold': minThreshold,
-    'name': name,
-    'sales_velocity': salesVelocity,
-    'selling_price': sellingPrice,
-    'stock': stock,
-  };
+        'barcode': barcode,
+        'category': category,
+        'cost_price': costPrice,
+        'lead_time_days': leadTimeDays,
+        'min_threshold': minThreshold,
+        'name': name,
+        'sales_velocity': salesVelocity,
+        'selling_price': sellingPrice,
+        'stock': stock,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -717,28 +678,23 @@ class ProductIngestItem {
 class ProductIngestRequest {
   final List<ProductIngestItem> products;
 
-  const ProductIngestRequest({required this.products});
+  const ProductIngestRequest({
+    required this.products,
+  });
 
-  factory ProductIngestRequest.fromJson(Map<String, dynamic> json) =>
-      ProductIngestRequest(
-        products:
-            (json['products'] as List<dynamic>?)
-                ?.map(
-                  (dynamic e) => ProductIngestItem.fromJson(
-                    Map<String, dynamic>.from(e as Map),
-                  ),
-                )
-                .toList() ??
-            const [],
+  factory ProductIngestRequest.fromJson(Map<String, dynamic> json) => ProductIngestRequest(
+        products: (json['products'] as List<dynamic>?)?.map((dynamic e) => ProductIngestItem.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'products': products.map((e) => e.toJson()).toList(),
-  };
+        'products': products.map((e) => e.toJson()).toList(),
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['products'];
+  static const List<String> wireKeys = <String>[
+    'products',
+  ];
 }
 
 /// `QueryRequest` from the API contract.
@@ -762,29 +718,24 @@ class QueryRequest {
   });
 
   factory QueryRequest.fromJson(Map<String, dynamic> json) => QueryRequest(
-    actionId: json['action_id'] as String?,
-    businessType: json['business_type'] as String? ?? "retail_store",
-    companyId: json['company_id'] as String? ?? "default",
-    context: json['context'] as String?,
-    history: (json['history'] as List<dynamic>?)
-        ?.map(
-          (dynamic e) =>
-              ChatMessage.fromJson(Map<String, dynamic>.from(e as Map)),
-        )
-        .toList(),
-    question: json['question'] as String,
-    sessionId: json['session_id'] as String?,
-  );
+        actionId: json['action_id'] as String?,
+        businessType: json['business_type'] as String? ?? "retail_store",
+        companyId: json['company_id'] as String? ?? "default",
+        context: json['context'] as String?,
+        history: (json['history'] as List<dynamic>?)?.map((dynamic e) => ChatMessage.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+        question: json['question'] as String,
+        sessionId: json['session_id'] as String?,
+      );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'action_id': actionId,
-    'business_type': businessType,
-    'company_id': companyId,
-    'context': context,
-    'history': history?.map((e) => e.toJson()).toList(),
-    'question': question,
-    'session_id': sessionId,
-  };
+        'action_id': actionId,
+        'business_type': businessType,
+        'company_id': companyId,
+        'context': context,
+        'history': history?.map((e) => e.toJson()).toList(),
+        'question': question,
+        'session_id': sessionId,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -832,52 +783,36 @@ class QueryResponse {
   });
 
   factory QueryResponse.fromJson(Map<String, dynamic> json) => QueryResponse(
-    analyticsData: json['analytics_data'] == null
-        ? null
-        : Map<String, dynamic>.from(json['analytics_data'] as Map),
-    answer: json['answer'] as String,
-    answeredBy: json['answered_by'] as String?,
-    clarificationOptions: (json['clarification_options'] as List<dynamic>?)
-        ?.map((dynamic e) => Map<String, dynamic>.from(e as Map))
-        .toList(),
-    executedActions:
-        (json['executed_actions'] as List<dynamic>?)
-            ?.map((dynamic e) => Map<String, dynamic>.from(e as Map))
-            .toList() ??
-        const [],
-    intent: json['intent'] as String? ?? "KNOWLEDGE",
-    items: (json['items'] as List<dynamic>?)
-        ?.map((dynamic e) => Map<String, dynamic>.from(e as Map))
-        .toList(),
-    nudge: json['nudge'] as String?,
-    pendingAction: json['pending_action'] == null
-        ? null
-        : Map<String, dynamic>.from(json['pending_action'] as Map),
-    responseKind: json['response_kind'] as String? ?? "prose",
-    retries: json['retries'] as int? ?? 0,
-    suggestions: (json['suggestions'] as List<dynamic>?)
-        ?.map((dynamic e) => Map<String, dynamic>.from(e as Map))
-        .toList(),
-    updatedCatalog: (json['updated_catalog'] as List<dynamic>?)
-        ?.map((dynamic e) => Map<String, dynamic>.from(e as Map))
-        .toList(),
-  );
+        analyticsData: json['analytics_data'] == null ? null : Map<String, dynamic>.from(json['analytics_data'] as Map),
+        answer: json['answer'] as String,
+        answeredBy: json['answered_by'] as String?,
+        clarificationOptions: (json['clarification_options'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        executedActions: (json['executed_actions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList() ?? const [],
+        intent: json['intent'] as String? ?? "KNOWLEDGE",
+        items: (json['items'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        nudge: json['nudge'] as String?,
+        pendingAction: json['pending_action'] == null ? null : Map<String, dynamic>.from(json['pending_action'] as Map),
+        responseKind: json['response_kind'] as String? ?? "prose",
+        retries: json['retries'] as int? ?? 0,
+        suggestions: (json['suggestions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        updatedCatalog: (json['updated_catalog'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+      );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'analytics_data': analyticsData,
-    'answer': answer,
-    'answered_by': answeredBy,
-    'clarification_options': clarificationOptions,
-    'executed_actions': executedActions,
-    'intent': intent,
-    'items': items,
-    'nudge': nudge,
-    'pending_action': pendingAction,
-    'response_kind': responseKind,
-    'retries': retries,
-    'suggestions': suggestions,
-    'updated_catalog': updatedCatalog,
-  };
+        'analytics_data': analyticsData,
+        'answer': answer,
+        'answered_by': answeredBy,
+        'clarification_options': clarificationOptions,
+        'executed_actions': executedActions,
+        'intent': intent,
+        'items': items,
+        'nudge': nudge,
+        'pending_action': pendingAction,
+        'response_kind': responseKind,
+        'retries': retries,
+        'suggestions': suggestions,
+        'updated_catalog': updatedCatalog,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
@@ -903,42 +838,50 @@ class SwarmEventRequest {
   final String eventName;
   final Map<String, dynamic> payload;
 
-  const SwarmEventRequest({required this.eventName, this.payload = const {}});
+  const SwarmEventRequest({
+    required this.eventName,
+    this.payload = const {},
+  });
 
-  factory SwarmEventRequest.fromJson(Map<String, dynamic> json) =>
-      SwarmEventRequest(
+  factory SwarmEventRequest.fromJson(Map<String, dynamic> json) => SwarmEventRequest(
         eventName: json['event_name'] as String,
-        payload:
-            (json['payload'] == null
-                ? null
-                : Map<String, dynamic>.from(json['payload'] as Map)) ??
-            const {},
+        payload: (json['payload'] == null ? null : Map<String, dynamic>.from(json['payload'] as Map)) ?? const {},
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'event_name': eventName,
-    'payload': payload,
-  };
+        'event_name': eventName,
+        'payload': payload,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['event_name', 'payload'];
+  static const List<String> wireKeys = <String>[
+    'event_name',
+    'payload',
+  ];
 }
 
 /// `SwarmQueryRequest` from the API contract.
 class SwarmQueryRequest {
   final String query;
 
-  const SwarmQueryRequest({required this.query});
+  const SwarmQueryRequest({
+    required this.query,
+  });
 
-  factory SwarmQueryRequest.fromJson(Map<String, dynamic> json) =>
-      SwarmQueryRequest(query: json['query'] as String);
+  factory SwarmQueryRequest.fromJson(Map<String, dynamic> json) => SwarmQueryRequest(
+        query: json['query'] as String,
+      );
 
-  Map<String, dynamic> toJson() => <String, dynamic>{'query': query};
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'query': query,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['query'];
+  static const List<String> wireKeys = <String>[
+    'query',
+  ];
 }
 
 /// `VisualAuditItem` from the API contract.
@@ -946,64 +889,71 @@ class VisualAuditItem {
   final int count;
   final String name;
 
-  const VisualAuditItem({required this.count, required this.name});
+  const VisualAuditItem({
+    required this.count,
+    required this.name,
+  });
 
-  factory VisualAuditItem.fromJson(Map<String, dynamic> json) =>
-      VisualAuditItem(
+  factory VisualAuditItem.fromJson(Map<String, dynamic> json) => VisualAuditItem(
         count: json['count'] as int,
         name: json['name'] as String,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'count': count,
-    'name': name,
-  };
+        'count': count,
+        'name': name,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['count', 'name'];
+  static const List<String> wireKeys = <String>[
+    'count',
+    'name',
+  ];
 }
 
 /// `VisualAuditRequest` from the API contract.
 class VisualAuditRequest {
   final List<VisualAuditItem> detectedItems;
 
-  const VisualAuditRequest({required this.detectedItems});
+  const VisualAuditRequest({
+    required this.detectedItems,
+  });
 
-  factory VisualAuditRequest.fromJson(
-    Map<String, dynamic> json,
-  ) => VisualAuditRequest(
-    detectedItems:
-        (json['detected_items'] as List<dynamic>?)
-            ?.map(
-              (dynamic e) =>
-                  VisualAuditItem.fromJson(Map<String, dynamic>.from(e as Map)),
-            )
-            .toList() ??
-        const [],
-  );
+  factory VisualAuditRequest.fromJson(Map<String, dynamic> json) => VisualAuditRequest(
+        detectedItems: (json['detected_items'] as List<dynamic>?)?.map((dynamic e) => VisualAuditItem.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+      );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'detected_items': detectedItems.map((e) => e.toJson()).toList(),
-  };
+        'detected_items': detectedItems.map((e) => e.toJson()).toList(),
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['detected_items'];
+  static const List<String> wireKeys = <String>[
+    'detected_items',
+  ];
 }
 
 /// `VoiceCommandRequest` from the API contract.
 class VoiceCommandRequest {
   final String speechText;
 
-  const VoiceCommandRequest({required this.speechText});
+  const VoiceCommandRequest({
+    required this.speechText,
+  });
 
-  factory VoiceCommandRequest.fromJson(Map<String, dynamic> json) =>
-      VoiceCommandRequest(speechText: json['speech_text'] as String);
+  factory VoiceCommandRequest.fromJson(Map<String, dynamic> json) => VoiceCommandRequest(
+        speechText: json['speech_text'] as String,
+      );
 
-  Map<String, dynamic> toJson() => <String, dynamic>{'speech_text': speechText};
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'speech_text': speechText,
+      };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
-  static const List<String> wireKeys = <String>['speech_text'];
+  static const List<String> wireKeys = <String>[
+    'speech_text',
+  ];
 }
