@@ -10,6 +10,29 @@
 //
 // ignore_for_file: type=lint
 
+/// `ActionDoneRequest` from the API contract.
+class ActionDoneRequest {
+  final String? sessionId;
+
+  const ActionDoneRequest({
+    this.sessionId,
+  });
+
+  factory ActionDoneRequest.fromJson(Map<String, dynamic> json) => ActionDoneRequest(
+        sessionId: json['session_id'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'session_id': sessionId,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'session_id',
+  ];
+}
+
 /// `BillCandidateModel` from the API contract.
 class BillCandidateModel {
   final String barcode;
@@ -701,6 +724,7 @@ class ProductIngestRequest {
 class QueryRequest {
   final String? actionId;
   final String businessType;
+  final bool clientActions;
   final String companyId;
   final String? context;
   final List<ChatMessage>? history;
@@ -710,6 +734,7 @@ class QueryRequest {
   const QueryRequest({
     this.actionId,
     this.businessType = "retail_store",
+    this.clientActions = false,
     this.companyId = "default",
     this.context,
     this.history,
@@ -720,6 +745,7 @@ class QueryRequest {
   factory QueryRequest.fromJson(Map<String, dynamic> json) => QueryRequest(
         actionId: json['action_id'] as String?,
         businessType: json['business_type'] as String? ?? "retail_store",
+        clientActions: json['client_actions'] as bool? ?? false,
         companyId: json['company_id'] as String? ?? "default",
         context: json['context'] as String?,
         history: (json['history'] as List<dynamic>?)?.map((dynamic e) => ChatMessage.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
@@ -730,6 +756,7 @@ class QueryRequest {
   Map<String, dynamic> toJson() => <String, dynamic>{
         'action_id': actionId,
         'business_type': businessType,
+        'client_actions': clientActions,
         'company_id': companyId,
         'context': context,
         'history': history?.map((e) => e.toJson()).toList(),
@@ -742,6 +769,7 @@ class QueryRequest {
   static const List<String> wireKeys = <String>[
     'action_id',
     'business_type',
+    'client_actions',
     'company_id',
     'context',
     'history',
@@ -752,84 +780,114 @@ class QueryRequest {
 
 /// `QueryResponse` from the API contract.
 class QueryResponse {
+  final List<Map<String, dynamic>>? actions;
   final Map<String, dynamic>? analyticsData;
   final String answer;
   final String? answeredBy;
   final List<Map<String, dynamic>>? clarificationOptions;
+  final Map<String, dynamic>? evidence;
   final List<Map<String, dynamic>> executedActions;
   final String intent;
   final List<Map<String, dynamic>>? items;
+  final int? latencyMs;
   final String? nudge;
   final Map<String, dynamic>? pendingAction;
   final String responseKind;
   final int retries;
+  final List<Map<String, dynamic>>? sections;
   final List<Map<String, dynamic>>? suggestions;
+  final List<Map<String, dynamic>>? trace;
   final List<Map<String, dynamic>>? updatedCatalog;
+  final Map<String, dynamic>? visual;
 
   const QueryResponse({
+    this.actions,
     this.analyticsData,
     required this.answer,
     this.answeredBy,
     this.clarificationOptions,
+    this.evidence,
     this.executedActions = const [],
     this.intent = "KNOWLEDGE",
     this.items,
+    this.latencyMs,
     this.nudge,
     this.pendingAction,
     this.responseKind = "prose",
     this.retries = 0,
+    this.sections,
     this.suggestions,
+    this.trace,
     this.updatedCatalog,
+    this.visual,
   });
 
   factory QueryResponse.fromJson(Map<String, dynamic> json) => QueryResponse(
+        actions: (json['actions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
         analyticsData: json['analytics_data'] == null ? null : Map<String, dynamic>.from(json['analytics_data'] as Map),
         answer: json['answer'] as String,
         answeredBy: json['answered_by'] as String?,
         clarificationOptions: (json['clarification_options'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        evidence: json['evidence'] == null ? null : Map<String, dynamic>.from(json['evidence'] as Map),
         executedActions: (json['executed_actions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList() ?? const [],
         intent: json['intent'] as String? ?? "KNOWLEDGE",
         items: (json['items'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        latencyMs: json['latency_ms'] as int?,
         nudge: json['nudge'] as String?,
         pendingAction: json['pending_action'] == null ? null : Map<String, dynamic>.from(json['pending_action'] as Map),
         responseKind: json['response_kind'] as String? ?? "prose",
         retries: json['retries'] as int? ?? 0,
+        sections: (json['sections'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
         suggestions: (json['suggestions'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        trace: (json['trace'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
         updatedCatalog: (json['updated_catalog'] as List<dynamic>?)?.map((dynamic e) => Map<String, dynamic>.from(e as Map)).toList(),
+        visual: json['visual'] == null ? null : Map<String, dynamic>.from(json['visual'] as Map),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+        'actions': actions,
         'analytics_data': analyticsData,
         'answer': answer,
         'answered_by': answeredBy,
         'clarification_options': clarificationOptions,
+        'evidence': evidence,
         'executed_actions': executedActions,
         'intent': intent,
         'items': items,
+        'latency_ms': latencyMs,
         'nudge': nudge,
         'pending_action': pendingAction,
         'response_kind': responseKind,
         'retries': retries,
+        'sections': sections,
         'suggestions': suggestions,
+        'trace': trace,
         'updated_catalog': updatedCatalog,
+        'visual': visual,
       };
 
   /// Every wire key this model reads, so a contract test can
   /// assert the hand-written parser reads the same ones.
   static const List<String> wireKeys = <String>[
+    'actions',
     'analytics_data',
     'answer',
     'answered_by',
     'clarification_options',
+    'evidence',
     'executed_actions',
     'intent',
     'items',
+    'latency_ms',
     'nudge',
     'pending_action',
     'response_kind',
     'retries',
+    'sections',
     'suggestions',
+    'trace',
     'updated_catalog',
+    'visual',
   ];
 }
 

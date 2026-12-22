@@ -26,6 +26,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import money
 from facts import InventoryFacts, ProductFact
 
 # A chat message is a bad place to authorise a five-hundred-product write. Past
@@ -353,8 +354,9 @@ def is_bulk_write(question: str) -> bool:
     q = " ".join((question or "").lower().split())
     if not q:
         return False
-    if not any(phrase in q for phrase in
-               (p for selector in SELECTORS for p in selector.phrases)):
+    # The same test the parser uses, or "restock everything that's low" parses
+    # as a bulk change and is never routed to the thing that parses it.
+    if not any(selector.matches(q) for selector in SELECTORS):
         return False
     if not _any(q, _OPERATION_WORDS) and not _TO_MIN_RE.search(q):
         return False
@@ -582,7 +584,7 @@ def preview(plan: BulkPlan, facts: InventoryFacts) -> str:
         elif plan.tool == "create_purchase_order":
             rows.append(
                 f"| **{p.name}** | `{p.barcode}` | {p.quantity} | **{change}** | "
-                f"{change * p.cost_price:,.2f} |"
+                f"{money.money(change * p.cost_price)} |"
             )
         elif plan.tool == "set_reorder_threshold":
             rows.append(
@@ -628,7 +630,7 @@ def preview(plan: BulkPlan, facts: InventoryFacts) -> str:
         headline = (
             f"Draft purchase orders for **{plan.count} {plan.selector_label}** at the "
             f"quantity each one needs — **{total_units} units**, "
-            f"**{total_cost:,.2f}** at cost."
+            f"**{money.money(total_cost)}** at cost."
         )
     elif plan.tool == "update_stock":
         delta = int(plan.args.get("qty_change", 0))
@@ -641,7 +643,7 @@ def preview(plan: BulkPlan, facts: InventoryFacts) -> str:
         headline = (
             f"Draft **{plan.count}** purchase orders of "
             f"**{plan.args.get('reorder_qty', 0)} units** each — "
-            f"**{total_cost:,.2f}** at cost."
+            f"**{money.money(total_cost)}** at cost."
         )
     elif plan.tool == "set_reorder_threshold":
         headline = (

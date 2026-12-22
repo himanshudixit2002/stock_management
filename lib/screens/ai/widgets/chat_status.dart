@@ -2,63 +2,87 @@ import 'package:flutter/material.dart';
 
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
+import '../../../models/nova_step.dart';
+import '../../../utils/date_formats.dart';
 import 'nova_orb.dart';
 
-/// Shows what Nova is actually doing from the backend's `status` stream.
+/// What Nova is doing right now, one line per real step.
 ///
-/// Only renders frames received from the backend (falling back to a neutral
-/// `'Thinking…'` line when none arrive), paired with the living thinking orb.
+/// While it works, every step is listed with the count that came out of it.
+/// Once the answer starts arriving below ([answering]) it folds to the current
+/// line, so the thinking never competes with the thing it was for.
 class ChatStatusIndicator extends StatelessWidget {
-  const ChatStatusIndicator({super.key, this.steps = const []});
+  const ChatStatusIndicator({
+    super.key,
+    this.steps = const [],
+    this.answering = false,
+  });
 
-  /// Backend status lines, oldest first.
-  final List<String> steps;
+  /// Steps reported by the backend, oldest first.
+  final List<NovaStep> steps;
+  final bool answering;
 
   @override
   Widget build(BuildContext context) {
-    final done = steps.length > 1
-        ? steps.sublist(0, steps.length - 1)
-        : const <String>[];
+    final reduce = reduceMotion(context);
     final current = steps.isEmpty ? null : steps.last;
+    final listed = answering ? const <NovaStep>[] : steps;
+    final title = answering && current != null ? current.label : 'Thinking…';
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingSM),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTheme.spacingMD,
-          vertical: AppTheme.spacingSM + 2,
-        ),
-        decoration: BoxDecoration(
-          color: AppTheme.surface(context),
-          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-          border: Border.all(
-            color: AppTheme.primary(context).withValues(alpha: 0.22),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final step in done)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: _StepRow(
-                  label: step,
-                  icon: Icons.check_rounded,
-                  color: AppTheme.success(context),
-                  muted: true,
+      padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const NovaOrb(size: 22, mood: NovaMood.thinking, showAura: false),
+              const SizedBox(width: AppTheme.spacingSM),
+              Flexible(
+                child: _Shimmer(
+                  enabled: !reduce,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: AppTheme.textSec(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
-            _ActiveStep(label: current),
-          ],
-        ),
+            ],
+          ),
+          // Read out as one changing line; a screen reader should not be handed
+          // the whole list again on every step.
+          if (current != null)
+            Semantics(
+              liveRegion: true,
+              label: [current.label, ?current.detail].join(', '),
+              child: const SizedBox(width: 1, height: 0),
+            ),
+          AnimatedSize(
+            duration: reduce ? Duration.zero : kSlideTransitionDuration,
+            curve: kEntranceCurve,
+            alignment: Alignment.topLeft,
+            child: listed.isEmpty
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: AppTheme.spacingSM),
+                    child: ExcludeSemantics(
+                      child: NovaStepList(steps: listed, animate: !reduce),
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Collapsible trace of real execution steps reported by the backend.
+/// How a finished answer was reached: one line, opening to the steps.
 ///
 /// Renders nothing when [trace] is empty — never invents reasoning steps.
 class ChatThoughtTrace extends StatefulWidget {
@@ -80,39 +104,34 @@ class ChatThoughtTrace extends StatefulWidget {
 class _ChatThoughtTraceState extends State<ChatThoughtTrace> {
   bool _expanded = false;
 
-  String _formatLatency(int? ms) {
+  String get _latency {
+    final ms = widget.latencyMs;
     if (ms == null || ms < 0) return '';
     if (ms < 1000) return '${ms}ms';
     return '${(ms / 1000).toStringAsFixed(1)}s';
   }
 
-  (String, IconData) _modeMeta(String? answeredBy) {
-    return switch (answeredBy) {
-      'cache' => ('Cached', Icons.bolt_rounded),
-      'deterministic' => ('Instant', Icons.bolt_rounded),
-      'pending' => ('Verified', Icons.verified_outlined),
-      'llm' => ('Reasoned', Icons.auto_awesome_rounded),
-      _ => ('Steps', Icons.timeline_rounded),
-    };
-  }
+  (String, IconData) get _mode => switch (widget.answeredBy) {
+    'cache' => ('Cached', Icons.bolt_rounded),
+    'deterministic' => ('Instant', Icons.bolt_rounded),
+    'pending' => ('Verified', Icons.verified_outlined),
+    'llm' => ('Reasoned', Icons.auto_awesome_rounded),
+    _ => ('Steps', Icons.timeline_rounded),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final steps = widget.trace
-        .where((e) => (e['step']?.toString() ?? '').trim().isNotEmpty)
-        .toList();
+    final steps = NovaStep.listFrom(widget.trace);
     if (steps.isEmpty) return const SizedBox.shrink();
 
-    final (modeLabel, modeIcon) = _modeMeta(widget.answeredBy);
-    final latency = _formatLatency(widget.latencyMs);
-    final countText = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
+    final (label, icon) = _mode;
     final summary = [
-      modeLabel,
-      if (latency.isNotEmpty) latency,
-      countText,
+      label,
+      if (_latency.isNotEmpty) _latency,
+      '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}',
     ].join(' · ');
     final reduce = reduceMotion(context);
-    final accent = AppTheme.primaryText(context);
+    final ink = AppTheme.textSec(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,155 +143,184 @@ class _ChatThoughtTraceState extends State<ChatThoughtTrace> {
           label: '$summary. ${_expanded ? 'Hide' : 'Show'} how Nova answered',
           child: InkWell(
             onTap: () => setState(() => _expanded = !_expanded),
-            borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: 1,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
+              constraints: const BoxConstraints(minHeight: 44),
+              child: ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: NovaStepList.gutter,
+                      child: Icon(icon, size: 15, color: ink),
                     ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.tint(context, AppTheme.primary(context)),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                      border: Border.all(
-                        color: AppTheme.primary(
-                          context,
-                        ).withValues(alpha: 0.2),
+                    Flexible(
+                      child: Text(
+                        summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: ink,
+                              fontFeatures: AppTheme.tabular,
+                            ),
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(modeIcon, size: 13, color: accent),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            summary,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: accent,
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: AppTheme.tabular,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 3),
-                        Icon(
-                          _expanded
-                              ? Icons.keyboard_arrow_up_rounded
-                              : Icons.keyboard_arrow_down_rounded,
-                          size: 16,
-                          color: accent,
-                        ),
-                      ],
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0,
+                      duration: reduce ? Duration.zero : kHoverDuration,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: ink,
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 4),
+                  ],
                 ),
               ),
             ),
           ),
         ),
         AnimatedSize(
-          duration: reduce
-              ? Duration.zero
-              : const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
+          duration: reduce ? Duration.zero : kSlideTransitionDuration,
+          curve: kEntranceCurve,
           alignment: Alignment.topLeft,
-          child: !_expanded
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 8),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface(context),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                      border: Border.all(color: AppTheme.dividerC(context)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (var i = 0; i < steps.length; i++)
-                          _TraceRow(
-                            step: steps[i]['step']?.toString() ?? '',
-                            detail: steps[i]['detail']?.toString(),
-                            isLast: i == steps.length - 1,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+          child: _expanded
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: AppTheme.spacingMD),
+                  child: NovaStepList(steps: steps),
+                )
+              : const SizedBox(width: double.infinity),
         ),
       ],
     );
   }
 }
 
-class _TraceRow extends StatelessWidget {
-  const _TraceRow({required this.step, this.detail, required this.isLast});
+/// The steps themselves, joined by a line down the side.
+class NovaStepList extends StatelessWidget {
+  const NovaStepList({super.key, required this.steps, this.animate = false});
 
-  final String step;
-  final String? detail;
+  /// Width of the icon column, so headers above can line up with it.
+  static const double gutter = 22;
+
+  final List<NovaStep> steps;
+  final bool animate;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < steps.length; i++)
+          _Entrance(
+            key: ValueKey(steps[i].id),
+            enabled: animate,
+            child: _StepRow(step: steps[i], isLast: i == steps.length - 1),
+          ),
+      ],
+    );
+  }
+}
+
+IconData _iconFor(String? kind) => switch (kind) {
+  'data' => Icons.inventory_2_outlined,
+  'route' => Icons.psychology_alt_outlined,
+  'plan' => Icons.call_split_rounded,
+  'link' => Icons.hub_outlined,
+  'filter' => Icons.filter_alt_outlined,
+  'compute' => Icons.calculate_outlined,
+  'lookup' || 'instant' || 'tool' => Icons.manage_search_rounded,
+  'think' => Icons.auto_awesome_outlined,
+  'verify' => Icons.fact_check_outlined,
+  'visual' => Icons.bar_chart_rounded,
+  'cache' => Icons.bolt_rounded,
+  'preview' => Icons.rule_rounded,
+  'execute' => Icons.done_all_rounded,
+  'fallback' => Icons.info_outline_rounded,
+  _ => Icons.check_rounded,
+};
+
+class _StepRow extends StatelessWidget {
+  const _StepRow({required this.step, required this.isLast});
+
+  final NovaStep step;
   final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    final success = AppTheme.success(context);
-    final line = AppTheme.dividerC(context);
+    final text = Theme.of(context).textTheme;
+    final ms = step.ms;
+    final detail = [
+      ?step.detail,
+      if (ms != null && ms >= 100) '${(ms / 1000).toStringAsFixed(1)}s',
+    ].join(' · ');
 
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: 18,
+            width: NovaStepList.gutter,
             child: Column(
               children: [
-                const SizedBox(height: 3),
-                Icon(Icons.check_circle_rounded, size: 13, color: success),
+                const SizedBox(height: 2),
+                SizedBox.square(
+                  dimension: 15,
+                  child: step.active
+                      ? Padding(
+                          padding: const EdgeInsets.all(1.5),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            // A still arc is the reduced-motion form.
+                            value: reduceMotion(context) ? 0.7 : null,
+                            color: AppTheme.primary(context),
+                          ),
+                        )
+                      : Icon(
+                          _iconFor(step.kind),
+                          size: 15,
+                          color: step.kind == 'fallback'
+                              ? AppTheme.warning(context)
+                              : AppTheme.primaryText(context),
+                        ),
+                ),
                 if (!isLast)
                   Expanded(
                     child: Container(
                       width: 1.5,
-                      margin: const EdgeInsets.symmetric(vertical: 2),
-                      color: line,
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      color: AppTheme.dividerStrongC(context),
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              padding: EdgeInsets.only(left: 4, bottom: isLast ? 0 : 10),
+              // The result sits beside its step where there is room and drops
+              // under it where there is not.
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 1,
                 children: [
                   Text(
-                    step,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    step.label,
+                    style: text.bodySmall?.copyWith(
                       color: AppTheme.textPri(context),
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  if (detail != null && detail!.trim().isNotEmpty)
+                  if (detail.isNotEmpty)
                     Text(
-                      detail!,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      detail,
+                      style: text.bodySmall?.copyWith(
                         color: AppTheme.textTer(context),
+                        fontFeatures: AppTheme.tabular,
                       ),
                     ),
                 ],
@@ -285,76 +333,133 @@ class _TraceRow extends StatelessWidget {
   }
 }
 
-class _StepRow extends StatelessWidget {
-  const _StepRow({
-    required this.label,
-    required this.icon,
-    required this.color,
-    this.muted = false,
-  });
+/// "From 3 products · 2 batches, as of 8:41 pm": what an answer rests on.
+class ChatEvidenceLine extends StatelessWidget {
+  const ChatEvidenceLine({super.key, required this.evidence});
 
-  final String label;
-  final IconData icon;
-  final Color color;
-  final bool muted;
+  final Map<String, dynamic> evidence;
+
+  static const _singular = {
+    'products': 'product',
+    'batches': 'batch',
+    'invoices': 'invoice',
+    'customers': 'customer',
+  };
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 20, child: Icon(icon, size: 14, color: color)),
-        const SizedBox(width: AppTheme.spacingSM),
-        Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: muted
-                  ? AppTheme.textTer(context)
-                  : AppTheme.textSec(context),
-            ),
-          ),
+    final raw = evidence['records'];
+    final counted = [
+      if (raw is List)
+        for (final r in raw.whereType<Map>())
+          if (r['count'] is num && (r['count'] as num) > 0)
+            '${r['count']} ${r['count'] == 1 ? _singular[r['kind']] ?? r['kind'] : r['kind']}',
+    ];
+    if (counted.isEmpty) return const SizedBox.shrink();
+    final asOf = DateTime.tryParse(evidence['as_of']?.toString() ?? '');
+    final when = asOf == null
+        ? ''
+        : ', as of ${AppDates.time.format(asOf.toLocal())}';
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppTheme.spacingSM),
+      child: Text(
+        'From ${counted.join(' · ')}$when',
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: AppTheme.textTer(context),
+          fontFeatures: AppTheme.tabular,
         ),
-      ],
+      ),
     );
   }
 }
 
-class _ActiveStep extends StatelessWidget {
-  const _ActiveStep({required this.label});
+/// Fades a step in as it is reached.
+class _Entrance extends StatelessWidget {
+  const _Entrance({super.key, required this.enabled, required this.child});
 
-  final String? label;
+  final bool enabled;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final reduce = reduceMotion(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        const NovaOrb(size: 20, mood: NovaMood.thinking, showAura: false),
-        const SizedBox(width: AppTheme.spacingSM),
-        Expanded(
-          child: Semantics(
-            liveRegion: true,
-            child: AnimatedSwitcher(
-              duration: reduce
-                  ? Duration.zero
-                  : const Duration(milliseconds: 220),
-              child: Align(
-                key: ValueKey(label ?? ''),
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  label ?? 'Thinking…',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppTheme.textSec(context),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          ),
+    if (!enabled) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: kSlideTransitionDuration,
+      curve: kEntranceCurve,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 6 * (1 - t)),
+          child: child,
         ),
-      ],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// A soft highlight travelling across the text while work is under way.
+class _Shimmer extends StatefulWidget {
+  const _Shimmer({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_Shimmer> createState() => _ShimmerState();
+}
+
+class _ShimmerState extends State<_Shimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _sweep = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enabled) _sweep.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_Shimmer old) {
+    super.didUpdateWidget(old);
+    if (widget.enabled == old.enabled) return;
+    widget.enabled ? _sweep.repeat() : _sweep.stop();
+  }
+
+  @override
+  void dispose() {
+    _sweep.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    final base = AppTheme.textSec(context);
+    final light = AppTheme.primary(context);
+    return AnimatedBuilder(
+      animation: _sweep,
+      child: widget.child,
+      builder: (context, child) {
+        final at = _sweep.value * 2 - 0.5;
+        return ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (bounds) => LinearGradient(
+            colors: [base, light, base],
+            stops: [
+              (at - 0.25).clamp(0.0, 1.0),
+              at.clamp(0.0, 1.0),
+              (at + 0.25).clamp(0.0, 1.0),
+            ],
+          ).createShader(bounds),
+          child: child,
+        );
+      },
     );
   }
 }

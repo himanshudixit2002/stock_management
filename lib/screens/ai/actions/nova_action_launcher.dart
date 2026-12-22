@@ -1,0 +1,139 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../config/feature_visibility.dart';
+import '../../../config/routes.dart';
+import '../../../providers/auth_provider.dart';
+import '../../../providers/customer_provider.dart';
+import '../../../providers/product_provider.dart';
+import '../../../services/database_service.dart';
+import '../../../services/rag_api_service.dart';
+import '../../../utils/currency.dart';
+import '../../../utils/whatsapp_share_ui.dart';
+import 'nova_actions.dart';
+import 'nova_open.dart';
+
+/// Carries out a card from wherever Nova is on screen, chat or voice.
+///
+/// Checks access as the app sees it now, does the thing, then refreshes both
+/// the app's own screens and what Nova knows.
+Future<NovaOutcome> carryOutNovaAction(
+  BuildContext context,
+  Map<String, dynamic> action,
+) async {
+  final tool = action['tool']?.toString() ?? '';
+  final needed = NovaActionRunner.permissions[tool];
+  final who = FeatureVisibility.read(context);
+  if (needed == null) {
+    return const NovaOutcome.failed(
+      "This version of the app can't do that yet. Update it and try again.",
+    );
+  }
+  if (!who.has(needed)) {
+    return const NovaOutcome.failed(
+      "You don't have permission to do that. An admin can turn it on for you.",
+    );
+  }
+
+  final args = Map<String, dynamic>.from(action['args'] as Map? ?? const {});
+  if (tool == 'remind_customer') return _remind(context, args);
+  if (tool == 'start_bill') return _startBill(context, args);
+
+  final user = context.read<AuthProvider>().currentUser;
+  final products = context.read<ProductProvider>();
+  final outcome = await NovaActionRunner(
+    DatabaseService(),
+    userId: user?.uid ?? '',
+    userName: user?.name ?? '',
+    symbol: Money.symbolOf(context, listen: false),
+  ).run(action);
+  await _refresh(products, outcome);
+  return outcome;
+}
+
+/// Runs an [NovaOutcome.undo] and refreshes the same way.
+Future<NovaOutcome> undoNovaAction(
+  BuildContext context,
+  Future<NovaOutcome> Function() undo,
+) async {
+  final products = context.read<ProductProvider>();
+  try {
+    final outcome = await undo();
+    await _refresh(products, outcome);
+    return outcome;
+  } catch (_) {
+    return const NovaOutcome.failed("I couldn't undo that. Check it by hand.");
+  }
+}
+
+Future<void> _refresh(ProductProvider products, NovaOutcome outcome) async {
+  if (outcome.productIds.isNotEmpty) {
+    unawaited(products.refreshProductsByIds(outcome.productIds));
+    unawaited(products.loadAnalytics(force: true));
+  }
+  // Awaited: the next question may be asked the moment this returns.
+  await RagApiService.actionDone();
+}
+
+Future<NovaOutcome> _remind(
+  BuildContext context,
+  Map<String, dynamic> args,
+) async {
+  final name = args['customer']?.toString() ?? '';
+  final customer = context.read<CustomerProvider>().getCustomerById(
+    args['customer_id']?.toString() ?? '',
+  );
+  await shareCustomerReminderOnWhatsApp(
+    context,
+    phone: customer?.phone ?? '',
+    customerName: name,
+    totalDue: (args['total_due'] as num?)?.toDouble() ?? 0,
+    overdueCount: (args['overdue_count'] as num?)?.toInt() ?? 0,
+  );
+  return NovaOutcome(
+    'The reminder for **$name** is ready in WhatsApp for you to send.'
+    '${(customer?.phone ?? '').isEmpty ? ' No phone number is saved for them, so pick the chat yourself.' : ''}',
+  );
+}
+
+Future<NovaOutcome> _startBill(
+  BuildContext context,
+  Map<String, dynamic> args,
+) async {
+  final navigator = Navigator.of(context);
+  final products = context.read<ProductProvider>();
+  final customerId = args['customer_id']?.toString() ?? '';
+  final items = [
+    for (final row in (args['items'] as List? ?? const []).whereType<Map>())
+      (
+        productId: row['product_id'].toString(),
+        name: row['name'].toString(),
+        quantity: (row['quantity'] as num).toInt(),
+      ),
+  ];
+  // The bill prices its lines from the catalogue, so it has to be there.
+  if (items.isNotEmpty && !products.isAnalyticsLoaded) {
+    await products.loadAnalytics();
+  }
+  unawaited(
+    navigator.pushNamed(
+      AppRoutes.createInvoice,
+      arguments: <String, dynamic>{
+        if (customerId.isNotEmpty) 'customerId': customerId,
+        if (customerId.isNotEmpty) 'customerName': args['customer'],
+        'items': items,
+      },
+    ),
+  );
+  return const NovaOutcome('Opened the bill. Check it, then save.');
+}
+
+/// Opens [screen], or says why it cannot.
+String openNovaScreen(BuildContext context, NovaScreen screen) {
+  final reason = NovaOpen.blocked(screen, FeatureVisibility.read(context));
+  if (reason != null) return reason;
+  unawaited(Navigator.of(context).pushNamed(screen.route));
+  return 'Opened **${screen.label}**.';
+}

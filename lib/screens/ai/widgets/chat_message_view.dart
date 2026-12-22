@@ -7,6 +7,7 @@ import '../../../models/chat_message.dart';
 import '../../../utils/date_formats.dart';
 import 'chat_markdown.dart';
 import 'chat_status.dart';
+import 'chat_visuals.dart';
 import 'nova_orb.dart';
 
 /// One turn in the transcript.
@@ -23,6 +24,10 @@ class ChatMessageView extends StatelessWidget {
     this.isSpeaking = false,
     this.trailing,
     this.streamingText,
+    this.thinking,
+    this.hideTables = false,
+    this.hideVisualStep = false,
+    this.hideBody = false,
   });
 
   final ChatMessage message;
@@ -31,6 +36,21 @@ class ChatMessageView extends StatelessWidget {
   final bool isSpeaking;
   final Widget? trailing;
   final ValueListenable<String>? streamingText;
+
+  /// The live steps, shown above the answer they lead to.
+  final Widget? thinking;
+
+  /// Set when a card in [trailing] shows the same rows as the answer's table.
+  /// Copying still copies the table.
+  final bool hideTables;
+
+  /// Set when the backend's visual is not shown, so the trace does not claim a
+  /// chart nobody can see.
+  final bool hideVisualStep;
+
+  /// Set when a card in [trailing] says everything the text does. The text is
+  /// still what is copied and read aloud.
+  final bool hideBody;
 
   @override
   Widget build(BuildContext context) {
@@ -75,8 +95,13 @@ class ChatMessageView extends StatelessWidget {
   Widget _assistant(BuildContext context) {
     if (message.hasFailed) return _failed(context);
 
+    final sections = message.sections;
     final body = streamingText == null
-        ? ChatMarkdown(text: message.text)
+        ? (sections != null && sections.length > 1
+              ? _Sections(sections: sections)
+              : ChatMarkdown(
+                  text: hideTables ? withoutTables(message.text) : message.text,
+                ))
         : ValueListenableBuilder<String>(
             valueListenable: streamingText!,
             builder: (context, value, _) => value.isEmpty
@@ -127,16 +152,22 @@ class ChatMessageView extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: ChatThoughtTrace(
-                trace: message.trace!,
+                trace: [
+                  for (final step in message.trace!)
+                    if (!hideVisualStep || step['kind'] != 'visual') step,
+                ],
                 answeredBy: message.answeredBy,
                 latencyMs: message.latencyMs,
               ),
             ),
-          SelectionArea(child: body),
+          ?thinking,
+          if (!hideBody) SelectionArea(child: body),
           if (trailing != null) ...[
             const SizedBox(height: AppTheme.spacingMD),
             trailing!,
           ],
+          if (!message.isStreaming && message.evidence != null)
+            ChatEvidenceLine(evidence: message.evidence!),
           if (!message.isStreaming && message.text.trim().isNotEmpty)
             _actions(context),
         ],
@@ -276,6 +307,49 @@ class ChatMessageView extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Several questions answered in one message, each with its own visual beside it.
+class _Sections extends StatelessWidget {
+  const _Sections({required this.sections});
+
+  final List<Map<String, dynamic>> sections;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < sections.length; i++) ...[
+          if (i > 0) const SizedBox(height: AppTheme.spacingXL),
+          Semantics(
+            header: true,
+            child: Text(
+              sections[i]['title']?.toString() ?? '',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(height: AppTheme.spacingSM),
+          ..._section(sections[i]),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _section(Map<String, dynamic> section) {
+    final text = section['text']?.toString() ?? '';
+    final visual = section['visual'];
+    final replaced = visual is Map && visual['replaces_table'] == true;
+    return [
+      ChatMarkdown(text: replaced ? withoutTables(text) : text),
+      if (visual is Map) ...[
+        const SizedBox(height: AppTheme.spacingMD),
+        ChatVisualCard(visual: Map<String, dynamic>.from(visual)),
+      ],
+    ];
   }
 }
 

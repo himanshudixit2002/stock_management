@@ -50,6 +50,10 @@ def _nudge_blocked(question: str, kind: str, state: Optional[Dict[str, Any]] = N
             return True
         if state.get("pending_action"):
             return True
+        if state.get("reasoned"):
+            # A precise question got a precise answer; an unrelated heads-up
+            # under it reads as not having listened.
+            return True
         if (state.get("answered_by") or "") == "fallback":
             return True
         if (state.get("response_kind") or "") in _NO_NUDGE_KINDS:
@@ -476,7 +480,7 @@ def decorate_turn(
         state["nudge"] = shown
         state["nudge_kind"] = nudge_kind if shown else None
 
-    state["suggestions"] = follow_ups(
+    general = follow_ups(
         question,
         facts,
         kind=kind,
@@ -484,5 +488,10 @@ def decorate_turn(
         lang=lang,
         executed=executed,
     )
+    # Next questions about the same category or supplier come first.
+    chips = list(state.get("suggestions") or [])
+    prompts = {c["prompt"].lower() for c in chips}
+    chips += [c for c in general if c["prompt"].lower() not in prompts]
+    state["suggestions"] = chips[:MAX_CHIPS]
     state["language"] = lang
     return state

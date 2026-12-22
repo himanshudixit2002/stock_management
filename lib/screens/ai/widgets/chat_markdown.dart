@@ -53,6 +53,19 @@ class ChatMarkdown extends StatelessWidget {
   }
 }
 
+/// Whether [text] contains a table.
+bool hasMarkdownTable(String text) => _parseBlocks(text).any((b) => b.isTable);
+
+/// [text] without its tables, for when a card below shows the same rows.
+String withoutTables(String text) {
+  final prose = [
+    for (final block in _parseBlocks(text))
+      if (!block.isTable) block.text,
+  ].join('\n\n');
+  // "2 products are low:" led into the table that is no longer there.
+  return prose.replaceAllMapped(RegExp(r':(\s*)(?=\n|$)'), (m) => '.${m[1]}');
+}
+
 /// One markdown block: either a GFM table or everything else.
 class _Block {
   const _Block(this.text, {this.isTable = false});
@@ -89,7 +102,8 @@ List<_Block> _parseBlocks(String source) {
   while (i < lines.length) {
     // A GFM table is recognised by its `|---|` separator: expand outwards from
     // it over every neighbouring line that contains a pipe.
-    final isSeparator = lines[i].contains('|') &&
+    final isSeparator =
+        lines[i].contains('|') &&
         lines[i].contains('-') &&
         _tableSeparator.hasMatch(lines[i].trim());
 
@@ -109,7 +123,9 @@ List<_Block> _parseBlocks(String source) {
         buffer.removeLast();
       }
       flushText();
-      blocks.add(_Block(lines.sublist(start, end + 1).join('\n'), isTable: true));
+      blocks.add(
+        _Block(lines.sublist(start, end + 1).join('\n'), isTable: true),
+      );
       i = end + 1;
       continue;
     }
@@ -141,6 +157,8 @@ class _MarkdownTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = chatMarkdownStyle(context);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: AppTheme.dividerC(context)),
@@ -151,7 +169,13 @@ class _MarkdownTable extends StatelessWidget {
         data: source,
         selectable: false,
         shrinkWrap: true,
-        styleSheet: chatMarkdownStyle(context).copyWith(
+        styleSheet: style.copyWith(
+          // A bold product name is still a cell, not a paragraph.
+          strong: style.tableBody!.copyWith(fontWeight: FontWeight.w600),
+          tableCellsPadding: EdgeInsets.symmetric(
+            horizontal: narrow ? 9 : 14,
+            vertical: 9,
+          ),
           // Intrinsic, so a wide table keeps its columns legible and overflows
           // into the built-in scroller rather than squeezing to fit.
           tableColumnWidth: const IntrinsicColumnWidth(),
@@ -187,6 +211,9 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context) {
       fontSize: (body.fontSize ?? 16) - 2,
       fontWeight: FontWeight.w600,
       fontFamily: 'monospace',
+      // The web engine has no system monospace and fetches one. Until it does,
+      // or when it cannot, a barcode in the app's own font beats a blank box.
+      fontFamilyFallback: const ['Inter'],
       backgroundColor: AppTheme.tint(context, accent),
     ),
     codeblockPadding: const EdgeInsets.all(AppTheme.spacingMD),
@@ -207,7 +234,10 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context) {
     pPadding: EdgeInsets.zero,
     blockSpacing: AppTheme.spacingMD,
     tableBorder: TableBorder(
-      horizontalInside: BorderSide(color: AppTheme.dividerC(context), width: 0.5),
+      horizontalInside: BorderSide(
+        color: AppTheme.dividerC(context),
+        width: 0.5,
+      ),
     ),
     tableCellsPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
     tableBody: t.bodyMedium!.copyWith(color: AppTheme.textPri(context)),
@@ -252,8 +282,9 @@ class _ChatCopyButtonState extends State<ChatCopyButton> {
   @override
   Widget build(BuildContext context) {
     final icon = _copied ? Icons.check_rounded : Icons.copy_rounded;
-    final color =
-        _copied ? AppTheme.success(context) : AppTheme.textTer(context);
+    final color = _copied
+        ? AppTheme.success(context)
+        : AppTheme.textTer(context);
 
     if (widget.label == null) {
       return IconButton(

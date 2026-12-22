@@ -13,6 +13,7 @@ import '../../../utils/currency.dart';
 ///   horizontal proportional bars on narrow mobile phones)
 /// - `'metrics'` -> [ChatMetricsGridCard]
 /// - `'product_card'` -> [ChatProductSpotlightCard]
+/// - `'comparison'` -> [ChatComparisonCard]
 class ChatVisualCard extends StatelessWidget {
   const ChatVisualCard({super.key, required this.visual});
 
@@ -25,6 +26,7 @@ class ChatVisualCard extends StatelessWidget {
       'bar_chart' => ChatBarChartCard(visual: visual),
       'metrics' => ChatMetricsGridCard(visual: visual),
       'product_card' => ChatProductSpotlightCard(visual: visual),
+      'comparison' => ChatComparisonCard(visual: visual),
       _ => const SizedBox.shrink(),
     };
     if (child is SizedBox) return child;
@@ -76,13 +78,17 @@ String _formatValue(
         : Money.withSymbol(sym, value, decimals: value % 1 == 0 ? 0 : 2);
   }
   if (format == 'days') {
-    final rounded = value % 1 == 0
-        ? value.toInt().toString()
+    // "84.7 days" claims a precision a projection does not have.
+    final rounded = value % 1 == 0 || value.abs() >= 10
+        ? value.round().toString()
         : value.toStringAsFixed(1);
     return '${rounded}d';
   }
   if (format == 'count') {
     return value.toInt().toString();
+  }
+  if (format == 'percent') {
+    return '${value.toStringAsFixed(1)}%';
   }
   final numText = compact
       ? Money.compactNumber(value)
@@ -99,14 +105,19 @@ double _niceInterval(double maxVal) {
   final raw = maxVal / 4.0;
   final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
   final norm = raw / mag;
-  final nice = norm <= 1
-      ? 1.0
-      : (norm <= 2 ? 2.0 : (norm <= 5 ? 5.0 : 10.0));
+  final nice = norm <= 1 ? 1.0 : (norm <= 2 ? 2.0 : (norm <= 5 ? 5.0 : 10.0));
   return nice * mag;
 }
 
 String _formatAxisTick(double val, String format, String unit, String sym) {
-  if (format == 'currency') return Money.compactWithSymbol(sym, val);
+  if (format == 'currency') {
+    if (val == 0) return '${sym}0';
+    // "₹40K", not "₹40.0K": a tick is a round number by construction.
+    return Money.compactWithSymbol(
+      sym,
+      val,
+    ).replaceFirst(RegExp(r'\.0+(?=\D*$)'), '');
+  }
   final suffix = unit == '%' ? '%' : '';
   if (val.abs() >= 1000) {
     final compact = Money.compactNumber(val).replaceAll('.0', '');
@@ -118,11 +129,13 @@ String _formatAxisTick(double val, String format, String unit, String sym) {
   return '$text$suffix';
 }
 
-String _shortLabel(String raw, int maxChars) {
-  final trimmed = raw.trim();
-  if (trimmed.length <= maxChars) return trimmed;
-  return '${trimmed.substring(0, math.max(1, maxChars - 1)).trimRight()}…';
-}
+/// One hue for one series. A bar's length already says how big it is; giving
+/// each its own colour suggests a grouping that is not there. Status colours
+/// are kept for bars that mean something is wrong.
+Color _barColor(BuildContext context, String? tone) =>
+    tone == null || tone == 'neutral'
+    ? AppTheme.primary(context)
+    : _toneColor(context, tone);
 
 BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(
   color: AppTheme.surface(context),
@@ -148,9 +161,9 @@ class _VisualHeader extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
               if (subtitle != null && subtitle!.trim().isNotEmpty)
                 Padding(
@@ -225,13 +238,13 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
     final format = widget.visual['format']?.toString() ?? 'number';
     final sym = _currencySymbol(context);
     final maxVal = items
-        .map((e) => (e['value'] as num).toDouble().abs())
+        .expand((e) => [e['value'], e['target']])
+        .whereType<num>()
+        .map((v) => v.toDouble().abs())
         .fold<double>(0, math.max);
     final interval = _niceInterval(maxVal <= 0 ? 4.0 : maxVal);
     final chartMax = interval * 4.0;
-    final badge = unit.isNotEmpty
-        ? unit
-        : (format == 'currency' ? sym : null);
+    final badge = unit.isNotEmpty ? unit : (format == 'currency' ? sym : null);
 
     final summaryText = items
         .take(5)
@@ -254,7 +267,10 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
             const SizedBox(height: AppTheme.spacingMD),
             LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxWidth < 460) {
+                // Bars with a target are read against it, which works sideways
+                // at any width.
+                final hasTargets = items.any((e) => e['target'] is num);
+                if (constraints.maxWidth < 460 || hasTargets) {
                   return _mobileBars(
                     context,
                     items: items,
@@ -266,6 +282,7 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
                 }
                 return _desktopBarChart(
                   context,
+                  slot: (constraints.maxWidth - 48) / items.length,
                   items: items,
                   chartMax: chartMax,
                   interval: interval,
@@ -290,7 +307,6 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
     required String sym,
   }) {
     final denom = maxVal <= 0 ? 1.0 : maxVal;
-    final ramp = AppTheme.chartRamp(context);
 
     return ExcludeSemantics(
       child: Column(
@@ -304,10 +320,11 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
                 final value = (item['value'] as num);
                 final secondary = item['secondary']?.toString();
                 final tone = item['tone']?.toString();
-                final barColor = (tone != null && tone != 'primary')
-                    ? _toneColor(context, tone)
-                    : ramp[i % ramp.length];
-                final ratio = (value.toDouble().abs() / denom).clamp(0.03, 1.0);
+                final barColor = _barColor(context, tone);
+                // Zero is drawn as nothing, not as a small amount.
+                final ratio = value == 0
+                    ? 0.0
+                    : (value.toDouble().abs() / denom).clamp(0.02, 1.0);
                 final isActive = _activeIndex == i;
 
                 return InkWell(
@@ -348,31 +365,15 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            AppTheme.radiusPill,
-                          ),
-                          child: Container(
-                            height: isActive ? 10 : 8,
-                            width: double.infinity,
-                            color: AppTheme.dividerC(
-                              context,
-                            ).withValues(alpha: 0.45),
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: ratio,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: barColor,
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusPill,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                        ChatTrack(
+                          fill: ratio.toDouble(),
+                          mark: item['target'] is num
+                              ? (item['target'] as num) / denom
+                              : null,
+                          color: barColor,
+                          height: isActive ? 10 : 8,
                         ),
-                        if (isActive &&
+                        if ((isActive || item['target'] is num) &&
                             secondary != null &&
                             secondary.trim().isNotEmpty)
                           Padding(
@@ -397,6 +398,7 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
 
   Widget _desktopBarChart(
     BuildContext context, {
+    required double slot,
     required List<Map<String, dynamic>> items,
     required double chartMax,
     required double interval,
@@ -404,17 +406,24 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
     required String unit,
     required String sym,
   }) {
-    final ramp = AppTheme.chartRamp(context);
     final gridColor = AppTheme.dividerC(context).withValues(alpha: 0.65);
     final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
       color: AppTheme.textTer(context),
       fontFeatures: AppTheme.tabular,
     );
     final dark = AppTheme.isDark(context);
+    // Room for a name at the reader's text size, on two lines if it needs them.
+    final labelSize = MediaQuery.textScalerOf(
+      context,
+    ).scale(labelStyle?.fontSize ?? 11);
+    final wraps = items.any(
+      (e) => (e['label']?.toString().length ?? 0) * labelSize * 0.6 > slot - 8,
+    );
+    final labelHeight = 10 + labelSize * (wraps ? 2.8 : 1.5);
 
     return ExcludeSemantics(
       child: SizedBox(
-        height: 210,
+        height: 176 + labelHeight,
         child: BarChart(
           BarChartData(
             alignment: BarChartAlignment.spaceAround,
@@ -425,13 +434,16 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
               touchCallback: (event, response) {
                 final next = response?.spot?.touchedBarGroupIndex;
                 if (next != _activeIndex && mounted) {
-                  setState(() => _activeIndex = event.isInterestedForInteractions ? next : null);
+                  setState(
+                    () => _activeIndex = event.isInterestedForInteractions
+                        ? next
+                        : null,
+                  );
                 }
               },
               touchTooltipData: BarTouchTooltipData(
-                getTooltipColor: (_) => dark
-                    ? const Color(0xFF1E293B)
-                    : const Color(0xFF0F172A),
+                getTooltipColor: (_) =>
+                    dark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
                 tooltipPadding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 6,
@@ -495,18 +507,19 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
               bottomTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
-                  reservedSize: 34,
+                  reservedSize: labelHeight,
                   getTitlesWidget: (val, meta) {
                     final idx = val.toInt();
                     if (idx < 0 || idx >= items.length) {
                       return const SizedBox.shrink();
                     }
-                    final maxChars = items.length > 6 ? 9 : 13;
-                    return Padding(
+                    return Container(
+                      width: slot - 8,
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        _shortLabel(items[idx]['label']?.toString() ?? '', maxChars),
-                        maxLines: 1,
+                        items[idx]['label']?.toString() ?? '',
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,
                         style: labelStyle?.copyWith(
                           color: _activeIndex == idx
@@ -534,10 +547,10 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
                         top: Radius.circular(6),
                       ),
                       color: (() {
-                        final tone = items[i]['tone']?.toString();
-                        final base = (tone != null && tone != 'primary')
-                            ? _toneColor(context, tone)
-                            : ramp[i % ramp.length];
+                        final base = _barColor(
+                          context,
+                          items[i]['tone']?.toString(),
+                        );
                         return _activeIndex == null || _activeIndex == i
                             ? base
                             : base.withValues(alpha: 0.45);
@@ -548,6 +561,60 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A filled track, with a tick at the level it is measured against.
+class ChatTrack extends StatelessWidget {
+  const ChatTrack({
+    super.key,
+    required this.fill,
+    required this.color,
+    this.mark,
+    this.height = 8,
+  });
+
+  /// Shares of the full width, 0 to 1.
+  final double fill;
+  final double? mark;
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppTheme.radiusPill);
+    final at = mark?.clamp(0.0, 1.0);
+    return SizedBox(
+      height: height + 4,
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Container(
+            height: height,
+            decoration: BoxDecoration(
+              color: AppTheme.dividerC(context).withValues(alpha: 0.45),
+              borderRadius: radius,
+            ),
+          ),
+          FractionallySizedBox(
+            widthFactor: fill.clamp(0.0, 1.0),
+            child: Container(
+              height: height,
+              decoration: BoxDecoration(color: color, borderRadius: radius),
+            ),
+          ),
+          if (at != null)
+            Align(
+              alignment: Alignment(at * 2 - 1, 0),
+              child: Container(
+                width: 2,
+                height: height + 4,
+                color: AppTheme.textSec(context),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -712,9 +779,10 @@ class ChatProductSpotlightCard extends StatelessWidget {
       'at_risk' => 'danger',
       'dead_stock' || 'overstocked' => 'warning',
       'optimal' => 'success',
-      _ => stock <= 0
-          ? 'danger'
-          : (threshold > 0 && stock <= threshold ? 'warning' : 'info'),
+      _ =>
+        stock <= 0
+            ? 'danger'
+            : (threshold > 0 && stock <= threshold ? 'warning' : 'info'),
     };
     final statusColor = _toneColor(context, statusTone);
     final statusInk = _toneInk(context, statusTone);
@@ -724,18 +792,33 @@ class ChatProductSpotlightCard extends StatelessWidget {
     final gaugeColor = switch (health) {
       'at_risk' => AppTheme.danger(context),
       'overstocked' || 'dead_stock' => AppTheme.warning(context),
-      _ => stock <= 0
-          ? AppTheme.danger(context)
-          : (threshold > 0 && stock <= threshold
-                ? AppTheme.warning(context)
-                : AppTheme.success(context)),
+      _ =>
+        stock <= 0
+            ? AppTheme.danger(context)
+            : (threshold > 0 && stock <= threshold
+                  ? AppTheme.warning(context)
+                  : AppTheme.success(context)),
     };
 
     final stats = <(String, String)>[
       if (sellingPrice > 0)
-        ('Price', Money.withSymbol(sym, sellingPrice, decimals: sellingPrice % 1 == 0 ? 0 : 2)),
+        (
+          'Price',
+          Money.withSymbol(
+            sym,
+            sellingPrice,
+            decimals: sellingPrice % 1 == 0 ? 0 : 2,
+          ),
+        ),
       if (costPrice > 0)
-        ('Cost', Money.withSymbol(sym, costPrice, decimals: costPrice % 1 == 0 ? 0 : 2)),
+        (
+          'Cost',
+          Money.withSymbol(
+            sym,
+            costPrice,
+            decimals: costPrice % 1 == 0 ? 0 : 2,
+          ),
+        ),
       if (marginPct != null) ('Margin', '${marginPct.toStringAsFixed(1)}%'),
       if (daysOfCover != null) ('Cover', '${daysOfCover.toStringAsFixed(0)}d'),
       if (stockValue > 0) ('Value', Money.compactWithSymbol(sym, stockValue)),
@@ -779,7 +862,10 @@ class ChatProductSpotlightCard extends StatelessWidget {
               ),
               const SizedBox(width: AppTheme.spacingSM),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppTheme.tint(context, statusColor),
                   borderRadius: BorderRadius.circular(AppTheme.radiusPill),
@@ -889,6 +975,147 @@ class ChatProductSpotlightCard extends StatelessWidget {
                     ],
                   ),
               ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Two to four products side by side, the better figure marked on each line.
+class ChatComparisonCard extends StatelessWidget {
+  const ChatComparisonCard({super.key, required this.visual});
+
+  final Map<String, dynamic> visual;
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = [
+      for (final c in (visual['columns'] as List?) ?? const []) c.toString(),
+    ];
+    final rows = [
+      for (final r in ((visual['rows'] as List?) ?? const []).whereType<Map>())
+        if (r['values'] is List &&
+            (r['values'] as List).length == columns.length)
+          r,
+    ];
+    if (columns.length < 2 || rows.isEmpty) return const SizedBox.shrink();
+
+    final text = Theme.of(context).textTheme;
+    final sym = _currencySymbol(context);
+    final line = BorderSide(
+      color: AppTheme.dividerC(context).withValues(alpha: 0.7),
+    );
+
+    String show(Map row, int i) {
+      final value = (row['values'] as List)[i];
+      if (value is! num) return '—';
+      return _formatValue(
+        value,
+        row['format']?.toString() ?? 'number',
+        '',
+        sym,
+      );
+    }
+
+    Widget cells(List<Widget> children) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(child: children[i]),
+        ],
+      ],
+    );
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppTheme.spacingLG),
+      decoration: _cardDecoration(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: cells([
+              for (final name in columns)
+                Text(
+                  name,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+            ]),
+          ),
+          for (final row in rows)
+            Semantics(
+              label: [
+                row['label'],
+                for (var i = 0; i < columns.length; i++)
+                  '${columns[i]} ${show(row, i)}${row['best'] == i ? ', better' : ''}',
+              ].join(', '),
+              child: ExcludeSemantics(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.only(top: 10),
+                  decoration: BoxDecoration(border: Border(top: line)),
+                  // The label sits over its values, so four products still fit
+                  // on a phone.
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        row['label']?.toString() ?? '',
+                        style: text.labelSmall?.copyWith(
+                          color: AppTheme.textTer(context),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      cells([
+                        for (var i = 0; i < columns.length; i++)
+                          _ComparisonValue(
+                            value: show(row, i),
+                            best: row['best'] == i,
+                          ),
+                      ]),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ComparisonValue extends StatelessWidget {
+  const _ComparisonValue({required this.value, required this.best});
+
+  final String value;
+  final bool best;
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: best ? FontWeight.w800 : FontWeight.w500,
+              fontFeatures: AppTheme.tabular,
+            ),
+          ),
+          if (best) ...[
+            const SizedBox(width: 4),
+            Icon(
+              Icons.check_circle_rounded,
+              size: 14,
+              color: AppTheme.success(context),
             ),
           ],
         ],

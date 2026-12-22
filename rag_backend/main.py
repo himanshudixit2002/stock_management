@@ -33,10 +33,13 @@ from pydantic import BaseModel
 
 load_dotenv()
 
+import actions
 import auth
 import bill_ocr
 import bills
 import llm as llm_factory
+import planner
+import reasoner
 import telemetry
 import writes
 from cache import answer_cache
@@ -44,7 +47,8 @@ from facts import fact_store
 from graph import rag_pipeline
 from inventory_db import db_instance
 from memory import has_pronoun, observe_turn, session_memory
-from pending import is_cancellation, is_confirmation, is_preview_edit
+from nodes import can_view_invoices
+from pending import is_cancellation, is_confirmation, is_preview_edit, pending_actions
 from resolver import ProductResolver
 
 app = FastAPI(
@@ -123,6 +127,8 @@ class QueryRequest(BaseModel):
     # Optional confirm token. Older clients omit it; a mismatch is refused
     # without executing, so a stale card cannot apply a newer preview.
     action_id: Optional[str] = None
+    # Set by apps that can carry out a card with `runs: "app"` themselves.
+    client_actions: bool = False
 
 
 class QueryResponse(BaseModel):
@@ -145,9 +151,35 @@ class QueryResponse(BaseModel):
     nudge: Optional[str] = None
     # Intent-matched visual attachment (bar_chart, metrics, product_card).
     visual: Optional[Dict[str, Any]] = None
-    # Real execution steps observed for this turn (never invented reasoning).
+    # Real execution steps observed for this turn (never invented reasoning):
+    # [{id, step, detail, kind, status, ms}].
     trace: Optional[List[Dict[str, Any]]] = None
+    # One entry per question when the message held several:
+    # [{title, text, visual, items}]. `answer` carries the same content.
+    sections: Optional[List[Dict[str, Any]]] = None
+    # What the answer rests on: {as_of, records: [{kind, count}]}.
+    evidence: Optional[Dict[str, Any]] = None
+    # Next steps offered as buttons: [{label, icon, prompt | open}]. `prompt` is
+    # sent as the next message; `open` names a screen.
+    actions: Optional[List[Dict[str, Any]]] = None
     latency_ms: Optional[int] = None
+
+
+def _data_step(facts: Any, *, include_invoices: bool = True) -> Dict[str, Any]:
+    counted = [f"{len(getattr(facts, 'products', ()) or ()):,} products"]
+    batches = len(getattr(facts, "batches", ()) or ())
+    invoices = len(getattr(facts, "invoices", ()) or ())
+    if batches:
+        counted.append(f"{batches:,} batches")
+    if invoices and include_invoices:
+        counted.append(f"{invoices:,} invoices")
+    return {
+        "id": "data",
+        "step": "Read your live inventory",
+        "detail": " · ".join(counted),
+        "kind": "data",
+        "status": "done",
+    }
 
 
 def _build_trace(
@@ -157,53 +189,74 @@ def _build_trace(
     cache_hit: bool = False,
     intent: Optional[str] = None,
     visual: Optional[Dict[str, Any]] = None,
+    include_invoices: bool = True,
 ) -> List[Dict[str, Any]]:
-    sku_count = len(getattr(facts, "products", ()) or ())
-    batch_count = len(getattr(facts, "batches", ()) or ())
-    invoice_count = len(getattr(facts, "invoices", ()) or ())
-    data_parts = [f"{sku_count} SKUs"]
-    if batch_count:
-        data_parts.append(f"{batch_count} batches")
-    if invoice_count:
-        data_parts.append(f"{invoice_count} invoices")
+    """The finished turn's steps, in the order they happened.
 
-    steps: List[Dict[str, Any]] = [
-        {
-            "step": "Loaded live inventory",
-            "detail": " · ".join(data_parts),
-            "kind": "data",
-        }
-    ]
+    The same entries were already streamed one by one, so what stays on screen
+    is what was shown while it ran.
+    """
+    steps = [_data_step(facts, include_invoices=include_invoices)]
     if cache_hit:
         steps.append(
             {
-                "step": "Verified cache hit",
-                "detail": "Inventory fingerprint unchanged",
+                "id": "cache",
+                "step": "Reused the answer from a moment ago",
+                "detail": "nothing in your stock has changed since",
                 "kind": "cache",
+                "status": "done",
             }
         )
-    else:
-        resolved_intent = (intent or state.get("intent") or "KNOWLEDGE").upper()
-        route_src = state.get("route_source") or "router"
+    steps.extend(
+        {**item, "status": "done"}
+        for item in state.get("trace_steps") or []
+        if isinstance(item, dict) and item.get("step")
+    )
+    if not cache_hit and not any(s["kind"] == "route" for s in steps):
+        resolved = (intent or state.get("intent") or "KNOWLEDGE").title()
         steps.append(
-            {
-                "step": f"Routed to {resolved_intent.title()}",
-                "detail": f"via {route_src}",
-                "kind": "route",
-            }
+            {"id": "route", "step": "Understood your question", "detail": resolved,
+             "kind": "route", "status": "done"}
         )
-        for item in state.get("trace_steps") or []:
-            if isinstance(item, dict) and item.get("step"):
-                steps.append(item)
-
     if isinstance(visual, dict) and visual.get("type"):
-        vtype = str(visual["type"]).replace("_", " ")
+        entry = {
+            "id": "visual",
+            "step": f"Drew a {str(visual['type']).replace('_', ' ')}",
+            "kind": "visual",
+            "status": "done",
+        }
         detail = visual.get("title") or visual.get("name")
-        entry: Dict[str, Any] = {"step": f"Built {vtype} visual", "kind": "visual"}
         if detail:
             entry["detail"] = str(detail)
         steps.append(entry)
     return steps
+
+
+def _evidence(facts: Any, state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """What backs the answer; an answer with no records behind it claims none."""
+    if state.get("evidence"):
+        return state["evidence"]
+    items = state.get("items") or []
+    if items:
+        return reasoner.evidence(facts, {"products": len(items)})
+    if state.get("answered_by") == "deterministic" and state.get("visual"):
+        single = (state["visual"] or {}).get("type") == "product_card"
+        return reasoner.evidence(facts, {"products": 1 if single else len(facts.products)})
+    return None
+
+
+# Everything about an answer that is still true the next time it is asked.
+_CACHED_FIELDS = (
+    "analytics_data", "clarification_options", "response_kind", "items", "suggestions",
+    "visual", "sections", "evidence", "trace_steps", "reasoned", "actions",
+)
+
+
+def _cache_entry(state: Dict[str, Any], answer: str, intent: str) -> Dict[str, Any]:
+    entry = {key: state.get(key) for key in _CACHED_FIELDS}
+    entry["response_kind"] = entry["response_kind"] or "prose"
+    entry.update(answer=_strip_nudge(answer, state.get("nudge")), intent=intent)
+    return entry
 
 
 def _sid(request: QueryRequest, principal: "auth.Principal") -> str:
@@ -212,8 +265,12 @@ def _sid(request: QueryRequest, principal: "auth.Principal") -> str:
     Always scoped to the verified ``principal.uid`` so sending someone else's
     ``session_id`` (including ``uid:<other>``) can never address their slot.
     """
+    return _session_key(request.session_id, principal)
+
+
+def _session_key(session_id: Optional[str], principal: "auth.Principal") -> str:
     uid = (principal.uid or "anonymous").strip() or "anonymous"
-    raw = (request.session_id or "").strip() or "default"
+    raw = (session_id or "").strip() or "default"
     uid_h = hashlib.sha256(uid.encode("utf-8")).hexdigest()[:24]
     sid_h = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
     return f"u:{uid_h}:{sid_h}"
@@ -285,6 +342,7 @@ def _inputs(
         # Carried into the graph so the write choke point can refuse a change
         # the caller is not entitled to make. Reads are unaffected.
         "permissions": permissions,
+        "client_actions": bool(request.client_actions),
     }
 
 
@@ -327,7 +385,14 @@ def _bypass_cache(question: str) -> bool:
         or is_cancellation(q)
         or is_preview_edit(q)
         or has_pronoun(q)
+        # "What about Snacks?" means whatever was asked before it.
+        or planner.is_follow_up(q)
     )
+
+
+def _is_request(request: "QueryRequest", facts: Any) -> bool:
+    """A thing to do rather than to know. It has to run every time it is said."""
+    return bool(request.client_actions) and actions.read(request.question, facts) is not None
 
 
 def _remember_cached(
@@ -362,6 +427,10 @@ def _remember_cached(
 
 def _cacheable(state: Dict[str, Any]) -> bool:
     if state.get("pending_action"):
+        return False
+    if state.get("answered_by") == "fallback":
+        # The model did not answer. Keeping that would turn one failed call into
+        # fifteen minutes of "I didn't catch that" for everyone who asks.
         return False
     return state.get("response_kind") not in _UNCACHEABLE_KINDS
 
@@ -401,7 +470,7 @@ async def chat_endpoint(
         facts = await asyncio.to_thread(fact_store.get, company_id)
         cached = (
             None
-            if _bypass_cache(request.question)
+            if _bypass_cache(request.question) or _is_request(request, facts)
             else answer_cache.get(
                 request.question, company_id, facts.fingerprint, business_type, scope=scope
             )
@@ -428,8 +497,14 @@ async def chat_endpoint(
                 suggestions=cached.get("suggestions"),
                 nudge=cached.get("nudge"),
                 visual=visual,
-                trace=_build_trace(facts, cached, cache_hit=True, visual=visual),
+                trace=_build_trace(
+                    facts, cached, cache_hit=True, visual=visual,
+                    include_invoices=can_view_invoices(perms),
+                ),
                 latency_ms=latency_ms,
+                sections=cached.get("sections"),
+                actions=cached.get("actions"),
+                evidence=_evidence(facts, cached),
             )
 
         span.set("agent.cache_hit", False)
@@ -454,16 +529,7 @@ async def chat_endpoint(
                 request.question,
                 company_id,
                 facts.fingerprint,
-                {
-                    "answer": _strip_nudge(answer, state.get("nudge")),
-                    "intent": intent,
-                    "analytics_data": state.get("analytics_data"),
-                    "clarification_options": state.get("clarification_options"),
-                    "response_kind": state.get("response_kind", "prose"),
-                    "items": state.get("items"),
-                    "suggestions": state.get("suggestions"),
-                    "visual": visual,
-                },
+                _cache_entry(state, answer, intent),
                 business_type,
                 scope=scope,
             )
@@ -483,8 +549,14 @@ async def chat_endpoint(
             suggestions=state.get("suggestions"),
             nudge=state.get("nudge"),
             visual=visual,
-            trace=_build_trace(facts, state, intent=intent, visual=visual),
+            trace=_build_trace(
+                facts, state, intent=intent, visual=visual,
+                include_invoices=can_view_invoices(perms),
+            ),
             latency_ms=latency_ms,
+            sections=state.get("sections"),
+            actions=state.get("actions"),
+            evidence=_evidence(facts, state),
         )
 
 
@@ -514,11 +586,17 @@ async def stream_chat_endpoint(
         started_at = time.perf_counter()
         perms = principal.granted()
         scope = _cache_scope(perms)
+        allow_invoices = can_view_invoices(perms)
+        # Said before the load, because the load is the part worth waiting on.
+        yield _sse(
+            {"type": "step", "id": "data", "step": "Reading your live inventory",
+             "kind": "data", "status": "active"}
+        )
         facts = await asyncio.to_thread(fact_store.get, company_id)
 
         cached = (
             None
-            if _bypass_cache(request.question)
+            if _bypass_cache(request.question) or _is_request(request, facts)
             else answer_cache.get(
                 request.question, company_id, facts.fingerprint, business_type, scope=scope
             )
@@ -531,7 +609,12 @@ async def stream_chat_endpoint(
             answer = cached.get("answer") or cached.get("generation") or ""
             visual = cached.get("visual")
             latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
+            steps = _build_trace(
+                facts, cached, cache_hit=True, visual=visual, include_invoices=allow_invoices
+            )
             yield _sse({"type": "status", "message": "Answering from cache"})
+            for step in steps:
+                yield _sse({"type": "step", **step})
             yield _sse({"type": "delta", "content": _display_text(answer)})
             yield _sse(
                 {
@@ -547,13 +630,18 @@ async def stream_chat_endpoint(
                     "suggestions": cached.get("suggestions"),
                     "nudge": cached.get("nudge"),
                     "visual": visual,
-                    "trace": _build_trace(facts, cached, cache_hit=True, visual=visual),
+                    "trace": steps,
                     "latency_ms": latency_ms,
+                    "sections": cached.get("sections"),
+                    "actions": cached.get("actions"),
+                    "evidence": _evidence(facts, cached),
                 }
             )
             return
 
+        # `status` lines are what clients older than `step` events show.
         yield _sse({"type": "status", "message": f"Reading {len(facts.products)} live SKUs..."})
+        yield _sse({"type": "step", **_data_step(facts, include_invoices=allow_invoices)})
 
         inputs = _inputs(request, principal, perms)
         inputs["facts"] = facts
@@ -592,7 +680,20 @@ async def stream_chat_endpoint(
                             }
                         )
 
+                elif kind == "on_custom_event" and event.get("name") == "nova_step":
+                    yield _sse({"type": "step", **(event.get("data") or {})})
+
+                elif kind == "on_custom_event" and event.get("name") == "nova_reset":
+                    # Text streamed so far was a note before a tool call, or a
+                    # draft that failed its check. Neither is the answer.
+                    if streamed:
+                        streamed = False
+                        yield _sse({"type": "reset"})
+
                 elif kind == "on_chat_model_stream":
+                    if (event.get("metadata") or {}).get("langgraph_node") == "router":
+                        # The router's one-word classification is not prose.
+                        continue
                     chunk = (event.get("data") or {}).get("chunk")
                     text = getattr(chunk, "content", "") or ""
                     if isinstance(text, list):
@@ -643,16 +744,7 @@ async def stream_chat_endpoint(
                 request.question,
                 company_id,
                 facts.fingerprint,
-                {
-                    "answer": _strip_nudge(answer, state.get("nudge")),
-                    "intent": intent,
-                    "analytics_data": state.get("analytics_data"),
-                    "clarification_options": state.get("clarification_options"),
-                    "response_kind": state.get("response_kind", "prose"),
-                    "items": state.get("items"),
-                    "suggestions": state.get("suggestions"),
-                    "visual": visual,
-                },
+                _cache_entry(state, answer, intent),
                 business_type,
                 scope=scope,
             )
@@ -673,8 +765,13 @@ async def stream_chat_endpoint(
                 "suggestions": state.get("suggestions"),
                 "nudge": state.get("nudge"),
                 "visual": visual,
-                "trace": _build_trace(facts, state, intent=intent, visual=visual),
+                "trace": _build_trace(
+                    facts, state, intent=intent, visual=visual, include_invoices=allow_invoices
+                ),
                 "latency_ms": latency_ms,
+                "sections": state.get("sections"),
+                "actions": state.get("actions"),
+                "evidence": _evidence(facts, state),
             }
         )
 
@@ -1457,6 +1554,27 @@ async def validate_guardrails(
 # ---------------------------------------------------------------------------
 # Ops
 # ---------------------------------------------------------------------------
+
+class ActionDoneRequest(BaseModel):
+    session_id: Optional[str] = None
+
+
+@app.post("/api/actions/done")
+async def action_done(
+    request: ActionDoneRequest,
+    principal: auth.Principal = Depends(auth.verified_principal),
+):
+    """The app carried out (or dropped) a card, so what is known here is stale.
+
+    Without this the next answer could be up to a snapshot old: "how much does
+    Sharma owe" straight after recording their payment.
+    """
+    company_id = principal.company_id
+    pending_actions.clear(company_id, _session_key(request.session_id, principal))
+    fact_store.bump(company_id)
+    answer_cache.clear(company_id)
+    return {"status": "success"}
+
 
 @app.post("/api/cache/clear")
 def clear_cache(company_id: str = Depends(auth.verified_company_id)):

@@ -6,6 +6,7 @@ import '../../../config/permissions.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
 import '../../../providers/auth_provider.dart';
+import 'chat_visuals.dart';
 
 bool _canStockIn(BuildContext context) {
   try {
@@ -40,12 +41,13 @@ class ChatStatsCard extends StatelessWidget {
     final out = _int('out').clamp(0, total);
     final hasReorder = stats.containsKey('reorder');
     final fourthLabel = hasReorder ? 'Reorder' : 'Pending';
-    final fourthValue = (hasReorder
-            ? _int('reorder')
-            : (stats.containsKey('pending')
-                  ? _int('pending')
-                  : _int('pending_so') + _int('pending_po')))
-        .clamp(0, 1 << 30);
+    final fourthValue =
+        (hasReorder
+                ? _int('reorder')
+                : (stats.containsKey('pending')
+                      ? _int('pending')
+                      : _int('pending_so') + _int('pending_po')))
+            .clamp(0, 1 << 30);
     final healthy = (total - low - out).clamp(0, total);
 
     return Container(
@@ -63,9 +65,9 @@ class ChatStatsCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Inventory health',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               _HealthPill(low: low, out: out),
@@ -139,12 +141,12 @@ class _HealthPill extends StatelessWidget {
             dark ? AppTheme.danger(context) : const Color(0xFF991B1B),
           )
         : low > 0
-            ? ('Watch list', AppTheme.warning(context), AppTheme.warning(context))
-            : (
-                'All healthy',
-                AppTheme.success(context),
-                dark ? AppTheme.success(context) : const Color(0xFF065F46),
-              );
+        ? ('Watch list', AppTheme.warning(context), AppTheme.warning(context))
+        : (
+            'All healthy',
+            AppTheme.success(context),
+            dark ? AppTheme.success(context) : const Color(0xFF065F46),
+          );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -201,12 +203,15 @@ class ChatItemListCard extends StatefulWidget {
   /// The backend's `response_kind`, which says what the rows mean.
   final String? kind;
 
+  /// How many rows show before "Show more".
+  static const collapsed = 5;
+
   @override
   State<ChatItemListCard> createState() => _ChatItemListCardState();
 }
 
 class _ChatItemListCardState extends State<ChatItemListCard> {
-  static const _collapsed = 5;
+  static const _collapsed = ChatItemListCard.collapsed;
   bool _expanded = false;
 
   @override
@@ -214,16 +219,40 @@ class _ChatItemListCardState extends State<ChatItemListCard> {
     final items = widget.items;
     if (items.isEmpty) return const SizedBox.shrink();
 
-    final visible = _expanded ? items : items.take(_collapsed).toList();
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _build(context, items, wide: constraints.maxWidth >= 640),
+    );
+  }
+
+  Widget _build(
+    BuildContext context,
+    List<Map<String, dynamic>> items, {
+    required bool wide,
+  }) {
+    final limit = wide ? _collapsed + 1 : _collapsed;
+    final visible = _expanded ? items : items.take(limit).toList();
     final hidden = items.length - visible.length;
+    final across = wide ? 2 : 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final item in visible)
+        for (var i = 0; i < visible.length; i += across)
           Padding(
             padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
-            child: _ItemRow(item: item),
+            child: Row(
+              children: [
+                for (var k = i; k < i + across; k++) ...[
+                  if (k > i) const SizedBox(width: AppTheme.spacingSM),
+                  Expanded(
+                    child: k < visible.length
+                        ? _ItemRow(item: visible[k])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
           ),
         if (hidden > 0)
           TextButton(
@@ -235,7 +264,7 @@ class _ChatItemListCardState extends State<ChatItemListCard> {
             ),
             child: Text('Show $hidden more'),
           )
-        else if (_expanded && items.length > _collapsed)
+        else if (_expanded && items.length > limit)
           TextButton(
             onPressed: () => setState(() => _expanded = false),
             style: TextButton.styleFrom(
@@ -346,7 +375,7 @@ class _ItemRow extends StatelessWidget {
               children: [
                 Text(
                   item['name']?.toString() ?? 'Unknown product',
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
@@ -414,23 +443,12 @@ class _ItemRow extends StatelessWidget {
                 if (gaugeMax > 0) ...[
                   const SizedBox(height: 6),
                   ExcludeSemantics(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                      child: Container(
-                        height: 4,
-                        width: double.infinity,
-                        color: AppTheme.dividerC(
-                          context,
-                        ).withValues(alpha: 0.45),
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: stock <= 0 ? 0.0 : fillRatio,
-                          child: ColoredBox(
-                            color: color,
-                            child: const SizedBox.expand(),
-                          ),
-                        ),
-                      ),
+                    child: ChatTrack(
+                      fill: stock <= 0 ? 0 : fillRatio.toDouble(),
+                      // The tick is the minimum, so how far short is visible.
+                      mark: (threshold ?? 0) / gaugeMax,
+                      color: color,
+                      height: 4,
                     ),
                   ),
                 ],
@@ -687,7 +705,9 @@ class _TargetRow extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppTheme.tint(
                 context,
-                change > 0 ? AppTheme.success(context) : AppTheme.warning(context),
+                change > 0
+                    ? AppTheme.success(context)
+                    : AppTheme.warning(context),
               ),
               borderRadius: BorderRadius.circular(AppTheme.radiusPill),
             ),
@@ -775,8 +795,6 @@ class ChatClarificationChips extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Which one?', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: AppTheme.spacingSM),
         Wrap(
           spacing: AppTheme.spacingSM,
           runSpacing: AppTheme.spacingSM,
@@ -784,11 +802,13 @@ class ChatClarificationChips extends StatelessWidget {
             for (final option in options)
               ActionChip(
                 onPressed: () => onSelected(option),
-                avatar: Icon(
-                  Icons.inventory_2_outlined,
-                  size: 15,
-                  color: AppTheme.primary(context),
-                ),
+                avatar: option['stock'] == null
+                    ? null
+                    : Icon(
+                        Icons.inventory_2_outlined,
+                        size: 15,
+                        color: AppTheme.primary(context),
+                      ),
                 label: Text(
                   // Real catalogs contain distinct products sharing a name, so
                   // the barcode is what actually tells two chips apart.
@@ -797,6 +817,7 @@ class ChatClarificationChips extends StatelessWidget {
                     if (option['barcode'] != null) '· ${option['barcode']}',
                     if (option['stock'] != null)
                       '· ${option['stock']} in stock',
+                    if (option['note'] != null) '· ${option['note']}',
                   ].join(' '),
                 ),
               ),
@@ -935,7 +956,9 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
               builder: (context) {
                 final bNum = before is num ? before : null;
                 final aNum = after is num ? after : null;
-                final delta = (bNum != null && aNum != null) ? aNum - bNum : null;
+                final delta = (bNum != null && aNum != null)
+                    ? aNum - bNum
+                    : null;
                 final pos = (delta ?? 0) >= 0;
                 final dColor = pos
                     ? AppTheme.success(context)

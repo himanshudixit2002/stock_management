@@ -26,6 +26,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
+import money
 import units
 
 DEFAULT_TZ = ZoneInfo(os.environ.get("APP_TIMEZONE", "Asia/Kolkata"))
@@ -422,6 +423,15 @@ def invoice_outstanding(raw: Dict[str, Any]) -> float:
 
 
 @dataclass
+class InvoiceLine:
+    """What one invoice sold — the edge between a customer and a product."""
+
+    product_id: str
+    product_name: str
+    quantity: int
+
+
+@dataclass
 class InvoiceFact:
     """One invoice row from ``companies/{cid}/invoices``."""
 
@@ -437,6 +447,9 @@ class InvoiceFact:
     outstanding: float = 0.0
     due_date: Optional[datetime] = None
     invoice_date: Optional[datetime] = None
+    # Who it was bought from, on a purchase invoice.
+    vendor_name: str = ""
+    lines: List[InvoiceLine] = field(default_factory=list)
 
     @property
     def is_sales(self) -> bool:
@@ -499,6 +512,16 @@ def derive_invoice_fact(
         outstanding=invoice_outstanding(raw),
         due_date=_to_dt(raw.get("dueDate") or raw.get("due_date")),
         invoice_date=_to_dt(raw.get("invoiceDate") or raw.get("invoice_date")),
+        vendor_name=_text(raw.get("vendorName") or raw.get("vendor_name")),
+        lines=[
+            InvoiceLine(
+                product_id=_text(item.get("productId") or item.get("product_id")),
+                product_name=_text(item.get("productName") or item.get("product_name")),
+                quantity=_int(item.get("quantity")),
+            )
+            for item in (raw.get("items") or [])
+            if isinstance(item, dict) and _int(item.get("quantity")) > 0
+        ],
     )
 
 
@@ -550,9 +573,14 @@ class InventoryFacts:
     # recognise afterwards.
     categories: List[Dict[str, str]] = field(default_factory=list)
     configured_locations: List[str] = field(default_factory=list)
+    # Every saved supplier, including one added today that supplies nothing yet.
+    supplier_names: List[str] = field(default_factory=list)
 
     # Realized sales margin from invoice lines that froze cost at sale.
     sales_margin: Dict[str, Any] = field(default_factory=dict)
+
+    # The workspace's symbol, or empty when it could not be read.
+    currency: str = ""
 
     _by_id: Dict[str, ProductFact] = field(default_factory=dict, repr=False)
     _by_barcode: Dict[str, ProductFact] = field(default_factory=dict, repr=False)
@@ -597,11 +625,16 @@ class InventoryFacts:
         means every Cloud Run instance agrees on it, so a stock change
         invalidates cached answers everywhere without any coordination.
         """
-        digest = hashlib.sha256()
+        digest = hashlib.sha256(self.currency.encode())
         for p in sorted(self.products, key=lambda x: x.id or x.barcode):
+            # Names and links count too: answers are scoped by category, supplier
+            # and shelf, so renaming one or moving stock between shelves changes
+            # the answer while every total stays the same.
+            shelves = ",".join(f"{k}={v}" for k, v in sorted(p.location_quantities.items()))
             digest.update(
                 f"{p.id}:{p.quantity}:{p.held_quantity}:{p.min_threshold}:"
-                f"{p.cost_price}:{p.selling_price}:{p.units_out_window}|".encode()
+                f"{p.cost_price}:{p.selling_price}:{p.units_out_window}:"
+                f"{p.name}:{p.category}:{p.vendor_name}:{p.location}:{shelves}|".encode()
             )
         for b in sorted(self.batches, key=lambda x: x.id or x.batch_number):
             expiry = b.expiry_date.isoformat() if b.expiry_date else ""
@@ -611,7 +644,8 @@ class InventoryFacts:
         for inv in sorted(self.invoices, key=lambda x: x.id or x.invoice_number):
             due = inv.due_date.isoformat() if inv.due_date else ""
             digest.update(
-                f"{inv.id}:{inv.status}:{inv.outstanding}:{due}:{inv.customer_id}|".encode()
+                f"{inv.id}:{inv.status}:{inv.outstanding}:{due}:{inv.customer_id}:"
+                f"{inv.customer_name}|".encode()
             )
         return digest.hexdigest()[:16]
 
@@ -1184,6 +1218,14 @@ def _load_vendors(client, company_id: str) -> Dict[str, Dict[str, Any]]:
     return {doc.id: (doc.to_dict() or {}) for doc in docs}
 
 
+def _load_currency(client, company_id: str) -> str:
+    """The symbol from Settings > Billing, with the app's own fallback."""
+    doc = client.collection("companies").document(company_id).get()
+    settings = (doc.to_dict() or {}).get("settings") or {}
+    billing = settings.get("billing") if isinstance(settings, dict) else None
+    return _text((billing or {}).get("currencySymbol"), money.DEFAULT_SYMBOL)
+
+
 def _load_batches(client, company_id: str) -> List[Dict[str, Any]]:
     docs = (
         client.collection("companies")
@@ -1277,12 +1319,14 @@ class FactStore:
         invoices: List[Dict[str, Any]] = []
         customers_raw: List[Dict[str, Any]] = []
         receivables_loaded = False
+        currency = ""
 
         offline = os.environ.get("OFFLINE_MODE") == "1"
 
         if client is not None and not offline:
             since = now - timedelta(days=self.window_days)
-            with ThreadPoolExecutor(max_workers=8) as pool:
+            with ThreadPoolExecutor(max_workers=9) as pool:
+                f_currency = pool.submit(_load_currency, client, company_id)
                 f_products = pool.submit(_load_products, client, company_id)
                 f_tx = pool.submit(_load_transactions, client, company_id, since)
                 f_vendors = pool.submit(_load_vendors, client, company_id)
@@ -1311,6 +1355,10 @@ class FactStore:
                     configured_locations = f_locs.result()
                 except Exception as exc:
                     warnings.append(f"location load failed: {exc}")
+                try:
+                    currency = f_currency.result()
+                except Exception as exc:
+                    warnings.append(f"currency load failed: {exc}")
                 try:
                     raw_batches = f_batches.result()
                 except Exception as exc:
@@ -1379,7 +1427,9 @@ class FactStore:
             warnings=warnings,
             categories=categories,
             configured_locations=configured_locations,
+            supplier_names=[str(v.get("name") or "").strip() for v in vendors.values()],
             sales_margin=realized_margin_from_invoices(invoices),
+            currency=currency,
             receivables_loaded=receivables_loaded,
         )
         for warning in warnings:

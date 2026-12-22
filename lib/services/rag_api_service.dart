@@ -45,6 +45,16 @@ class RagResponse {
   /// Real execution trace steps reported by the backend.
   final List<Map<String, dynamic>>? trace;
 
+  /// One entry per question when the message held several:
+  /// `{title, text, visual, items}`.
+  final List<Map<String, dynamic>>? sections;
+
+  /// What the answer rests on: `{as_of, records: [{kind, count}]}`.
+  final Map<String, dynamic>? evidence;
+
+  /// Next steps offered with the answer: `{label, icon, prompt | open}`.
+  final List<Map<String, dynamic>>? actions;
+
   /// Measured backend latency in milliseconds.
   final int? latencyMs;
 
@@ -70,6 +80,9 @@ class RagResponse {
     this.nudge,
     this.visual,
     this.trace,
+    this.sections,
+    this.evidence,
+    this.actions,
     this.latencyMs,
     this.failed = false,
   });
@@ -170,6 +183,8 @@ class RagApiService {
     return {
       'question': question,
       'session_id': _sessionId,
+      // This app carries out cards marked `runs: app` itself (nova_actions.dart).
+      'client_actions': true,
       'context': ?context,
       'history': ?history,
       'action_id': ?actionId,
@@ -248,6 +263,9 @@ class RagApiService {
     final rawSuggestions = data['suggestions'] as List<dynamic>?;
     final rawVisual = data['visual'];
     final rawTrace = data['trace'];
+    final rawSections = data['sections'];
+    final rawEvidence = data['evidence'];
+    final rawActions = data['actions'];
     final rawLatency = data['latency_ms'];
 
     return RagResponse(
@@ -277,6 +295,21 @@ class RagApiService {
       visual: rawVisual is Map ? Map<String, dynamic>.from(rawVisual) : null,
       trace: rawTrace is List
           ? rawTrace
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : null,
+      sections: rawSections is List
+          ? rawSections
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : null,
+      evidence: rawEvidence is Map
+          ? Map<String, dynamic>.from(rawEvidence)
+          : null,
+      actions: rawActions is List
+          ? rawActions
                 .whereType<Map>()
                 .map((e) => Map<String, dynamic>.from(e))
                 .toList()
@@ -334,7 +367,9 @@ class RagApiService {
 
   /// Asks the assistant, streaming the answer when the transport allows it.
   ///
-  /// Events are `{'type': 'status'|'delta'|'reset'|'done', ...}`. The `done`
+  /// Events are `{'type': 'step'|'status'|'delta'|'reset'|'done', ...}`. A
+  /// `step` is one real operation (`{id, step, detail, kind, status}`), sent as
+  /// it happens; `status` is the plain line older backends send. The `done`
   /// event carries a fully parsed [RagResponse] under `response`.
   ///
   /// Streaming is treated as an optimisation, never a requirement. Server-sent
@@ -472,6 +507,20 @@ class RagApiService {
     } catch (e) {
       debugPrint('Ask AI: catalog sync failed: $e');
       return false;
+    }
+  }
+
+  /// Tells the assistant that a card was carried out here, or dropped, so its
+  /// next answer is read from fresh data.
+  static Future<void> actionDone() async {
+    try {
+      await http.post(
+        Uri.parse('${AiBackend.baseUrl}/api/actions/done'),
+        headers: await AiBackend.headers(),
+        body: jsonEncode({'session_id': _sessionId}),
+      );
+    } catch (e) {
+      debugPrint('Ask AI: could not refresh after an action: $e');
     }
   }
 

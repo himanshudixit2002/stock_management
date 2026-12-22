@@ -299,6 +299,22 @@ class ProductResolver:
         return res.candidates
 
 
+def resolver_for(facts: Any) -> ProductResolver:
+    """The resolver for a snapshot, built once and kept with it.
+
+    Indexing two thousand names is the slowest thing a free answer does, and
+    one turn used to do it up to four times over the same catalog.
+    """
+    cached = getattr(facts, "_resolver", None)
+    if cached is None:
+        cached = ProductResolver(getattr(facts, "products", []) or [])
+        try:
+            facts._resolver = cached
+        except Exception:
+            pass
+    return cached
+
+
 def resolve_product(query: str, facts: Any, limit: int = 5) -> Resolution:
     """Convenience wrapper: resolve `query` against an InventoryFacts snapshot."""
-    return ProductResolver(getattr(facts, "products", []) or []).resolve(query, limit=limit)
+    return resolver_for(facts).resolve(query, limit=limit)

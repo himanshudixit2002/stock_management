@@ -13,6 +13,12 @@ class GraphState(TypedDict, total=False):
     session_id: str
     original_question: str
     confirm_action_id: Optional[str]
+    # The app can carry out actions itself (actions.py). Older ones cannot, and
+    # are never sent a card they have no way to run.
+    client_actions: bool
+    action: Any                   # actions.Draft for this turn
+    # Buttons offered with the answer: [{label, icon, prompt | open}].
+    actions: Optional[List[Dict[str, Any]]]
     pronoun_status: str
     pronoun_options: Optional[List[Dict[str, Any]]]
     memory: Any
@@ -33,6 +39,7 @@ class GraphState(TypedDict, total=False):
     facts: Any                    # InventoryFacts
     context_block: str            # rendered prompt context
     focus: List[Any]              # ProductFacts the question is about
+    plan: Any                     # planner.Plan: the question as operations
 
     # --- output ---
     generation: str
@@ -62,6 +69,13 @@ class GraphState(TypedDict, total=False):
     # Structured visualization attached when the answer benefits from a chart,
     # KPI grid, or single-product spotlight card.
     visual: Optional[Dict[str, Any]]
+    # A message with several questions, answered one by one: [{title, text,
+    # visual, items}]. `generation` holds the same content as one document.
+    sections: Optional[List[Dict[str, Any]]]
+    # What the answer rests on: {as_of, records: [{kind, count}]}.
+    evidence: Optional[Dict[str, Any]]
+    # Solved over the shop graph, so it already answers exactly what was asked.
+    reasoned: bool
     # Real execution steps collected during this turn (never invented prose).
     trace_steps: List[Dict[str, Any]]
 

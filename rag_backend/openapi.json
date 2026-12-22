@@ -1,6 +1,23 @@
 {
   "components": {
     "schemas": {
+      "ActionDoneRequest": {
+        "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "title": "ActionDoneRequest",
+        "type": "object"
+      },
       "BillCandidateModel": {
         "properties": {
           "barcode": {
@@ -782,6 +799,11 @@
             "default": "retail_store",
             "title": "Business Type"
           },
+          "client_actions": {
+            "default": false,
+            "title": "Client Actions",
+            "type": "boolean"
+          },
           "company_id": {
             "anyOf": [
               {
@@ -843,6 +865,21 @@
       },
       "QueryResponse": {
         "properties": {
+          "actions": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actions"
+          },
           "analytics_data": {
             "anyOf": [
               {
@@ -884,6 +921,18 @@
               }
             ],
             "title": "Clarification Options"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
           },
           "executed_actions": {
             "anyOf": [
@@ -928,6 +977,17 @@
             ],
             "title": "Items"
           },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
           "nudge": {
             "anyOf": [
               {
@@ -968,6 +1028,21 @@
             "title": "Retries",
             "type": "integer"
           },
+          "sections": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sections"
+          },
           "suggestions": {
             "anyOf": [
               {
@@ -983,6 +1058,21 @@
             ],
             "title": "Suggestions"
           },
+          "trace": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace"
+          },
           "updated_catalog": {
             "anyOf": [
               {
@@ -997,6 +1087,18 @@
               }
             ],
             "title": "Updated Catalog"
+          },
+          "visual": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual"
           }
         },
         "required": [
@@ -1133,6 +1235,77 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/actions/done": {
+      "post": {
+        "description": "The app carried out (or dropped) a card, so what is known here is stale.\n\nWithout this the next answer could be up to a snapshot old: \"how much does\nSharma owe\" straight after recording their payment.",
+        "operationId": "action_done_api_actions_done_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionDoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Action Done"
+      }
+    },
     "/api/agent/anomalies": {
       "get": {
         "operationId": "detect_anomalies_api_agent_anomalies_get",

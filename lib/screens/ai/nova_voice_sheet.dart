@@ -10,6 +10,7 @@ import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/chat_message.dart';
+import '../../models/nova_step.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/purchase_order_provider.dart';
@@ -17,8 +18,13 @@ import '../../providers/sales_order_provider.dart';
 import '../../services/ai_agent_service.dart';
 import '../../services/nova_voice_service.dart';
 import '../../services/rag_api_service.dart';
+import 'actions/nova_action_launcher.dart';
+import 'actions/nova_actions.dart';
+import 'actions/nova_open.dart';
+import 'widgets/chat_action_card.dart';
 import 'widgets/chat_markdown.dart';
 import 'widgets/chat_payload_cards.dart';
+import 'widgets/chat_visuals.dart';
 import 'widgets/nova_orb.dart';
 import 'widgets/nova_waveform.dart';
 
@@ -103,7 +109,8 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     try {
       if (listen) {
         return context.select<AuthProvider, bool>(
-          (a) => a.currentUser?.hasPermission(AppPermissions.adjustStock) ?? false,
+          (a) =>
+              a.currentUser?.hasPermission(AppPermissions.adjustStock) ?? false,
         );
       }
       final user = context.read<AuthProvider>().currentUser;
@@ -277,8 +284,11 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       final override = widget.contextBuilder;
       if (override != null) return await override(context);
       final products = context.read<ProductProvider>();
-      if (!products.isAnalyticsLoaded) await products.loadAnalytics();
-      if (!mounted) return '';
+      if (!products.isAnalyticsLoaded) {
+        // Never hold a spoken question back for totals the backend has.
+        unawaited(products.loadAnalytics());
+        return '';
+      }
       final sales = context.read<SalesOrderProvider>();
       final purchases = context.read<PurchaseOrderProvider>();
       return 'INVENTORY STATS: Total Products: ${products.totalProducts} | '
@@ -321,9 +331,81 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     );
   }
 
+  /// Opens a screen, or settles a card the app runs, without the server.
+  bool _handleHere(String said) {
+    final screens = NovaOpen.match(said);
+    if (screens != null && screens.length == 1) {
+      _report(NovaOutcome(openNovaScreen(context, screens.single)), said: said);
+      return true;
+    }
+    final card = _latestAssistant;
+    if (card?.pendingAction?['runs'] != 'app' || card!.isActionExecuted) {
+      return false;
+    }
+    final word = said.toLowerCase().replaceAll(RegExp(r'[.!]'), '');
+    if (const {'confirm', 'yes', 'haan', 'ok', 'okay'}.contains(word)) {
+      unawaited(_carryOut(card));
+      return true;
+    }
+    if (const {'cancel', 'no', 'nahi'}.contains(word)) {
+      _dropCard(card);
+      return true;
+    }
+    return false;
+  }
+
+  void _settle(ChatMessage card) {
+    final at = _turns.indexWhere((m) => m.id == card.id);
+    if (at != -1) _turns[at] = card.copyWith(isActionExecuted: true);
+  }
+
+  void _dropCard(ChatMessage card) {
+    setState(() => _settle(card));
+    unawaited(RagApiService.actionDone());
+    _report(const NovaOutcome('Cancelled. Nothing was changed.'));
+  }
+
+  Future<void> _carryOut(ChatMessage card) async {
+    if (_isThinking) return;
+    setState(() {
+      _isThinking = true;
+      _statusLine = card.pendingAction!['title']?.toString() ?? '';
+    });
+    final outcome = await carryOutNovaAction(context, card.pendingAction!);
+    if (!mounted) return;
+    setState(() {
+      _isThinking = false;
+      _statusLine = '';
+      if (outcome.ok || outcome.wroteSome) _settle(card);
+    });
+    _report(outcome);
+  }
+
+  void _report(NovaOutcome outcome, {String? said}) {
+    final reply = ChatMessage(
+      text: outcome.message,
+      role: ChatRole.assistant,
+      responseKind: 'executed',
+    );
+    setState(() {
+      _errorText = null;
+      if (said != null) {
+        _lastTranscript = said;
+        _turns.add(ChatMessage(text: said, role: ChatRole.user));
+      }
+      _turns.add(reply);
+    });
+    if (outcome.ok) _triggerHappyMoment();
+    _announce(outcome.message.replaceAll('*', ''));
+    if (_autoSpeak) {
+      unawaited(_voice.speak(outcome.message, messageId: reply.id));
+    }
+  }
+
   Future<void> _submitQuery(String text, {String? actionId}) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _isThinking) return;
+    if (!_quickCmdMode && actionId == null && _handleHere(trimmed)) return;
 
     final gen = ++_generationId;
     _completeActive();
@@ -356,6 +438,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     final buffer = StringBuffer();
     RagResponse? finalResponse;
     var sawDone = false;
+    var sawSteps = false;
 
     final stream = widget.askStream != null
         ? widget.askStream!(
@@ -378,10 +461,18 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       (event) {
         if (!mounted || gen != _generationId) return;
         switch (event['type']) {
+          case 'step':
+            final step = NovaStep.fromJson(event);
+            if (step != null) {
+              sawSteps = true;
+              setState(
+                () => _statusLine = [step.label, ?step.detail].join(' · '),
+              );
+            }
           case 'status':
             final rawMsg = event['message'];
             final msg = rawMsg is String ? rawMsg.trim() : null;
-            if (msg != null && msg.isNotEmpty) {
+            if (msg != null && msg.isNotEmpty && !sawSteps) {
               setState(() => _statusLine = msg);
             }
           case 'delta':
@@ -435,6 +526,9 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
                       {'step': _statusLine.trim(), 'kind': 'status'},
                     ]
                   : null),
+        sections: res.sections,
+        evidence: res.evidence,
+        actions: res.actions,
         latencyMs: res.latencyMs,
         intent: res.intent,
       );
@@ -779,8 +873,8 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
                                         color: _isCancelling
                                             ? danger
                                             : _voice.isSpeaking
-                                                ? AppTheme.success(context)
-                                                : accent,
+                                            ? AppTheme.success(context)
+                                            : accent,
                                       )
                                     : const SizedBox.shrink(),
                               ),
@@ -813,7 +907,8 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
                                         ),
                                   ),
                                 )
-                              else if (latest == null && _streamingAnswer.isEmpty)
+                              else if (latest == null &&
+                                  _streamingAnswer.isEmpty)
                                 Text(
                                   _quickCmdMode
                                       ? 'Try: “Add 20 units of Fresh Apples” or “Deduct 5 milk damaged”'
@@ -841,8 +936,16 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
                               context,
                             ).textTheme.bodyMedium?.copyWith(color: danger),
                           )
-                        else
-                          ChatMarkdown(text: latest.text),
+                        else if (!ChatActionCard.fits(latest.pendingAction))
+                          ChatMarkdown(
+                            text: latest.visual?['replaces_table'] == true
+                                ? withoutTables(latest.text)
+                                : latest.text,
+                          ),
+                        if (latest.visual != null && !latest.hasFailed) ...[
+                          const SizedBox(height: 10),
+                          ChatVisualCard(visual: latest.visual!),
+                        ],
                         if (latest.pendingAction != null &&
                             !latest.isActionExecuted) ...[
                           const SizedBox(height: 10),
@@ -855,6 +958,24 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
                                 actionId: latest.pendingAction!['action_id']
                                     ?.toString(),
                               ),
+                            )
+                          else if (ChatActionCard.fits(latest.pendingAction))
+                            ChatActionCard(
+                              action: latest.pendingAction!,
+                              busy: _isThinking,
+                              onDecision: (confirmed) {
+                                if (latest.pendingAction!['runs'] == 'app') {
+                                  confirmed
+                                      ? unawaited(_carryOut(latest))
+                                      : _dropCard(latest);
+                                  return;
+                                }
+                                _submitQuery(
+                                  confirmed ? 'confirm' : 'cancel',
+                                  actionId: latest.pendingAction!['action_id']
+                                      ?.toString(),
+                                );
+                              },
                             )
                           else
                             ChatConfirmCard(
@@ -960,8 +1081,8 @@ class _VoiceDockMic extends StatelessWidget {
     final label = isListening
         ? 'Stop listening and send'
         : isThinking
-            ? 'Stop generating'
-            : 'Talk to Nova. Tap or hold to speak.';
+        ? 'Stop generating'
+        : 'Talk to Nova. Tap or hold to speak.';
     final grad = isListening
         ? const LinearGradient(
             colors: [Color(0xFFDC2626), Color(0xFFEF4444)],
@@ -1013,8 +1134,8 @@ class _VoiceDockMic extends StatelessWidget {
                   isListening
                       ? Icons.stop_rounded
                       : isThinking
-                          ? Icons.hourglass_top_rounded
-                          : Icons.mic_rounded,
+                      ? Icons.hourglass_top_rounded
+                      : Icons.mic_rounded,
                   color: Colors.white,
                   size: 30,
                 ),

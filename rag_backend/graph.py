@@ -15,6 +15,8 @@ from typing import Any, Dict
 
 from langgraph.graph import END, StateGraph
 
+import money
+from actions import next_steps
 from nodes import (
     analytics_agent_node,
     execution_agent_node,
@@ -73,6 +75,7 @@ def _prepare(inputs: Dict[str, Any]) -> Dict[str, Any]:
     question = payload.get("question") or ""
     payload["original_question"] = question
     facts = payload.get("facts")
+    money.use(getattr(facts, "currency", ""))
     resolved = resolve_pronoun(question, memory, facts)
     payload["pronoun_status"] = resolved.get("status") or "none"
     if resolved.get("status") == "resolved" and resolved.get("product") is not None:
@@ -96,6 +99,11 @@ def _decorate(state: Any, inputs: Any) -> Any:
     )
     memory = payload.get("memory")
     decorate_turn(state, facts, question, memory=memory)
+    if facts is not None and not state.get("pending_action") and state.get("response_kind") != "clarification":
+        try:
+            state["actions"] = next_steps(state.get("plan"), facts, state.get("permissions")) or None
+        except Exception as exc:
+            print(f"[actions] no next steps: {exc!r}")
     try:
         from memory import observe_turn, session_memory
 

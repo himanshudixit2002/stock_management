@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import conversation
 import language
+import money
 # Re-exported: nodes.py routes on these before spending a model call.
 from conversation import external_topic, is_frustrated  # noqa: F401
 from facts import (
@@ -28,7 +29,7 @@ from facts import (
     InventoryFacts,
     ProductFact,
 )
-from resolver import ProductResolver
+from resolver import resolver_for
 
 MAX_TABLE_ROWS = 20
 
@@ -87,8 +88,7 @@ def item_rows(products: List[ProductFact], limit: int = MAX_TABLE_ROWS) -> List[
     ]
 
 
-def _money(value: float) -> str:
-    return f"{value:,.2f}"
+_money = money.money
 
 
 def _cover(p: ProductFact) -> str:
@@ -106,7 +106,23 @@ def _health_label(health: str) -> str:
         "no_history": "Not Tracked",
         "overstocked": "Overstocked",
         "optimal": "Healthy",
+        "out_of_stock": "Out of stock",
+        "low_stock": "Low stock",
     }.get(health, health.title())
+
+
+def _standing(p: ProductFact) -> str:
+    """What to call this product's state right now.
+
+    The health quadrant is about pace: 26 days of cover is healthy, and no sales
+    on record is "not tracked". Below its own minimum it needs attention either
+    way, and "Healthy" next to 5 of 12 reads as a mistake.
+    """
+    if p.is_out_of_stock:
+        return "out_of_stock"
+    if p.is_low_stock and p.health in {"optimal", "no_history"}:
+        return "low_stock"
+    return p.health
 
 
 def _bar_chart_visual(
@@ -176,8 +192,8 @@ def _product_visual(p: ProductFact) -> Dict[str, Any]:
         "selling_price": round(p.selling_price, 2),
         "margin": margin,
         "margin_pct": margin_pct,
-        "health": p.health,
-        "status_label": _health_label(p.health),
+        "health": _standing(p),
+        "status_label": _health_label(_standing(p)),
         "days_of_cover": days_of_cover,
         "burn_rate": round(p.daily_burn_rate, 2),
         "location": p.location,
@@ -664,7 +680,7 @@ def _product_detail(p: ProductFact, facts: InventoryFacts) -> str:
         rows.append(f"| Sold ({facts.window_days}d) | {p.units_out_window} units |")
     else:
         rows.append(f"| Movement | no sales in {facts.window_days} days |")
-    rows.append(f"| Status | **{_health_label(p.health)}** |")
+    rows.append(f"| Status | **{_health_label(_standing(p))}** |")
     if p.selling_price:
         rows.append(f"| Price | {_money(p.selling_price)} |")
     if p.cost_price:
@@ -685,7 +701,11 @@ def _product_detail(p: ProductFact, facts: InventoryFacts) -> str:
     if p.needs_reorder:
         rows.append(f"| Reorder point | {p.reorder_point} units |")
         rows.append(f"| Suggested order | **+{p.suggested_reorder_qty} units** |")
-    return f"**{p.name}** (`{p.barcode}`)\n\n" + _table(["Detail", "Value"], rows)
+    held = f", {p.available_qty} of them free to sell" if p.held_quantity else ""
+    return (
+        f"You have {stock} of **{p.name}** (`{p.barcode}`){held}.\n\n"
+        + _table(["Detail", "Value"], rows)
+    )
 
 
 def _order_log(facts: InventoryFacts, company_id: str) -> Optional[str]:
@@ -1010,7 +1030,10 @@ def _product_price(p: ProductFact) -> str:
         f"| Cost price | **{_money(p.cost_price)}** |",
         f"| Stock | **{p.quantity} {p.unit or 'units'}** |",
     ]
-    return f"**{p.name}** (`{p.barcode}`) price\n\n" + _table(["Detail", "Value"], rows)
+    return (
+        f"**{p.name}** (`{p.barcode}`) sells for **{_money(p.selling_price)}**.\n\n"
+        + _table(["Detail", "Value"], rows)
+    )
 
 
 def _product_margin(p: ProductFact) -> str:
@@ -1036,7 +1059,10 @@ def _product_margin(p: ProductFact) -> str:
         f"| Margin % | **{pct:.1f}%** |",
         f"| Stock | **{p.quantity}** |",
     ]
-    return f"**{p.name}** (`{p.barcode}`) margin\n\n" + _table(["Detail", "Value"], rows)
+    return (
+        f"**{p.name}** (`{p.barcode}`) makes **{_money(p.unit_margin)}** a unit, "
+        f"a **{pct:.1f}%** margin.\n\n" + _table(["Detail", "Value"], rows)
+    )
 
 
 def _margin_anomalies(facts: InventoryFacts) -> str:
@@ -1529,6 +1555,7 @@ def _dispatch(
                     {
                         "label": p.name,
                         "value": p.quantity,
+                        "target": p.min_threshold,
                         "secondary": f"min {p.min_threshold}",
                         "tone": "danger" if p.is_out_of_stock else "warning",
                     }
@@ -1653,7 +1680,7 @@ def _dispatch(
             phrase = next((g.strip().rstrip("?. ") for g in hi.groups() if g), "")
     if not phrase and (wants_price or wants_margin):
         # "Fresh Apples price" / rewritten pronoun follow-ups.
-        resolution = ProductResolver(facts.products).resolve(question)
+        resolution = resolver_for(facts).resolve(question)
         if resolution.status == "resolved":
             product = resolution.product
             text = _product_margin(product) if wants_margin else _product_price(product)
@@ -1672,7 +1699,7 @@ def _dispatch(
             )
 
     if phrase:
-        resolution = ProductResolver(facts.products).resolve(phrase)
+        resolution = resolver_for(facts).resolve(phrase)
         if resolution.status == "resolved":
             product = resolution.product
             if wants_margin:

@@ -277,9 +277,9 @@ def names_a_product(question: str, facts: Any) -> bool:
     if facts is None or not (question or "").strip():
         return False
     try:
-        from resolver import ProductResolver
+        from resolver import resolver_for
 
-        resolution = ProductResolver(facts.products).resolve(question, limit=3)
+        resolution = resolver_for(facts).resolve(question, limit=3)
         return resolution.status == "resolved"
     except Exception:
         return False
@@ -405,9 +405,9 @@ def observe_turn(
         product = None
         if facts is not None:
             try:
-                from resolver import ProductResolver
+                from resolver import resolver_for
 
-                resolution = ProductResolver(facts.products).resolve(question, limit=3)
+                resolution = resolver_for(facts).resolve(question, limit=3)
                 if resolution.status == "resolved":
                     product = resolution.product
             except Exception:
