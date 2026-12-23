@@ -1,9 +1,13 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/pos_cart.dart';
 import 'package:stock_management/utils/pos_invoice_builder.dart';
 import 'package:stock_management/utils/sale_refund.dart';
+
+import '../helpers/credit_note_checks.dart';
 
 void main() {
   final now = DateTime(2026, 12, 23);
@@ -150,5 +154,35 @@ void main() {
 
   test('nothing chosen is nothing to refund', () {
     expect(quote(sale(), {}).isEmpty, isTrue);
+  });
+
+  test('a whole bill coming back repeats the tax it charged', () {
+    // Worked out again from the rounded discount, about one discounted bill in
+    // forty came to a paisa more or less tax than it had charged.
+    final random = Random(7);
+    for (var n = 0; n < 400; n++) {
+      final bill = unpaidBill(
+        [
+          for (var i = 0; i <= random.nextInt(4); i++)
+            billLine(
+              'p$i',
+              quantity: 1 + random.nextInt(5),
+              price: (100 + random.nextInt(99900)) / 100,
+              tax: const [0.0, 5.0, 12.0, 18.0, 28.0][random.nextInt(5)],
+              discount: const [0.0, 7.5, 10.0][random.nextInt(3)],
+            ),
+        ],
+        taxInclusive: random.nextBool(),
+        roundOff: random.nextBool(),
+        billDiscountPercent: const [3.3, 10.0, 12.5][random.nextInt(3)],
+      );
+      final all = quote(bill, {
+        for (final (i, item) in bill.items.indexed) i: item.quantity,
+      });
+      expect(all.total, bill.grandTotal);
+      expect(all.totalTax, bill.totalTax, reason: 'bill $n');
+      expect(all.subtotal, bill.subtotal);
+      expect(all.totalDiscount, bill.totalDiscount);
+    }
   });
 }

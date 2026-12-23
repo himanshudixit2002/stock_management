@@ -58,6 +58,8 @@ void main() {
     InvoiceStatus status = InvoiceStatus.sent,
     InvoiceType type = InvoiceType.sales,
     double invoiceDiscount = 0,
+    bool taxInclusive = false,
+    double totalTax = 0,
   }) {
     final subtotal = items.fold(
       0.0,
@@ -80,6 +82,8 @@ void main() {
       subtotal: subtotal,
       totalDiscount: lineDiscount,
       invoiceDiscount: invoiceDiscount,
+      taxInclusive: taxInclusive,
+      totalTax: totalTax,
       grandTotal: total,
       amountPaid: paid,
       amountDue: total - paid,
@@ -98,12 +102,14 @@ void main() {
     double price = 100,
     double discount = 0,
     double? costAtSale = 60,
+    double taxRate = 0,
   }) => InvoiceItem(
     productId: productId,
     productName: 'Widget',
     quantity: quantity,
     unitPrice: price,
     discountPercent: discount,
+    taxRate: taxRate,
     unitCostAtSale: costAtSale,
   );
 
@@ -163,14 +169,17 @@ void main() {
       expect(base, 900);
     });
 
-    test('margin subtracts the cost frozen at sale, not today\'s product cost', () {
-      final base = CommissionCalculator.baseFor(
-        invoice: invoice(items: [line(costAtSale: 60)]),
-        basis: CommissionBasis.margin,
-        productsById: {'p1': product(cost: 90)},
-      );
-      expect(base, 400);
-    });
+    test(
+      'margin subtracts the cost frozen at sale, not today\'s product cost',
+      () {
+        final base = CommissionCalculator.baseFor(
+          invoice: invoice(items: [line(costAtSale: 60)]),
+          basis: CommissionBasis.margin,
+          productsById: {'p1': product(cost: 90)},
+        );
+        expect(base, 400);
+      },
+    );
 
     test('legacy lines without cost-at-sale are left out of margin', () {
       final base = CommissionCalculator.baseFor(
@@ -201,13 +210,49 @@ void main() {
       expect(base, 900);
     });
 
-    test('a deleted product still uses the cost frozen on the invoice line', () {
-      final base = CommissionCalculator.baseFor(
-        invoice: invoice(items: [line(costAtSale: 60)]),
-        basis: CommissionBasis.margin,
-        productsById: const {},
+    test(
+      'a deleted product still uses the cost frozen on the invoice line',
+      () {
+        final base = CommissionCalculator.baseFor(
+          invoice: invoice(items: [line(costAtSale: 60)]),
+          basis: CommissionBasis.margin,
+          productsById: const {},
+        );
+        expect(base, 400);
+      },
+    );
+
+    test('tax inside the price earns no commission', () {
+      final sale = invoice(
+        items: [line(price: 118, taxRate: 18)],
+        taxInclusive: true,
+        totalTax: 180,
       );
-      expect(base, 400);
+      expect(
+        CommissionCalculator.baseFor(
+          invoice: sale,
+          basis: CommissionBasis.revenue,
+          productsById: {'p1': product()},
+        ),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        CommissionCalculator.baseFor(
+          invoice: sale,
+          basis: CommissionBasis.margin,
+          productsById: {'p1': product()},
+        ),
+        closeTo(400, 1e-9),
+      );
+    });
+
+    test('a tax-exclusive line with a rate is unchanged', () {
+      final base = CommissionCalculator.baseFor(
+        invoice: invoice(items: [line(taxRate: 18)]),
+        basis: CommissionBasis.revenue,
+        productsById: {'p1': product()},
+      );
+      expect(base, 1000);
     });
   });
 
@@ -242,12 +287,37 @@ void main() {
       );
       expect(rate, 7);
     });
+
+    test('tax inside the price does not weight the mean', () {
+      // Both lines are worth 1,000 before tax, so the rates count equally.
+      final rate = CommissionCalculator.rateFor(
+        invoice: invoice(
+          items: [
+            line(productId: 'p1', price: 118, taxRate: 18),
+            line(productId: 'p2', price: 100),
+          ],
+          taxInclusive: true,
+          totalTax: 180,
+        ),
+        plan: plan(
+          percent: 10,
+          rates: const [CommissionRate(categoryId: 'cat1', percent: 4)],
+        ),
+        productsById: {
+          'p1': product(),
+          'p2': product(id: 'p2', categoryId: 'cat2'),
+        },
+      );
+      expect(rate, closeTo(7, 1e-9));
+    });
   });
 
   group('run', () {
     test('pays the plan rate on qualifying invoices', () {
       final run = CommissionCalculator.run(
-        invoices: [invoice(items: [line()])],
+        invoices: [
+          invoice(items: [line()]),
+        ],
         plans: [plan(percent: 10)],
         products: [product()],
         from: from,
@@ -260,7 +330,9 @@ void main() {
 
     test('collection-based plans pay only on what was collected', () {
       final run = CommissionCalculator.run(
-        invoices: [invoice(items: [line()], paid: 250)],
+        invoices: [
+          invoice(items: [line()], paid: 250),
+        ],
         plans: [plan(percent: 10, includeUnpaid: false)],
         products: [product()],
         from: from,
@@ -273,7 +345,9 @@ void main() {
 
     test('an unpaid invoice earns nothing on a collection plan', () {
       final run = CommissionCalculator.run(
-        invoices: [invoice(items: [line()])],
+        invoices: [
+          invoice(items: [line()]),
+        ],
         plans: [plan(includeUnpaid: false)],
         products: [product()],
         from: from,
@@ -282,24 +356,35 @@ void main() {
       expect(run.statements, isEmpty);
     });
 
-    test('a loss-making margin sale earns nothing rather than clawing back', () {
-      final run = CommissionCalculator.run(
-        invoices: [
-          invoice(items: [line(price: 100)]),
-          invoice(items: [line(productId: 'p2', price: 10)], createdBy: 'u1'),
-        ],
-        plans: [plan(basis: CommissionBasis.margin, percent: 10)],
-        products: [product(), product(id: 'p2', cost: 60)],
-        from: from,
-        to: to,
-      );
-      // The good sale earns; the loss-maker contributes zero, not a negative.
-      expect(run.statements.single.commissionTotal, 40);
-    });
+    test(
+      'a loss-making margin sale earns nothing rather than clawing back',
+      () {
+        final run = CommissionCalculator.run(
+          invoices: [
+            invoice(items: [line(price: 100)]),
+            invoice(
+              items: [line(productId: 'p2', price: 10)],
+              createdBy: 'u1',
+            ),
+          ],
+          plans: [plan(basis: CommissionBasis.margin, percent: 10)],
+          products: [
+            product(),
+            product(id: 'p2', cost: 60),
+          ],
+          from: from,
+          to: to,
+        );
+        // The good sale earns; the loss-maker contributes zero, not a negative.
+        expect(run.statements.single.commissionTotal, 40);
+      },
+    );
 
     test('invoices below the plan minimum are counted and skipped', () {
       final run = CommissionCalculator.run(
-        invoices: [invoice(items: [line(quantity: 1)])],
+        invoices: [
+          invoice(items: [line(quantity: 1)]),
+        ],
         plans: [plan(minimum: 500)],
         products: [product()],
         from: from,
@@ -311,8 +396,12 @@ void main() {
 
     test('sales by somebody no plan covers are surfaced, not swallowed', () {
       final run = CommissionCalculator.run(
-        invoices: [invoice(items: [line()], createdBy: 'stranger')],
-        plans: [plan(userIds: ['u1'])],
+        invoices: [
+          invoice(items: [line()], createdBy: 'stranger'),
+        ],
+        plans: [
+          plan(userIds: ['u1']),
+        ],
         products: [product()],
         from: from,
         to: to,

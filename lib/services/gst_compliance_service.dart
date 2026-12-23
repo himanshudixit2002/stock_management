@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
 import '../utils/gst_helpers.dart';
+import '../utils/invoice_tax_split.dart';
 
 /// Builds NIC-portal-ready JSON for E-Invoice (v1.1) and E-Way Bill uploads.
 /// Zero external credentials required: export and upload on the IRP/EWB portal
@@ -20,15 +21,21 @@ class GstComplianceService {
   static bool suggestsEWayBill(InvoiceModel inv) =>
       inv.grandTotal >= eWayBillThreshold && !inv.isProforma;
 
-  static List<String> validateForEinvoice(InvoiceModel inv, BillingSettings bs) {
+  static List<String> validateForEinvoice(
+    InvoiceModel inv,
+    BillingSettings bs,
+  ) {
     final issues = <String>[];
     if (bs.taxId.trim().isEmpty || !GstHelpers.isValidGstin(bs.taxId)) {
       issues.add('Seller GSTIN is missing or invalid.');
     }
-    if (inv.partyGstin.trim().isEmpty || !GstHelpers.isValidGstin(inv.partyGstin)) {
+    if (inv.partyGstin.trim().isEmpty ||
+        !GstHelpers.isValidGstin(inv.partyGstin)) {
       issues.add('Buyer GSTIN is required and must be a valid 15-char GSTIN.');
     }
-    if (GstHelpers.stateCodeOf(inv.placeOfSupply.isNotEmpty ? inv.placeOfSupply : inv.partyGstin).isEmpty) {
+    if (GstHelpers.stateCodeOf(
+      inv.placeOfSupply.isNotEmpty ? inv.placeOfSupply : inv.partyGstin,
+    ).isEmpty) {
       issues.add('Place of supply state code is missing.');
     }
     if (inv.items.any((i) => i.hsnCode.trim().isEmpty)) {
@@ -93,15 +100,19 @@ class GstComplianceService {
         'LglNm': inv.partyName,
         'Pos': posCode,
         'Addr1': inv.customerAddress,
-        'Stcd': GstHelpers.stateCodeOf(inv.partyGstin.isNotEmpty ? inv.partyGstin : posCode),
+        'Stcd': GstHelpers.stateCodeOf(
+          inv.partyGstin.isNotEmpty ? inv.partyGstin : posCode,
+        ),
         if (inv.customerPhone.isNotEmpty) 'Ph': inv.customerPhone,
       },
       'ItemList': [
         for (var i = 0; i < inv.items.length; i++)
           () {
             final item = inv.items[i];
-            final assAmt = _r(item.lineTaxable * scale);
-            final tax = _r(assAmt * item.taxRate / 100);
+            final rate = inv.taxRateOf(item);
+            final gross = inv.beforeTax(item, item.lineSubtotal);
+            final assAmt = _r(inv.beforeTax(item, item.lineTaxable) * scale);
+            final tax = _r(assAmt * rate / 100);
             final s = GstHelpers.splitTax(tax, isInterState: inv.isInterState);
             return {
               'SlNo': '${i + 1}',
@@ -110,11 +121,15 @@ class GstComplianceService {
               'HsnCd': item.hsnCode,
               'Qty': item.quantity,
               'Unit': item.unit.toUpperCase(),
-              'UnitPrice': _r(item.unitPrice),
-              'TotAmt': _r(item.lineSubtotal),
-              'Discount': _r(item.lineSubtotal - assAmt),
+              // The schema allows three decimals here. A price with the tax
+              // taken out needs them, or it no longer multiplies up to TotAmt.
+              'UnitPrice': inv.taxInclusive
+                  ? _r3(inv.beforeTax(item, item.unitPrice))
+                  : _r(item.unitPrice),
+              'TotAmt': _r(gross),
+              'Discount': _r(gross - assAmt),
               'AssAmt': assAmt,
-              'GstRt': item.taxRate,
+              'GstRt': rate,
               'IgstAmt': s.igst,
               'CgstAmt': s.cgst,
               'SgstAmt': s.sgst,
@@ -123,7 +138,7 @@ class GstComplianceService {
           }(),
       ],
       'ValDtls': {
-        'AssVal': _r(inv.subtotal - inv.totalDiscount),
+        'AssVal': _r(inv.taxableTotal),
         'CgstVal': _r(split.cgst),
         'SgstVal': _r(split.sgst),
         'IgstVal': _r(split.igst),
@@ -181,7 +196,7 @@ class GstComplianceService {
           'toTrdName': inv.partyName,
           'toAddr1': inv.customerAddress,
           'toStateCode': int.tryParse(toStcd) ?? 0,
-          'totalValue': _r(inv.subtotal - inv.totalDiscount),
+          'totalValue': _r(inv.taxableTotal),
           'cgstValue': _r(split.cgst),
           'sgstValue': _r(split.sgst),
           'igstValue': _r(split.igst),
@@ -197,10 +212,10 @@ class GstComplianceService {
                 'hsnCode': int.tryParse(item.hsnCode) ?? 0,
                 'quantity': item.quantity,
                 'qtyUnit': item.unit.toUpperCase(),
-                'taxableAmount': _r(item.lineTaxable),
-                'sgstRate': inv.isInterState ? 0 : item.taxRate / 2,
-                'cgstRate': inv.isInterState ? 0 : item.taxRate / 2,
-                'igstRate': inv.isInterState ? item.taxRate : 0,
+                'taxableAmount': _r(inv.beforeTax(item, item.lineTaxable)),
+                'sgstRate': inv.isInterState ? 0 : inv.taxRateOf(item) / 2,
+                'cgstRate': inv.isInterState ? 0 : inv.taxRateOf(item) / 2,
+                'igstRate': inv.isInterState ? inv.taxRateOf(item) : 0,
               },
           ],
         },
@@ -212,4 +227,6 @@ class GstComplianceService {
       const JsonEncoder.withIndent('  ').convert(buildEWayBillPayload(inv, bs));
 
   static double _r(double v) => (v * 100).roundToDouble() / 100;
+
+  static double _r3(double v) => (v * 1000).roundToDouble() / 1000;
 }

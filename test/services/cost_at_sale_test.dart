@@ -246,12 +246,16 @@ void main() {
   });
 
   group('margin calculation', () {
-    InvoiceModel invoice(List<InvoiceItem> items) => InvoiceModel(
+    InvoiceModel invoice(
+      List<InvoiceItem> items, {
+      bool taxInclusive = false,
+    }) => InvoiceModel(
       id: 'inv1',
       invoiceNumber: 'INV-1',
       customerId: 'c1',
       status: InvoiceStatus.sent,
       items: items,
+      taxInclusive: taxInclusive,
       invoiceDate: DateTime(2026, 3, 1),
       dueDate: DateTime(2026, 3, 8),
       createdAt: DateTime(2026, 3, 1),
@@ -283,6 +287,26 @@ void main() {
       expect(totals.revenue, 80);
       expect(totals.cost, 20);
       expect(totals.profit, 60);
+    });
+
+    test('tax inside the price is not counted as margin', () {
+      InvoiceItem item(double price) => InvoiceItem(
+        productId: 'p1',
+        quantity: 2,
+        unitPrice: price,
+        discountPercent: 10,
+        taxRate: 18,
+        unitCostAtSale: 70,
+      );
+      final totals = CostAtSale.invoiceMargins([
+        invoice([item(118)], taxInclusive: true),
+        invoice([item(100)]),
+      ]);
+
+      // Each bill is worth 180 before tax and cost 140.
+      expect(totals.revenue, closeTo(360, 1e-9));
+      expect(totals.cost, 280);
+      expect(totals.profit, closeTo(80, 1e-9));
     });
 
     test('stock-out margin skips rows without unitCostAtSale', () {

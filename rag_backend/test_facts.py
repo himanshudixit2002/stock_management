@@ -264,6 +264,23 @@ close("realized cogs includes genuine zero", margin["realized_cogs"], 20.0)
 close("realized margin", margin["realized_margin"], 60.0)
 check("note explains unknown is not zero", "unknown, not zero" in margin["realized_margin_note"], True)
 
+print("\n== Realized margin leaves out tax inside the price ==")
+taxed_lines = [
+    {"productId": "exempt", "quantity": 1, "unitPrice": 100, "taxRate": 0, "unitCostAtSale": 60},
+    {"productId": "five", "quantity": 1, "unitPrice": 105, "taxRate": 5, "unitCostAtSale": 60},
+    {"productId": "eighteen", "quantity": 1, "unitPrice": 118, "taxRate": 18, "unitCostAtSale": 60},
+]
+inclusive = {"invoiceType": "sales", "status": "paid", "taxInclusive": True, "items": taxed_lines}
+margin = realized_margin_from_invoices([inclusive])
+close("inclusive revenue at 0, 5 and 18", margin["realized_revenue"], 300.0)
+close("inclusive margin", margin["realized_margin"], 120.0)
+margin = realized_margin_from_invoices([{**inclusive, "invoiceDiscount": 32.30}])
+close("inclusive revenue after a 10% bill discount", margin["realized_revenue"], 270.0)
+margin = realized_margin_from_invoices([{**inclusive, "taxEnabled": False}])
+close("inclusive bill with tax off keeps its price", margin["realized_revenue"], 323.0)
+margin = realized_margin_from_invoices([{**inclusive, "taxInclusive": False}])
+close("tax-exclusive revenue unchanged", margin["realized_revenue"], 323.0)
+
 print("\n" + "=" * 60)
 if _failures:
     print(f"{len(_failures)} FAILURE(S):")

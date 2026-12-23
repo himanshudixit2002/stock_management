@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
 import '../utils/gst_helpers.dart';
+import '../utils/invoice_tax_split.dart';
 import 'excel_service.dart' show ExportResult;
 
 /// Generates TallyPrime / Tally.ERP 9 compatible XML voucher import files.
@@ -55,10 +56,14 @@ class TallyExportService {
     return buf.toString();
   }
 
-  static void _writeVoucher(StringBuffer buf, InvoiceModel inv, String vchType) {
+  static void _writeVoucher(
+    StringBuffer buf,
+    InvoiceModel inv,
+    String vchType,
+  ) {
     final date = _tallyDate.format(inv.invoiceDate);
     final party = inv.partyName.isNotEmpty ? inv.partyName : 'Cash Party';
-    final taxable = inv.subtotal - inv.totalDiscount;
+    final taxable = inv.taxableTotal;
     final split = (inv.cgstTotal > 0 || inv.sgstTotal > 0 || inv.igstTotal > 0)
         ? GstSplit(
             cgst: inv.cgstTotal,
@@ -81,25 +86,54 @@ class TallyExportService {
       ..writeln('      <VOUCHER VCHTYPE="$vchType" ACTION="Create">')
       ..writeln('        <DATE>$date</DATE>')
       ..writeln('        <VOUCHERTYPENAME>$vchType</VOUCHERTYPENAME>')
-      ..writeln('        <VOUCHERNUMBER>${_esc(inv.invoiceNumber)}</VOUCHERNUMBER>')
+      ..writeln(
+        '        <VOUCHERNUMBER>${_esc(inv.invoiceNumber)}</VOUCHERNUMBER>',
+      )
       ..writeln('        <PARTYLEDGERNAME>${_esc(party)}</PARTYLEDGERNAME>')
-      ..writeln('        <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>');
+      ..writeln(
+        '        <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>',
+      );
     if (inv.partyGstin.isNotEmpty) {
       buf.writeln('        <PARTYGSTIN>${_esc(inv.partyGstin)}</PARTYGSTIN>');
     }
     _ledgerEntry(buf, party, partyAmt, isDeemedPositive: debitParty);
-    _ledgerEntry(buf, baseLedger, ledgerSign * taxable, isDeemedPositive: !debitParty);
+    _ledgerEntry(
+      buf,
+      baseLedger,
+      ledgerSign * taxable,
+      isDeemedPositive: !debitParty,
+    );
     if (split.cgst > 0) {
-      _ledgerEntry(buf, '$taxPrefix CGST', ledgerSign * split.cgst, isDeemedPositive: !debitParty);
+      _ledgerEntry(
+        buf,
+        '$taxPrefix CGST',
+        ledgerSign * split.cgst,
+        isDeemedPositive: !debitParty,
+      );
     }
     if (split.sgst > 0) {
-      _ledgerEntry(buf, '$taxPrefix SGST', ledgerSign * split.sgst, isDeemedPositive: !debitParty);
+      _ledgerEntry(
+        buf,
+        '$taxPrefix SGST',
+        ledgerSign * split.sgst,
+        isDeemedPositive: !debitParty,
+      );
     }
     if (split.igst > 0) {
-      _ledgerEntry(buf, '$taxPrefix IGST', ledgerSign * split.igst, isDeemedPositive: !debitParty);
+      _ledgerEntry(
+        buf,
+        '$taxPrefix IGST',
+        ledgerSign * split.igst,
+        isDeemedPositive: !debitParty,
+      );
     }
     if (inv.roundOff != 0) {
-      _ledgerEntry(buf, 'Round Off', ledgerSign * inv.roundOff, isDeemedPositive: !debitParty);
+      _ledgerEntry(
+        buf,
+        'Round Off',
+        ledgerSign * inv.roundOff,
+        isDeemedPositive: !debitParty,
+      );
     }
     buf
       ..writeln('      </VOUCHER>')
@@ -115,7 +149,9 @@ class TallyExportService {
     buf
       ..writeln('        <ALLLEDGERENTRIES.LIST>')
       ..writeln('          <LEDGERNAME>${_esc(name)}</LEDGERNAME>')
-      ..writeln('          <ISDEEMEDPOSITIVE>${isDeemedPositive ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE>')
+      ..writeln(
+        '          <ISDEEMEDPOSITIVE>${isDeemedPositive ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE>',
+      )
       ..writeln('          <AMOUNT>${amount.toStringAsFixed(2)}</AMOUNT>')
       ..writeln('        </ALLLEDGERENTRIES.LIST>');
   }

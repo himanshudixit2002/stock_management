@@ -6,6 +6,7 @@ import '../../models/invoice_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
+import '../../utils/credit_note_builder.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
@@ -85,27 +86,15 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
       return;
     }
 
-    final now = DateTime.now();
     final source = widget.invoice;
-    final note = InvoiceModel(
-      id: '',
-      invoiceType: InvoiceType.creditNote,
-      invoiceNumber: number,
-      customerId: source.customerId,
-      customerName: source.customerName,
-      customerPhone: source.customerPhone,
-      customerAddress: source.customerAddress,
-      status: InvoiceStatus.sent,
-      subtotal: amount,
-      grandTotal: amount,
-      amountDue: 0,
-      notes: _reasonController.text.trim(),
-      invoiceDate: now,
-      dueDate: now,
-      createdBy: user.uid,
-      createdByName: user.name,
-      createdAt: now,
-      updatedAt: now,
+    final note = buildCreditNote(
+      source: source,
+      amount: amount,
+      number: number,
+      reason: _reasonController.text.trim(),
+      userId: user.uid,
+      userName: user.name,
+      now: DateTime.now(),
     );
 
     final id = await billing.issueCreditNote(
@@ -149,100 +138,102 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
                 maxWidth: Responsive.formMaxWidth(context),
               ),
               child: ListView(
-            padding: EdgeInsets.symmetric(
-              horizontal: Responsive.horizontalPadding(context),
-              vertical: 16,
-            ),
-            children: [
-              GlassPanel(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        inv.invoiceNumber,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        '${inv.partyName} • ${AppDates.day.format(inv.invoiceDate)}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const Divider(height: 20),
-                      _Row(label: 'Invoice total', value: inv.grandTotal),
-                      _Row(label: 'Already paid', value: inv.amountPaid),
-                      if (inv.creditedAmount > 0)
-                        _Row(
-                          label: 'Already credited',
-                          value: inv.creditedAmount,
-                        ),
-                      _Row(
-                        label: 'Available to credit',
-                        value: creditable,
-                        emphasise: true,
-                      ),
-                    ],
-                  ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: Responsive.horizontalPadding(context),
+                  vertical: 16,
                 ),
+                children: [
+                  GlassPanel(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            inv.invoiceNumber,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            '${inv.partyName} • ${AppDates.day.format(inv.invoiceDate)}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const Divider(height: 20),
+                          _Row(label: 'Invoice total', value: inv.grandTotal),
+                          _Row(label: 'Already paid', value: inv.amountPaid),
+                          if (inv.creditedAmount > 0)
+                            _Row(
+                              label: 'Already credited',
+                              value: inv.creditedAmount,
+                            ),
+                          _Row(
+                            label: 'Available to credit',
+                            value: creditable,
+                            emphasise: true,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  if (creditable <= 0)
+                    Text(
+                      'This invoice has nothing left to credit. Its balance is '
+                      'already fully paid or credited.',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.warningColor,
+                      ),
+                    )
+                  else ...[
+                    TextFormField(
+                      controller: _amountController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Credit amount',
+                        prefixIcon: Icon(Icons.payments_rounded),
+                      ),
+                      validator: (v) {
+                        final parsed = double.tryParse((v ?? '').trim());
+                        if (parsed == null) return 'Enter a valid amount';
+                        if (parsed <= 0) {
+                          return 'Amount must be greater than zero';
+                        }
+                        if (parsed > creditable + 0.01) {
+                          return 'Cannot exceed ${Money.of(context, creditable)}';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _reasonController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Reason',
+                        alignLabelWithHint: true,
+                        prefixIcon: Icon(Icons.notes_rounded),
+                      ),
+                      validator: (v) => (v ?? '').trim().isEmpty
+                          ? 'Give a reason for this credit'
+                          : null,
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: _saving ? null : _submit,
+                      icon: _saving
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check_rounded),
+                      label: Text(_saving ? 'Issuing…' : 'Issue Credit Note'),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 16),
-              if (creditable <= 0)
-                Text(
-                  'This invoice has nothing left to credit. Its balance is '
-                  'already fully paid or credited.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppTheme.warningColor,
-                  ),
-                )
-              else ...[
-                TextFormField(
-                  controller: _amountController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Credit amount',
-                    prefixIcon: Icon(Icons.payments_rounded),
-                  ),
-                  validator: (v) {
-                    final parsed = double.tryParse((v ?? '').trim());
-                    if (parsed == null) return 'Enter a valid amount';
-                    if (parsed <= 0) return 'Amount must be greater than zero';
-                    if (parsed > creditable + 0.01) {
-                      return 'Cannot exceed ${Money.of(context, creditable)}';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _reasonController,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason',
-                    alignLabelWithHint: true,
-                    prefixIcon: Icon(Icons.notes_rounded),
-                  ),
-                  validator: (v) => (v ?? '').trim().isEmpty
-                      ? 'Give a reason for this credit'
-                      : null,
-                ),
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: _saving ? null : _submit,
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check_rounded),
-                  label: Text(_saving ? 'Issuing…' : 'Issue Credit Note'),
-                ),
-              ],
-            ],
-          ),
             ),
           ),
         ),

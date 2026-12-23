@@ -1,6 +1,7 @@
 import '../models/commission_plan_model.dart';
 import '../models/invoice_model.dart';
 import '../models/product_model.dart';
+import '../utils/invoice_tax_split.dart';
 
 /// One invoice's contribution to somebody's commission.
 class CommissionLine {
@@ -174,7 +175,10 @@ class CommissionCalculator {
     var base = 0.0;
     for (final item in invoice.items) {
       final gross = item.quantity * item.unitPrice;
-      final net = gross - (gross * (item.discountPercent / 100));
+      final net = invoice.beforeTax(
+        item,
+        gross - (gross * (item.discountPercent / 100)),
+      );
       if (basis == CommissionBasis.revenue) {
         base += net;
       } else {
@@ -205,7 +209,7 @@ class CommissionCalculator {
     var weight = 0.0;
     for (final item in invoice.items) {
       final categoryId = productsById[item.productId]?.categoryId ?? '';
-      final gross = item.quantity * item.unitPrice;
+      final gross = invoice.beforeTax(item, item.quantity * item.unitPrice);
       if (gross <= 0) continue;
       weighted += plan.percentFor(categoryId) * gross;
       weight += gross;
@@ -277,19 +281,21 @@ class CommissionCalculator {
       );
       final commission = base * (percent / 100);
 
-      byUser.putIfAbsent(userId, () => []).add(
-        CommissionLine(
-          invoiceId: invoice.id,
-          invoiceNumber: invoice.invoiceNumber,
-          date: date,
-          customerName: invoice.customerName,
-          invoiceTotal: invoice.grandTotal,
-          base: base,
-          commission: commission,
-          planName: plan.name,
-          collectedShare: share,
-        ),
-      );
+      byUser
+          .putIfAbsent(userId, () => [])
+          .add(
+            CommissionLine(
+              invoiceId: invoice.id,
+              invoiceNumber: invoice.invoiceNumber,
+              date: date,
+              customerName: invoice.customerName,
+              invoiceTotal: invoice.grandTotal,
+              base: base,
+              commission: commission,
+              planName: plan.name,
+              collectedShare: share,
+            ),
+          );
       userPlan[userId] = plan;
       if (invoice.createdByName.isNotEmpty) {
         userDisplay[userId] = invoice.createdByName;
@@ -302,8 +308,7 @@ class CommissionCalculator {
     var totalBase = 0.0;
 
     for (final entry in byUser.entries) {
-      final lines = entry.value
-        ..sort((a, b) => b.date.compareTo(a.date));
+      final lines = entry.value..sort((a, b) => b.date.compareTo(a.date));
       final plan = userPlan[entry.key]!;
       final baseTotal = lines.fold(0.0, (acc, l) => acc + l.base);
       final commissionTotal = lines.fold(0.0, (acc, l) => acc + l.commission);
@@ -312,8 +317,7 @@ class CommissionCalculator {
       statements.add(
         CommissionStatement(
           userId: entry.key,
-          userName:
-              userNames[entry.key] ?? userDisplay[entry.key] ?? entry.key,
+          userName: userNames[entry.key] ?? userDisplay[entry.key] ?? entry.key,
           planName: plan.name,
           basis: plan.basis,
           lines: lines,

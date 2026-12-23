@@ -1,5 +1,6 @@
 import '../models/invoice_model.dart';
 import '../utils/gst_helpers.dart';
+import '../utils/invoice_tax_split.dart';
 
 /// A period the tax summary can be run for.
 enum TaxPeriodKind { month, quarter, financialYear, custom }
@@ -121,11 +122,7 @@ class TaxSlab {
   final double sgst;
   final double igst;
 
-  TaxSlab _plus(
-    double taxable,
-    double tax, {
-    required bool isInterState,
-  }) {
+  TaxSlab _plus(double taxable, double tax, {required bool isInterState}) {
     final split = GstHelpers.splitTax(tax, isInterState: isInterState);
     return TaxSlab(
       rate: rate,
@@ -314,22 +311,27 @@ class TaxSummaryService {
   /// Taxable value and tax per rate for one invoice.
   ///
   /// Mirrors [calculateInvoiceTotals] exactly, including the step that scales
-  /// tax down by the invoice-level discount. Recomputing the split from the
-  /// items and then applying the same scale is what keeps the slab totals
-  /// adding up to the invoice's own stored `totalTax` — a report that
-  /// disagreed with the document it came from would be worse than no report.
+  /// tax down by the invoice-level discount, and taking the tax out of prices
+  /// that already include it. Recomputing the split from the items and then
+  /// applying the same scale is what keeps the slab totals adding up to the
+  /// invoice's own stored `totalTax` — a report that disagreed with the document
+  /// it came from would be worse than no report.
   static Map<double, _SlabLine> _slabLinesOf(InvoiceModel invoice) {
     final out = <double, _SlabLine>{};
-    var preDiscountTaxable = 0.0;
+    // What the invoice-level discount was taken off: on a tax-inclusive bill
+    // that is the price with tax still in it.
+    var preDiscountTotal = 0.0;
 
     for (final item in invoice.items) {
       if (item.quantity <= 0) continue;
       final lineSubtotal = item.quantity * item.unitPrice;
       final discount = lineSubtotal * item.discountPercent.clamp(0, 100) / 100;
-      final taxable = lineSubtotal - discount;
-      if (taxable <= 0) continue;
-      preDiscountTaxable += taxable;
-      final rate = item.taxRate < 0 ? 0.0 : item.taxRate;
+      final afterDiscount = lineSubtotal - discount;
+      if (afterDiscount <= 0) continue;
+      preDiscountTotal += afterDiscount;
+      final taxable = invoice.beforeTax(item, afterDiscount);
+      final taxRate = invoice.taxRateOf(item);
+      final rate = taxRate < 0 ? 0.0 : taxRate;
       final existing = out[rate];
       out[rate] = _SlabLine(
         taxable: (existing?.taxable ?? 0) + taxable,
@@ -337,19 +339,22 @@ class TaxSummaryService {
       );
     }
 
-    if (out.isEmpty || preDiscountTaxable <= 0) return const {};
+    if (out.isEmpty || preDiscountTotal <= 0) return const {};
 
     // The invoice-level discount reduces every line's taxable value pro rata.
     // Read from the stored fields so a document whose totals were computed
     // under different settings still reconciles to what it says it is.
-    final afterInvoiceDiscount = preDiscountTaxable - invoice.invoiceDiscount;
+    final afterInvoiceDiscount = preDiscountTotal - invoice.invoiceDiscount;
     final scale = afterInvoiceDiscount <= 0
         ? 0.0
-        : afterInvoiceDiscount / preDiscountTaxable;
+        : afterInvoiceDiscount / preDiscountTotal;
 
     return out.map((rate, line) {
       final taxable = line.taxable * scale;
-      return MapEntry(rate, _SlabLine(taxable: taxable, tax: taxable * rate / 100));
+      return MapEntry(
+        rate,
+        _SlabLine(taxable: taxable, tax: taxable * rate / 100),
+      );
     });
   }
 }
