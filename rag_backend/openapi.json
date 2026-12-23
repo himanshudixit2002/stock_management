@@ -1160,6 +1160,181 @@
         "title": "QueryResponse",
         "type": "object"
       },
+      "ScannedGstModel": {
+        "properties": {
+          "hsn": {
+            "title": "Hsn",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          }
+        },
+        "required": [
+          "hsn"
+        ],
+        "title": "ScannedGstModel",
+        "type": "object"
+      },
+      "ScannedProductModel": {
+        "properties": {
+          "barcode": {
+            "default": "",
+            "title": "Barcode",
+            "type": "string"
+          },
+          "box": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Box"
+          },
+          "brand": {
+            "default": "",
+            "title": "Brand",
+            "type": "string"
+          },
+          "category": {
+            "default": "",
+            "title": "Category",
+            "type": "string"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "cost_sure": {
+            "default": false,
+            "title": "Cost Sure",
+            "type": "boolean"
+          },
+          "gst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScannedGstModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mrp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mrp"
+          },
+          "mrp_text": {
+            "default": "",
+            "title": "Mrp Text",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_clear": {
+            "default": false,
+            "title": "Name Clear",
+            "type": "boolean"
+          },
+          "photo": {
+            "default": -1,
+            "title": "Photo",
+            "type": "integer"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_sure": {
+            "default": false,
+            "title": "Price Sure",
+            "type": "boolean"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_sure": {
+            "default": false,
+            "title": "Quantity Sure",
+            "type": "boolean"
+          },
+          "said": {
+            "default": "",
+            "title": "Said",
+            "type": "string"
+          },
+          "size": {
+            "default": "",
+            "title": "Size",
+            "type": "string"
+          },
+          "unit": {
+            "default": "",
+            "title": "Unit",
+            "type": "string"
+          },
+          "visible": {
+            "default": 0,
+            "title": "Visible",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ScannedProductModel",
+        "type": "object"
+      },
       "SetupDetailsModel": {
         "properties": {
           "address": {
@@ -1382,6 +1557,56 @@
           "items"
         ],
         "title": "SetupPlanResponse",
+        "type": "object"
+      },
+      "ShopScanAllowanceResponse": {
+        "properties": {
+          "monthly_photos": {
+            "default": 0,
+            "title": "Monthly Photos",
+            "type": "integer"
+          },
+          "photos_left": {
+            "default": 0,
+            "title": "Photos Left",
+            "type": "integer"
+          }
+        },
+        "title": "ShopScanAllowanceResponse",
+        "type": "object"
+      },
+      "ShopScanResponse": {
+        "properties": {
+          "heard": {
+            "default": "",
+            "title": "Heard",
+            "type": "string"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ScannedProductModel"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "monthly_photos": {
+            "default": 0,
+            "title": "Monthly Photos",
+            "type": "integer"
+          },
+          "photos_left": {
+            "default": 0,
+            "title": "Photos Left",
+            "type": "integer"
+          },
+          "problem": {
+            "default": "",
+            "title": "Problem",
+            "type": "string"
+          }
+        },
+        "title": "ShopScanResponse",
         "type": "object"
       },
       "SpeakRequest": {
@@ -2889,6 +3114,132 @@
           }
         },
         "summary": "Observability Summary"
+      }
+    },
+    "/api/products/scan": {
+      "post": {
+        "description": "Propose products from shelf photos and a recording. Writes no products.",
+        "operationId": "scan_shop_api_products_scan_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopScanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scan Shop"
+      }
+    },
+    "/api/products/scan/allowance": {
+      "get": {
+        "description": "How many photos this shop can still have read this month.",
+        "operationId": "shop_scan_allowance_api_products_scan_allowance_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopScanAllowanceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Shop Scan Allowance"
       }
     },
     "/api/setup/plan": {

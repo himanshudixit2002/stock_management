@@ -1,4 +1,4 @@
-"""Supplier-bill OCR via Gemini 2.5 Flash.
+"""Supplier-bill OCR via Gemini Flash-Lite.
 
 The extractor is injectable so unit tests never need a network or an API key.
 A missing key, a timeout, or a blurry photo is a typed error — never a guessed
@@ -38,7 +38,7 @@ EXT_MIME = {
     ".pdf": "application/pdf",
 }
 
-OCR_MODEL = os.environ.get("BILL_OCR_MODEL", "gemini-2.5-flash")
+OCR_MODEL = os.environ.get("BILL_OCR_MODEL", "gemini-3.5-flash-lite")
 OCR_TIMEOUT_SECONDS = float(os.environ.get("BILL_OCR_TIMEOUT_SECONDS", "45"))
 LOW_CONFIDENCE = 0.7
 

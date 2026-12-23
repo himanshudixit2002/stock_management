@@ -42,6 +42,7 @@ import hearing
 import llm as llm_factory
 import planner
 import reasoner
+import shop_scan
 import stock_talk
 import telemetry
 import workspace_setup
@@ -1479,6 +1480,107 @@ async def commit_supplier_bill(
         raise HTTPException(status_code=status, detail=detail)
     answer_cache.clear(company_id)
     return BillCommitResponse(**outcome)
+
+
+# ---------------------------------------------------------------------------
+# Shop scan: products from photos of the shelves. Proposes only, never writes
+# ---------------------------------------------------------------------------
+
+class ScannedGstModel(BaseModel):
+    hsn: str
+    rate: Optional[float] = None
+    label: str = ""
+
+
+class ScannedProductModel(BaseModel):
+    photo: int = -1
+    box: Optional[List[float]] = None
+    name: str
+    name_clear: bool = False
+    brand: str = ""
+    size: str = ""
+    category: str = ""
+    unit: str = ""
+    visible: int = 0
+    mrp: Optional[float] = None
+    mrp_text: str = ""
+    barcode: str = ""
+    price: Optional[float] = None
+    price_sure: bool = False
+    cost: Optional[float] = None
+    cost_sure: bool = False
+    quantity: Optional[int] = None
+    quantity_sure: bool = False
+    said: str = ""
+    gst: Optional[ScannedGstModel] = None
+
+
+class ShopScanResponse(BaseModel):
+    items: List[ScannedProductModel] = []
+    heard: str = ""
+    problem: str = ""
+    photos_left: int = 0
+    monthly_photos: int = 0
+
+
+class ShopScanAllowanceResponse(BaseModel):
+    photos_left: int = 0
+    monthly_photos: int = 0
+
+
+def _shop_scan_http(exc: shop_scan.ShopScanError) -> HTTPException:
+    return HTTPException(
+        status_code=exc.status_code, detail={"error": exc.code, "message": exc.message}
+    )
+
+
+async def _read_shop_scan(request: Request) -> Dict[str, Any]:
+    too_large = shop_scan.ShopScanError(
+        "file_too_large", "Those photos are too large. Send fewer at a time.", 413
+    )
+    declared = request.headers.get("content-length") or ""
+    if declared.isdigit() and int(declared) > shop_scan.MAX_BODY_BYTES:
+        raise too_large
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > shop_scan.MAX_BODY_BYTES:
+            raise too_large
+        raw.extend(chunk)
+    try:
+        body = json.loads(bytes(raw))
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise shop_scan.ShopScanError("invalid_body", "Those photos did not arrive. Please try again.", 400)
+    return body
+
+
+@app.post("/api/products/scan", response_model=ShopScanResponse)
+async def scan_shop(
+    request: Request,
+    company_id: str = Depends(auth.require_permission("canAddProducts")),
+):
+    """Propose products from shelf photos and a recording. Writes no products."""
+    auth.rate_limit(company_id)
+    try:
+        body = await _read_shop_scan(request)
+        return await asyncio.to_thread(shop_scan.scan, company_id, body)
+    except shop_scan.ShopScanError as exc:
+        raise _shop_scan_http(exc) from exc
+
+
+@app.get("/api/products/scan/allowance", response_model=ShopScanAllowanceResponse)
+async def shop_scan_allowance(
+    company_id: str = Depends(auth.require_permission("canAddProducts")),
+):
+    """How many photos this shop can still have read this month."""
+    try:
+        left = await asyncio.to_thread(shop_scan.photos_left, company_id)
+    except Exception as exc:
+        raise _shop_scan_http(
+            shop_scan.ShopScanError("unavailable", "Reading photos is not available right now.", 503)
+        ) from exc
+    return {"photos_left": left, "monthly_photos": shop_scan.MONTHLY_PHOTOS}
 
 
 # ---------------------------------------------------------------------------

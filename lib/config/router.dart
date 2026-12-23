@@ -18,6 +18,7 @@ import '../screens/products/add_edit_product_screen.dart';
 import '../screens/products/product_detail_screen.dart';
 import '../screens/products/product_list_screen.dart';
 import '../screens/categories/category_screen.dart' deferred as categories_scr;
+import '../screens/shop_scan/shop_scan_screen.dart' deferred as shop_scan;
 import '../screens/stock/stock_in_screen.dart';
 import '../screens/bills/bill_review_screen.dart';
 import '../models/bill_scan_model.dart';
@@ -477,6 +478,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       DeferredLibraryLoader(
         loadLibrary: tx_history.loadLibrary,
         builder: (_) => tx_history.TransactionHistoryScreen(),
+      ),
+    ),
+
+    // Deferred: brings the camera with it, for a job done a few times a year.
+    AppRoutes.shopScan => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: shop_scan.loadLibrary,
+        builder: (_) => shop_scan.ShopScanScreen(),
       ),
     ),
 

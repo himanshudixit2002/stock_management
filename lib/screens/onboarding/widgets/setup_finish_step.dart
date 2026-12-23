@@ -138,6 +138,7 @@ class SetupDoneStep extends StatelessWidget {
     required this.businessName,
     required this.isExisting,
     required this.productCount,
+    required this.onFilmShop,
     required this.onScanBill,
     required this.onImport,
     required this.onScanBarcode,
@@ -149,6 +150,9 @@ class SetupDoneStep extends StatelessWidget {
 
   /// Products already in the workspace.
   final int productCount;
+
+  /// Null hides the row when the owner has switched this off.
+  final VoidCallback? onFilmShop;
 
   /// Null hides the row for someone whose plan or role has no assistant.
   final VoidCallback? onScanBill;
@@ -185,6 +189,14 @@ class SetupDoneStep extends StatelessWidget {
         ),
         if (adding) ...[
           const SizedBox(height: AppTheme.spacingLG),
+          if (onFilmShop case final filmShop?)
+            AppListRow(
+              icon: Icons.videocam_rounded,
+              title: 'Film your shop',
+              subtitle: 'Fastest. Show your shelves, say the prices',
+              highlighted: true,
+              onTap: filmShop,
+            ),
           if (onScanBill case final scanBill?)
             AppListRow(
               icon: Icons.document_scanner_rounded,
