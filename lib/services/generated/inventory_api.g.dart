@@ -916,6 +916,157 @@ class QueryResponse {
   ];
 }
 
+/// `ScannedGstModel` from the API contract.
+class ScannedGstModel {
+  final String hsn;
+  final String label;
+  final double? rate;
+
+  const ScannedGstModel({
+    required this.hsn,
+    this.label = "",
+    this.rate,
+  });
+
+  factory ScannedGstModel.fromJson(Map<String, dynamic> json) => ScannedGstModel(
+        hsn: json['hsn'] as String,
+        label: json['label'] as String? ?? "",
+        rate: (json['rate'] as num?)?.toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'hsn': hsn,
+        'label': label,
+        'rate': rate,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'hsn',
+    'label',
+    'rate',
+  ];
+}
+
+/// `ScannedProductModel` from the API contract.
+class ScannedProductModel {
+  final String barcode;
+  final List<double>? box;
+  final String brand;
+  final String category;
+  final double? cost;
+  final bool costSure;
+  final ScannedGstModel? gst;
+  final double? mrp;
+  final String mrpText;
+  final String name;
+  final bool nameClear;
+  final int photo;
+  final double? price;
+  final bool priceSure;
+  final int? quantity;
+  final bool quantitySure;
+  final String said;
+  final String size;
+  final String unit;
+  final int visible;
+
+  const ScannedProductModel({
+    this.barcode = "",
+    this.box,
+    this.brand = "",
+    this.category = "",
+    this.cost,
+    this.costSure = false,
+    this.gst,
+    this.mrp,
+    this.mrpText = "",
+    required this.name,
+    this.nameClear = false,
+    this.photo = -1,
+    this.price,
+    this.priceSure = false,
+    this.quantity,
+    this.quantitySure = false,
+    this.said = "",
+    this.size = "",
+    this.unit = "",
+    this.visible = 0,
+  });
+
+  factory ScannedProductModel.fromJson(Map<String, dynamic> json) => ScannedProductModel(
+        barcode: json['barcode'] as String? ?? "",
+        box: (json['box'] as List<dynamic>?)?.map((dynamic e) => (e as double)).toList(),
+        brand: json['brand'] as String? ?? "",
+        category: json['category'] as String? ?? "",
+        cost: (json['cost'] as num?)?.toDouble(),
+        costSure: json['cost_sure'] as bool? ?? false,
+        gst: json['gst'] == null ? null : ScannedGstModel.fromJson(Map<String, dynamic>.from(json['gst'] as Map)),
+        mrp: (json['mrp'] as num?)?.toDouble(),
+        mrpText: json['mrp_text'] as String? ?? "",
+        name: json['name'] as String,
+        nameClear: json['name_clear'] as bool? ?? false,
+        photo: json['photo'] as int? ?? -1,
+        price: (json['price'] as num?)?.toDouble(),
+        priceSure: json['price_sure'] as bool? ?? false,
+        quantity: json['quantity'] as int?,
+        quantitySure: json['quantity_sure'] as bool? ?? false,
+        said: json['said'] as String? ?? "",
+        size: json['size'] as String? ?? "",
+        unit: json['unit'] as String? ?? "",
+        visible: json['visible'] as int? ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'barcode': barcode,
+        'box': box,
+        'brand': brand,
+        'category': category,
+        'cost': cost,
+        'cost_sure': costSure,
+        'gst': gst?.toJson(),
+        'mrp': mrp,
+        'mrp_text': mrpText,
+        'name': name,
+        'name_clear': nameClear,
+        'photo': photo,
+        'price': price,
+        'price_sure': priceSure,
+        'quantity': quantity,
+        'quantity_sure': quantitySure,
+        'said': said,
+        'size': size,
+        'unit': unit,
+        'visible': visible,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'barcode',
+    'box',
+    'brand',
+    'category',
+    'cost',
+    'cost_sure',
+    'gst',
+    'mrp',
+    'mrp_text',
+    'name',
+    'name_clear',
+    'photo',
+    'price',
+    'price_sure',
+    'quantity',
+    'quantity_sure',
+    'said',
+    'size',
+    'unit',
+    'visible',
+  ];
+}
+
 /// `SetupDetailsModel` from the API contract.
 class SetupDetailsModel {
   final String address;
@@ -1130,6 +1281,77 @@ class SetupPlanResponse {
     'tax_rate',
     'units',
     'unsure',
+  ];
+}
+
+/// `ShopScanAllowanceResponse` from the API contract.
+class ShopScanAllowanceResponse {
+  final int monthlyPhotos;
+  final int photosLeft;
+
+  const ShopScanAllowanceResponse({
+    this.monthlyPhotos = 0,
+    this.photosLeft = 0,
+  });
+
+  factory ShopScanAllowanceResponse.fromJson(Map<String, dynamic> json) => ShopScanAllowanceResponse(
+        monthlyPhotos: json['monthly_photos'] as int? ?? 0,
+        photosLeft: json['photos_left'] as int? ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'monthly_photos': monthlyPhotos,
+        'photos_left': photosLeft,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'monthly_photos',
+    'photos_left',
+  ];
+}
+
+/// `ShopScanResponse` from the API contract.
+class ShopScanResponse {
+  final String heard;
+  final List<ScannedProductModel> items;
+  final int monthlyPhotos;
+  final int photosLeft;
+  final String problem;
+
+  const ShopScanResponse({
+    this.heard = "",
+    this.items = const [],
+    this.monthlyPhotos = 0,
+    this.photosLeft = 0,
+    this.problem = "",
+  });
+
+  factory ShopScanResponse.fromJson(Map<String, dynamic> json) => ShopScanResponse(
+        heard: json['heard'] as String? ?? "",
+        items: (json['items'] as List<dynamic>?)?.map((dynamic e) => ScannedProductModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+        monthlyPhotos: json['monthly_photos'] as int? ?? 0,
+        photosLeft: json['photos_left'] as int? ?? 0,
+        problem: json['problem'] as String? ?? "",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'heard': heard,
+        'items': items.map((e) => e.toJson()).toList(),
+        'monthly_photos': monthlyPhotos,
+        'photos_left': photosLeft,
+        'problem': problem,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'heard',
+    'items',
+    'monthly_photos',
+    'photos_left',
+    'problem',
   ];
 }
 

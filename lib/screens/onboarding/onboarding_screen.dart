@@ -466,6 +466,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       productCount: context.select<ProductProvider, int>(
         (p) => p.totalProducts,
       ),
+      onFilmShop: vis.allowsId('shopScan')
+          ? () => Navigator.pushNamed(context, AppRoutes.shopScan)
+          : null,
       onScanBill: vis.allowsId('aiAssistant')
           ? () => BillScanFlow.start(context)
           : null,

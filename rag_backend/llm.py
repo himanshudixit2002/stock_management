@@ -30,9 +30,9 @@ AGENT = "agent"
 HEAVY = "heavy"
 
 _MODEL_ENV = {
-    ROUTER: ("ROUTER_MODEL", "gemini-2.5-flash-lite"),
-    AGENT: ("AGENT_MODEL", "gemini-2.5-flash"),
-    HEAVY: ("HEAVY_MODEL", "gemini-2.5-pro"),
+    ROUTER: ("ROUTER_MODEL", "gemini-3.5-flash-lite"),
+    AGENT: ("AGENT_MODEL", "gemini-3.5-flash-lite"),
+    HEAVY: ("HEAVY_MODEL", "gemini-3.5-flash"),
 }
 
 GCP_PROJECT = os.environ.get("GCP_PROJECT", "stockmanagement-27af8")

@@ -27,9 +27,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>This app needs camera access to scan barcodes and photograph supplier bills.</string>
+	<string>This app needs camera access to scan barcodes, photograph supplier bills and film your shelves to list your products.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This app needs photo library access so you can upload a supplier bill.</string>
+	<string>This app needs photo library access so you can upload a supplier bill or photos of your shelves.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>This app needs the microphone so you can say prices and quantities instead of typing them, and talk to the assistant.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>This app turns what you say into prices, quantities and questions for the assistant.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

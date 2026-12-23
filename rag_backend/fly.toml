@@ -15,9 +15,9 @@ kill_timeout = "30s"
 
 [env]
   PORT = "8080"
-  ROUTER_MODEL = "gemini-2.5-flash-lite"
-  AGENT_MODEL = "gemini-2.5-flash"
-  HEAVY_MODEL = "gemini-2.5-pro"
+  ROUTER_MODEL = "gemini-3.5-flash-lite"
+  AGENT_MODEL = "gemini-3.5-flash-lite"
+  HEAVY_MODEL = "gemini-3.5-flash"
   GCP_PROJECT = "stockmanagement-27af8"
   GCP_LOCATION = "asia-south1"
   FACTS_TTL_SECONDS = "45"

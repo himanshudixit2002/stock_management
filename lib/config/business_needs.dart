@@ -80,6 +80,7 @@ class BusinessNeeds {
     'reorder',
     'transactionHistory',
     'dashboard',
+    'shopScan',
   };
 
   static const List<BusinessNeed> all = [

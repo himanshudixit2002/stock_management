@@ -20,7 +20,7 @@ import '../../widgets/glass_panel.dart';
 ///
 /// Every step's completion is DERIVED from real data so it auto-updates and
 /// never relies on a manual checkmark:
-///   * Add your first product  → product count > 0
+///   * List your products      → product count > 0
 ///   * Record a stock-in       → any stock-in transaction exists
 ///   * Invite a team member     → company user count > 1
 ///   * Set up billing           → business name saved (only while billing is
@@ -116,10 +116,10 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
 
         final steps = <_ChecklistStep>[
           _ChecklistStep(
-            label: 'Add your first product',
-            icon: Icons.inventory_2_outlined,
+            label: 'List your products with the camera',
+            icon: Icons.videocam_outlined,
             done: hasProducts,
-            route: AppRoutes.addProduct,
+            route: AppRoutes.shopScan,
           ),
           _ChecklistStep(
             label: 'Record a stock-in',

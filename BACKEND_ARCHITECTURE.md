@@ -132,15 +132,15 @@ every product shares ("standard", "basic") carry no identifying weight.
    practice this serves the large majority of real questions.
 3. **Router** — regex tiers cost nothing; only the genuinely ambiguous tail
    reaches a flash-lite classifier, and those classifications are cached.
-4. **Agents** — `gemini-2.5-flash` with structured tools over the fact layer.
+4. **Agents** — `gemini-3.5-flash-lite` with structured tools over the fact layer.
 
 ### Model tiers (`llm.py`, all env-overridable)
 
 | Tier | Default | Used for |
 | :--- | :--- | :--- |
-| `ROUTER_MODEL` | `gemini-2.5-flash-lite` | intent classification, disambiguation |
-| `AGENT_MODEL` | `gemini-2.5-flash` | analytics, execution, tool calling |
-| `HEAVY_MODEL` | `gemini-2.5-pro` | opt-in, multi-step strategic asks |
+| `ROUTER_MODEL` | `gemini-3.5-flash-lite` | intent classification, disambiguation |
+| `AGENT_MODEL` | `gemini-3.5-flash-lite` | analytics, execution, tool calling |
+| `HEAVY_MODEL` | `gemini-3.5-flash` | opt-in, multi-step strategic asks |
 
 `GET /api/cache/stats` reports per-tier call and token counts, and which
 provider actually served requests.

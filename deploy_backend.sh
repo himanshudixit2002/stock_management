@@ -61,7 +61,7 @@ gcloud run deploy "$SERVICE" \
   --memory="${MEMORY}" \
   --concurrency="${CONCURRENCY}" \
   --timeout="${TIMEOUT}" \
-  --update-env-vars="ROUTER_MODEL=gemini-2.5-flash-lite,AGENT_MODEL=gemini-2.5-flash,HEAVY_MODEL=gemini-2.5-pro,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION,FACTS_TTL_SECONDS=45,FACTS_WINDOW_DAYS=90${NOVA_CLOUD_VOICE:+,NOVA_CLOUD_VOICE=$NOVA_CLOUD_VOICE}"
+  --update-env-vars="ROUTER_MODEL=gemini-3.5-flash-lite,AGENT_MODEL=gemini-3.5-flash-lite,HEAVY_MODEL=gemini-3.5-flash,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION,FACTS_TTL_SECONDS=45,FACTS_WINDOW_DAYS=90${NOVA_CLOUD_VOICE:+,NOVA_CLOUD_VOICE=$NOVA_CLOUD_VOICE}"
 
 # Set GEMINI_API_KEY explicitly rather than relying on the silent fall-through
 # to Vertex, so which provider serves a request is never a mystery:

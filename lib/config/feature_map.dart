@@ -293,6 +293,17 @@ class FeatureMap {
 
     // ---------------- Smart Inventory (Home grid) ----------------
     FeatureEntry(
+      id: 'shopScan',
+      label: 'List my shop',
+      subtitle: 'Film your shelves or add photos to list products',
+      icon: Icons.videocam_rounded,
+      route: AppRoutes.shopScan,
+      category: FeatureCategory.inventory,
+      placement: FeaturePlacement.homeSecondary,
+      permissionKey: AppPermissions.addProducts,
+      sortOrder: -1,
+    ),
+    FeatureEntry(
       id: 'barcodeScanner',
       label: 'Barcode Scanner',
       subtitle: 'Scan barcodes to find products',
