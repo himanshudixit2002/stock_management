@@ -7,6 +7,8 @@ import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/services/counter_sale_service.dart';
 import 'package:stock_management/utils/sale_refund.dart';
 
+import '../helpers/credit_note_checks.dart';
+
 void main() {
   late FakeFirebaseFirestore firestore;
   late DocumentReference<Map<String, dynamic>> company;
@@ -280,6 +282,33 @@ void main() {
       registerSessionId: 'shift',
       updateOrder: order,
     );
+
+    for (final MapEntry(key: kind, value: sold) in billsToCancel.entries) {
+      test('a whole $kind bill cancels its GST in every report', () async {
+        for (final line in sold.items) {
+          await col('products').doc(line.productId).set({
+            'name': line.productName,
+            'unit': 'pcs',
+            'baseUnit': 'pcs',
+            'costPrice': 40,
+            'quantity': 50,
+            'locationQuantities': {'Main': 50},
+          });
+        }
+        final saved = await service().post(
+          invoice: sold,
+          saleId: 's1',
+          invoicePrefix: 'INV-',
+          defaultLocation: 'Main',
+          actingUserId: 'u1',
+          actingUserName: 'Ravi',
+        );
+        final credit = await note(saved.invoice, {
+          for (final (i, line) in saved.invoice.items.indexed) i: line.quantity,
+        });
+        expectCancelsInGstReports(saved.invoice, credit);
+      });
+    }
 
     test('puts the goods and the money back on a paid bill', () async {
       final sale = (await post([item('tea', quantity: 3)], order: true));

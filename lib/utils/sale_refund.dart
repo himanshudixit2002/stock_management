@@ -143,12 +143,23 @@ RefundQuote quoteRefund({
       ? 0.0
       : (everything ? remaining : math.min(totals.grandTotal, remaining));
 
+  // A whole bill coming back repeats its own figures, so the two cancel in the
+  // GST reports. The bill kept its discount rounded to the paisa, and working
+  // the tax out again from that can land a paisa away from what it charged.
+  final wholeBill =
+      everything &&
+      chosen.isNotEmpty &&
+      source.creditedAmount <= 0 &&
+      lines.every((line) => line.returned == 0);
+
   return RefundQuote(
     items: chosen,
-    subtotal: totals.subtotal,
-    totalDiscount: totals.totalDiscount,
-    invoiceDiscount: totals.invoiceDiscount,
-    totalTax: totals.totalTax,
+    subtotal: wholeBill ? source.subtotal : totals.subtotal,
+    totalDiscount: wholeBill ? source.totalDiscount : totals.totalDiscount,
+    invoiceDiscount: wholeBill
+        ? source.invoiceDiscount
+        : totals.invoiceDiscount,
+    totalTax: wholeBill ? source.totalTax : totals.totalTax,
     total: total,
     offBalance: roundMoney(math.min(total, source.outstanding)),
   );
