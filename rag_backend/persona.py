@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextvars
 import naming
 import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -266,27 +267,21 @@ def dropped(hinglish: bool) -> str:
 # Saying things the way people say them
 # ---------------------------------------------------------------------------
 
-_SIZE = re.compile(r"^[(\[]?\d[\w.\-/]*[)\]]?$|^\([^)]*\)$|^(?:pack|set) of$", re.IGNORECASE)
-_PAISE = re.compile(r"(\d)\.00\b")
-MAX_NAME_WORDS = 4
-
-
-def _short(full: str) -> str:
-    return naming.spoken_name(full, MAX_NAME_WORDS)
+# "₹60.00" is said "₹60". The 1.00 of "Rice 1.00 kg" is part of a name.
+_PAISE = re.compile(r"(\d)\.00\b(?!\s*(?:kg|gm?|ml|l|ltr)\b)", re.IGNORECASE)
 
 
 def _names(facts: Any) -> Dict[str, str]:
-    """What each product is called across a counter: "Maggi Noodles".
+    """What each product is called aloud, where that is not its whole name.
 
-    The label also says 2-Minute and 70g. Those stay only where two products
-    would otherwise be called the same thing.
+    "Can't Hurt Me (Paperback)" is "Can't Hurt Me", unless two products would
+    then be called the same thing.
     """
     cached = getattr(facts, "_short_names", None)
     if cached is None:
-        count: Dict[str, int] = {}
-        for p in facts.products:
-            count[_short(p.name)] = count.get(_short(p.name), 0) + 1
-        cached = {p.name: _short(p.name) for p in facts.products if count[_short(p.name)] == 1 and _short(p.name) != p.name}
+        said = {p.name: naming.spoken_name(p.name) for p in facts.products}
+        count = Counter(naming.spoken_name(p.name) for p in facts.products)
+        cached = {full: short for full, short in said.items() if short != full and count[short] == 1}
         try:
             facts._short_names = cached
         except Exception:
@@ -294,19 +289,17 @@ def _names(facts: Any) -> Dict[str, str]:
     return cached
 
 
-def naturally(text: str, facts: Any) -> str:
-    """The spoken opening of an answer, in counter language.
+def naturally(text: str) -> str:
+    """The opening of an answer without the paise, as people say it.
 
-    Only the first paragraph. Tables and cards below it keep the full label and
-    the paise, because that is where someone checks before saying yes.
+    Only the first paragraph. Tables and cards below it keep the paise, because
+    that is where someone checks before saying yes. Names are left exactly as
+    they were saved: "Floor Cleaner 1 L" is not "Floor Cleaner".
     """
     parts = text.split("\n\n")
     at = next((i for i, part in enumerate(parts) if part.strip() and not part.startswith(("#", "|", ">"))), None)
-    if at is None:
-        return text
-    names = _names(facts)
-    lead = re.sub(r"\*\*([^*]+)\*\*", lambda m: f"**{_swap(m.group(1), names)}**", parts[at])
-    parts[at] = _PAISE.sub(r"\1", lead)
+    if at is not None:
+        parts[at] = _PAISE.sub(r"\1", parts[at])
     return "\n\n".join(parts)
 
 
@@ -315,14 +308,6 @@ def in_short(line: str, facts: Any) -> str:
     for full, short in _names(facts).items():
         line = line.replace(full, short)
     return line
-
-
-def _swap(bold: str, names: Dict[str, str]) -> str:
-    if bold in names:
-        return names[bold]
-    # "**20 Maggi 2-Minute Noodles 70g**": a count and a name in one breath.
-    count, _, rest = bold.partition(" ")
-    return f"{count} {names[rest]}" if count.isdigit() and rest in names else bold
 
 
 # ---------------------------------------------------------------------------

@@ -162,32 +162,16 @@ def pairs(name: Sequence[str]) -> Dict[Tuple[str, str], bool]:
     return {(a, b): True for a, b in zip(name, name[1:])}
 
 
-def spoken_name(name: str, most: int = 4) -> str:
-    """[name] as said across a counter: no size, no bracket, not a mile long."""
-    kept: List[str] = []
-    count = 0
-    before = ""
-    for word in _ASIDE.sub("", name).split():
-        bare = word.lower().strip(".,:;()[]-")
-        numbered = before in _NUMBERED and _NUMBER.match(word)
-        # "Dolo 650" is its name. "2-Minute", "70g" and "(Pack of 6)" are not.
-        if _NUMBER.match(word) and not numbered and not (bare.isdigit() and len(bare) >= 2):
-            before = bare
-            continue
-        if bare not in GLUE and not numbered:
-            count += 1
-        if count > most:
-            break
-        kept.append(word)
-        before = bare
-    while len(kept) > 1 and count > most and kept[-1].lower() in GLUE:
-        kept.pop()                                # "The Girl with the" stops at the girl
-    return " ".join(kept).rstrip(" -,:;") or name
+# Left out when a name is said aloud: a bracket, a subtitle, "Copy 1". One with a
+# number in it may be the size, "(1 kg)", so that stays.
+_UNSAID = re.compile(
+    r"\s*(?:\([^)\d]*\)|\[[^\]\d]*\]|:\D*(?=$|\s-\s*copy\b)|\s-\s*copy\b.*$|\bcopy \d+\s*$)", re.IGNORECASE
+)
 
 
-_NUMBER = re.compile(r"^[(\[]?\d[\w.\-/]*[)\]]?$|^(?:pack|set) of$", re.IGNORECASE)
-# "Vol. 1" and "Note 12" are different things from Vol. 2 and Note 11.
-_NUMBERED = frozenset("vol volume part no number book season episode size note iphone galaxy type class level".split())
+def spoken_name(name: str) -> str:
+    """[name] as said across a counter: no bracket or subtitle, and never without its size."""
+    return _UNSAID.sub("", name).strip() or name
 
 
 # ---------------------------------------------------------------------------
