@@ -41,7 +41,6 @@ class InvoiceDetailScreen extends StatelessWidget {
   const InvoiceDetailScreen({super.key, required this.invoiceId});
 
   static final _dateFormat = DateFormat('dd MMM yyyy');
-  static final _numFormat = NumberFormat('#,##0.00');
 
   @override
   Widget build(BuildContext context) {
@@ -386,7 +385,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                       ),
                       child: ShimmerButton(
                         label:
-                            'Record Payment ($sym${_numFormat.format(invoice.amountDue)} due)',
+                            'Record Payment (${Money.withSymbol(sym, invoice.amountDue)} due)',
                         icon: Icons.payment_rounded,
                         onPressed: () => _showPaymentSheet(context, invoice),
                       ),
@@ -448,7 +447,7 @@ class InvoiceDetailScreen extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
               child: Text(
-                '$sym${_numFormat.format(invoice.grandTotal)}',
+                Money.withSymbol(sym, invoice.grandTotal),
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -786,7 +785,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '${item.quantity} ${item.unit} x $sym${_numFormat.format(item.unitPrice)}'
+                          '${item.quantity} ${item.unit} x ${Money.withSymbol(sym, item.unitPrice)}'
                           '${item.discountPercent > 0 ? ' - ${item.discountLabel} disc' : ''}'
                           '${item.taxRate > 0 ? ' ${invoice.taxInclusive ? 'incl.' : '+'} ${item.taxRate}% tax' : ''}',
                           style: TextStyle(
@@ -798,7 +797,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '$sym${_numFormat.format(invoice.amountOf(item))}',
+                    Money.withSymbol(sym, invoice.amountOf(item)),
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
@@ -825,68 +824,52 @@ class InvoiceDetailScreen extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Column(
         children: [
-          _row(
-            'Subtotal',
-            '$sym${_numFormat.format(invoice.subtotal)}',
-            context,
-          ),
+          _row('Subtotal', Money.withSymbol(sym, invoice.subtotal), context),
           if (invoice.totalDiscount > 0)
             if (invoice.invoiceDiscount > 0 &&
                 invoice.totalDiscount > invoice.invoiceDiscount) ...[
               _row(
                 'Line Discount',
-                '- $sym${_numFormat.format(invoice.totalDiscount - invoice.invoiceDiscount)}',
+                '- ${Money.withSymbol(sym, invoice.totalDiscount - invoice.invoiceDiscount)}',
                 context,
                 color: AppTheme.danger(context),
               ),
               _row(
                 'Invoice Discount',
-                '- $sym${_numFormat.format(invoice.invoiceDiscount)}',
+                '- ${Money.withSymbol(sym, invoice.invoiceDiscount)}',
                 context,
                 color: AppTheme.danger(context),
               ),
             ] else ...[
               _row(
                 'Total Discount',
-                '- $sym${_numFormat.format(invoice.totalDiscount)}',
+                '- ${Money.withSymbol(sym, invoice.totalDiscount)}',
                 context,
                 color: AppTheme.danger(context),
               ),
             ],
           if (invoice.totalTax > 0)
             if (invoice.igstTotal > 0)
-              _row(
-                'IGST',
-                '$sym${_numFormat.format(invoice.igstTotal)}',
-                context,
-              )
+              _row('IGST', Money.withSymbol(sym, invoice.igstTotal), context)
             else if (invoice.cgstTotal > 0 || invoice.sgstTotal > 0) ...[
-              _row(
-                'CGST',
-                '$sym${_numFormat.format(invoice.cgstTotal)}',
-                context,
-              ),
-              _row(
-                'SGST',
-                '$sym${_numFormat.format(invoice.sgstTotal)}',
-                context,
-              ),
+              _row('CGST', Money.withSymbol(sym, invoice.cgstTotal), context),
+              _row('SGST', Money.withSymbol(sym, invoice.sgstTotal), context),
             ] else
               _row(
                 invoice.taxLabel,
-                '$sym${_numFormat.format(invoice.totalTax)}',
+                Money.withSymbol(sym, invoice.totalTax),
                 context,
               ),
           if (invoice.roundOff.abs() >= 0.005)
             _row(
               'Round Off',
-              '${invoice.roundOff > 0 ? '+' : '-'} $sym${_numFormat.format(invoice.roundOff.abs())}',
+              '${invoice.roundOff > 0 ? '+' : '-'} ${Money.withSymbol(sym, invoice.roundOff.abs())}',
               context,
             ),
           const Divider(height: 16),
           _row(
             'Grand Total',
-            '$sym${_numFormat.format(invoice.grandTotal)}',
+            Money.withSymbol(sym, invoice.grandTotal),
             context,
             bold: true,
             size: 16,
@@ -895,13 +878,13 @@ class InvoiceDetailScreen extends StatelessWidget {
             const SizedBox(height: 4),
             _row(
               'Paid',
-              '$sym${_numFormat.format(invoice.amountPaid)}',
+              Money.withSymbol(sym, invoice.amountPaid),
               context,
               color: AppTheme.successColor,
             ),
             _row(
               'Due',
-              '$sym${_numFormat.format(invoice.outstanding)}',
+              Money.withSymbol(sym, invoice.outstanding),
               context,
               bold: true,
               color: invoice.outstanding > 0
@@ -997,7 +980,7 @@ class InvoiceDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            'Amount due $sym${_numFormat.format(due)}',
+            'Amount due ${Money.withSymbol(sym, due)}',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -1118,7 +1101,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '$sym${_numFormat.format(p.amount)} via ${p.methodLabel}',
+                          '${Money.withSymbol(sym, p.amount)} via ${p.methodLabel}',
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13,

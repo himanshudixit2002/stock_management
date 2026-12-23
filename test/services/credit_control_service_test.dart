@@ -123,6 +123,30 @@ void main() {
       expect(exposure.reason, contains('credit left'));
     });
 
+    test('the reason shows the amount in the shop currency', () {
+      String over(String symbol) => CreditControlService.exposureFor(
+        customer: customer(limit: 100000),
+        invoices: [invoice(total: 428381.2)],
+        symbol: symbol,
+        asOf: today,
+      ).reason;
+      expect(over('₹'), 'Over the credit limit by ₹3,28,381.20.');
+      expect(over(r'$'), r'Over the credit limit by $328,381.20.');
+
+      final sale = CreditControlService.exposureAfterSale(
+        customer: customer(limit: 200000),
+        invoices: [invoice(total: 100000)],
+        amount: 250000,
+        symbol: '₹',
+        asOf: today,
+      );
+      expect(
+        sale.reason,
+        'This sale would take the balance ₹1,50,000.00 over the '
+        '₹2,00,000.00 limit.',
+      );
+    });
+
     test('long overdue blocks even inside the limit', () {
       // An account two months late is not a theoretical risk.
       final exposure = CreditControlService.exposureFor(

@@ -90,7 +90,7 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
       await showSuccessOverlay(
         context,
         message:
-            'Payment of ${widget.currencySymbol}${_amountCtrl.text} recorded',
+            'Payment of ${Money.withSymbol(widget.currencySymbol, amount)} recorded',
       );
     } else {
       showErrorSnackBar(context, billing.errorMessage ?? 'Payment failed');
@@ -105,8 +105,8 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
     return SlideUpSheet(
       title: 'Record Payment',
       subtitle: widget.invoiceNumber?.trim().isNotEmpty == true
-          ? '${widget.invoiceNumber!} · Due $sym${Money.number(widget.amountDue)}'
-          : 'Amount due: $sym${Money.number(widget.amountDue)}',
+          ? '${widget.invoiceNumber!} · Due ${Money.withSymbol(sym, widget.amountDue)}'
+          : 'Amount due: ${Money.withSymbol(sym, widget.amountDue)}',
       child: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -154,7 +154,7 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
                 children: [
                   ActionChip(
                     label: Text(
-                      'Full ($sym${Money.number(widget.amountDue)})',
+                      'Full (${Money.withSymbol(sym, widget.amountDue)})',
                       style: const TextStyle(fontFeatures: AppTheme.tabular),
                     ),
                     onPressed: () => setState(
@@ -165,7 +165,7 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
                   ),
                   ActionChip(
                     label: Text(
-                      '50% ($sym${Money.number(widget.amountDue / 2)})',
+                      '50% (${Money.withSymbol(sym, widget.amountDue / 2)})',
                       style: const TextStyle(fontFeatures: AppTheme.tabular),
                     ),
                     onPressed: () => setState(

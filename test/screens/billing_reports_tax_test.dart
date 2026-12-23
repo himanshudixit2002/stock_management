@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:stock_management/config/theme.dart';
+import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/providers/billing_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
@@ -18,6 +19,14 @@ class _FakeBillingProvider extends BillingProvider {
 
   @override
   bool get isLoading => false;
+}
+
+class _FakeBillingSettings extends BillingSettingsProvider {
+  _FakeBillingSettings(this._symbol);
+  final String _symbol;
+
+  @override
+  BillingSettings get settings => BillingSettings(currencySymbol: _symbol);
 }
 
 InvoiceModel _bill({
@@ -47,14 +56,20 @@ InvoiceModel _bill({
 void main() {
   setUpAll(setupFirebaseForTests);
 
-  Future<void> pumpReport(WidgetTester tester, InvoiceModel bill) async {
+  Future<void> pumpReport(
+    WidgetTester tester,
+    InvoiceModel bill, {
+    String symbol = '₹',
+  }) async {
     tester.view.physicalSize = const Size(900, 4000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
+          ChangeNotifierProvider<BillingSettingsProvider>(
+            create: (_) => _FakeBillingSettings(symbol),
+          ),
           ChangeNotifierProvider<BillingProvider>.value(
             value: _FakeBillingProvider([bill]),
           ),
@@ -99,5 +114,24 @@ void main() {
     expect(amountBeside(tester, '@ 18.0%'), endsWith('18.00'));
     expect(amountBeside(tester, '@ 5.0%'), endsWith('5.00'));
     expect(amountBeside(tester, 'Total Tax'), endsWith('23.00'));
+  });
+
+  testWidgets('a lakh and above is grouped for the shop currency', (
+    tester,
+  ) async {
+    final bill = _bill(
+      taxInclusive: false,
+      price18: 100,
+      price5: 100,
+    ).copyWith(grandTotal: 328381.2, amountDue: 328381.2);
+
+    await pumpReport(tester, bill);
+    expect(find.text('₹3,28,381.20'), findsWidgets);
+    expect(find.textContaining('328,381'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await pumpReport(tester, bill, symbol: r'$');
+    expect(find.text(r'$328,381.20'), findsWidgets);
+    expect(find.textContaining('3,28,381'), findsNothing);
   });
 }

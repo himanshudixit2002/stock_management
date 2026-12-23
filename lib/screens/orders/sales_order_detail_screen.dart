@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/app_navigation.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
@@ -59,10 +58,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
     }
 
     final dateFormat = AppDates.day;
-    final currencyFormat = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 2,
-    );
+    final symbol = Money.symbolOf(context);
     final statusColor = _statusColor(context, order.status);
     final linkedInvoice = order.invoiceId.isNotEmpty
         ? context.watch<BillingProvider>().getInvoiceById(order.invoiceId)
@@ -362,7 +358,8 @@ class SalesOrderDetailScreen extends StatelessWidget {
                                         ),
                                       ),
                                       Text(
-                                        currencyFormat.format(
+                                        Money.withSymbol(
+                                          symbol,
                                           item.quantity * item.unitPrice,
                                         ),
                                         style: const TextStyle(
@@ -388,7 +385,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
                                 ),
                                 const Spacer(),
                                 Text(
-                                  currencyFormat.format(order.totalAmount),
+                                  Money.withSymbol(symbol, order.totalAmount),
                                   style: const TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w700,

@@ -156,7 +156,7 @@ class _RegisterSessionDetailScreenState
       title: 'Close this shift?',
       message: variance.abs() < 0.01
           ? 'The cash is right. Close the shift to start the next one.'
-          : 'The cash is ${variance > 0 ? 'over' : 'short'} by ${variance.abs().toStringAsFixed(2)}. If you close now, this difference is '
+          : 'The cash is ${variance > 0 ? 'over' : 'short'} by ${Money.of(context, variance.abs(), listen: false)}. If you close now, this difference is '
                 'saved forever.',
       confirmLabel: 'Close shift',
       icon: Icons.lock_rounded,

@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
@@ -212,10 +211,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
 
   Widget _buildContent(BuildContext context) {
     final customers = context.watch<CustomerProvider>().activeCustomers;
-    final currencyFormat = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 2,
-    );
+    final symbol = Money.symbolOf(context);
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
@@ -568,7 +564,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                         ),
                         const Spacer(),
                         Text(
-                          currencyFormat.format(_totalAmount),
+                          Money.withSymbol(symbol, _totalAmount),
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,

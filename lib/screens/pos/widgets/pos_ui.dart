@@ -16,11 +16,7 @@ class PosLayout {
 }
 
 /// Money as the counter shows it: whole rupees without the empty decimals.
-String shortMoney(String symbol, double value) => Money.withSymbol(
-  symbol,
-  value,
-  decimals: (value - value.roundToDouble()).abs() < 0.005 ? 0 : 2,
-);
+String shortMoney(String symbol, double value) => Money.short(symbol, value);
 
 String fullMoney(String symbol, double value) =>
     Money.withSymbol(symbol, value);

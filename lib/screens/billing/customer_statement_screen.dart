@@ -34,8 +34,6 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
   DateTime _endDate = DateTime.now();
   bool _isGenerating = false;
 
-  static final _numFmt = NumberFormat('#,##0.00');
-
   List<InvoiceModel> _getFilteredInvoices(BillingProvider billing) {
     if (_selectedCustomerId == null) return [];
     // Credit notes included: a statement is a list of documents, and the
@@ -232,13 +230,13 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
                     children: [
                       _MiniStat(
                         label: 'Invoiced',
-                        value: '$sym${_numFmt.format(totalInvoiced)}',
+                        value: Money.withSymbol(sym, totalInvoiced),
                         color: AppTheme.primaryColor,
                       ),
                       const SizedBox(width: 8),
                       _MiniStat(
                         label: 'Paid',
-                        value: '$sym${_numFmt.format(totalPaid)}',
+                        value: Money.withSymbol(sym, totalPaid),
                         color: AppTheme.successColor,
                       ),
                       // Shown whenever there is any, so Invoiced − Paid −
@@ -248,14 +246,14 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
                         const SizedBox(width: 8),
                         _MiniStat(
                           label: 'Credited',
-                          value: '$sym${_numFmt.format(totalCredited)}',
+                          value: Money.withSymbol(sym, totalCredited),
                           color: AppTheme.warningColor,
                         ),
                       ],
                       const SizedBox(width: 8),
                       _MiniStat(
                         label: 'Left to pay',
-                        value: '$sym${_numFmt.format(outstanding)}',
+                        value: Money.withSymbol(sym, outstanding),
                         color: AppTheme.dangerColor,
                       ),
                     ],
@@ -420,7 +418,6 @@ class _InvoiceRow extends StatelessWidget {
   const _InvoiceRow({required this.invoice, required this.sym});
 
   static final _dateFmt = DateFormat('dd MMM yyyy');
-  static final _numFmt = NumberFormat('#,##0.00');
 
   @override
   Widget build(BuildContext context) {
@@ -467,7 +464,7 @@ class _InvoiceRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        '$sym${_numFmt.format(invoice.grandTotal)}',
+                        Money.withSymbol(sym, invoice.grandTotal),
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
@@ -475,7 +472,7 @@ class _InvoiceRow extends StatelessWidget {
                       ),
                       Text(
                         invoice.amountDue > 0
-                            ? 'Due: $sym${_numFmt.format(invoice.amountDue)}'
+                            ? 'Due: ${Money.withSymbol(sym, invoice.amountDue)}'
                             : 'Paid',
                         style: TextStyle(
                           fontSize: 12,

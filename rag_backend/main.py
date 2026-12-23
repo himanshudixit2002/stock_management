@@ -43,6 +43,7 @@ import comprehend
 import embedder
 import hearing
 import llm as llm_factory
+import money
 import planner
 import reasoner
 import shop_scan
@@ -1006,6 +1007,7 @@ async def predictive_forecast(company_id: str = Depends(auth.verified_company_id
 @app.get("/api/agent/anomalies")
 async def detect_anomalies(company_id: str = Depends(auth.verified_company_id)):
     facts = await asyncio.to_thread(fact_store.get, company_id)
+    money.use(getattr(facts, "currency", ""))
     anomalies: List[Dict[str, Any]] = []
 
     for p in facts.products:
@@ -1018,7 +1020,7 @@ async def detect_anomalies(company_id: str = Depends(auth.verified_company_id)):
                     "severity": "CRITICAL",
                     "description": (
                         f"Out of stock while selling {p.daily_burn_rate:.2f} units/day — "
-                        f"roughly {p.daily_burn_rate * p.selling_price:,.2f} of revenue lost per day."
+                        f"roughly {money.money(p.daily_burn_rate * p.selling_price)} of revenue lost per day."
                     ),
                 }
             )
@@ -1044,7 +1046,7 @@ async def detect_anomalies(company_id: str = Depends(auth.verified_company_id)):
                     "severity": "MEDIUM",
                     "description": (
                         f"No movement in {facts.window_days} days with "
-                        f"{p.cost_value:,.2f} of capital tied up."
+                        f"{money.money(p.cost_value)} of capital tied up."
                     ),
                 }
             )
