@@ -1,0 +1,6 @@
+# CocoaPods checksums (SHA-1 of public podspecs) that look like API keys
+# because the pod names contain "auth". Exact lines only, so a pod update that
+# moves them is flagged again; check it is still a checksum before editing.
+ios/Podfile.lock:generic-api-key:1503
+ios/Podfile.lock:generic-api-key:1506
+ios/Podfile.lock:generic-api-key:1507
