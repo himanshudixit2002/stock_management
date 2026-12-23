@@ -34,7 +34,7 @@ env:
   FLUTTER_VERSION: "3.41.9"
   PYTHON_VERSION: "3.12"
   NODE_VERSION: "24"
-  # 16.x requires JDK 25. The rules job still runs on 21, which 15.40.0 supports.
+  # 16.x requires JDK 25, so the rules job runs on it.
   FIREBASE_TOOLS_VERSION: "16.0.1"
   # A few points under the line coverage measured on main, so ordinary
   # refactors do not flake the gate while a large untested drop still fails.
