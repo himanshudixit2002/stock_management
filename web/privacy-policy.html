@@ -28,7 +28,7 @@
   <div class="container">
     <div class="card">
       <p><strong>Effective Date:</strong> February 19, 2026</p>
-      <p><strong>Last Updated:</strong> December 21, 2026</p>
+      <p><strong>Last Updated:</strong> December 24, 2026</p>
 
       <h2>1. Introduction</h2>
       <p>Welcome to SmartShelfKart ("we", "our", "us"). We respect your privacy and are committed to protecting your personal data. This Privacy Policy explains how we collect, use, and safeguard your information when you use our mobile and web application.</p>
@@ -45,7 +45,8 @@
       <ul>
         <li>Product names, categories, descriptions, and quantities</li>
         <li>Stock transaction records (stock in, stock out, damage reports, transfers)</li>
-        <li>Location data for inventory tracking</li>
+        <li>Names of the places where you keep stock, such as a shop, godown or shelf. The app does not use your GPS location</li>
+        <li>Customer and supplier details you save, such as name, phone number, address and GSTIN, with their bills and payments</li>
       </ul>
 
       <h3>Automatically Collected Data</h3>
@@ -56,7 +57,7 @@
 
       <h3>Optional AI Feature Inputs</h3>
       <ul>
-        <li>Prompts you submit to the optional Nova AI assistant</li>
+        <li>Questions you type or say to the optional Nova AI assistant. When you speak, the speech service of your phone or browser turns your voice into text</li>
         <li>Supplier-bill images or PDFs you upload for optional automated bill extraction</li>
         <li>Shelf photos, pictures taken from shop videos on your device, and what you say while filming, when you use "Add products by video". They are used only to suggest products and are not stored by SmartShelfKart</li>
       </ul>
@@ -77,6 +78,7 @@
         <li><strong>Cloud Firestore</strong> - For inventory and billing data storage</li>
         <li><strong>Google Cloud Storage &amp; Cloud Run</strong> - For encrypted backup exports and backend API hosting</li>
         <li><strong>Google Gemini / Vertex AI</strong> - For processing optional Nova AI chat prompts, uploaded supplier-bill images or PDFs, and shelf photos and voice when you use AI features</li>
+        <li><strong>Google Cloud Text-to-Speech</strong> - For reading Nova answers aloud when the natural voice is on</li>
         <li><strong>Optional observability telemetry</strong> - Deployments may export operational traces and metrics to an OpenTelemetry-compatible backend (tenant identifiers are hashed)</li>
       </ul>
       <p>All data is encrypted in transit using TLS/SSL. Google Cloud and Firebase maintain SOC 1, SOC 2, and SOC 3 compliance.</p>
