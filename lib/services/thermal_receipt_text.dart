@@ -65,6 +65,7 @@ class ThermalReceiptText {
       addCentered('*** DRAFT ***');
     }
     addLeft('${invoice.typeLabel}: ${invoice.invoiceNumber}');
+    if (invoice.hasTemporaryNumber) addLeft(temporaryNumberNote);
     addLeft('Date: ${_dateFmt.format(invoice.invoiceDate)}');
     if (invoice.partyName.trim().isNotEmpty) {
       final partyLabel = invoice.isVendorSide ? 'Vendor' : 'Customer';
@@ -90,14 +91,19 @@ class ThermalReceiptText {
         final rate = _money(item.unitPrice);
         final adjustments = <String>[
           if (item.discountPercent > 0) '-${_pct(item.discountPercent)}%',
-          if (item.taxRate > 0) '+${_pct(item.taxRate)}%',
+          if (item.taxRate > 0)
+            invoice.taxInclusive
+                ? 'incl. ${_pct(item.taxRate)}%'
+                : '+${_pct(item.taxRate)}%',
         ];
+        final amount = invoice.amountOf(item);
         final note =
-            (item.lineTotal - item.lineSubtotal).abs() > 0.005 &&
-                adjustments.isNotEmpty
+            adjustments.isNotEmpty &&
+                (invoice.taxInclusive ||
+                    (amount - item.lineSubtotal).abs() > 0.005)
             ? ' (${adjustments.join(', ')})'
             : '';
-        addPair('  $qty x $rate$note', _money(item.lineTotal));
+        addPair('  $qty x $rate$note', _money(amount));
       }
     }
 
@@ -134,6 +140,9 @@ class ThermalReceiptText {
     if (payMode.isNotEmpty) {
       addPair('Payment', payMode);
     }
+    for (final (label, amount) in paymentDetails(invoice)) {
+      addPair(label, _money(amount));
+    }
     if (bs.enablePaymentTracking) {
       addPair('Paid', _money(invoice.amountPaid));
       final due = invoice.outstanding;
@@ -153,6 +162,20 @@ class ThermalReceiptText {
 
     return '${lines.join('\n')}\n';
   }
+
+  static const temporaryNumberNote = 'Temporary number. The final one follows.';
+
+  /// How a split was made up, and the change given out of cash.
+  static List<(String, double)> paymentDetails(InvoiceModel invoice) => [
+    if (invoice.payments.length > 1)
+      for (final payment in invoice.payments)
+        ('  ${payment.methodLabel}', payment.amount),
+    for (final payment in invoice.payments)
+      if (payment.change > 0) ...[
+        ('Cash given', payment.tendered),
+        ('Change', payment.change),
+      ],
+  ];
 
   /// Payment methods recorded on the bill, or a short unpaid/credit label.
   static String paymentModeLabel(InvoiceModel invoice) {

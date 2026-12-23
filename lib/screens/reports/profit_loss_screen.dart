@@ -15,6 +15,7 @@ import '../../models/invoice_model.dart';
 import '../../models/stock_transaction_model.dart';
 import '../../models/product_model.dart';
 import '../../utils/invoice_search.dart';
+import '../../utils/invoice_tax_split.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -148,6 +149,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
       stockOutsInRange: stockOuts,
       knownSalesInvoiceNumbers: allSalesInvoiceNumbers,
       productsById: pMap,
+      salesInvoicesById: {for (final inv in billing.salesInvoices) inv.id: inv},
     );
     final totalRevenue = summary.revenue;
     final totalCost = summary.cost;
@@ -910,12 +912,16 @@ class ProfitLossSummary {
 /// Computes P&L from sales invoices, unlinked outbound stock rows, and refund
 /// credit notes in range. Pro-rates `invoiceDiscount` across each invoice's
 /// lines so gross revenue and margin match what was actually billed.
+///
+/// Revenue never includes tax. [salesInvoicesById] lets a credit note that
+/// does not record its own tax take that from the bill it credits.
 ProfitLossSummary computeProfitLossSummary({
   required Iterable<InvoiceModel> invoicesInRange,
   required Iterable<InvoiceModel> creditNotesInRange,
   required Iterable<StockTransactionModel> stockOutsInRange,
   required Set<String> knownSalesInvoiceNumbers,
   required Map<String, ProductModel> productsById,
+  Map<String, InvoiceModel> salesInvoicesById = const {},
 }) {
   double totalRevenue = 0;
   double totalCost = 0;
@@ -966,13 +972,34 @@ ProfitLossSummary computeProfitLossSummary({
     );
   }
 
+  // How much of a credit note's price was value rather than tax. Notes raised
+  // from a return, or by hand for an amount, copy the bill's price but not that
+  // tax is inside it, and would take back more than the bill brought in.
+  double valueShareOf(InvoiceModel note, {String? productId}) {
+    final bill = salesInvoicesById[note.creditedInvoiceId];
+    final recordsTax =
+        note.taxInclusive ||
+        note.totalTax > 0 ||
+        note.items.any((i) => i.taxRate > 0);
+    if (recordsTax || bill == null || !bill.taxInclusive) return 1;
+    var price = 0.0;
+    var value = 0.0;
+    for (final line in bill.items) {
+      if (line.quantity <= 0) continue;
+      if (productId != null && line.productId != productId) continue;
+      price += line.lineTaxable;
+      value += bill.beforeTax(line, line.lineTaxable);
+    }
+    return price > 0 ? value / price : 1;
+  }
+
   for (final invoice in invoicesInRange) {
     hasActivity = true;
     final factor = discountFactorFor(invoice);
     for (final item in invoice.items) {
       if (item.quantity <= 0) continue;
       final marginLine = CostAtSale.lineMargin(
-        unitPrice: item.unitPrice,
+        unitPrice: invoice.beforeTax(item, item.unitPrice),
         unitCostAtSale: item.unitCostAtSale,
         quantity: item.quantity,
         discountPercent: item.discountPercent,
@@ -985,7 +1012,7 @@ ProfitLossSummary computeProfitLossSummary({
         productId: item.productId,
         productName: item.productName,
         date: invoice.invoiceDate,
-        revenue: item.lineTaxable * factor,
+        revenue: invoice.beforeTax(item, item.lineTaxable) * factor,
         cost: item.unitCostAtSale! * item.quantity,
       );
     }
@@ -1018,7 +1045,10 @@ ProfitLossSummary computeProfitLossSummary({
   for (final cn in creditNotesInRange) {
     hasActivity = true;
     if (cn.items.isEmpty) {
-      final refund = cn.subtotal > 0 ? cn.subtotal : cn.grandTotal;
+      final credited = cn.subtotal > 0 ? cn.subtotal : cn.grandTotal;
+      final refund = cn.taxInclusive
+          ? credited - cn.totalTax
+          : credited * valueShareOf(cn);
       if (refund > 0) {
         addSale(
           productId: '',
@@ -1041,7 +1071,10 @@ ProfitLossSummary computeProfitLossSummary({
         productId: item.productId,
         productName: item.productName,
         date: cn.invoiceDate,
-        revenue: -(item.lineTaxable * factor),
+        revenue:
+            -(cn.beforeTax(item, item.lineTaxable) *
+                valueShareOf(cn, productId: item.productId) *
+                factor),
         cost: -(item.unitCostAtSale! * item.quantity),
       );
     }

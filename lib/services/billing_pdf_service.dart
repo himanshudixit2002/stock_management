@@ -301,7 +301,7 @@ class BillingPdfService {
       if (hasHsn) row.add(item.hsnCode.isNotEmpty ? item.hsnCode : '-');
       row.addAll(['${item.quantity} ${item.unit}', _fmt(item.unitPrice, sym)]);
       if (bs.enableDiscounts) {
-        row.add(item.discountPercent > 0 ? '${item.discountPercent}%' : '-');
+        row.add(item.discountPercent > 0 ? item.discountLabel : '-');
       }
       if (bs.enableTax) {
         row.add(item.taxRate > 0 ? '${item.taxRate}%' : '-');

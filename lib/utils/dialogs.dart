@@ -202,7 +202,11 @@ void showSuccessSnackBar(BuildContext context, String message) {
   );
 }
 
-void showInfoSnackBar(BuildContext context, String message) {
+void showInfoSnackBar(
+  BuildContext context,
+  String message, {
+  Duration duration = const Duration(seconds: 4),
+}) {
   final cs = Theme.of(context).colorScheme;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
@@ -212,6 +216,7 @@ void showInfoSnackBar(BuildContext context, String message) {
         cs.onInverseSurface,
       ),
       backgroundColor: cs.inverseSurface,
+      duration: duration,
       behavior: SnackBarBehavior.floating,
       shape: _snackShape,
     ),

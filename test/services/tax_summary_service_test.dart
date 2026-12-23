@@ -12,6 +12,8 @@ void main() {
     InvoiceType type = InvoiceType.sales,
     InvoiceStatus status = InvoiceStatus.sent,
     double invoiceDiscountPercent = 0,
+    bool taxInclusive = false,
+    bool taxEnabled = true,
     DateTime? date,
   }) {
     final totals = calculateInvoiceTotals(
@@ -27,6 +29,8 @@ void main() {
           .toList(),
       invoiceDiscountPercent: invoiceDiscountPercent,
       discountEnabled: true,
+      taxEnabled: taxEnabled,
+      taxInclusive: taxInclusive,
     );
     final when = date ?? DateTime(2026, 3, 10);
     return InvoiceModel(
@@ -41,6 +45,8 @@ void main() {
       invoiceDiscount: totals.invoiceDiscount,
       totalTax: totals.totalTax,
       grandTotal: totals.grandTotal,
+      taxEnabled: taxEnabled,
+      taxInclusive: taxInclusive,
       invoiceDate: when,
       dueDate: when,
       createdAt: when,
@@ -138,9 +144,7 @@ void main() {
 
     test('a line discount reduces the taxable value it contributes', () {
       final summary = TaxSummaryService.build([
-        invoice(
-          items: [item(quantity: 1, price: 1000, tax: 18, discount: 50)],
-        ),
+        invoice(items: [item(quantity: 1, price: 1000, tax: 18, discount: 50)]),
       ], march);
       expect(summary.output.taxableValue, 500);
       expect(summary.output.taxAmount, 90);
@@ -175,21 +179,24 @@ void main() {
       expect(summary.netPayable, 144);
     });
 
-    test('drafts and cancellations are excluded and counted, not silently dropped', () {
-      final summary = TaxSummaryService.build([
-        invoice(
-          items: [item(quantity: 1, price: 1000, tax: 18)],
-          status: InvoiceStatus.draft,
-        ),
-        invoice(
-          items: [item(quantity: 1, price: 1000, tax: 18)],
-          status: InvoiceStatus.cancelled,
-        ),
-      ], march);
+    test(
+      'drafts and cancellations are excluded and counted, not silently dropped',
+      () {
+        final summary = TaxSummaryService.build([
+          invoice(
+            items: [item(quantity: 1, price: 1000, tax: 18)],
+            status: InvoiceStatus.draft,
+          ),
+          invoice(
+            items: [item(quantity: 1, price: 1000, tax: 18)],
+            status: InvoiceStatus.cancelled,
+          ),
+        ], march);
 
-      expect(summary.isEmpty, isTrue);
-      expect(summary.excludedCount, 2);
-    });
+        expect(summary.isEmpty, isTrue);
+        expect(summary.excludedCount, 2);
+      },
+    );
 
     test('invoices outside the period are ignored entirely', () {
       final summary = TaxSummaryService.build([
@@ -221,13 +228,122 @@ void main() {
       expect(summary.output.taxAmount, 0);
     });
 
-    test('two invoices at the same rate merge into one slab, counted twice', () {
-      final summary = TaxSummaryService.build([
-        invoice(items: [item(quantity: 1, price: 1000, tax: 18)]),
-        invoice(items: [item(quantity: 1, price: 2000, tax: 18)]),
-      ], march);
-      expect(summary.output.slabs.single.documentCount, 2);
-      expect(summary.output.slabs.single.taxableValue, 3000);
+    test(
+      'two invoices at the same rate merge into one slab, counted twice',
+      () {
+        final summary = TaxSummaryService.build([
+          invoice(items: [item(quantity: 1, price: 1000, tax: 18)]),
+          invoice(items: [item(quantity: 1, price: 2000, tax: 18)]),
+        ], march);
+        expect(summary.output.slabs.single.documentCount, 2);
+        expect(summary.output.slabs.single.taxableValue, 3000);
+      },
+    );
+  });
+
+  group('prices that already include tax', () {
+    test('tax is taken out of the price, not added on top of it', () {
+      final doc = invoice(
+        items: [item(quantity: 1, price: 118, tax: 18)],
+        taxInclusive: true,
+      );
+      final output = TaxSummaryService.build([doc], march).output;
+
+      expect(doc.totalTax, 18);
+      expect(output.taxableValue, closeTo(100, 0.001));
+      expect(output.taxAmount, closeTo(18, 0.001));
+      expect(output.cgst, 9);
+      expect(output.sgst, 9);
+    });
+
+    test('mixed rates each give up their own share of tax', () {
+      final doc = invoice(
+        items: [
+          item(quantity: 1, price: 118, tax: 18),
+          item(quantity: 1, price: 105, tax: 5),
+          item(quantity: 1, price: 50, tax: 0),
+        ],
+        taxInclusive: true,
+      );
+      final output = TaxSummaryService.build([doc], march).output;
+
+      expect(output.slabs.map((s) => s.rate), [18, 5, 0]);
+      expect(output.slabs[0].taxableValue, closeTo(100, 0.001));
+      expect(output.slabs[0].taxAmount, closeTo(18, 0.001));
+      expect(output.slabs[1].taxableValue, closeTo(100, 0.001));
+      expect(output.slabs[1].taxAmount, closeTo(5, 0.001));
+      expect(output.slabs[2].taxableValue, 50);
+      expect(output.slabs[2].taxAmount, 0);
+      expect(output.taxAmount, closeTo(doc.totalTax, 0.005));
+      expect(output.total, closeTo(doc.grandTotal, 0.005));
+    });
+
+    test('a bill discount scales value and tax together', () {
+      final doc = invoice(
+        items: [
+          item(quantity: 2, price: 118, tax: 18, discount: 25),
+          item(quantity: 1, price: 105, tax: 5),
+          item(quantity: 1, price: 50, tax: 0),
+        ],
+        invoiceDiscountPercent: 10,
+        taxInclusive: true,
+      );
+      final output = TaxSummaryService.build([doc], march).output;
+
+      // 150 of value at 18% after the line discount, then 10% off the bill.
+      expect(output.slabs[0].taxableValue, closeTo(135, 0.001));
+      expect(output.slabs[0].taxAmount, closeTo(24.3, 0.001));
+      expect(output.taxAmount, closeTo(doc.totalTax, 0.005));
+      expect(output.total, closeTo(doc.grandTotal, 0.005));
+    });
+
+    test('a bill made with tax switched off reports none', () {
+      // The line keeps the default rate even though the bill charged no tax.
+      final doc = invoice(
+        items: [item(quantity: 1, price: 118, tax: 18)],
+        taxInclusive: true,
+        taxEnabled: false,
+      );
+      final output = TaxSummaryService.build([doc], march).output;
+
+      expect(doc.totalTax, 0);
+      expect(output.taxableValue, 118);
+      expect(output.taxAmount, 0);
+    });
+  });
+
+  group('bills made with tax switched off', () {
+    // Lines keep the shop's default rate even when the bill charges no tax.
+    final line = item(quantity: 1, price: 1000, tax: 18);
+
+    test('report their value and no tax', () {
+      final doc = invoice(items: [line], taxEnabled: false);
+      final output = TaxSummaryService.build([doc], march).output;
+
+      expect(doc.totalTax, 0);
+      expect(output.slabs.single.rate, 0);
+      expect(output.taxableValue, 1000);
+      expect(output.taxAmount, 0);
+    });
+
+    test('report no tax when saved before bills recorded the switch', () {
+      // Bills older than 21 December 2026 have no flag, and read as tax on.
+      final saved = invoice(items: [line], taxEnabled: false).toMap()
+        ..remove('taxEnabled');
+      final doc = InvoiceModel.fromMap(saved, 'old');
+      final output = TaxSummaryService.build([doc], march).output;
+
+      expect(doc.taxEnabled, isTrue);
+      expect(output.taxableValue, 1000);
+      expect(output.taxAmount, 0);
+    });
+
+    test('are not confused with a taxed bill discounted to nothing', () {
+      final doc = invoice(items: [line], invoiceDiscountPercent: 100);
+      final output = TaxSummaryService.build([doc], march).output;
+
+      expect(doc.totalTax, 0);
+      expect(output.slabs.single.rate, 18);
     });
   });
 }

@@ -135,9 +135,7 @@ class ProductProvider extends ChangeNotifier {
   List<ProductModel> get allProducts => _products;
   List<ProductModel> get lowStockProducts {
     if (_analyticsProducts != null) {
-      return _analyticsProducts!
-          .where((p) => p.needsReorder)
-          .toList();
+      return _analyticsProducts!.where((p) => p.needsReorder).toList();
     }
     return _lowStockProducts;
   }
@@ -337,9 +335,7 @@ class ProductProvider extends ChangeNotifier {
       _products = result.products;
       _lastDoc = result.lastDoc;
       _hasMoreProducts = result.hasMore;
-      _lowStockProducts = _products
-          .where((p) => p.needsReorder)
-          .toList();
+      _lowStockProducts = _products.where((p) => p.needsReorder).toList();
       // Authoritative page data is in — stop using the seed fallback.
       _seedTotal = null;
       _seedLowStock = null;
@@ -394,9 +390,7 @@ class ProductProvider extends ChangeNotifier {
       // If analytics loaded while we were fetching, skip merging to avoid dupes.
       if (_analyticsProducts != null) return;
       _products = [..._products, ...result.products];
-      _lowStockProducts = _products
-          .where((p) => p.needsReorder)
-          .toList();
+      _lowStockProducts = _products.where((p) => p.needsReorder).toList();
       _lastDoc = result.lastDoc;
       _hasMoreProducts = result.hasMore;
       _invalidateAnalytics();
@@ -437,9 +431,7 @@ class ProductProvider extends ChangeNotifier {
     // Individual failures are tolerated: patch whatever we could refresh.
     final results = await Future.wait(
       unique.map(
-        (id) => _databaseService.getProduct(id).catchError(
-          (Object _) => null,
-        ),
+        (id) => _databaseService.getProduct(id).catchError((Object _) => null),
       ),
     );
     final fetched = results.whereType<ProductModel>().toList();
@@ -508,9 +500,7 @@ class ProductProvider extends ChangeNotifier {
 
   /// Recomputes the derived lists and republishes after an in-place edit.
   void _afterLocalCatalogChange() {
-    _lowStockProducts = _products
-        .where((p) => p.needsReorder)
-        .toList();
+    _lowStockProducts = _products.where((p) => p.needsReorder).toList();
     _invalidateAnalytics();
     _applyFilters();
     notifyListeners();
@@ -522,6 +512,32 @@ class ProductProvider extends ChangeNotifier {
     _analyticsProducts = null;
     _analyticsFetchedAt = null;
     _invalidateAnalytics();
+    notifyListeners();
+  }
+
+  /// Applies stock counts already known from a write, so a sale shows at once
+  /// without reading the catalogue again. The counter used to reload every
+  /// product twice per sale.
+  void applyStock(Map<String, Map<String, int>> locationsByProduct) {
+    if (locationsByProduct.isEmpty) return;
+    ProductModel patch(ProductModel product) {
+      final counts = locationsByProduct[product.id];
+      return counts == null
+          ? product
+          : product.copyWith(
+              quantity: counts.values.fold<int>(0, (a, b) => a + b),
+              locationQuantities: counts,
+            );
+    }
+
+    final whole = identical(_products, _analyticsProducts);
+    _products = _products.map(patch).toList();
+    _analyticsProducts = whole
+        ? _products
+        : _analyticsProducts?.map(patch).toList();
+    _lowStockProducts = _products.where((p) => p.needsReorder).toList();
+    _invalidateAnalytics();
+    _applyFilters();
     notifyListeners();
   }
 
@@ -567,9 +583,7 @@ class ProductProvider extends ChangeNotifier {
       _products = products;
       _analyticsProducts = products;
       _analyticsFetchedAt = DateTime.now();
-      _lowStockProducts = products
-          .where((p) => p.needsReorder)
-          .toList();
+      _lowStockProducts = products.where((p) => p.needsReorder).toList();
       _lastDoc = null;
       _hasMoreProducts = false;
       _seedTotal = null;

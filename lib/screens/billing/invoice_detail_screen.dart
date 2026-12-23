@@ -788,8 +788,8 @@ class InvoiceDetailScreen extends StatelessWidget {
                         ),
                         Text(
                           '${item.quantity} ${item.unit} x $sym${_numFormat.format(item.unitPrice)}'
-                          '${item.discountPercent > 0 ? ' - ${item.discountPercent}% disc' : ''}'
-                          '${item.taxRate > 0 ? ' + ${item.taxRate}% tax' : ''}',
+                          '${item.discountPercent > 0 ? ' - ${item.discountLabel} disc' : ''}'
+                          '${item.taxRate > 0 ? ' ${invoice.taxInclusive ? 'incl.' : '+'} ${item.taxRate}% tax' : ''}',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppTheme.textSec(context),
@@ -799,7 +799,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '$sym${_numFormat.format(item.lineTotal)}',
+                    '$sym${_numFormat.format(invoice.amountOf(item))}',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 13,

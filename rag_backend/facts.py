@@ -130,6 +130,9 @@ def realized_margin_from_invoices(invoices: List[Dict[str, Any]]) -> Dict[str, A
 
     Lines with no ``unitCostAtSale`` are excluded. A recorded 0 is kept, because
     a genuine zero-cost line is not the same fact as an unknown historical cost.
+
+    Revenue is before tax. A bill marked ``taxInclusive`` has tax inside its
+    prices, so that is taken out, as lib/utils/invoice_tax_split.dart does.
     """
     revenue = 0.0
     cost = 0.0
@@ -162,13 +165,15 @@ def realized_margin_from_invoices(invoices: List[Dict[str, Any]]) -> Dict[str, A
             if inv_discount > 0 and inv_net_total > 0
             else 1.0
         )
+        tax_inside = _flag(doc.get("taxInclusive"), False) and _flag(doc.get("taxEnabled"), True)
         for item, line_net in zip(raw_lines, line_nets):
             qty = _int(item.get("quantity"))
             frozen = _optional_cost(item.get("unitCostAtSale"))
             if frozen is None:
                 excluded += 1
                 continue
-            revenue += line_net * scale
+            tax_rate = max(0.0, _num(item.get("taxRate"))) if tax_inside else 0.0
+            revenue += line_net / (1.0 + tax_rate / 100.0) * scale
             cost += frozen * qty
             included += 1
     profit = revenue - cost
@@ -201,6 +206,15 @@ def _num(value: Any, default: float = 0.0) -> float:
         except (ValueError, OverflowError):
             return default
         return n if math.isfinite(n) else default
+    return default
+
+
+def _flag(value: Any, default: bool) -> bool:
+    """A stored yes/no, read the way the app's ``safeBool`` reads it."""
+    if isinstance(value, str):
+        return value.lower() == "true"
+    if isinstance(value, int):
+        return value != 0
     return default
 
 

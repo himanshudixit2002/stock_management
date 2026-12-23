@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
 import '../utils/gst_helpers.dart';
+import '../utils/invoice_tax_split.dart';
 import 'excel_service.dart' show ExportResult;
 import 'tax_summary_service.dart';
 
@@ -96,7 +97,7 @@ class GstExportService {
     for (final inv in invoices) {
       if (!_inPeriod(inv, period)) continue;
       final split = _taxSplit(inv);
-      final taxable = _r(inv.subtotal - inv.totalDiscount);
+      final taxable = _r(inv.taxableTotal);
       final pos = inv.placeOfSupply.isNotEmpty
           ? inv.placeOfSupply
           : bs.businessState;
@@ -262,16 +263,19 @@ class GstExportService {
               preDiscount)
         : 1.0;
     for (final item in inv.items) {
-      final code = item.hsnCode.trim().isEmpty ? 'UNASSIGNED' : item.hsnCode.trim();
-      final key = '$code|${item.taxRate}|${item.unit}';
-      final taxable = item.lineTaxable * scale;
+      final code = item.hsnCode.trim().isEmpty
+          ? 'UNASSIGNED'
+          : item.hsnCode.trim();
+      final rate = inv.taxRateOf(item);
+      final key = '$code|$rate|${item.unit}';
+      final taxable = inv.beforeTax(item, item.lineTaxable) * scale;
       final split = GstHelpers.splitTax(
-        taxable * item.taxRate / 100,
+        taxable * rate / 100,
         isInterState: inv.isInterState,
       );
       final row = buckets.putIfAbsent(
         key,
-        () => _HsnRow(hsn: code, unit: item.unit, rate: item.taxRate),
+        () => _HsnRow(hsn: code, unit: item.unit, rate: rate),
       );
       row.qty += item.quantity;
       row.taxable += taxable;

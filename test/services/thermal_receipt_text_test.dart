@@ -288,4 +288,72 @@ void main() {
     expect(text, isNot(contains('Unpaid')));
     expect(text, isNot(contains('Due')));
   });
+
+  group('counter receipts', () {
+    InvoiceItem soap({double price = 118, double discount = 0}) => InvoiceItem(
+      productId: 'p1',
+      productName: 'Soap',
+      quantity: 1,
+      unitPrice: price,
+      taxRate: 18,
+      discountPercent: discount,
+    );
+
+    test('a price that includes tax is not raised by it on the line', () {
+      final text = ThermalReceiptText.format(
+        bill(
+          items: [soap()],
+          subtotal: 118,
+          totalDiscount: 0,
+          totalTax: 18,
+          grandTotal: 118,
+          amountPaid: 118,
+        ).copyWith(taxInclusive: true),
+        bs,
+      );
+      expect(text, contains('incl. 18%'));
+      expect(text, isNot(contains('139.24')));
+      expect(RegExp(r'118\.00').allMatches(text).length, greaterThan(2));
+    });
+
+    test('shows the cash given, the change, and each part of a split', () {
+      final text = ThermalReceiptText.format(
+        bill(
+          payments: [
+            PaymentRecord(id: 'a', amount: 100, date: date, method: 'upi'),
+            PaymentRecord(id: 'b', amount: 112.4, date: date, tendered: 200),
+          ],
+        ),
+        bs,
+      );
+      String after(String label) => text
+          .split('\n')
+          .firstWhere((l) => l.trim().startsWith(label))
+          .trim()
+          .split(RegExp(r'\s+'))
+          .last;
+      expect(after('UPI'), '100.00');
+      expect(after('Cash given'), '200.00');
+      expect(after('Change'), '87.60');
+    });
+
+    test('a bill made offline says its number is not final', () {
+      final text = ThermalReceiptText.format(
+        bill().copyWith(invoiceNumber: 'OFF-3NAZYY'),
+        bs,
+      );
+      expect(text, contains('Temporary number'));
+      expect(
+        ThermalReceiptText.format(bill(), bs),
+        isNot(contains('Temporary')),
+      );
+    });
+
+    test('a discount given in rupees reads as a tidy percentage', () {
+      expect(soap(discount: 10.001000100010001).discountLabel, '10%');
+      expect(soap(discount: 3.3333333).discountLabel, '3.33%');
+      expect(soap(discount: 100).discountLabel, '100%');
+      expect(soap(discount: 0.5).discountLabel, '0.5%');
+    });
+  });
 }

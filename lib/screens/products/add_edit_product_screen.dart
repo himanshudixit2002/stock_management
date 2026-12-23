@@ -11,6 +11,7 @@ import '../../models/unit_conversion_rule.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/billing_settings_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../widgets/animations.dart';
@@ -24,6 +25,7 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_tax_rate_field.dart';
 import '../../config/app_navigation.dart';
 import '../../services/unit_conversion_planner.dart';
 import '../../utils/unit_conversion.dart';
@@ -51,6 +53,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   final _nameController = TextEditingController();
   final _barcodeController = TextEditingController();
   final _hsnController = TextEditingController();
+
+  /// Null follows the workspace's usual rate.
+  double? _taxRate;
   final _descriptionController = TextEditingController();
   final _lowStockController = TextEditingController();
   final _costPriceController = TextEditingController();
@@ -86,6 +91,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       return _nameController.text.trim() != p.name ||
           _barcodeController.text.trim() != p.barcode ||
           _hsnController.text.trim() != p.hsnCode ||
+          _taxRate != p.taxRate ||
           _descriptionController.text.trim() != p.description ||
           _selectedCategoryId != (p.categoryId.isEmpty ? null : p.categoryId) ||
           _selectedCompany != (p.company.isEmpty ? null : p.company) ||
@@ -102,6 +108,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     return _nameController.text.trim().isNotEmpty ||
         _barcodeController.text.trim().isNotEmpty ||
         _hsnController.text.trim().isNotEmpty ||
+        _taxRate != null ||
         _descriptionController.text.trim().isNotEmpty ||
         _selectedCategoryId != null ||
         _selectedCompany != null ||
@@ -168,6 +175,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _nameController.text = p.name;
       _barcodeController.text = isEditing ? p.barcode : '';
       _hsnController.text = p.hsnCode;
+      _taxRate = p.taxRate;
       _descriptionController.text = p.description;
       _lowStockController.text = p.lowStockThreshold.toString();
       _selectedCategoryId = p.categoryId.isEmpty ? null : p.categoryId;
@@ -527,6 +535,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       vendorPrices: isEditing ? widget.product!.vendorPrices : const {},
       barcode: _barcodeController.text.trim(),
       hsnCode: _hsnController.text.trim(),
+      taxRate: _taxRate,
       itemGroupId: isEditing ? widget.product!.itemGroupId : '',
       variantAttributes: isEditing
           ? widget.product!.variantAttributes
@@ -582,6 +591,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   Widget build(BuildContext context) {
     final categoryProvider = context.watch<CategoryProvider>();
     final settingsProvider = context.watch<SettingsProvider>();
+    final billing = context.watch<BillingSettingsProvider>().settings;
     final rule = _ruleFor(settingsProvider);
     final ruleFit = rule == null ? null : _fitOf(rule);
     final ruleLocksUnits =
@@ -1032,6 +1042,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                   hint: 'e.g., 8471',
                                   prefixIcon: Icons.receipt_long_rounded,
                                 ),
+                                if (billing.enableTax) ...[
+                                  ProductTaxRateField(
+                                    label: '${billing.taxLabel} rate',
+                                    rate: _taxRate,
+                                    defaultRate: billing.defaultTaxRate,
+                                    onChanged: (rate) =>
+                                        setState(() => _taxRate = rate),
+                                  ),
+                                  const SizedBox(height: 16),
+                                ],
 
                                 CustomTextField(
                                   controller: _descriptionController,

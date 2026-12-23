@@ -581,6 +581,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           (widget.purchaseOrderId ?? '').isEmpty &&
           orders.purchase,
     );
+    final warning = billing.saveWarning;
     if (!mounted) return;
     setState(() => _isSaving = false);
 
@@ -596,6 +597,15 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         context,
         message: '$label $invoiceNumber created',
       );
+      // The form closes behind the tick, so this stays up long enough to be
+      // read on the screen the person lands on.
+      if (warning != null && mounted) {
+        showInfoSnackBar(
+          context,
+          warning,
+          duration: const Duration(seconds: 9),
+        );
+      }
     } else {
       showErrorSnackBar(
         context,
