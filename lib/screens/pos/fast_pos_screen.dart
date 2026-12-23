@@ -22,6 +22,7 @@ import '../../services/credit_control_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/fast_pos_checkout.dart';
 import '../../utils/invoice_print_format.dart';
+import '../../utils/linked_order_policy.dart';
 import '../../utils/product_search.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/pack_quantity_field.dart';
@@ -623,10 +624,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
       await productProvider.loadAnalytics();
     } catch (_) {
       if (mounted) {
-        showErrorSnackBar(
-          context,
-          'Could not refresh latest stock. Please try again.',
-        );
+        _failCheckout('Could not refresh latest stock. Please try again.');
       }
       return false;
     }
@@ -658,14 +656,20 @@ class _FastPosScreenState extends State<FastPosScreen> {
         ..addAll(refreshed);
     });
     if (issues.isNotEmpty) {
-      showErrorSnackBar(
-        context,
+      _failCheckout(
         'Stock changed. Please update cart.\n${issues.take(3).join('\n')}',
       );
       return false;
     }
     return true;
   }
+
+  /// Why the last attempt to complete the sale failed, shown in the checkout
+  /// sheet. A snack bar opens underneath a sheet, so a sale could fail with
+  /// nothing on screen to say so.
+  String? _checkoutError;
+
+  void _failCheckout(String message) => _checkoutError = message;
 
   /// Runs the full checkout. Returns the invoice number on success, else null.
   Future<String?> _completeSale() async {
@@ -675,7 +679,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
     }
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) {
-      showErrorSnackBar(context, 'Session expired. Please login again.');
+      _failCheckout('Session expired. Please login again.');
       return null;
     }
     // A credit sale is a debt, and a debt needs someone to owe it. Without a
@@ -683,8 +687,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
     // amount counted towards receivables, and it appeared on nobody's
     // statement, so there was no one to chase.
     if (_checkoutMode == FastCheckoutMode.credit && _selectedCustomer == null) {
-      showErrorSnackBar(
-        context,
+      _failCheckout(
         'Choose a customer for a credit sale, or take payment now.',
       );
       return null;
@@ -703,7 +706,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
     final invoiceNumber = await billing.getNextInvoiceNumber(bs.invoicePrefix);
     if (!mounted) return null;
     if (invoiceNumber == null) {
-      showErrorSnackBar(context, 'Could not generate invoice number');
+      _failCheckout('Could not generate invoice number');
       return null;
     }
 
@@ -734,7 +737,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
           '',
     );
     if (payload.totals.grandTotal <= 0) {
-      showInfoSnackBar(context, 'Total must be greater than 0');
+      _failCheckout('Total must be greater than 0');
       return null;
     }
 
@@ -750,8 +753,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
         amount: payload.totals.grandTotal,
       );
       if (exposure.isBlocked) {
-        showErrorSnackBar(
-          context,
+        _failCheckout(
           '${customer.name}: ${exposure.reason} Take payment now, or clear the '
           'balance first.',
         );
@@ -768,14 +770,11 @@ class _FastPosScreenState extends State<FastPosScreen> {
       userId: user.uid,
       userName: user.name,
       defaultLocation: defaultLocation,
-      autoCreateStandaloneSalesOrder: bs.autoCreateSalesOrderForStandaloneSales,
+      autoCreateStandaloneSalesOrder: linkedOrdersFor(user, bs).sales,
     );
     if (!mounted) return null;
     if (id == null) {
-      showErrorSnackBar(
-        context,
-        billing.errorMessage ?? 'Failed to complete checkout',
-      );
+      _failCheckout(billing.errorMessage ?? 'Failed to complete checkout');
       return null;
     }
 
@@ -816,6 +815,7 @@ class _FastPosScreenState extends State<FastPosScreen> {
       showInfoSnackBar(context, 'Add at least one item');
       return;
     }
+    _checkoutError = null;
     final invoiceNumber = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -991,6 +991,21 @@ class _FastPosScreenState extends State<FastPosScreen> {
                           ),
                         ],
                         const SizedBox(height: 6),
+                        if (_checkoutError != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _checkoutError!,
+                                key: const Key('fast-pos-checkout-error'),
+                                style: TextStyle(
+                                  color: AppTheme.danger(context),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton.icon(
@@ -998,7 +1013,10 @@ class _FastPosScreenState extends State<FastPosScreen> {
                                 ? null
                                 : () async {
                                     final navigator = Navigator.of(sheetCtx);
-                                    setSheet(() => saving = true);
+                                    setSheet(() {
+                                      saving = true;
+                                      _checkoutError = null;
+                                    });
                                     final inv = await _completeSale();
                                     if (!mounted) return;
                                     if (inv != null) {
