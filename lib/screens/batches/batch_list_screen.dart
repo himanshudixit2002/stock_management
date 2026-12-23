@@ -90,7 +90,6 @@ class _BatchListScreenState extends State<BatchListScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final provider = context.watch<BatchProvider>();
     final batches = _filtered(provider.batches);
 
