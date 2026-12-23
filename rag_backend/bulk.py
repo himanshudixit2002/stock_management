@@ -118,7 +118,7 @@ SELECTORS: Tuple[Selector, ...] = (
          "stock alert", "stock alerts", "needs restock", "need restock",
          "needs restocking", "need restocking", "low items", "low products"),
         _low,
-        "Every product is above its safety threshold — nothing is running low.",
+        "Every product has enough stock. Nothing is low.",
         patterns=(
             # "everything that's low", "whatever is low", "the ones running low"
             r"\b(?:everything|anything|whatever|all|any|items?|products?|ones|things)"
@@ -132,13 +132,13 @@ SELECTORS: Tuple[Selector, ...] = (
     ),
     Selector(
         "all",
-        "products in your catalog",
+        "products in your list",
         ("all products", "every product", "all items", "every item", "all skus",
          "every sku", "entire catalog", "whole catalog", "entire inventory",
          "whole inventory", "everything in stock", "all my stock",
          "all my products", "all the products", "all the items"),
         lambda f: list(f.products),
-        "Your catalog is empty.",
+        "You have no products yet.",
     ),
 )
 
@@ -715,8 +715,8 @@ def preview(plan: BulkPlan, facts: InventoryFacts) -> str:
     warning = ""
     if plan.truncated_from:
         warning = (
-            f"\n\n> **{plan.truncated_from} products matched.** I've capped this at "
-            f"{MAX_BULK_TARGETS}. Narrow it down — by category or location — to "
+            f"\n\n> **{plan.truncated_from} products matched.** I can do only "
+            f"{MAX_BULK_TARGETS}. Do the rest by category or place, to "
             f"cover the rest."
         )
     if plan.tool == "update_stock" and total_change < 0:
@@ -736,7 +736,7 @@ def preview(plan: BulkPlan, facts: InventoryFacts) -> str:
         + table
         + more
         + warning
-        + "\n\nReply **Confirm** to apply to all of them, or **Cancel** to discard."
+        + "\n\nWrite **Yes** to do it for all of them, or **No** to stop."
     )
 
 

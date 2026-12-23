@@ -18,10 +18,14 @@ class AiBackend {
     final user = FirebaseAuth.instance.currentUser;
     final idToken = user != null ? await user.getIdToken() : null;
 
-    return {
-      'Content-Type': 'application/json',
-      'x-company-id': companyId,
-      if (idToken != null) 'Authorization': 'Bearer $idToken',
-    };
+    return headersFor(companyId, idToken);
   }
+
+  /// The names here are the server's, not wording: `rag_backend/main.py` turns
+  /// away any request with a header it does not list.
+  static Map<String, String> headersFor(String companyId, String? idToken) => {
+    'Content-Type': 'application/json',
+    'x-company-id': companyId,
+    if (idToken != null) 'Authorization': 'Bearer $idToken',
+  };
 }

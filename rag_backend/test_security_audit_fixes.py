@@ -52,7 +52,7 @@ def test_c1_viewer_cannot_park_write_preview():
     )
     assert state.get("pending_action") is None
     assert pending.pending_actions.get(testkit.TEST_COMPANY, "viewer-no-preview") is None
-    assert "permission" in (state.get("generation") or "").lower()
+    assert "not allowed" in (state.get("generation") or "").lower()
 
 
 def test_c1_pop_if_match_preserves_newer_preview_and_drops_expired():
@@ -98,7 +98,7 @@ def test_c3_invoice_and_margin_rbac_gating():
     assert "Secret Party" not in denied.text
     assert "9,999" not in denied.text
     assert "INV-SECRET" not in denied.text
-    assert "canViewInvoices" in denied.text
+    assert "View Invoices" in denied.text
 
     val_denied = deterministic.answer(
         "what is my total inventory value",
@@ -106,7 +106,7 @@ def test_c3_invoice_and_margin_rbac_gating():
         testkit.TEST_COMPANY,
         can_view_invoices=False,
     )
-    assert "Realized sales margin" not in val_denied.text
+    assert "Profit made so far" not in val_denied.text
 
     summary_no_inv = facts.summary(include_invoices=False)
     for key in ("invoice_count", "total_overdue", "realized_margin", "realized_revenue"):

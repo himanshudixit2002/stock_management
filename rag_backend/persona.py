@@ -14,6 +14,7 @@ House rules:
 from __future__ import annotations
 
 import contextvars
+import naming
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -271,8 +272,7 @@ MAX_NAME_WORDS = 4
 
 
 def _short(full: str) -> str:
-    kept = [w for w in full.split() if not _SIZE.match(w)]
-    return " ".join(kept[:MAX_NAME_WORDS]) or full
+    return naming.spoken_name(full, MAX_NAME_WORDS)
 
 
 def _names(facts: Any) -> Dict[str, str]:
@@ -308,6 +308,13 @@ def naturally(text: str, facts: Any) -> str:
     lead = re.sub(r"\*\*([^*]+)\*\*", lambda m: f"**{_swap(m.group(1), names)}**", parts[at])
     parts[at] = _PAISE.sub(r"\1", lead)
     return "\n\n".join(parts)
+
+
+def in_short(line: str, facts: Any) -> str:
+    """[line] with its products called what people call them."""
+    for full, short in _names(facts).items():
+        line = line.replace(full, short)
+    return line
 
 
 def _swap(bold: str, names: Dict[str, str]) -> str:
@@ -363,4 +370,16 @@ VOICE = (
     "- The message usually comes from speech recognition of an Indian accent, so words may be misspelt or "
     "misheard. Work out the likely meaning from the products listed and answer that. Never ask for exact "
     "wording. If one thing is missing, ask only for that, in one short question.\n"
+    "- Use very easy, everyday words, as you would to someone who never studied business. Say stock, not "
+    "inventory; shop, not workspace; running low, not below threshold; money stuck, not trapped capital. Never "
+    "say SKU, catalogue, optimise, leverage or liquidate.\n"
 )
+
+
+def answer_in(hinglish: bool) -> str:
+    """The last line of what a model is told, where it is least likely to be lost."""
+    return (
+        "\n\nLANGUAGE: the person wrote in Hindi or Hinglish. Write the whole reply in easy Hinglish, in Latin letters."
+        if hinglish
+        else "\n\nLANGUAGE: the person wrote in English. Write the whole reply in simple English, with no Hindi words at all."
+    )

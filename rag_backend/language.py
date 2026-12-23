@@ -20,7 +20,7 @@ _MARKERS = frozenset({
     "dikhao", "dikha", "dikhaiye", "batao", "bata", "bataiye", "karo",
     "karna", "karni", "kijiye", "chahiye", "mera", "meri", "mere", "mujhe",
     "nahi", "nahin", "haan", "han", "theek", "thik", "accha", "acha",
-    "kaise", "kaisa", "kaisi", "kahan", "kyun", "kyu", "matlab", "abhi",
+    "kaise", "kaisa", "kaisi", "kahan", "kaha", "kidhar", "milegi", "milega", "milenge", "kyun", "kyu", "matlab", "abhi",
     "jaldi", "thoda", "zyada", "jyada", "kam", "bhai", "yaar", "namaste",
     "namaskar", "shukriya", "dhanyavad", "alvida", "samajh", "madad",
     "saman", "maal", "dukaan", "dukan", "bikri", "munafa", "khatam",

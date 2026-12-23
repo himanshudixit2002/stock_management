@@ -50,7 +50,7 @@ _WITH_YES = frozenset(
     """
     it that this the do de dena dijiye kar karna please pls bhai boss hai h na naa sir madam yaar nova ab abhi jaldi to toh
     go ahead then now also and thanks thank you ho jaye jao hi haina well so us isko isse usko all bhaiya didi of course my
-    for me i am with same ekdum
+    for me i am with same ekdum yeh ye yah
     """.split()
 )
 _NO = frozenset(

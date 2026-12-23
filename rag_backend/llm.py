@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -34,6 +35,14 @@ _MODEL_ENV = {
     AGENT: ("AGENT_MODEL", "gemini-3.5-flash-lite"),
     HEAVY: ("HEAVY_MODEL", "gemini-3.5-flash"),
 }
+
+# Tried in this order when the tier's own model does not answer. Google switched
+# gemini-2.5-flash-lite off, and an assistant that knew one name went quiet.
+FALLBACKS = tuple(
+    name.strip()
+    for name in os.environ.get("MODEL_FALLBACKS", "gemini-3.5-flash,gemini-2.5-flash").split(",")
+    if name.strip()
+)
 
 GCP_PROJECT = os.environ.get("GCP_PROJECT", "stockmanagement-27af8")
 GCP_LOCATION = os.environ.get("GCP_LOCATION", "asia-south1")
@@ -135,9 +144,9 @@ def active_provider() -> Optional[str]:
     return _active_provider
 
 
-def _build(tier: str, temperature: float) -> Tuple[Optional[Any], str]:
+def _build(tier: str, temperature: float, model: Optional[str] = None) -> Tuple[Optional[Any], str]:
     """Construct a client for `tier`, returning (client, provider_name)."""
-    model = model_for(tier)
+    model = model or model_for(tier)
 
     key = _gemini_key()
     if key:
@@ -214,8 +223,15 @@ def get_llm(
     temperature: float = 0.0,
     tools: Optional[List[Any]] = None,
 ) -> Optional[Any]:
-    """Return a cached client for `tier`, optionally bound to `tools`."""
+    """Return a cached client for `tier`, optionally bound to `tools`.
+
+    None when there is no model, or when it has failed so often just now that
+    waiting for it again would only keep someone waiting.
+    """
     global _active_provider, _provider_logged
+
+    if resting():
+        return None
 
     tool_sig = tuple(sorted(getattr(t, "__name__", str(t)) for t in (tools or [])))
     cache_key = (tier, round(temperature, 3), tool_sig)
@@ -244,9 +260,53 @@ def get_llm(
             print(f"[LLM] bind_tools failed for {provider}: {exc}")
             return None
 
+    spares = []
+    for name in FALLBACKS if provider.startswith(("vertex:", "google-genai:")) else ():
+        if name == model_for(tier):
+            continue
+        spare, _ = _build(tier, temperature, name)
+        if spare is not None:
+            spares.append(spare.bind_tools(tools) if tools else spare)
+    if spares:
+        client = client.with_fallbacks(spares)
+
     with _cache_lock:
         _cache[cache_key] = client
     return client
+
+
+# ---------------------------------------------------------------------------
+# When the model does not answer
+# ---------------------------------------------------------------------------
+
+# A model that was switched off, or an account Google refuses, fails every time.
+# Each message used to try it afresh and wait. After a few in a row it is left
+# alone for a while, and answers come from the records at once.
+GIVE_UP_AFTER = 3
+REST_SECONDS = float(os.environ.get("LLM_REST_SECONDS", "60"))
+_failed_in_a_row = 0
+_resting_until = 0.0
+last_error = ""
+
+
+def failed(exc: BaseException) -> None:
+    global _failed_in_a_row, _resting_until, last_error
+    with _cache_lock:
+        last_error = f"{type(exc).__name__}: {str(exc)[:200]}"
+        _failed_in_a_row += 1
+        if _failed_in_a_row >= GIVE_UP_AFTER:
+            _resting_until, _failed_in_a_row = time.monotonic() + REST_SECONDS, 0
+            print(f"[LLM] resting for {REST_SECONDS:.0f}s after {GIVE_UP_AFTER} failures: {last_error}")
+
+
+def worked() -> None:
+    global _failed_in_a_row, _resting_until, last_error
+    with _cache_lock:
+        _failed_in_a_row, _resting_until, last_error = 0, 0.0, ""
+
+
+def resting() -> bool:
+    return time.monotonic() < _resting_until
 
 
 def available() -> bool:
@@ -259,5 +319,7 @@ def health() -> Dict[str, Any]:
         "models": {t: model_for(t) for t in (ROUTER, AGENT, HEAVY)},
         "gemini_api_key_present": _gemini_key() is not None,
         "timeout_seconds": LLM_TIMEOUT_SECONDS,
+        "answering": not resting() and not last_error,
+        "last_error": last_error,
         "usage": usage.snapshot(),
     }

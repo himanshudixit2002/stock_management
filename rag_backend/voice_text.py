@@ -25,7 +25,7 @@ kitne कितने|kitni कितनी|kaise कैसे|kahan कहा�
 kuch कुछ|koi कोई|kisi किसी|kisne किसने|ek एक|do दो|dono दोनों|yeh ये|woh वो|isse इससे|isliye इसलिए|inka इनका|inmein इनमें से|mera मेरा|meri मेरी|main मैं|hum हम
 aap आप|aapka आपका|aapki आपकी|aapke आपके|aapko आपको|apna अपना|apni अपनी|apne अपने|har हर|kul कुल|bas बस|sirf सिर्फ़|thoda थोड़ा|zyada ज़्यादा|kam कम|bahut बहुत
 kareeb करीब|yaani यानी|sabse सबसे|saaf साफ़|theek ठीक|sahi सही|achha अच्छा|accha अच्छा|badhiya बढ़िया|mast मस्त|ekdum एकदम|shabash शाबाश|wah वाह|baat बात|arre अरे
-suniye सुनिए|dhyan ध्यान|dijiye दीजिए|lijiye लीजिए|kijiye कीजिए|boliye बोलिए|poochiye पूछिए|aaiye आइए|chaliye चलिए|lagaiye लगाइए|mangwaiye मंगवाइए|dekhein देखें
+suniye सुनिए|dhyan ध्यान|dijiye दीजिए|lijiye लीजिए|kijiye कीजिए|boliye बोलिए|poochiye पूछिए|pooch पूछ|inme इनमें|dhanda धंधा|badhaun बढ़ाऊं|bik बिक|deta देता|dilao दिलाओ|haal हाल|jaldi जल्दी|kisse किससे|lene लेने|mere मेरे|nikalo निकालो|nuksaan नुकसान|saare सारे|aaiye आइए|chaliye चलिए|lagaiye लगाइए|mangwaiye मंगवाइए|dekhein देखें
 karun करूँ|karo करो|kar कर|karna करना|karni करनी|karne करने|bikte बिकते|barabar बराबर|doosra दूसरा|kamai कमाई|pakka पक्का|mujhe मुझे|dekhna देखना|sun सुन|hote होते|karke करके|karti करती|deti देती|doon दूँ|doongi दूँगी|di दी|diya दिया|dete देते|dena देना|lena लेना|loon लूँ|len लें|lein लें|liya लिया|lete लेते
 bana बना|bhej भेज|dila दिला|yaad याद|daal डाल|nikaalun निकालूँ|mangwa मंगवा|mangwani मंगवानी|mangwana मंगवाना|mangwane मंगवाने|bata बता|sakti सकती|sakte सकते|sakta सकता
 jayega जाएगा|jayegi जाएगी|jaye जाए|jaiye जाइए|jaisa जैसा|jaise जैसे|gaya गया|gaye गए|gayi गई|aayi आई|aaya आया|aata आता|jaata जाता|hue हुए|hua हुआ|hui हुई|rehne रहने|bijli बिजली|diye दिए|kiraya किराया|chai चाय|petrol पेट्रोल|doodh दूध|mile मिले|kharcha ख़र्चा|kharab ख़राब|udhaar उधार|kisko किसको|dilana दिलाना|badalna बदलना|badal बदल|rakhni रखनी|rakhna रखना|rakhein रखें|khol खोल|chalu चालू|band बंद|kis किस|likh लिख|bhejun भेजूँ|bol बोल|banwaiye बनवाइए|neeche नीचे|update अपडेट|liye लिए|mangwao मंगवाओ|mangao मंगाओ|dikhaati दिखाती|raha रहा|rahi रही|rahe रहे
@@ -49,7 +49,7 @@ ENGLISH_IN_HINDI = set(
     sorry software not a person live good morning afternoon evening bye best sellers shelves shelf set growth reorder point
     list expire packets packet units unit pcs piece whatsapp payment bill bills invoice invoices record catalog bharosa ok okay
     superhit star low minimum time maggi change orders payments expiry limit whatsapp category phone number customer shop report whole all nova ai an of the percent cost discount rupees yes no print item items first
-    """.split()
+     average """.split()
 )
 
 _NOT_PROSE = re.compile(r"^\s*(?:#{1,6}\s|\||>)")

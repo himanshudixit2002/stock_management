@@ -91,7 +91,7 @@ def test_cancel_and_yes():
 
 def test_permission_is_checked_before_asking():
     refused = say("add 5 units of Mango Drink", permissions=("canViewProducts",))
-    assert "permission" in refused["generation"]
+    assert "not allowed" in refused["generation"]
     assert not refused.get("clarification_options")
 
 

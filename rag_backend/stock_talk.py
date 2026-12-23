@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import hearing
+import naming
 from facts import InventoryFacts, ProductFact
 from hearing import Heard, Named
 
@@ -258,8 +259,8 @@ def read(heard: Heard, facts: InventoryFacts, focus: Optional[ProductFact] = Non
     change = Change(op=bits.op, items=_pair(bits)[:MAX_ITEMS], location=bits.location, said=line)
     if not change.items:
         if bits.leftover:
-            if not bits.numbers:
-                return None
+            if not bits.numbers or all(naming.is_everyday(w) for w in bits.leftover):
+                return None                               # "give me 3 ideas" is not about goods
             change.unknown = " ".join(bits.leftover)
         amount = bits.numbers[0][1] if bits.numbers else None
         # "20 aur daal do" is about what was just discussed. Without a number it

@@ -35,9 +35,11 @@ import hearing
 import language
 import llm as llm_factory
 import money
+import new_product
 import persona
 import planner
 import reasoner
+import replies
 import stock_talk
 import units
 import verify
@@ -357,11 +359,28 @@ def can_view_invoices(permissions) -> bool:
     return "*" in permissions or "canViewInvoices" in permissions
 
 
+# The names the app shows for them, under Settings, Users. A key like
+# "canAdjustStock" means nothing to whoever has to ask for it.
+_PERMISSION_NAMES = {
+    "canAddProducts": "Add Products",
+    "canEditProducts": "Edit Products",
+    "canAdjustStock": "Adjust Stock",
+    "canCreatePurchaseOrders": "Create Purchase Orders",
+    "canTransfer": "Transfer Stock",
+    "canViewInvoices": "View Invoices",
+}
+
+
+def permission_name(key: str) -> str:
+    return _PERMISSION_NAMES.get(key) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", key.removeprefix("can"))
+
+
 def _deny_write_preview(tool: str, state: GraphState) -> GraphState:
     needed = permission_for_tool(tool)
     state["generation"] = (
-        "You don't have permission to make that change, so I didn't create a "
-        f"preview. Ask an admin for the **{needed}** permission if you need it."
+        f"Aapko iski ijazat nahi hai. Admin se **{permission_name(needed)}** chalu karvaiye."
+        if language.is_hinglish(state.get("original_question"))
+        else f"You are not allowed to do this. Ask an admin to turn on **{permission_name(needed)}** for you."
     )
     state["pending_action"] = None
     state["executed_actions"] = []
@@ -446,12 +465,14 @@ async def stream_message(client: Any, messages: List[Any], tier: str) -> Any:
             merged = merged + chunk
     except StopAsyncIteration:
         pass
-    except Exception:
+    except Exception as exc:
         if merged is None:
+            llm_factory.failed(exc)
             raise
     if merged is None:
         merged = await asyncio.wait_for(client.ainvoke(messages), timeout=timeout)
     llm_factory.usage.record(tier, merged)
+    llm_factory.worked()
     return merged
 
 
@@ -624,12 +645,14 @@ async def _classify_with_llm(question: str) -> Tuple[str, str]:
             timeout=timeout,
         )
         llm_factory.usage.record(llm_factory.ROUTER, response)
+        llm_factory.worked()
         text = str(getattr(response, "content", "")).upper()
         intent = next(
             (i for i in ("EXECUTION", "ANALYTICS", "KNOWLEDGE") if i in text),
             "KNOWLEDGE",
         )
     except Exception as exc:
+        llm_factory.failed(exc)
         print(f"[router] classification failed: {exc}")
         return "KNOWLEDGE", "default"
 
@@ -648,9 +671,16 @@ _UNDERSTOOD_AS = {
 
 async def router_node(state: GraphState) -> GraphState:
     """Work out what was asked, and which agent should answer it."""
+    if state.get("settled"):
+        state["intent"] = "KNOWLEDGE"
+        state["route_source"] = "meaning"
+        return state
     state = await _route(state)
     plan = state.get("plan")
     detail = reasoner.describe(plan) if plan is not None else ""
+    if state.get("understood"):
+        # Said out loud, so that a wrong guess can be seen for one.
+        await _trace(state, "Worked out what you meant", detail=state["understood"]["say"], kind="route")
     if state.get("action") is not None:
         detail = state["action"].action.name.replace("_", " ")
     await _trace(
@@ -682,7 +712,11 @@ def _heard_change(state: GraphState, outstanding: Optional[Dict[str, Any]]) -> O
                 return change
         else:
             return None                      # another question is open; this answers it
-    if _NEW_PRODUCT_RE.search(question) or bulk.parse(question, facts) is not None or bulk.is_bulk_write(question):
+    if (
+        new_product.wants(state.get("original_question") or question)
+        or bulk.parse(question, facts) is not None
+        or bulk.is_bulk_write(question)
+    ):
         return None
     if state.get("client_actions") and actions.read(question, facts) is not None:
         return None
@@ -741,16 +775,41 @@ async def _route(state: GraphState) -> GraphState:
                 return state
             pending_actions.clear(company_id, session_id)
             outstanding = None
-        elif outstanding.get("tool") in ("__clarify__", "__new_product__"):
+        elif outstanding.get("tool") == new_product.TOOL:
+            facts = state.get("facts") or await asyncio.to_thread(fact_store.get, company_id)
+            state["facts"] = facts
+            said = state.get("original_question") or question
+            if is_cancellation(q) or not new_product.moved_on(outstanding.get("draft") or {}, said, facts):
+                state["intent"] = "EXECUTION"
+                state["route_source"] = "pending"
+                return state
+            # A question about something else. The half-told product goes.
+            pending_actions.clear(company_id, session_id)
+            outstanding = None
+        elif outstanding.get("tool") == "__clarify__":
             state["intent"] = "EXECUTION"
             state["route_source"] = "pending"
             return state
+        elif outstanding.get("tool") == "create_product" and not (is_confirmation(q) or is_cancellation(q)):
+            facts = state.get("facts") or await asyncio.to_thread(fact_store.get, company_id)
+            state["facts"] = facts
+            said = state.get("original_question") or question
+            if not hearing.is_question(q) and new_product.change(outstanding.get("args") or {}, said, facts) is not None:
+                state["intent"] = "EXECUTION"
+                state["route_source"] = "pending"
+                return state
         # Otherwise a confirmation or cancellation only means anything against
         # a live preview.
         if outstanding and (is_confirmation(q) or is_cancellation(q) or is_preview_edit(q)):
             state["intent"] = "EXECUTION"
             state["route_source"] = "pending"
             return state
+
+    said = state.get("original_question") or question
+    if new_product.wants(said) and not bulk.is_bulk_write(q):
+        state["intent"] = "EXECUTION"
+        state["route_source"] = "new_product"
+        return state
 
     if state.get("pronoun_status") in {"ambiguous", "unresolved"}:
         # Follow-ups still need a routed intent; the agent will ask which SKU.
@@ -853,7 +912,7 @@ def _workspace_block(facts: InventoryFacts) -> str:
     vocabulary and the rules the rest of the app runs on.
     """
     s = facts.summary()
-    lines = [f"WORKSPACE SETUP ({s['total_products']} products):"]
+    lines = [f"HOW THIS SHOP IS SET UP ({s['total_products']} products):"]
 
     locations = facts.known_locations
     if locations:
@@ -955,7 +1014,7 @@ async def retrieve_node(state: GraphState) -> GraphState:
         # vocabulary — the setup block above lists it, and nothing outside it
         # is valid.
         blocks.append(
-            "Locations, categories and units must come from WORKSPACE SETUP "
+            "Locations, categories and units must come from HOW THIS SHOP IS SET UP "
             "above, spelled exactly as listed. Never invent one."
         )
 
@@ -993,47 +1052,8 @@ _PREVIEW_LABELS = {
     "create_purchase_order": "Create purchase order",
     "transfer_stock": "Transfer stock",
     "audit_inventory": "Audit stock count",
-    "set_reorder_threshold": "Change reorder threshold",
+    "set_reorder_threshold": "Change low stock limit",
 }
-
-
-def _build_new_product_preview(args: Dict[str, Any], facts: InventoryFacts) -> str:
-    """Show exactly what will be created, so nothing is silently assumed."""
-    rows = [
-        f"| **Name** | **{args.get('name', '')}** |",
-        "| **Action** | **Add new product** |",
-        f"| **Opening stock** | **{args.get('quantity', 0)} {args.get('unit') or 'pcs'}** |",
-        f"| **Location** | {args.get('location') or '-'} |",
-    ]
-    for label, key in (
-        ("Barcode", "barcode"), ("Category", "category_name"), ("Brand", "brand"),
-        ("Size", "size"), ("Supplier", "vendor_name"),
-    ):
-        if args.get(key):
-            rows.append(f"| **{label}** | {args[key]} |")
-    if args.get("cost_price"):
-        rows.append(f"| **Cost price** | {money.money(float(args['cost_price']))} |")
-    if args.get("selling_price"):
-        rows.append(f"| **Selling price** | {money.money(float(args['selling_price']))} |")
-    rows.append(f"| **Low-stock alert** | {args.get('low_stock_threshold', 10)} |")
-
-    blank = [
-        label for label, key in
-        (("category", "category_name"), ("cost price", "cost_price"),
-         ("selling price", "selling_price"), ("barcode", "barcode"))
-        if not args.get(key)
-    ]
-    table = "\n".join(["| Detail | Information |", "| :--- | :--- |"] + rows)
-    note = ""
-    if blank:
-        note = (
-            "\n\n> Left blank: " + ", ".join(blank) +
-            ". You can add them now or edit the product later."
-        )
-    return (
-        "### Confirm new product\n\nThis will add a product to your catalog.\n\n"
-        + table + note + "\n\nReply **Confirm** to create it, or **Cancel** to discard."
-    )
 
 
 _PACKED_QUANTITY = {"update_stock": "qty_change", "create_purchase_order": "reorder_qty"}
@@ -1090,7 +1110,7 @@ def _build_preview(tool: str, product: ProductFact, args: Dict[str, Any]) -> str
         rows += [
             f"| **Current stock** | {product.quantity} units |",
             f"| **Change** | **{delta:+d} units** |",
-            f"| **Projected stock** | **{projected} units** |",
+            f"| **New stock** | **{projected} units** |",
         ]
         if args.get("entered_as"):
             rows.append(f"| **Entered** | {args['entered_as']} |")
@@ -1138,23 +1158,23 @@ def _build_preview(tool: str, product: ProductFact, args: Dict[str, Any]) -> str
         counted = int(args.get("actual_stock", 0))
         said = f"Set **{product.name}** to the counted **{counted} units**. {ask}"
         rows += [
-            f"| **System stock** | {product.quantity} units |",
+            f"| **In the app** | {product.quantity} units |",
             f"| **Counted** | **{counted} units** |",
-            f"| **Discrepancy** | **{counted - product.quantity:+d} units** |",
+            f"| **Difference** | **{counted - product.quantity:+d} units** |",
         ]
     elif tool == "set_reorder_threshold":
-        said = f"Set the minimum for **{product.name}** to **{args.get('new_threshold', 0)}**. {ask}"
+        said = f"Tell you when **{product.name}** goes below **{args.get('new_threshold', 0)}**. {ask}"
         rows += [
-            f"| **Current threshold** | {product.min_threshold} |",
-            f"| **New threshold** | **{args.get('new_threshold', 0)}** |",
+            f"| **Limit now** | {product.min_threshold} |",
+            f"| **New limit** | **{args.get('new_threshold', 0)}** |",
         ]
 
     table = "\n".join(["| Detail | Information |", "| :--- | :--- |"] + rows)
     return (
-        "### Confirm this change\n\n"
+        "### Is this right?\n\n"
         f"{said}\n\n"
         + table
-        + "\n\nReply **Confirm** to apply, or **Cancel** to discard."
+        + "\n\nWrite **Yes** to do it, or **No** to stop."
     )
 
 
@@ -1232,6 +1252,8 @@ def _settled_location(product: ProductFact, question: str) -> Optional[str]:
 
 # A write waiting to be told which shelf it happens at.
 LOCATION_QUESTION = "__location__"
+# "Did you mean one of these?" is open. comprehend.py reads the answer.
+ASKED = "__meaning__"
 
 
 def _named_location(text: str, pending: Dict[str, Any]) -> Optional[str]:
@@ -1458,7 +1480,7 @@ def _edit_pending_preview(
     if qty is None:
         return None
     tool = pending.get("tool")
-    if tool in {"__clarify__", "__new_product__", LOCATION_QUESTION, actions.QUESTION, None}:
+    if tool in {"__clarify__", new_product.TOOL, LOCATION_QUESTION, actions.QUESTION, None}:
         return None
     if pending.get("runs") == "app":
         draft = actions.revise(pending, qty, facts)
@@ -1474,8 +1496,8 @@ def _edit_pending_preview(
         )
         if product is None:
             state["generation"] = (
-                f"**{pending.get('product_name', 'That product')}** is no longer "
-                "in your catalog, so I dropped the preview."
+                f"**{pending.get('product_name', 'That product')}** is not "
+                "in your list now, so nothing was changed."
             )
             pending_actions.clear(company_id, session_id)
             state["pending_action"] = None
@@ -1518,8 +1540,8 @@ def _edit_pending_preview(
         state["generation"] = _build_preview(tool, product, args)
     else:
         state["generation"] = (
-            f"Updated the preview to **{qty}**. Reply **Confirm** to apply, "
-            "or **Cancel** to discard."
+            f"Changed it to **{qty}**. Write **Yes** to do it, "
+            "or **No** to stop."
         )
         state["response_kind"] = "bulk_preview"
         state["items"] = rebuilt.get("targets")
@@ -1562,170 +1584,73 @@ def _preview_settled_write(
     )
 
 
-_NEW_PRODUCT_RE = re.compile(
-    r"\b(?:add|create|register|make)\b[^.]*?\bnew\b|\b(?:add|create|register)\s+(?:a\s+)?(?:new\s+)?(?:product|item|sku)\b",
-    re.IGNORECASE,
-)
-_NAME_RE = re.compile(
-    # "add a new product called X" puts two keywords in front of the name, so
-    # the lead-in is consumed explicitly rather than captured with it.
-    r"(?:called|named|name[d:]?|product|item|sku)\s+"
-    r"(?:called\s+|named\s+)?[\"']?([A-Za-z0-9][^\"'\n,.]{2,60})[\"']?",
-    re.IGNORECASE,
-)
-_MONEY_RE = re.compile(
-    r"\b(cost|buy|purchase|sell(?:ing)?|retail|mrp|price)\w*\s*(?:price\s*)?(?:is|=|:|at)?\s*"
-    r"(?:rs\.?|inr|₹|\$)?\s*(\d+(?:\.\d+)?)",
-    re.IGNORECASE,
-)
-_UNIT_WORDS = ("pcs", "piece", "box", "tube", "bottle", "strip", "pack", "vial", "kg", "litre", "liter")
+def _vet_new_product(args: Dict[str, Any], facts: InventoryFacts, hinglish: bool = False) -> Tuple[str, bool]:
+    """What is still missing from a proposed product, or the card for it.
 
-
-def _extract_product_fields(
-    text: str, facts: InventoryFacts, have_name: bool
-) -> Dict[str, Any]:
-    """Pull whatever product details a message contains.
-
-    Collecting a new product is driven from here rather than left to the model.
-    Asked to gather fields conversationally the model tends to ask its own
-    questions without ever calling the tool, so the draft is never recorded and
-    every answer is read as a fresh, contextless request.
+    Returns (message, ready_to_preview).
     """
-    found: Dict[str, Any] = {}
-    raw = text or ""
-    low = raw.lower()
+    message, ready = new_product.step(args, facts, _resolver(facts), hinglish)
+    return (new_product.card(args, hinglish) if ready else message), ready
 
-    if not have_name:
-        m = _NAME_RE.search(raw)
-        if m:
-            name = m.group(1).strip().rstrip(" .,")
-            # Drop a trailing quantity phrase caught by the greedy name match.
-            name = re.sub(r"\s+\d+\s*(?:units?|pcs|nos)?$", "", name, flags=re.I).strip()
-            if len(name) > 2:
-                found["name"] = name
 
-    qty = re.search(r"\b(\d{1,6})\s*(?:units?|pcs|nos|pieces?)\b", low) or re.search(
-        r"^\s*(\d{1,6})\s*$", low
-    )
-    if qty:
-        found["quantity"] = int(qty.group(1))
-
-    matched_location = next(
-        (loc for loc in facts.known_locations if loc.lower() in low), None
-    )
-    if matched_location:
-        found["location"] = matched_location
+def _show_new_product(
+    draft: Dict[str, Any], message: str, ready: bool, state: GraphState, company_id: str, session_id: str
+) -> GraphState:
+    """Put up the card for [draft], or ask [message] and wait for the answer."""
+    state["pending_action"] = None
+    if ready:
+        pending_actions.clear(company_id, session_id)
+        args = new_product.clean(draft)
+        state["pending_action"] = _arm_pending(company_id, session_id, {
+            "tool": "create_product", "args": args, "barcode": args.get("barcode", ""),
+            "product_id": "", "product_name": args.get("name", ""),
+        })
+        state["response_kind"] = "preview"
     else:
-        # Remember what they *tried* to say, so an unrecognised shelf can be
-        # named back to them instead of silently repeating the question.
-        guess = re.search(r"\b(?:in|at|to|on)\s+([A-Za-z0-9][\w .\-/]{1,30})", raw)
-        if guess:
-            found["_location_guess"] = guess.group(1).strip().rstrip(" .")
-        elif 0 < len(raw.strip()) <= 30 and not re.fullmatch(r"[\d\s]+", raw.strip()):
-            found["_location_guess"] = raw.strip()
-
-    for cat in facts.categories:
-        if cat["name"].lower() in low:
-            found["category_name"] = cat["name"]
-            found["category_id"] = cat["id"]
-            break
-
-    for kind, amount in _MONEY_RE.findall(raw):
-        key = "cost_price" if kind.lower() in ("cost", "buy", "purchase") else "selling_price"
-        found.setdefault(key, float(amount))
-
-    for u in _UNIT_WORDS:
-        if re.search(rf"\b{u}e?s?\b", low):
-            found["unit"] = u
-            break
-
-    bc = re.search(r"\b(\d{8,14})\b", low)
-    if bc:
-        found["barcode"] = bc.group(1)
-
-    return found
+        pending_actions.put(company_id, session_id, {"tool": new_product.TOOL, "draft": draft})
+        state["response_kind"] = "clarification"
+    state["generation"] = message
+    state["executed_actions"] = []
+    state["answered_by"] = "deterministic"
+    state["llm_calls"] = 0
+    return state
 
 
-def _vet_new_product(args: Dict[str, Any], facts: InventoryFacts) -> Tuple[str, bool]:
-    """Check a proposed product against the company's own vocabulary.
-
-    Returns (message, ready_to_preview). Missing or unrecognised values produce
-    a question rather than a guess: a made-up shelf or category creates a
-    product that the app's own filters cannot find afterwards.
-    """
-    name = str(args.get("name", "")).strip()
-    if not name:
-        return "What should the product be called?", False
-
-    # Guard against creating a second copy of something that exists.
-    existing = _resolver(facts).resolve(name, limit=3)
-    if existing.status in ("resolved", "ambiguous"):
-        close = existing.candidates[0]
-        if close.score >= 0.9:
-            return (
-                f"**{close.name}** (`{close.barcode}`) is already in your catalog with "
-                f"{getattr(close.product, 'quantity', 0)} units. Did you want to add stock "
-                f"to it instead? If this really is a different product, give me a "
-                f"barcode or a more specific name.",
-                False,
+def _new_product_turn(
+    state: GraphState, draft: Dict[str, Any], facts: InventoryFacts, company_id: str, session_id: str
+) -> GraphState:
+    """One message in the talk that adds a product."""
+    said = state.get("original_question") or state.get("question") or ""
+    hinglish = language.is_hinglish(said)
+    if new_product.asked(draft) == new_product.TWIN:
+        same = facts.by_id(str(draft.get("_twin") or ""))
+        if same is not None and is_confirmation(said):
+            pending_actions.clear(company_id, session_id)
+            quantity = int(draft.get("quantity") or 0)
+            if quantity > 0:
+                return _preview_write(
+                    state, "update_stock", same, {"qty_change": quantity, "reason": "More stock"},
+                    said, company_id, session_id,
+                )
+            state["generation"] = (
+                f"Theek hai. Likhiye kitne jodne hain, jaise: {same.name} 20 add karo." if hinglish
+                else f"OK. Write how many to add, like: add 20 {same.name}."
             )
-
-    try:
-        qty = int(args.get("quantity"))
-    except (TypeError, ValueError):
-        return f"How many units of **{name}** are you starting with?", False
-    if qty < 0:
-        return "Opening stock can't be negative.", False
-
-    known = facts.known_locations
-    location = str(args.get("location", "")).strip()
-    if not location:
-        rejected = str(args.pop("_location_guess", "")).strip()
-        if rejected and known:
-            listed = ", ".join(f"**{loc}**" for loc in known[:12])
-            more = f" (+{len(known) - 12} more)" if len(known) > 12 else ""
-            return (
-                f"I don't have a location called \"{rejected}\". "
-                f"Your locations are: {listed}{more}. Which one should it go to?",
-                False,
-            )
-        if known:
-            listed = ", ".join(f"**{loc}**" for loc in known[:12])
-            more = f" (+{len(known) - 12} more)" if len(known) > 12 else ""
-            return (
-                f"Where should the {qty} units of **{name}** be stored? "
-                f"Your locations are: {listed}{more}.",
-                False,
-            )
-        return f"Where should the {qty} units of **{name}** be stored?", False
-
-    if known:
-        match = next((l for l in known if l.lower() == location.lower()), None)
-        if match is None:
-            listed = ", ".join(f"**{loc}**" for loc in known[:12])
-            return (
-                f"I don't recognise the location \"{location}\". "
-                f"Your locations are: {listed}. Which should it go to?",
-                False,
-            )
-        args["location"] = match
-
-    # Snap the category to one that already exists so the app's filters work.
-    wanted = str(args.get("category_name", "")).strip()
-    if wanted and facts.categories:
-        cat = facts.category_by_name(wanted)
-        if cat is None:
-            names = ", ".join(f"**{c['name']}**" for c in facts.categories[:12])
-            return (
-                f"There's no **{wanted}** category. Your categories are: {names}. "
-                f"Which one fits, or shall I leave it uncategorised?",
-                False,
-            )
-        args["category_name"] = cat["name"]
-        args["category_id"] = cat["id"]
-
-    args.pop("_location_guess", None)
-    return _build_new_product_preview(args, facts), True
+            state["executed_actions"] = []
+            state["pending_action"] = None
+            state["response_kind"] = "prose"
+            state["answered_by"] = "deterministic"
+            state["llm_calls"] = 0
+            return state
+        if is_cancellation(said):
+            draft["name"] = ""
+            draft["_asked"] = new_product.NAME
+            message = ("Theek hai, alag product hai. Size ke saath poora naam likhiye. Jaise: Maggi Masala 140 g." if hinglish
+                       else "OK, it is a different product. Write its full name with the size. Like: Maggi Masala 140 g.")
+            return _show_new_product(draft, message, False, state, company_id, session_id)
+    new_product.answer(draft, said, facts)
+    message, ready = _vet_new_product(draft, facts, hinglish)
+    return _show_new_product(draft, message, ready, state, company_id, session_id)
 
 
 # ---------------------------------------------------------------------------
@@ -1882,9 +1807,8 @@ def _execute_pending(
     if not may_run_tool(checked_tool, permissions):
         needed = permission_for_tool(checked_tool)
         return (
-            "You don't have permission to make that change, so I've left "
-            f"everything as it was. Ask an admin for the **{needed}** "
-            "permission if you need it.",
+            f"You are not allowed to do this, so nothing was changed. Ask an admin to turn on "
+            f"**{permission_name(needed)}** for you.",
             {
                 "tool": tool,
                 "result": {"success": False, "error": "permission_denied"},
@@ -1903,23 +1827,27 @@ def _execute_pending(
 
     if tool == "create_product":
         result = writes.create_product(company_id=company_id, **args)
+        hinglish = language.is_hinglish("")
         if not result.get("success"):
+            why = result.get("error", "unknown error")
             return (
-                f"I couldn't create that product: {result.get('error', 'unknown error')}.",
+                f"Yeh save nahi hua: {why}." if hinglish else f"I could not save it: {why}.",
                 {"tool": tool, "result": result},
             )
-        where = f" at {result['location']}" if result.get("location") else ""
-        return (
-            f"Added **{result['product_name']}** to your catalog with "
-            f"**{result['quantity']} units**{where}.",
-            {"tool": tool, "result": result},
-        )
+        name, have, place = result["product_name"], result["quantity"], result.get("location")
+        if hinglish:
+            message = f"Save ho gaya! **{name}** ab aapki list mein hai. **{place}** mein {have} hain." if place else (
+                f"Save ho gaya! **{name}** ab aapki list mein hai. Abhi {have} hain."
+            )
+        else:
+            message = f"Saved! **{name}** is in your list now. You have **{have}**" + (f" at {place}." if place else ".")
+        return message, {"tool": tool, "result": result}
 
     product = facts.lookup(action["barcode"]) or facts.by_id(action.get("product_id", ""))
     if product is None:
         return (
-            f"**{action.get('product_name', 'That product')}** is no longer in your "
-            f"catalog, so I didn't apply the change.",
+            f"**{action.get('product_name', 'That product')}** is not in your "
+            f"list now, so nothing was changed.",
             {"tool": tool, "result": {"success": False, "error": "product not found"}},
         )
 
@@ -1927,7 +1855,7 @@ def _execute_pending(
 
     if not result.get("success"):
         return (
-            f"I couldn't apply that change: {result.get('error', 'unknown error')}.",
+            f"I could not do that: {result.get('error', 'unknown error')}.",
             {"tool": tool, "result": result},
         )
 
@@ -1951,14 +1879,14 @@ def _execute_pending(
         message = (
             f"Likh liya! **{product.name}** ab **{result['actual_stock']}** hai."
             if language.is_hinglish("")
-            else f"Audit recorded for **{product.name}**: set to "
-            f"**{result['actual_stock']} units** ({result['discrepancy']:+d} vs system)."
+            else f"Saved. **{product.name}** is now "
+            f"**{result['actual_stock']} units** ({result['discrepancy']:+d} from before)."
         )
     else:
         message = (
             f"Ho gaya! **{product.name}** ab **{result['new_threshold']}** se kam hote hi bata doongi."
             if language.is_hinglish("")
-            else f"Reorder threshold for **{product.name}** is now "
+            else f"Done. I will tell you when **{product.name}** goes below "
             f"**{result['new_threshold']}** (was {result['old_threshold']})."
         )
 
@@ -1982,8 +1910,8 @@ def _propose(
     pending_actions.clear(company_id, session_id)
     if not actions.allowed(draft.action.permission, state.get("permissions")):
         state["generation"] = (
-            f"You don't have permission to {draft.action.does}. An admin can turn it on for you "
-            "under Settings, Team."
+            f"You are not allowed to {draft.action.does}. An admin can turn it on for you "
+            "in Settings, Team."
         )
         state["response_kind"] = "prose"
         return state
@@ -2182,10 +2110,17 @@ async def execution_agent_node(state: GraphState) -> GraphState:
         state["response_kind"] = "preview"
         return state
 
-    draft_open = bool(pending and pending.get("tool") == "__new_product__")
-    if draft_open and is_cancellation(question):
+    draft_open = bool(pending and pending.get("tool") == new_product.TOOL)
+    twin_open = draft_open and new_product.asked(pending.get("draft") or {}) == new_product.TWIN
+    skips = draft_open and new_product.skips(
+        pending.get("draft") or {}, state.get("original_question") or question
+    )
+    if draft_open and is_cancellation(question) and not twin_open and not skips:
         pending_actions.clear(company_id, session_id)
-        state["generation"] = "Cancelled — no product was created."
+        state["generation"] = (
+            "Theek hai, kuch save nahi kiya." if language.is_hinglish(state.get("original_question"))
+            else "OK, nothing was saved."
+        )
         state["executed_actions"] = []
         state["response_kind"] = "prose"
         state["answered_by"] = "pending"
@@ -2207,38 +2142,20 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                 pending_actions.clear(company_id, session_id)
             return _bulk_response(plan, facts, state, company_id, session_id)
 
-    if draft_open or _NEW_PRODUCT_RE.search(question):
+    if draft_open or new_product.wants(state.get("original_question") or question):
         if not may_run_tool("create_product", state.get("permissions")):
             if draft_open:
                 pending_actions.clear(company_id, session_id)
             return _deny_write_preview("create_product", state)
-        draft = dict((pending or {}).get("draft") or {})
-        draft.update(
-            _extract_product_fields(question, facts, have_name=bool(draft.get("name")))
-        )
-        message, ready = _vet_new_product(draft, facts)
-        if ready:
-            pending_actions.clear(company_id, session_id)
-            action = {
-                "tool": "create_product",
-                "args": draft,
-                "barcode": draft.get("barcode", ""),
-                "product_id": "",
-                "product_name": draft.get("name", ""),
-            }
-            stamped = _arm_pending(company_id, session_id, action)
-            state["pending_action"] = stamped
-            state["response_kind"] = "preview"
-        else:
-            pending_actions.put(
-                company_id, session_id, {"tool": "__new_product__", "draft": draft}
-            )
-            state["response_kind"] = "clarification"
-        state["generation"] = message
-        state["executed_actions"] = []
-        state["answered_by"] = "deterministic"
-        state["llm_calls"] = 0
-        return state
+        draft = dict((pending or {}).get("draft") or {}) if draft_open else {}
+        return _new_product_turn(state, draft, facts, company_id, session_id)
+
+    if pending and pending.get("tool") == "create_product" and not (is_confirmation(question) or is_cancellation(question)):
+        said = state.get("original_question") or question
+        changed = new_product.change(pending.get("args") or {}, said, facts)
+        if changed is not None:
+            message, ready = _vet_new_product(changed, facts, language.is_hinglish(said))
+            return _show_new_product(changed, message, ready, state, company_id, session_id)
 
     if pending and pending.get("tool") == LOCATION_QUESTION and not is_cancellation(question):
         location = _named_location(question, pending)
@@ -2296,8 +2213,8 @@ async def execution_agent_node(state: GraphState) -> GraphState:
             live_id = str(pending.get("action_id") or "")
             if wanted and live_id and wanted != live_id:
                 state["generation"] = (
-                    "That confirmation is for an earlier preview, so I left "
-                    "inventory unchanged. Confirm the latest card if you still "
+                    "That yes was for an older card, so I did not change "
+                    "anything. Say yes to the newest card if you still "
                     "want the change."
                 )
                 state["pending_action"] = pending
@@ -2310,8 +2227,8 @@ async def execution_agent_node(state: GraphState) -> GraphState:
             )
             if pop_status == "mismatch":
                 state["generation"] = (
-                    "That confirmation is for an earlier preview, so I left "
-                    "inventory unchanged. Confirm the latest card if you still "
+                    "That yes was for an older card, so I did not change "
+                    "anything. Say yes to the newest card if you still "
                     "want the change."
                 )
                 state["pending_action"] = claimed
@@ -2441,7 +2358,7 @@ async def execution_agent_node(state: GraphState) -> GraphState:
         except Exception as exc:
             print(f"[execution] LLM call failed: {exc}")
             generation = (
-                "I couldn't complete that action — the model call failed. "
+                "I could not do that right now. "
                 "Nothing was changed."
             )
             answered_by = "fallback"
@@ -2542,13 +2459,14 @@ async def execution_agent_node(state: GraphState) -> GraphState:
                     break
                 draft = {k: v for k, v in args.items() if v not in ("", None)}
                 args = draft
-                generation, ready = _vet_new_product(args, facts)
+                generation, ready = _vet_new_product(args, facts, language.is_hinglish(state.get("original_question")))
                 if not ready:
                     pending_actions.put(
                         company_id, session_id,
-                        {"tool": "__new_product__", "draft": args},
+                        {"tool": new_product.TOOL, "draft": args},
                     )
                 if ready:
+                    args = new_product.clean(args)
                     action = {"tool": name, "args": args, "barcode": args.get("barcode", ""),
                               "product_id": "", "product_name": args.get("name", "")}
                     stamped = _arm_pending(company_id, session_id, action)
@@ -2609,7 +2527,7 @@ async def execution_agent_node(state: GraphState) -> GraphState:
 
     if not generation:
         generation = (
-            "I couldn't work out which product and quantity you meant. "
+            "I did not understand which product and how many. "
             "Try something like *Add 50 units of <product name>*."
         )
         answered_by = "fallback"
@@ -2773,13 +2691,13 @@ _SHARED_RULES = (
     "- Never write a placeholder like 'SKU 1', 'Product A' or '<product name>'. If "
     "something is missing, say what is missing.\n"
     "- Answer every part of the question, in the order it was asked. If one part "
-    "can't be answered from this workspace, say so for that part.\n"
+    "can't be answered from this shop's records, say so for that part.\n"
     "- The first sentence is the answer itself, with the product name and number in "
     "it. No preamble, no restating the question, no apologising.\n"
     "- Your reply is read aloud in a busy shop. Use at most two short sentences, about "
     "30 words, then stop. A table may follow for data. No headings, no barcodes in "
     "sentences, no explanation of how you worked it out unless they ask why.\n"
-    "- You can only see this workspace: no market trends, competitor prices or web. "
+    "- You can only see this shop's records: no market trends, competitor prices or web. "
     "If that was asked, say so in one sentence and offer what their own numbers can "
     "tell them instead. Never quietly answer a different question.\n"
     + persona.VOICE
@@ -2913,11 +2831,23 @@ async def _answer(state: GraphState, where: str, system: str, temperature: float
         return _finish(
             state,
             facts,
-            conversation.fallback(question, facts, state.get("history"))
-            + _snapshot_block(question, facts),
+            _lost(state, question, facts) + _snapshot_block(question, facts),
             answered_by="fallback",
         )
     return await _from_model(state, facts, client, where, system, reasoned)
+
+
+def _lost(state: GraphState, question: str, facts: InventoryFacts) -> str:
+    """Nothing understood this. Offers the nearest things it could have been."""
+    guesses = state.get("guesses")
+    if not guesses:
+        return conversation.fallback(question, facts, state.get("history"))
+    answer = replies.choose([(label, say) for label, say, _ in guesses["options"]], language.is_hinglish(state.get("original_question")))
+    pending_actions.put(state.get("company_id", "default"), state.get("session_id", "default"), {"tool": ASKED, **guesses})
+    state["suggestions"] = [{"label": label, "prompt": say} for label, say, _ in guesses["options"]]
+    state["response_kind"] = "clarification"
+    state["choosing"] = True
+    return answer.text
 
 
 def _as_heard(state: GraphState) -> str:
@@ -2946,6 +2876,7 @@ async def _from_model(
     question = state.get("question", "")
     allow_invoices = can_view_invoices(state.get("permissions"))
     grounding = [question, state.get("context_block") or "", system]
+    system += persona.answer_in(language.is_hinglish(state.get("original_question") or question))
     messages: List[Any] = [SystemMessage(content=system)]
     messages.extend(sanitize_history(state.get("history")))
     if reasoned is not None:
@@ -3027,7 +2958,7 @@ async def _from_model(
         reasoned = reasoned or _reason(state, facts, bank_tried=True, last_resort=True)
         if reasoned is not None:
             return await _from_graph(state, facts, reasoned)
-        generation = conversation.fallback(question, facts, state.get("history"))
+        generation = _lost(state, question, facts)
         answered_by = "fallback"
 
     if answered_by == "llm":
@@ -3041,7 +2972,7 @@ async def _from_model(
         )
         if unverified and where == "analytics":
             generation += (
-                "\n\n> **Double-check:** I couldn't match "
+                "\n\n> **Double-check:** I could not find "
                 f"{', '.join(unverified[:4])} to your records."
             )
         await _trace(
@@ -3101,6 +3032,16 @@ async def analytics_agent_node(state: GraphState) -> GraphState:
 
 
 async def knowledge_agent_node(state: GraphState) -> GraphState:
+    settled = state.get("settled")
+    if settled:
+        answer = settled["answer"]
+        state["choosing"] = settled["kind"] == "clarification"
+        await _trace(state, "Worked out what you meant", kind="route")
+        return _finish(
+            state, state["facts"], answer.text, answered_by="deterministic", response_kind=settled["kind"],
+            suggestions=[{"label": label, "prompt": prompt} for label, prompt in answer.next] or None,
+            executed_actions=[], reasoned=True,
+        )
     system = (
         f"You are a direct, practical inventory advisor for {business_context(state.get('business_type', 'retail_store'))}.\n\n"
         f"{state.get('context_block', '')}\n\n"

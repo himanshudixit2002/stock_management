@@ -95,7 +95,7 @@ for group, questions in CONVERSATION.items():
             _failures.append(f"{group}: {question!r} was not answered at all")
             print(f"  FAIL  {group}: {question!r} fell through")
             continue
-        if "| Metric | Value |" in reply.text or "Cost basis" in reply.text:
+        if "| Metric | Value |" in reply.text or "What it cost you" in reply.text:
             _failures.append(f"{group}: {question!r} answered with the metrics table")
             print(f"  FAIL  {group}: {question!r} got the stock dump")
             continue
@@ -155,7 +155,7 @@ contains("admits it plainly", lost, "didn't quite catch")
 contains("still grounded in real counts", lost, "products")
 contains("and asks for another try", lost, "another way")
 excludes("never the metrics table", lost, "| Metric | Value |")
-excludes("and never a cost basis dump", lost, "Cost basis")
+excludes("and never a numbers dump", lost, "What it cost you")
 
 # The same three unanswerable turns in a row must not read identically.
 variants = {
@@ -222,7 +222,7 @@ print("\n== Being told the answer was bad changes the answer ==")
 annoyed = ask("are you dumb")
 contains("owns it", annoyed.text, "wasn't the answer you asked for")
 contains("offers something concrete", annoyed.text, "what's running low")
-excludes("does not reprint the snapshot", annoyed.text, "Cost basis")
+excludes("does not reprint the snapshot", annoyed.text, "What it cost you")
 
 # The complaint that carries the real question gets the real answer.
 pointed = ask("be more advanced understand my question how can i grow my business with market trend")

@@ -464,6 +464,9 @@ class InvoiceFact:
     # Who it was bought from, on a purchase invoice.
     vendor_name: str = ""
     lines: List[InvoiceLine] = field(default_factory=list)
+    # What was made on it, from the cost kept with each line. None when no line has one.
+    profit: Optional[float] = None
+    cost_unknown: bool = False
 
     @property
     def is_sales(self) -> bool:
@@ -513,6 +516,7 @@ def derive_invoice_fact(
     customer_name = _text(raw.get("customerName") or raw.get("customer_name"))
     if not customer_name and customers:
         customer_name = customers.get(customer_id, "")
+    made = realized_margin_from_invoices([raw])
     return InvoiceFact(
         id=_text(raw.get("id")),
         invoice_number=_text(raw.get("invoiceNumber") or raw.get("invoice_number")),
@@ -536,6 +540,8 @@ def derive_invoice_fact(
             for item in (raw.get("items") or [])
             if isinstance(item, dict) and _int(item.get("quantity")) > 0
         ],
+        profit=made["realized_margin"] if made["realized_margin_lines"] else None,
+        cost_unknown=bool(made["realized_margin_excluded_legacy_lines"]),
     )
 
 

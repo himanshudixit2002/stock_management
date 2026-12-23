@@ -339,7 +339,7 @@ def test_the_bank_is_not_given_a_question_it_would_widen(facts):
 def test_invoices_stay_behind_their_permission(facts):
     for question in ("how much does Sharma owe me", "which customers bought Tata Salt"):
         text = ask(facts, question, can_view_invoices=False).text
-        assert "permission" in text
+        assert "not allowed" in text
         assert "12,500" not in text and "Sharma Traders" not in text
     # The other half of the message is still answered.
     both = ask(facts, "low stock in Dairy and who owes me money", can_view_invoices=False)

@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import naming
 from facts import DEAD_STOCK_DEFAULT_DAYS, EXPIRY_SOON_DAYS, ProductFact
 from knowledge_graph import KnowledgeGraph, Mention, words
 
@@ -120,7 +121,7 @@ class Query:
 # ---------------------------------------------------------------------------
 
 _DIMENSIONS = {
-    "category": r"(?:categor(?:y|ies)|types?|departments?)",
+    "category": r"(?:categor(?:y|ies)|types?|departments?|genres?)",
     "supplier": r"(?:suppliers?|vendors?|distributors?|wholesalers?)",
     "location": r"(?:locations?|shel(?:f|ves)|warehouses?|godowns?|stores?|racks?)",
     "customer": r"(?:customers?|part(?:y|ies)|clients?|buyers?)",
@@ -254,6 +255,8 @@ _NOT_A_WRITE = re.compile(
 _FOLLOW_UP = re.compile(
     r"^(?:(?:ok|okay|and|aur|so|now|but|then)\s+)*"
     r"(?:(?:what|how) about|same (?:thing )?(?:for|in|but)|(?:now )?(?:for|in|from|by|only|just)|and|aur)\b"
+    # "In which place is it" and "from now on" start something of their own.
+    r"(?! (?:which|what|how|now|today)\b)"
 )
 
 
@@ -897,6 +900,8 @@ def plan(
     """Read a message, splitting it and completing it from context."""
     queries: List[Query] = []
     previous: Optional[Query] = None
+    asked = question
+    question = naming.hold(question, graph.facts)
     for part in split_questions(question):
         query = _corrected(read(part, graph), graph)
         if previous is not None and _only_names(previous) and not (query.scopes or query.products):
@@ -911,7 +916,11 @@ def plan(
     if len(queries) == 1 and is_follow_up(question):
         earlier = _last_question(history, graph)
         queries = [follow(earlier, queries[0])]
-    return Plan(queries, question)
+    if question != asked:
+        for query in queries:
+            query.text = naming.release(query.text, graph.facts)
+            query.unknown = [naming.release(w, graph.facts) for w in query.unknown]
+    return Plan(queries, asked)
 
 
 def _only_names(query: Query) -> bool:
@@ -943,6 +952,7 @@ def _last_question(
     ][-4:]
     current: Optional[Query] = None
     for text in asked:
+        text = naming.hold(text, graph.facts)
         parts = split_questions(text)
         if not parts:
             continue
