@@ -156,8 +156,9 @@ class ScanFinishStep extends StatelessWidget {
         if (skipped > 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   '${w.skippedCount}: $skipped',

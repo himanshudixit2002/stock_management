@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/shop_scan_item.dart';
 import '../ai_backend.dart';
+import 'scan_merge.dart';
 
 class ShopScanException implements Exception {
   const ShopScanException(this.message, {this.code = ''});
@@ -141,10 +142,12 @@ class ShopScanService {
       items: [
         for (final item in json['items'] is List ? json['items'] as List : [])
           if (item is Map && '${item['name'] ?? ''}'.trim().isNotEmpty)
-            ShopScanItem.fromReading(
-              Map<String, dynamic>.from(item),
-              id: newId(),
-              photoIds: ids,
+            checkedAgainstWords(
+              ShopScanItem.fromReading(
+                Map<String, dynamic>.from(item),
+                id: newId(),
+                photoIds: ids,
+              ),
             ),
       ],
       problem: '${json['problem'] ?? ''}',

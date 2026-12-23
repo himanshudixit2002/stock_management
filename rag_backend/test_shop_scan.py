@@ -186,6 +186,24 @@ def test_part_of_a_number_is_not_the_number():
     assert shop_scan.spoken_numbers("theek hai bhaiya") == set()
 
 
+@pytest.mark.parametrize("said, price, quantity", [
+    ("टाटा चाय ढाई सौ ग्राम, एक सौ बीस रुपये", 250, 250),  # the size of the pack
+    ("Tata tea 250 gm, 120 rupees", 250, 250),
+    ("das rupaye, bees packet", 20, 10),                   # each taken for the other
+    ("₹10, 24 pieces", 24, 10),
+    ("do darjan, das rupaye", 24, 10),
+])
+def test_a_number_said_about_something_else_is_not_sure(said, price, quantity):
+    item = one({**PARLE, "said_price": price, "said_count": quantity, "say": said}, audio=WAV)
+    assert item["price_sure"] is False and item["quantity_sure"] is False
+
+
+def test_spelling_does_not_hide_a_number():
+    for said, number in (("chaalees", 40), ("चालिस", 40), ("पचीस", 25), ("पन्द्रह", 15), ("उन्तीस", 29), ("बारा", 12)):
+        assert shop_scan.spoken_numbers(said) == {number}, said
+    assert shop_scan.spoken_numbers("saat") == {7} and shop_scan.spoken_numbers("saath") == {60}
+
+
 def test_nothing_is_heard_without_a_recording():
     item = one({**PARLE, "said_price": 10, "said_count": 24, "said_cost": 8, "say": "das rupaye do darjan"})
     assert item["price"] is None and item["quantity"] is None and item["cost"] is None
@@ -225,6 +243,79 @@ def test_sound_is_sent_with_the_photos():
     scan(photos=2, audio=WAV)
     kinds = [p["type"] for p in calls[0][1]]
     assert kinds.count("image_url") == 2 and kinds.count("media") == 1
+
+
+# --- A closer look ------------------------------------------------------------
+
+SMALL = {"i": 1, "n": "Turmeric Powder", "b": "Goldiee", "ok": "clear", "v": 1, "box": [0, 100, 180, 280]}
+PEPPER = {"i": 1, "n": "Black Pepper Powder", "b": "Sai", "ok": "clear", "v": 2, "box": [300, 20, 380, 100]}
+
+
+def closer(*items):
+    calls = []
+
+    def fake(system, parts, listening):
+        calls.append(parts)
+        return json.dumps({"items": list(items), "problem": ""})
+
+    shop_scan.set_second_reader(fake)
+    return calls
+
+
+@pytest.fixture
+def _no_second():
+    yield
+    shop_scan.set_second_reader(None)
+
+
+def names(reply):
+    return [i["name"] for i in reply.json()["items"]]
+
+
+def test_a_photo_that_gave_almost_nothing_is_looked_at_again(_no_second):
+    reading(SMALL)
+    calls = closer(SMALL, PEPPER, PEPPER)
+    reply = scan()
+    assert names(reply) == ["Turmeric Powder", "Black Pepper Powder"]
+    assert reply.json()["items"][1]["visible"] == 4        # listed twice, one product
+    assert len(calls) == 1 and reply.json()["photos_left"] == 299
+
+
+def test_only_what_it_can_read_is_added(_no_second):
+    reading(SMALL)
+    closer({**PEPPER, "ok": "guess"}, {**PEPPER, "n": "Kurkure", "b": "", "ok": "partly"})
+    assert names(scan()) == ["Turmeric Powder"]
+
+
+def test_one_pack_held_up_close_is_not_looked_at_again(_no_second):
+    reading({**SMALL, "box": [50, 100, 950, 900]})
+    calls = closer(PEPPER)
+    assert names(scan()) == ["Turmeric Powder"] and not calls
+
+
+def test_a_photo_with_a_problem_is_not_guessed_at(_no_second):
+    reading(problem="too_far")
+    calls = closer(PEPPER)
+    reply = scan()
+    assert reply.json()["problem"] == "too_far" and not names(reply) and not calls
+
+
+def test_only_the_poor_photo_is_sent_again(_no_second):
+    many = [{**PEPPER, "i": 1, "n": f"Thing {n}", "b": ""} for n in range(5)]
+    reading(*many, {**SMALL, "i": 2})
+    calls = closer({**PEPPER, "i": 1})
+    reply = scan(photos=2)
+    assert sum(p["type"] == "image_url" for p in calls[0]) == 1
+    assert reply.json()["items"][-1]["photo"] == 1
+
+
+def test_a_failed_second_look_changes_nothing(_no_second):
+    def broken(*_):
+        raise TimeoutError("slow")
+
+    reading(SMALL)
+    shop_scan.set_second_reader(broken)
+    assert names(scan()) == ["Turmeric Powder"]
 
 
 # --- What it costs -----------------------------------------------------------

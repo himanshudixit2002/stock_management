@@ -76,6 +76,9 @@ class _Voice extends NovaVoiceService {
   _Voice(this.answers);
   final List<String> answers;
   static final spoken = <String>[];
+
+  /// Holds the microphone open until completed.
+  static Completer<void>? pause;
   String _heard = '';
 
   @override
@@ -101,6 +104,10 @@ class _Voice extends NovaVoiceService {
     Duration pauseFor = const Duration(seconds: 5),
     bool hold = false,
   }) async {
+    if (pause case final wait?) {
+      unawaited(wait.future.then((_) => onFinalResult?.call()));
+      return true;
+    }
     _heard = answers.isEmpty ? '' : answers.removeAt(0);
     scheduleMicrotask(() => onFinalResult?.call());
     return true;
@@ -251,7 +258,7 @@ void main() {
   }
 
   Future<void> toCards(WidgetTester tester) async {
-    await tap(tester, find.text('Film my shop'));
+    await tap(tester, find.text('Make a video'));
     await tap(tester, find.textContaining(RegExp(r'^Check \d')));
   }
 
@@ -263,16 +270,16 @@ void main() {
     // The price came off the pack; only the count is asked.
     expect(find.text('Parle-G 100 g'), findsOneWidget);
     expect(find.text('How many do you have?'), findsOneWidget);
-    expect(find.text('Yes, correct'), findsNothing);
+    expect(find.text('Yes, right'), findsNothing);
     await tap(tester, find.text('2'));
     await tap(tester, find.text('4'));
     await tap(tester, find.text('Next'));
-    await tap(tester, find.text('Yes, correct'));
+    await tap(tester, find.text('Yes, right'));
 
     expect(find.text('1 product is ready'), findsOneWidget);
     expect(products.added, isEmpty, reason: 'not before Save');
     await tap(tester, find.text('Save 1 product'));
-    expect(find.text('1 product is listed'), findsOneWidget);
+    expect(find.text('1 product saved'), findsOneWidget);
     final p = products.added.single;
     expect((p.name, p.sellingPrice, p.quantity), ('Parle-G 100 g', 10, 24));
     await tap(tester, find.text('See my products'));
@@ -310,11 +317,11 @@ void main() {
     script = ['das rupaye do darjan'];
     await open(tester, [found('Khari')]);
     await toCards(tester);
-    expect(find.text('What do you sell it for?'), findsOneWidget);
+    expect(find.text('What price do you sell it at?'), findsOneWidget);
     await tap(tester, find.text('Speak'));
     expect(find.text('₹10'), findsOneWidget);
     expect(find.text('24'), findsOneWidget);
-    expect(find.text('Yes, correct'), findsOneWidget);
+    expect(find.text('Yes, right'), findsOneWidget);
   });
 
   testWidgets('words that make no sense are asked for again', (tester) async {
@@ -322,24 +329,182 @@ void main() {
     await open(tester, [found('Khari')]);
     await toCards(tester);
     await tap(tester, find.text('Speak'));
-    expect(
-      find.text('I did not catch that. Please say it again.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('I did not understand.'), findsOneWidget);
   });
 
-  testWidgets('talking goes through the shop hands free', (tester) async {
-    script = ['das rupaye do darjan', 'haan', 'chaudah', 'bees', 'yes'];
-    await open(tester, [found('Khari'), found('Maggi')]);
-    await toCards(tester);
-    await tap(tester, find.text('Talk to me'));
-    await settle(tester);
-    expect(_Voice.spoken.first, 'Khari. What do you sell it for?');
-    expect(
-      _Voice.spoken,
-      contains('Khari. Price 10 rupees. Stock 24. Is this right?'),
-    );
-    expect(find.text('2 products are ready'), findsOneWidget);
+  group('talking', () {
+    Future<void> talk(
+      WidgetTester tester,
+      List<Map<String, Object?>> items,
+      List<String> answers, {
+      List<ProductModel> existing = const [],
+    }) async {
+      script = answers;
+      await open(tester, items, existing: existing);
+      await toCards(tester);
+      await tap(tester, find.text('Talk to me'));
+      await settle(tester);
+    }
+
+    testWidgets('goes through the shop hands free', (tester) async {
+      await talk(
+        tester,
+        [found('Khari'), found('Maggi')],
+        ['das rupaye do darjan', 'haan', 'chaudah', 'bees', 'yes'],
+      );
+      expect(_Voice.spoken, [
+        // Asked together, since most people answer together.
+        'Khari. What is the price, and how many do you have?',
+        '10 rupees, 24. Is this right?',
+        'OK. Maggi. What is the price, and how many do you have?',
+        // What was heard is said back on the way to the next question.
+        '14 rupees. How many do you have?',
+        '14 rupees, 20. Is this right?',
+        '2 products are ready',
+      ]);
+      expect(find.text('2 products are ready'), findsOneWidget);
+    });
+
+    testWidgets('a price nobody knows is asked for last, not for ever', (
+      tester,
+    ) async {
+      await talk(
+        tester,
+        [found('Khari'), found('Maggi')],
+        ['pata nahi', 'das rupaye bees packet', 'haan', 'pata nahi'],
+      );
+      expect(_Voice.spoken[1], startsWith('OK. I will ask this at the end.'));
+      expect(_Voice.spoken[1], contains('Maggi.'));
+      expect(_Voice.spoken.last, contains('Khari.'));
+      expect(
+        find.textContaining('Something is still missing here'),
+        findsOneWidget,
+      );
+      expect(find.text('Talk to me'), findsOneWidget);
+    });
+
+    testWidgets('what is wrong is asked, not guessed', (tester) async {
+      await talk(
+        tester,
+        [found('Khari', price: 10, quantity: 24)],
+        ['galat hai', 'naam galat hai', 'iska naam Good Day hai', 'haan'],
+      );
+      expect(_Voice.spoken, [
+        'Khari. 10 rupees, 24. Is this right?',
+        'What is wrong? Say price, count or name.',
+        'What is its name?',
+        'Good Day. 10 rupees, 24. Is this right?',
+        '1 product is ready',
+      ]);
+    });
+
+    testWidgets('a number alone is never put in the wrong place', (
+      tester,
+    ) async {
+      await talk(
+        tester,
+        [found('Khari', price: 10, quantity: 24)],
+        ['nahi bees', 'ginti', 'haan'],
+      );
+      expect(_Voice.spoken[1], '20 is the price, or how many you have?');
+      expect(_Voice.spoken[2], '10 rupees, 20. Is this right?');
+    });
+
+    testWidgets('two answers in one are both offered', (tester) async {
+      await talk(
+        tester,
+        [found('Khari')],
+        ['das ya barah rupaye', 'barah', 'do peti, ek mein chaubees', 'haan'],
+      );
+      expect(_Voice.spoken[1], '10 or 12 rupees?');
+      expect(_Voice.spoken[2], '12 rupees. How many do you have?');
+      expect(_Voice.spoken[3], '12 rupees, 48. Is this right?');
+    });
+
+    testWidgets('a worked out price is said back first', (tester) async {
+      await talk(
+        tester,
+        [found('Khari', quantity: 12)],
+        ['das ke do', 'nahi', 'paanch rupaye', 'haan'],
+      );
+      expect(_Voice.spoken[1], '5 rupees. Is this right?');
+      expect(_Voice.spoken[2], 'What price do you sell it at?');
+      expect(_Voice.spoken[3], '5 rupees, 12. Is this right?');
+    });
+
+    testWidgets('words do what the buttons do', (tester) async {
+      await talk(
+        tester,
+        [found('Khari'), found('Maggi')],
+        ['hatao', 'wapas', 'phir se bolo', 'ruko'],
+      );
+      expect(_Voice.spoken[1], startsWith('Removed. Maggi.'));
+      expect(_Voice.spoken[2], startsWith('OK, back. Khari.'));
+      expect(_Voice.spoken[3], 'What is the price, and how many do you have?');
+      expect(_Voice.spoken, hasLength(4));
+      expect(find.text('Talk to me'), findsOneWidget);
+    });
+
+    testWidgets('more of a listed product is added, not lost', (tester) async {
+      await talk(
+        tester,
+        [found('Parle-G', mrp: 10)],
+        ['bees packet', 'haan'],
+        existing: [
+          ProductModel(
+            id: 'p1',
+            name: 'Parle-G',
+            categoryId: 'x',
+            quantity: 12,
+            createdAt: DateTime(2026),
+            updatedAt: DateTime(2026),
+          ),
+        ],
+      );
+      expect(
+        _Voice.spoken.first,
+        'Parle-G is already in your list. You have 12 pcs. '
+        'How many more to add? Or say: next.',
+      );
+      expect(_Voice.spoken[1], '20. Is this right?');
+      expect(find.text('1 product is ready'), findsOneWidget);
+    });
+
+    testWidgets('silence ends it, with a word about why', (tester) async {
+      await talk(tester, [found('Khari')], []);
+      expect(find.textContaining('I cannot hear you'), findsOneWidget);
+      expect(_Voice.spoken, hasLength(3));
+    });
+
+    testWidgets('a miss is answered with an example', (tester) async {
+      await talk(tester, [found('Khari', quantity: 5)], ['hello', 'das']);
+      expect(
+        _Voice.spoken[1],
+        startsWith('I did not understand. Say only the price.'),
+      );
+      expect(_Voice.spoken[2], '10 rupees, 5. Is this right?');
+    });
+
+    testWidgets('the conversation can be read as well as heard', (
+      tester,
+    ) async {
+      script = ['das rupaye do darjan'];
+      _Voice.pause = Completer<void>();
+      addTearDown(() => _Voice.pause = null);
+      await open(tester, [found('Khari')]);
+      await toCards(tester);
+      await tap(tester, find.text('Talk to me'));
+      expect(
+        find.text('Khari. What is the price, and how many do you have?'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('You can say:'), findsOneWidget);
+      // Reaching for the keys brings them back, and quiets the voice.
+      await tap(tester, find.text('Price'));
+      expect(find.text('7'), findsOneWidget);
+      _Voice.pause!.complete();
+      await settle(tester);
+    });
   });
 
   testWidgets('complete products are checked together', (tester) async {
@@ -350,7 +515,7 @@ void main() {
     await toCards(tester);
     await tap(tester, find.text('4 are ready. Check them together'));
     await tap(tester, find.text('Dove')); // that one is not right
-    await tap(tester, find.text('All 3 are correct'));
+    await tap(tester, find.text('Yes, all 3 are right'));
     expect(find.text('Dove'), findsOneWidget);
     expect(find.text('3 of 4'), findsOneWidget);
   });
@@ -358,7 +523,7 @@ void main() {
   testWidgets('a price above the MRP is questioned', (tester) async {
     await open(tester, [found('Lux', mrp: 38, price: 40, quantity: 2)]);
     await toCards(tester);
-    expect(find.text('This is more than the MRP on the pack.'), findsOneWidget);
+    expect(find.text('This price is more than the MRP.'), findsOneWidget);
   });
 
   testWidgets('a product already in the list is left alone', (tester) async {
@@ -377,7 +542,7 @@ void main() {
       ],
     );
     await toCards(tester);
-    expect(find.text('Already in your list, with 12 pcs'), findsOneWidget);
+    expect(find.text('Already in your list. You have 12 pcs'), findsOneWidget);
     await tap(tester, find.text('Leave it'));
     expect(find.text('Nothing to save yet'), findsOneWidget);
     expect(products.added, isEmpty);
@@ -389,8 +554,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1)); // the draft is written
     await tester.pumpWidget(const SizedBox()); // the app is closed
     await open(tester, []);
-    expect(find.text('2 products are waiting'), findsOneWidget);
-    await tap(tester, find.text('Carry on'));
+    expect(find.text('2 products left to check'), findsOneWidget);
+    await tap(tester, find.text('Continue'));
     expect(find.text('Khari'), findsOneWidget);
   });
 
@@ -410,7 +575,7 @@ void main() {
             )
           : throw http.ClientException('down'),
     );
-    await tap(tester, find.text('Film my shop'));
+    await tap(tester, find.text('Make a video'));
     expect(find.textContaining('No internet.'), findsOneWidget);
     up = true;
     await tap(tester, find.text('Try again'));
@@ -422,8 +587,8 @@ void main() {
   ) async {
     await open(tester, []);
     await tap(tester, find.text('Video'));
-    expect(find.textContaining('could not be opened'), findsOneWidget);
-    expect(find.text('Film my shop'), findsOneWidget);
+    expect(find.textContaining('did not open'), findsOneWidget);
+    expect(find.text('Make a video'), findsOneWidget);
   });
 
   testWidgets('on a computer the keys do the work', (tester) async {

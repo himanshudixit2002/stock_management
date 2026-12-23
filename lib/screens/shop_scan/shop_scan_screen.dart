@@ -66,7 +66,7 @@ class ShopScanScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PermissionGate(
     permission: AppPermissions.addProducts,
-    featureName: 'List my shop',
+    featureName: 'Add products by video',
     child: _ShopScan(this),
   );
 }
@@ -298,6 +298,15 @@ class _ShopScanState extends State<_ShopScan> {
     _go(_scan.waiting.isEmpty ? _Stage.finish : _Stage.checking);
   }
 
+  void _checked(bool talking) {
+    _go(_Stage.finish);
+    final ready = _scan.confirmed.length;
+    if (!talking || ready == 0) return;
+    // Whoever has been listening should not have to look to know it is over.
+    final voice = _voice ??= widget.screen.createVoice();
+    unawaited(ScanTalk(voice).say(_words.aloud((w) => w.readyToSave(ready))));
+  }
+
   // ---------------------------------------------------------------------------
   // Saving
   // ---------------------------------------------------------------------------
@@ -428,7 +437,7 @@ class _ShopScanState extends State<_ShopScan> {
                           controller: _scan,
                           words: w,
                           productById: (id) => _known[id],
-                          onFinished: () => _go(_Stage.finish),
+                          onFinished: _checked,
                           createVoice: widget.screen.createVoice,
                         ),
                       ),

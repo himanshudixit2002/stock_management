@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import '../../models/product_model.dart';
 import '../../models/shop_scan_item.dart';
 import '../../utils/product_search.dart';
+import 'spoken_value.dart';
 
 /// "100 g", "0.1 kg" and "100gm" as the same thing.
 class PackSize {
@@ -52,15 +53,41 @@ class PackSize {
 }
 
 /// Words that say what a thing is, not which one it is. "Lux Soap" and "Lux"
-/// are the same product; "Lux Velvet" is not.
+/// are the same product; "Lux Velvet" is not. Makers too: "Parachute" and
+/// "Marico Parachute" are one bottle.
 const Set<String> _generic = {
   'biscuit', 'biscuits', 'soap', 'noodles', 'noodle', 'powder', 'pack', //
   'packet', 'pouch', 'bottle', 'new', 'original', 'the', 'and', 'with', 'of',
   'brand', 'cream', 'drink', 'cold', 'chips', 'snack', 'snacks', 'namkeen',
   'shampoo', 'toothpaste', 'detergent', 'oil', 'loose', 'fresh', 'pure',
   'premium', 'minute', 'instant', 'gluco', 'glucose', 'bar', 'box', 'jar',
+  'cookie', 'cookies', 'health', 'pasteurised', 'pasteurized', 'refined',
+  'iodised', 'iodized', 'chocolate', 'liquid', 'india', 'indias',
+  'hul', 'unilever', 'hindustan', 'nestle', 'itc', 'marico', 'pidilite',
+  'pepsico', 'mondelez', 'reckitt', 'ltd', 'limited', 'foods',
 };
 const double _genericWeight = 0.25;
+
+/// What kind of thing it is, where one brand makes several. A bar is not the
+/// powder, whatever else the two names share.
+const Set<String> _forms = {
+  'soap', 'bar', 'powder', 'liquid', 'gel', 'shampoo', 'conditioner', //
+  'lotion', 'cream', 'oil', 'spray', 'handwash', 'toothpaste', 'toothbrush',
+  'biscuit', 'biscuits', 'noodles', 'cake', 'chips', 'refill', 'cleaner',
+};
+
+/// The same thing in Hindi and in English: "Tata Namak" is "Tata Salt".
+const Map<String, String> _inEnglish = {
+  'namak': 'salt', 'cheeni': 'sugar', 'chini': 'sugar', 'chawal': 'rice', //
+  'doodh': 'milk', 'dudh': 'milk', 'tel': 'oil', 'sabun': 'soap',
+  'chai': 'tea', 'chay': 'tea', 'aata': 'atta', 'daal': 'dal',
+  'haldi': 'turmeric', 'mirchi': 'chilli', 'mirch': 'chilli',
+  'chili': 'chilli', 'dhaniya': 'coriander', 'dhania': 'coriander',
+  'jeera': 'cumin', 'jira': 'cumin', 'makkhan': 'butter', 'dahi': 'curd',
+  'anda': 'egg', 'eggs': 'egg', 'shahad': 'honey', 'biskut': 'biscuit',
+  'bhujiya': 'bhujia', 'machis': 'matchbox', 'maachis': 'matchbox',
+  'arhar': 'toor', 'tuvar': 'toor', 'tur': 'toor',
+};
 
 /// What a product is called, ready to be compared.
 class NameKey {
@@ -72,8 +99,12 @@ class NameKey {
   static Set<String> _split(String text) {
     final parts = text
         .toLowerCase()
+        // "Lay's", "Haldiram's"
+        .replaceAll(RegExp("['’]"), '')
+        .replaceAll(RegExp(r'\b2[ -]minutes?\b'), ' ')
         .split(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true))
-        .where((w) => w.isNotEmpty);
+        .where((w) => w.isNotEmpty)
+        .map((w) => _inEnglish[w] ?? w);
     final out = <String>[];
     for (final part in parts) {
       // "Parle-G", "Parle G" and "ParleG" are one name.
@@ -130,6 +161,15 @@ class NameKey {
     return shared / all;
   }
 
+  /// Both say what kind of thing they are, and it is not the same kind.
+  bool isAnotherKind(NameKey other) {
+    final (a, b) = (
+      words.intersection(_forms),
+      other.words.intersection(_forms),
+    );
+    return a.isNotEmpty && b.isNotEmpty && a.intersection(b).isEmpty;
+  }
+
   /// Every telling word of this name is also in [other]: "Maggi" said aloud
   /// about "Maggi Masala Noodles".
   bool within(NameKey other) =>
@@ -154,7 +194,91 @@ bool _editsWithinOne(String a, String b) {
 PackSize? _sizeOf(ShopScanItem item) =>
     PackSize.find(item.size) ?? PackSize.find(item.name);
 
-const double _sameName = 0.7;
+/// Worked out once for each sighting: a long video compares them many times.
+final Expando<({NameKey whole, NameKey name})> _keys = Expando();
+({NameKey whole, NameKey name}) _keyOf(ShopScanItem item) =>
+    _keys[item] ??= _namesOf(item.name, item.brand);
+({NameKey whole, NameKey name}) _namesOf(String name, String brand) =>
+    (whole: NameKey(name, brand: brand), name: NameKey(name));
+
+const double _sameName = 0.72;
+
+/// Whether two names are of one product. [backed] when the size or the price
+/// says so too.
+bool _sameNames(
+  ({NameKey whole, NameKey name}) a,
+  ({NameKey whole, NameKey name}) b, {
+  required bool backed,
+  required bool clear,
+}) {
+  if (a.whole.isAnotherKind(b.whole)) return false;
+  var likeness = a.whole.likeness(b.whole);
+  // "Thums Up" by Thums Up and by Coca-Cola: when the brand is the name, the
+  // other brand is only its maker.
+  if (likeness < 1 && (_isItsBrand(a) || _isItsBrand(b))) {
+    likeness = math.max(likeness, a.name.likeness(b.name));
+  }
+  final (short, long) = a.whole.words.length <= b.whole.words.length
+      ? (a.whole, b.whole)
+      : (b.whole, a.whole);
+  // "Dairy Milk" and "Dairy Milk Silk": the word more may be the whole
+  // difference, or only a word that was hidden in one of the photos.
+  if (short.within(long) && long._telling.length > short._telling.length) {
+    return backed && (likeness >= _sameName || !clear && likeness >= 0.5);
+  }
+  return likeness >= _sameName;
+}
+
+bool _isItsBrand(({NameKey whole, NameKey name}) key) =>
+    key.whole.words.length == key.name.words.length;
+
+/// [item] with what the model heard checked against the owner's own words.
+///
+/// The model listens and this reads what it wrote down, so a number both agree
+/// on can be relied on. Where they differ, both are offered: the model may
+/// have taken the size of the pack, or two boxes of 24, for the count.
+ShopScanItem checkedAgainstWords(ShopScanItem item) {
+  if (item.said.isEmpty) return item;
+  final own = readSpoken(item.said);
+  final heardPrice = item.price?.source == ScanSource.said ? item.price : null;
+
+  var checked = item;
+  final prices = {?heardPrice?.value, ...own.prices, ?own.price};
+  if (prices.isNotEmpty && (own.price != null || own.prices.isNotEmpty)) {
+    checked = checked.copyWith(
+      price: ScanValue(
+        prices.first,
+        ScanSource.said,
+        // Worked out by both, "das ke do" is safe too.
+        sure: prices.length == 1 && (heardPrice != null || own.priceSure),
+      ),
+      priceChoices: prices.length > 1 ? prices.toList() : const [],
+    );
+  }
+
+  final counts = {?item.stock?.value, ...own.counts, ?own.count};
+  if (counts.isNotEmpty && (own.count != null || own.counts.isNotEmpty)) {
+    checked = checked.copyWith(
+      stock: ScanValue(
+        counts.first,
+        ScanSource.said,
+        sure: counts.length == 1 && (item.stock != null || own.countSure),
+      ),
+      stockChoices: counts.length > 1 ? counts.toList() : const [],
+    );
+  }
+
+  if (own.cost case final cost?) {
+    checked = checked.copyWith(
+      cost: ScanValue(
+        cost,
+        ScanSource.said,
+        sure: item.cost == null || item.cost!.value == cost,
+      ),
+    );
+  }
+  return checked;
+}
 
 /// Whether two sightings are of one product.
 bool isSameProduct(ShopScanItem a, ShopScanItem b) {
@@ -162,16 +286,16 @@ bool isSameProduct(ShopScanItem a, ShopScanItem b) {
     return a.barcode == b.barcode;
   }
   final (sizeA, sizeB) = (_sizeOf(a), _sizeOf(b));
-  if (sizeA != null && sizeB != null && !sizeA.matches(sizeB)) return false;
   final sizeKnown = sizeA != null && sizeB != null;
-  if (!sizeKnown && a.mrp != null && b.mrp != null && a.mrp != b.mrp) {
-    return false;
-  }
-  return NameKey(
-        a.name,
-        brand: a.brand,
-      ).likeness(NameKey(b.name, brand: b.brand)) >=
-      _sameName;
+  if (sizeKnown && !sizeA.matches(sizeB)) return false;
+  final mrpKnown = a.mrp != null && b.mrp != null;
+  if (!sizeKnown && mrpKnown && a.mrp != b.mrp) return false;
+  return _sameNames(
+    _keyOf(a),
+    _keyOf(b),
+    backed: sizeKnown || mrpKnown,
+    clear: a.nameSure && b.nameSure,
+  );
 }
 
 /// [found] with [incoming] added: known products gain what they were missing,
@@ -203,7 +327,7 @@ List<ShopScanItem> mergeSightings(
 /// The one product [item]'s words fit, when either side was only heard of.
 /// Two that fit are a question for the owner, not a choice to make here.
 int _spokenAbout(List<ShopScanItem> found, ShopScanItem item) {
-  final key = NameKey(item.name, brand: item.brand);
+  final key = _keyOf(item).whole;
   final fits = <int>[];
   for (var i = 0; i < found.length; i++) {
     final other = found[i];
@@ -211,7 +335,7 @@ int _spokenAbout(List<ShopScanItem> found, ShopScanItem item) {
     if (item.barcode.isNotEmpty && other.barcode.isNotEmpty) continue;
     final (a, b) = (_sizeOf(item), _sizeOf(other));
     if (a != null && b != null && !a.matches(b)) continue;
-    final otherKey = NameKey(other.name, brand: other.brand);
+    final otherKey = _keyOf(other).whole;
     final spoken = item.photoId.isEmpty ? key : otherKey;
     final seen = item.photoId.isEmpty ? otherKey : key;
     if (spoken.within(seen)) fits.add(i);
@@ -293,15 +417,31 @@ class CatalogueMatcher {
         for (final p in products)
           (
             product: p,
-            key: NameKey(p.name, brand: p.company),
+            key: _namesOf(p.name, p.company),
             size: PackSize.find(p.name) ?? PackSize.find(p.size),
           ),
       ];
 
-  final List<({ProductModel product, NameKey key, PackSize? size})> _entries;
+  final List<
+    ({
+      ProductModel product,
+      ({NameKey whole, NameKey name}) key,
+      PackSize? size,
+    })
+  >
+  _entries;
+
+  /// The answer for each product already looked up. Everything found is asked
+  /// about again after every few photos.
+  final Map<String, ProductModel?> _known = {};
 
   /// The product [item] already is, or null.
-  ProductModel? find(ShopScanItem item) {
+  ProductModel? find(ShopScanItem item) => _known.putIfAbsent(
+    [item.name, item.brand, item.size, item.barcode, item.mrp].join('\n'),
+    () => _look(item),
+  );
+
+  ProductModel? _look(ShopScanItem item) {
     if (item.barcode.isNotEmpty) {
       for (final e in _entries) {
         if (productMatchesBarcodeScan(e.product, item.barcode)) {
@@ -309,18 +449,25 @@ class CatalogueMatcher {
         }
       }
     }
-    final key = NameKey(item.name, brand: item.brand);
+    final key = _keyOf(item);
     final size = _sizeOf(item);
     ProductModel? best;
     var bestLikeness = 0.0;
     for (final e in _entries) {
-      if (size != null && e.size != null && !size.matches(e.size!)) continue;
-      final likeness = key.likeness(e.key);
-      if (likeness > bestLikeness) {
+      final sizeKnown = size != null && e.size != null;
+      if (sizeKnown && !size.matches(e.size!)) continue;
+      final likeness = key.whole.likeness(e.key.whole);
+      if (likeness <= bestLikeness && bestLikeness > 0) continue;
+      if (_sameNames(
+        key,
+        e.key,
+        backed: sizeKnown || item.mrp == e.product.sellingPrice,
+        clear: item.nameSure,
+      )) {
         best = e.product;
         bestLikeness = likeness;
       }
     }
-    return bestLikeness >= _sameName ? best : null;
+    return best;
   }
 }
