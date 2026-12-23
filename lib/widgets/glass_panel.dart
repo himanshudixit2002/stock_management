@@ -51,7 +51,14 @@ class GlassPanel extends StatelessWidget {
           border: border ?? defaultBorder,
           boxShadow: AppTheme.shadowFor(context, level: 1),
         ),
-        child: child,
+        // List rows draw their tap ripple on the nearest Material. Without one
+        // in here that is the Scaffold's, hidden behind this panel's colour.
+        // Material resets the text style, so hand it the one already in force.
+        child: Material(
+          type: MaterialType.transparency,
+          textStyle: DefaultTextStyle.of(context).style,
+          child: child,
+        ),
       ),
     );
   }
@@ -110,10 +117,7 @@ class _GlassCardState extends State<GlassCard> {
             color: AppTheme.primary(context).withValues(alpha: 0.55),
             width: 1.2,
           )
-        : Border.all(
-            color: AppTheme.glassBorderCont(context),
-            width: 1,
-          );
+        : Border.all(color: AppTheme.glassBorderCont(context), width: 1);
 
     final innerContent = widget.onTap != null
         ? Material(
@@ -195,15 +199,11 @@ class GlassSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-
     final content = Container(
       decoration: BoxDecoration(
         color: AppTheme.glassContent(context),
         borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-        border: Border.all(
-          color: AppTheme.glassBorderCont(context),
-          width: 1,
-        ),
+        border: Border.all(color: AppTheme.glassBorderCont(context), width: 1),
         boxShadow: AppTheme.shadowFor(context, level: 1),
       ),
       child: Column(
