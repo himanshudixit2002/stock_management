@@ -2,6 +2,7 @@ import '../models/invoice_model.dart';
 import '../models/product_model.dart';
 import '../models/sales_order_model.dart';
 import '../models/stock_transaction_model.dart';
+import '../utils/invoice_tax_split.dart';
 import '../utils/parse_helpers.dart';
 
 /// Historical unit cost frozen onto a sale, invoice line, or outbound ledger row.
@@ -35,6 +36,9 @@ class CostAtSale {
   }
 
   /// Gross margin for one line. Null when historical cost is unknown.
+  ///
+  /// [unitPrice] is before tax. On a bill whose prices include tax, take it out
+  /// first with [InvoiceTaxSplit.beforeTax].
   static double? lineMargin({
     required double unitPrice,
     required double? unitCostAtSale,
@@ -341,8 +345,9 @@ class CostAtSale {
       if (!invoice.isSales || invoice.isDraft || invoice.isCancelled) continue;
       for (final item in invoice.items) {
         if (item.quantity <= 0) continue;
+        final unitPrice = invoice.beforeTax(item, item.unitPrice);
         final margin = lineMargin(
-          unitPrice: item.unitPrice,
+          unitPrice: unitPrice,
           unitCostAtSale: item.unitCostAtSale,
           quantity: item.quantity,
           discountPercent: item.discountPercent,
@@ -352,7 +357,7 @@ class CostAtSale {
           continue;
         }
         final sell =
-            item.unitPrice *
+            unitPrice *
             (1 - (item.discountPercent.clamp(0, 100) / 100)) *
             item.quantity;
         revenue += sell;
