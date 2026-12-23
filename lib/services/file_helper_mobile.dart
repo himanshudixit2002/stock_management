@@ -8,10 +8,12 @@ Future<void> saveAndShareFile(String fileName, List<int> bytes) async {
   final filePath = '${directory.path}/$fileName';
   final file = File(filePath);
   await file.writeAsBytes(bytes);
-  await Share.shareXFiles(
-    [XFile(filePath)],
-    subject: 'Stock Report',
-    text: 'Stock Management Report',
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile(filePath)],
+      subject: 'Stock Report',
+      text: 'Stock Management Report',
+    ),
   );
 }
 
