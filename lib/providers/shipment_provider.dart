@@ -108,7 +108,7 @@ class ShipmentProvider extends ChangeNotifier {
   Future<String?> addShipment(ShipmentModel shipment) async {
     final result = await _run(
       () => _databaseService.addShipment(shipment),
-      'Failed to save the shipment.',
+      'Could not save the shipment.',
     );
     return result is String ? result : null;
   }
@@ -116,7 +116,7 @@ class ShipmentProvider extends ChangeNotifier {
   Future<bool> updateShipment(ShipmentModel shipment) async {
     final result = await _run(
       () => _databaseService.updateShipment(shipment),
-      'Failed to update the shipment.',
+      'Could not update the shipment.',
     );
     return result != null;
   }
@@ -124,7 +124,7 @@ class ShipmentProvider extends ChangeNotifier {
   Future<bool> deleteShipment(String id) async {
     final result = await _run(
       () => _databaseService.deleteShipment(id),
-      'Failed to delete the shipment.',
+      'Could not delete the shipment.',
     );
     return result != null;
   }

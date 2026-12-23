@@ -103,7 +103,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                             }
                           },
                           icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Retry'),
+                          label: const Text('Try again'),
                         ),
                       ],
                     )
@@ -111,8 +111,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                       icon: Icons.receipt_long_rounded,
                       title: 'Invoice not found',
                       message:
-                          'This invoice may have been deleted or is no longer '
-                          'available.',
+                          'This invoice is not here. Someone may have deleted it.',
                       onGoBack: () => Navigator.of(context).pop(),
                     ),
             ),
@@ -267,7 +266,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                 if (canCreate)
                   const PopupMenuItem(
                     value: 'duplicate',
-                    child: Text('Duplicate Document'),
+                    child: Text('Copy document'),
                   ),
                 // Cancelling is blocked once money has been taken (the cash
                 // would vanish from reports), so offer the credit note that
@@ -433,7 +432,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                 ),
                 if (invoice.overdueDays > 0)
                   Text(
-                    '${invoice.overdueDays} days overdue',
+                    '${invoice.overdueDays} days late',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: color),
@@ -1153,7 +1152,7 @@ class InvoiceDetailScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'GST Compliance / Dispatch',
+            'GST and dispatch',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -1489,7 +1488,7 @@ class InvoiceDetailScreen extends StatelessWidget {
             utf8.encode(json),
           );
           if (context.mounted) {
-            showSuccessSnackBar(context, 'Razorpay payload exported');
+            showSuccessSnackBar(context, 'Razorpay file exported');
           }
         } catch (e) {
           if (context.mounted) {
@@ -1507,7 +1506,7 @@ class InvoiceDetailScreen extends StatelessWidget {
             utf8.encode(json),
           );
           if (context.mounted) {
-            showSuccessSnackBar(context, 'Shiprocket payload exported');
+            showSuccessSnackBar(context, 'Shiprocket file exported');
           }
         } catch (e) {
           if (context.mounted) {
@@ -1519,7 +1518,7 @@ class InvoiceDetailScreen extends StatelessWidget {
         try {
           await pdfService.shareInvoice(invoice, bs);
           if (context.mounted) {
-            showSuccessSnackBar(context, 'PDF shared successfully');
+            showSuccessSnackBar(context, 'PDF shared');
           }
         } catch (e) {
           if (context.mounted) {
@@ -1577,7 +1576,7 @@ class InvoiceDetailScreen extends StatelessWidget {
           context: context,
           builder: (_) => AlertDialog(
             title: const Text('Cancel Invoice?'),
-            content: const Text('This action cannot be undone.'),
+            content: const Text('You cannot undo this.'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -1616,9 +1615,7 @@ class InvoiceDetailScreen extends StatelessWidget {
           context: context,
           builder: (_) => AlertDialog(
             title: const Text('Delete Invoice?'),
-            content: const Text(
-              'This will permanently delete this draft invoice.',
-            ),
+            content: const Text('This draft invoice will be deleted forever.'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -1688,8 +1685,8 @@ class InvoiceDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Export portal-ready JSON for IRP / EWB upload, or record the '
-                'returned IRN and E-Way Bill details here.',
+                'Export the file for the e-invoice or e-way bill website. Or write '
+                'the IRN and e-way bill number you got here.',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppTheme.textSec(sheetCtx),
@@ -1811,7 +1808,7 @@ class InvoiceDetailScreen extends StatelessWidget {
               const SizedBox(height: 10),
               FilledButton(
                 onPressed: () => Navigator.pop(sheetCtx, 'save'),
-                child: const Text('Save Compliance Details'),
+                child: const Text('Save GST details'),
               ),
             ],
           ),
@@ -1849,9 +1846,9 @@ class InvoiceDetailScreen extends StatelessWidget {
       final ok = await billing.updateInvoice(updated);
       if (context.mounted) {
         if (ok) {
-          showSuccessSnackBar(context, 'Compliance details saved');
+          showSuccessSnackBar(context, 'GST details saved');
         } else {
-          showErrorSnackBar(context, 'Could not save compliance details');
+          showErrorSnackBar(context, 'Could not save GST details');
         }
       }
       return;

@@ -35,10 +35,15 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 import bill_ocr
 import hearing
 import llm as llm_factory
+from spoken_numbers import said_as, spoken_numbers  # noqa: F401  (spoken_numbers is part of this module's tests)
 
 logger = logging.getLogger(__name__)
 
 MODEL = os.environ.get("SHOP_SCAN_MODEL", "gemini-3.5-flash-lite")
+# Reads a crowded photo better and costs more, so it is only asked when the first
+# one saw next to nothing in a photo that has plenty in it. "off" never asks it.
+SECOND_MODEL = os.environ.get("SHOP_SCAN_SECOND_MODEL", "gemini-3.5-flash")
+SECOND_TIMEOUT_SECONDS = 20.0
 TIMEOUT_SECONDS = float(os.environ.get("SHOP_SCAN_TIMEOUT_SECONDS", "45"))
 MONTHLY_PHOTOS = int(os.environ.get("SHOP_SCAN_MONTHLY_PHOTOS", "300"))
 
@@ -61,6 +66,7 @@ with open(os.path.join(os.path.dirname(__file__), "gst_hints.json"), encoding="u
 # (system prompt, message parts, whether there is speech) -> the model's text
 Reader = Callable[[str, List[Dict[str, Any]], bool], str]
 _reader: Optional[Reader] = None
+_second_reader: Optional[Reader] = None
 
 
 class ShopScanError(Exception):
@@ -75,6 +81,12 @@ def set_reader(fn: Optional[Reader]) -> None:
     """Install a fake model for tests. Pass None to restore the real one."""
     global _reader
     _reader = fn
+
+
+def set_second_reader(fn: Optional[Reader]) -> None:
+    """The same, for the closer look."""
+    global _second_reader
+    _second_reader = fn
 
 
 # ---------------------------------------------------------------------------
@@ -208,95 +220,6 @@ def printed_price(value: Any, printed: str) -> Optional[float]:
     return price if price in _figures(_PER_UNIT.sub(" ", text)) else None
 
 
-# Every number from 0 to 99 as it is said and written, in both scripts. The app
-# has the same list in spoken_value.dart; a test there keeps the two equal.
-def _same_letters(word: str) -> str:
-    return word.lower().replace("\u093c", "").replace("ँ", "ं")
-
-
-def _word_set(words: str) -> Set[str]:
-    return {_same_letters(w) for w in words.split()}
-
-
-with open(os.path.join(os.path.dirname(__file__), "number_words.json"), encoding="utf-8") as _handle:
-    _SMALL = {_same_letters(w): int(n) for n, words in json.load(_handle).items() for w in words.split()}
-_HUNDRED = _word_set("hundred sau सौ हंड्रेड")
-_THOUSAND = _word_set("thousand hazaar hazar hajar हज़ार हजार थाउजेंड")
-_DOZEN = _word_set("dozen dozens darjan darzan दर्जन दरजन डजन")
-_FRACTION = {
-    w: value
-    for value, words in ((1.5, "dedh ded डेढ़ डेढ"), (2.5, "dhai adhai ढाई अढ़ाई"), (1.25, "sava सवा"), (0.5, "half aadha adha आधा हाफ"))
-    for w in _word_set(words)
-}
-_AND_HALF = _word_set("saadhe sadhe sarhe saade sade साढ़े साढे")
-_LESS_QUARTER = _word_set("paune pone पौने")
-
-
-def _scale(word: str) -> int:
-    return 100 if word in _HUNDRED else 1000 if word in _THOUSAND else 12 if word in _DOZEN else 0
-
-
-def _small(word: str) -> Optional[float]:
-    if re.fullmatch(r"\d+(\.\d+)?", word):
-        return float(word)
-    return _SMALL.get(word)
-
-
-def spoken_numbers(said: str) -> Set[float]:
-    """The numbers spoken in [said], each worked out whole: "ek sau chalis" is
-    140, and neither 100 nor 40."""
-    text = "".join(str(int(ch)) if ch.isdigit() else ch for ch in said)
-    text = re.sub(r"(?<=\d),(?=\d)", "", text)
-    words = [_same_letters(w) for w in re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+(?:[\u0900-\u0D7F]+[^\W\d_]*)*", text)]
-    found: Set[float] = set()
-    i = 0
-    while i < len(words):
-        word, after = words[i], words[i + 1] if i + 1 < len(words) else ""
-        if word in _AND_HALF or word in _LESS_QUARTER:
-            base = _small(after)
-            if base is not None:
-                scale = _scale(words[i + 2]) if i + 2 < len(words) else 0
-                found.add(round((base + (0.5 if word in _AND_HALF else -0.25)) * (scale or 1), 2))
-                i += 3 if scale else 2
-                continue
-        if word in _FRACTION:
-            if _scale(after):
-                found.add(_FRACTION[word] * _scale(after))
-                i += 2
-                continue
-            found.add(_FRACTION[word])
-            i += 1
-            continue
-        total, current, start = 0.0, None, i
-        while i < len(words):
-            n, scale = _small(words[i]), _scale(words[i])
-            if n is not None:
-                if current is None:
-                    current = float(n)
-                elif current and current % 100 == 0 and n < 100:
-                    current += n
-                elif 20 <= current < 100 and current % 10 == 0 and n < 10:
-                    current += n
-                else:
-                    break
-            elif scale == 100 and (current or 0) < 100:
-                current = (current or 1) * 100
-            elif scale == 1000 and not total:
-                total, current = (current or 1) * 1000, None
-            elif scale == 12:
-                current = (current or 1) * 12
-                i += 1
-                break
-            else:
-                break
-            i += 1
-        if i == start:
-            i += 1
-        else:
-            found.add(round(total + (current or 0), 2))
-    return found
-
-
 def barcode(value: Any) -> str:
     """The barcode if its check digit is right, else nothing."""
     digits = re.sub(r"[\s-]", "", _text(value, 40))
@@ -357,7 +280,7 @@ def clean_item(raw: Any, photos: int, listened: bool, categories: List[str], uni
     visible = raw.get("v")
 
     said = _text(raw.get("say"), 200) if listened else ""
-    heard = spoken_numbers(said) if said else set()
+    prices, counts = said_as(said, money=True), said_as(said, money=False)
     price = _number(raw.get("said_price"), MAX_PRICE) if listened else None
     cost = _number(raw.get("said_cost"), MAX_PRICE) if listened else None
     quantity = _number(raw.get("said_count"), MAX_QUANTITY) if listened else None
@@ -380,11 +303,11 @@ def clean_item(raw: Any, photos: int, listened: bool, categories: List[str], uni
         "mrp_text": printed if photo >= 0 else "",
         "barcode": barcode(raw.get("bc")),
         "price": price,
-        "price_sure": price is not None and price in heard,
+        "price_sure": price is not None and price in prices,
         "cost": cost,
-        "cost_sure": cost is not None and cost in heard,
+        "cost_sure": cost is not None and cost in prices,
         "quantity": int(quantity) if quantity is not None else None,
-        "quantity_sure": quantity is not None and quantity in heard,
+        "quantity_sure": quantity is not None and quantity in counts,
         "said": said,
         "gst": _gst(raw.get("t")),
     }
@@ -523,7 +446,9 @@ def _audio_mime(data: bytes) -> str:
     raise ShopScanError("unsupported_type", "That sound recording cannot be used.", 415)
 
 
-def _ask_model(system: str, parts: List[Dict[str, Any]], listening: bool) -> str:
+def _ask_model(
+    system: str, parts: List[Dict[str, Any]], listening: bool, model: str = "", timeout: float = 0.0
+) -> str:
     from langchain_core.messages import HumanMessage, SystemMessage
     from langchain_google_genai import ChatGoogleGenerativeAI
 
@@ -536,8 +461,8 @@ def _ask_model(system: str, parts: List[Dict[str, Any]], listening: bool) -> str
         else {"vertexai": True, "project": llm_factory.GCP_PROJECT, "location": llm_factory.GCP_LOCATION}
     )
     client = ChatGoogleGenerativeAI(
-        model=MODEL,
-        timeout=TIMEOUT_SECONDS,
+        model=model or MODEL,
+        timeout=timeout or TIMEOUT_SECONDS,
         max_retries=1,
         response_mime_type="application/json",
         response_schema=response_schema(listening),
@@ -549,6 +474,66 @@ def _ask_model(system: str, parts: List[Dict[str, Any]], listening: bool) -> str
     if isinstance(content, list):
         content = "".join(p if isinstance(p, str) else str(p.get("text", "")) for p in content)
     return str(content)
+
+
+def _once_each(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The same pack listed twice from one photo, as one."""
+    kept: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    out: List[Dict[str, Any]] = []
+    for item in items:
+        key = (item["name"].lower(), item["brand"].lower(), item["size"].lower())
+        first = kept.get(key)
+        if first is None or item["said"] or first["photo"] != item["photo"]:
+            kept.setdefault(key, item)
+            out.append(item)
+        else:
+            first["visible"] = min(999, first["visible"] + item["visible"])
+    return out
+
+
+def _barely_read(photo: int, items: List[Dict[str, Any]]) -> bool:
+    """Whether a photo has one or two small things found in it, and so perhaps many missed.
+
+    One pack held up to the camera is one thing too, and fills the picture.
+    """
+    seen = [i for i in items if i["photo"] == photo]
+    filled = sum((i["box"][2] - i["box"][0]) * (i["box"][3] - i["box"][1]) for i in seen if i["box"])
+    return 1 <= len(seen) <= 2 and filled < 0.2
+
+
+def _look_again(
+    photos: List[Dict[str, Any]], items: List[Dict[str, Any]], context: Dict[str, Any], categories: List[str], units: List[str]
+) -> List[Dict[str, Any]]:
+    """What a better reader finds in the photos that gave almost nothing.
+
+    Only names it can read in full. From a photo too far away it would name
+    famous packs that are not there. Never an error: there is a list already.
+    """
+    ask = _second_reader or (_ask_model if _reader is None and SECOND_MODEL != "off" else None)
+    which = [n for n in range(len(photos)) if _barely_read(n, items)][:2]
+    if ask is None or not which:
+        return []
+    parts: List[Dict[str, Any]] = [{"type": "text", "text": json.dumps({**context, "note": ""}, ensure_ascii=False)}]
+    for at, n in enumerate(which, start=1):
+        parts += [{"type": "text", "text": f"Photo {at}:"}, photos[n]]
+    try:
+        extra = {} if _second_reader else {"model": SECOND_MODEL, "timeout": SECOND_TIMEOUT_SECONDS}
+        found = _parse(ask(SYSTEM_PROMPT, parts, False, **extra)).get("items")
+    except Exception as exc:
+        logger.warning("shop_scan second look failed (%s)", type(exc).__name__)
+        return []
+    have = {frozenset(hearing.words(f"{i['brand']} {i['name']}".lower())) for i in items}
+    more = []
+    for raw in (found if isinstance(found, list) else [])[:MAX_ITEMS]:
+        item = clean_item(raw, len(which), False, categories, units)
+        if item is None or not item["name_clear"] or item["photo"] < 0:
+            continue
+        said = frozenset(hearing.words(f"{item['brand']} {item['name']}".lower()))
+        if any(said <= known or known <= said for known in have):
+            continue
+        item["photo"] = which[item["photo"]]
+        more.append(item)
+    return more
 
 
 def _labels(raw: Any, limit: int = 60) -> List[str]:
@@ -625,7 +610,10 @@ def scan(company_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
         for item in (clean_item(r, len(photos), listening, categories, units) for r in found[:MAX_ITEMS])
         if item is not None
     ]
+    items = _once_each(items)
     problem = raw.get("problem")
+    if photos and problem not in PROBLEMS:
+        items = _once_each([*items, *_look_again(parts[2 : 1 + 2 * len(photos) : 2], items, context, categories, units)])[:MAX_ITEMS]
     result = {
         "items": items,
         "heard": _text(raw.get("heard"), 200) if audio else "",

@@ -77,7 +77,7 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
       }
     } catch (e) {
       if (mounted) {
-        showErrorSnackBar(context, 'Failed to generate PDF: $e');
+        showErrorSnackBar(context, 'Could not make PDF: $e');
       }
     } finally {
       if (mounted) setState(() => _isGenerating = false);
@@ -112,168 +112,172 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              80,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: Responsive.formMaxWidth(context),
             ),
-            children: [
-              GlassPanel(
-                borderRadius: 14,
-                useContentVariant: true,
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Select Customer',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textTer(context),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                12,
+                Responsive.horizontalPadding(context),
+                80,
+              ),
+              children: [
+                GlassPanel(
+                  borderRadius: 14,
+                  useContentVariant: true,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Select Customer',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textTer(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () async {
-                        final value = await showSearchablePicker(
-                          context: context,
-                          items: customers
-                              .map(
-                                (c) => PickerItem(
-                                  value: c.id,
-                                  label: c.name,
-                                  subtitle: c.phone,
-                                ),
-                              )
-                              .toList(),
-                          selectedValue: _selectedCustomerId,
-                          title: 'Select Customer',
-                        );
-                        if (value != null) {
-                          final c = customers.firstWhere((c) => c.id == value);
-                          setState(() {
-                            _selectedCustomerId = c.id;
-                            _selectedCustomerName = c.name;
-                          });
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: AppTheme.dividerC(context)),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _selectedCustomerName.isEmpty
-                                    ? 'Choose customer'
-                                    : _selectedCustomerName,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: _selectedCustomerName.isEmpty
-                                      ? AppTheme.textMuted
-                                      : AppTheme.textPri(context),
+                      const SizedBox(height: 8),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () async {
+                          final value = await showSearchablePicker(
+                            context: context,
+                            items: customers
+                                .map(
+                                  (c) => PickerItem(
+                                    value: c.id,
+                                    label: c.name,
+                                    subtitle: c.phone,
+                                  ),
+                                )
+                                .toList(),
+                            selectedValue: _selectedCustomerId,
+                            title: 'Select Customer',
+                          );
+                          if (value != null) {
+                            final c = customers.firstWhere(
+                              (c) => c.id == value,
+                            );
+                            setState(() {
+                              _selectedCustomerId = c.id;
+                              _selectedCustomerName = c.name;
+                            });
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: AppTheme.dividerC(context),
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _selectedCustomerName.isEmpty
+                                      ? 'Choose customer'
+                                      : _selectedCustomerName,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: _selectedCustomerName.isEmpty
+                                        ? AppTheme.textMuted
+                                        : AppTheme.textPri(context),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const Icon(Icons.arrow_drop_down, size: 20),
-                          ],
+                              const Icon(Icons.arrow_drop_down, size: 20),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              GlassPanel(
-                borderRadius: 14,
-                useContentVariant: true,
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _DateTile(
-                        label: 'From',
-                        date: _startDate,
-                        onPicked: (d) => setState(() => _startDate = d),
+                const SizedBox(height: 12),
+                GlassPanel(
+                  borderRadius: 14,
+                  useContentVariant: true,
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _DateTile(
+                          label: 'From',
+                          date: _startDate,
+                          onPicked: (d) => setState(() => _startDate = d),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _DateTile(
-                        label: 'To',
-                        date: _endDate,
-                        onPicked: (d) => setState(() => _endDate = d),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_selectedCustomerId != null) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    _MiniStat(
-                      label: 'Invoiced',
-                      value: '$sym${_numFmt.format(totalInvoiced)}',
-                      color: AppTheme.primaryColor,
-                    ),
-                    const SizedBox(width: 8),
-                    _MiniStat(
-                      label: 'Paid',
-                      value: '$sym${_numFmt.format(totalPaid)}',
-                      color: AppTheme.successColor,
-                    ),
-                    // Shown whenever there is any, so Invoiced − Paid −
-                    // Credited visibly reconciles to Outstanding. Without it a
-                    // credited balance looked like an arithmetic error.
-                    if (totalCredited > 0) ...[
-                      const SizedBox(width: 8),
-                      _MiniStat(
-                        label: 'Credited',
-                        value: '$sym${_numFmt.format(totalCredited)}',
-                        color: AppTheme.warningColor,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _DateTile(
+                          label: 'To',
+                          date: _endDate,
+                          onPicked: (d) => setState(() => _endDate = d),
+                        ),
                       ),
                     ],
-                    const SizedBox(width: 8),
-                    _MiniStat(
-                      label: 'Outstanding',
-                      value: '$sym${_numFmt.format(outstanding)}',
-                      color: AppTheme.dangerColor,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (invoices.isEmpty)
-                  const EmptyStateWidget(
-                    icon: Icons.receipt_long_rounded,
-                    title: 'No invoices in this period',
-                    subtitle: 'Try widening the date range above',
-                  )
-                else
-                  ...invoices.asMap().entries.map(
-                    (e) => FadeSlideIn(
-                      index: e.key,
-                      child: _InvoiceRow(invoice: e.value, sym: sym),
-                    ),
                   ),
+                ),
+                if (_selectedCustomerId != null) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      _MiniStat(
+                        label: 'Invoiced',
+                        value: '$sym${_numFmt.format(totalInvoiced)}',
+                        color: AppTheme.primaryColor,
+                      ),
+                      const SizedBox(width: 8),
+                      _MiniStat(
+                        label: 'Paid',
+                        value: '$sym${_numFmt.format(totalPaid)}',
+                        color: AppTheme.successColor,
+                      ),
+                      // Shown whenever there is any, so Invoiced − Paid −
+                      // Credited visibly reconciles to Outstanding. Without it a
+                      // credited balance looked like an arithmetic error.
+                      if (totalCredited > 0) ...[
+                        const SizedBox(width: 8),
+                        _MiniStat(
+                          label: 'Credited',
+                          value: '$sym${_numFmt.format(totalCredited)}',
+                          color: AppTheme.warningColor,
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      _MiniStat(
+                        label: 'Left to pay',
+                        value: '$sym${_numFmt.format(outstanding)}',
+                        color: AppTheme.dangerColor,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (invoices.isEmpty)
+                    const EmptyStateWidget(
+                      icon: Icons.receipt_long_rounded,
+                      title: 'No invoices in this period',
+                      subtitle: 'Try more days above',
+                    )
+                  else
+                    ...invoices.asMap().entries.map(
+                      (e) => FadeSlideIn(
+                        index: e.key,
+                        child: _InvoiceRow(invoice: e.value, sym: sym),
+                      ),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
         ),
       ),
       floatingActionButton: _selectedCustomerId != null && invoices.isNotEmpty
@@ -289,7 +293,7 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
                       ),
                     )
                   : const Icon(Icons.picture_as_pdf_rounded),
-              label: const Text('Generate PDF'),
+              label: const Text('Make PDF'),
             )
           : null,
     );

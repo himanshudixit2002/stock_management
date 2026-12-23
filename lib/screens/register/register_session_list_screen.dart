@@ -73,8 +73,8 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'The float is what is in the drawer before the first sale. It is '
-              'what the close is measured against.',
+              'This is the cash in the drawer before the first sale. We check it '
+              'when you close.',
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppTheme.textSec(sheetCtx),
@@ -274,9 +274,8 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
               icon: Icons.savings_rounded,
               title: 'No shifts yet',
               subtitle:
-                  'Open a shift with the float that is in the drawer. Every '
-                  'sale rung up on Fast POS is stamped with it, so the close '
-                  'can tell you what should be there.',
+                  'Open a shift with the cash that is in the drawer now. When you '
+                  'close, the app tells you how much there should be.',
               buttonText: canManage ? 'Open shift' : null,
               onButtonPressed: canManage ? _openShift : null,
             )

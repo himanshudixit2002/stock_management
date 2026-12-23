@@ -102,7 +102,7 @@ def pick_nudge(
             )
         else:
             text = (
-                f"> **Heads-up:** **{name}** is out of stock"
+                f"> **Note:** **{name}** is out of stock"
                 + (f", and {n - 1} more." if n > 1 else ".")
             )
         candidates.append(("out_of_stock", text))
@@ -117,12 +117,12 @@ def pick_nudge(
         n = s["low_stock_count"]
         if hinglish:
             text = (
-                f"> **Dhyan do:** **{n}** products apne threshold se neeche hain."
+                f"> **Dhyan do:** **{n}** products kam ho gaye hain."
             )
         else:
             text = (
-                f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
-                f"{'are' if n != 1 else 'is'} below threshold."
+                f"> **Note:** **{n}** product{'s' if n != 1 else ''} "
+                f"{'are' if n != 1 else 'is'} running low."
             )
         candidates.append(("low_stock", text))
 
@@ -138,7 +138,7 @@ def pick_nudge(
             )
         else:
             text = (
-                f"> **Heads-up:** **{n}** batch{'es' if n != 1 else ''} "
+                f"> **Note:** **{n}** batch{'es' if n != 1 else ''} "
                 f"expire within 30 days, including **{label}**."
             )
         candidates.append(("expiry", text))
@@ -153,7 +153,7 @@ def pick_nudge(
             )
         else:
             text = (
-                f"> **Heads-up:** **{n}** product{'s' if n != 1 else ''} "
+                f"> **Note:** **{n}** product{'s' if n != 1 else ''} "
                 f"{'need' if n != 1 else 'needs'} a price check, including **{name}**."
             )
         candidates.append(("margin", text))

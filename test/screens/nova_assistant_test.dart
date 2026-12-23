@@ -505,7 +505,7 @@ print("hidden");
       expect(find.text('Milk 1L'), findsOneWidget);
       expect(find.text('Rice 5kg'), findsOneWidget);
 
-      await tester.tap(find.text('Anomalies'));
+      await tester.tap(find.text('Unusual changes'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Milk 1L'), findsOneWidget);
@@ -529,7 +529,10 @@ print("hidden");
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Offline'), findsOneWidget);
-      expect(find.textContaining('not a clean bill of health'), findsOneWidget);
+      expect(
+        find.textContaining('does not mean everything is fine'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('all-clear')), findsNothing);
     });
 

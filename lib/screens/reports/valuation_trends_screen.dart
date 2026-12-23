@@ -39,7 +39,7 @@ class ValuationTrendsScreen extends StatelessWidget {
       totalCost += p.totalCostValue;
       totalSelling += p.totalStockValue;
 
-      final cat = p.categoryName.isNotEmpty ? p.categoryName : 'Uncategorized';
+      final cat = p.categoryName.isNotEmpty ? p.categoryName : 'No category';
       byCategoryVal.putIfAbsent(cat, () => _ValEntry());
       byCategoryVal[cat]!.cost += p.totalCostValue;
       byCategoryVal[cat]!.selling += p.totalStockValue;
@@ -100,13 +100,11 @@ class ValuationTrendsScreen extends StatelessWidget {
         title: const AppBarTitleRow(
           icon: Icons.assessment_rounded,
           color: AppTheme.infoColor,
-          title: 'Inventory Valuation',
+          title: 'Stock value',
         ),
       ),
       body: Container(
-        decoration: BoxDecoration(
-          gradient: AppTheme.scaffoldGrad(context),
-        ),
+        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -115,56 +113,56 @@ class ValuationTrendsScreen extends StatelessWidget {
             child: allProducts.isEmpty
                 ? const EmptyStateWidget(
                     icon: Icons.assessment_rounded,
-                    title: 'No Inventory to Value',
+                    title: 'No stock yet',
                     subtitle:
-                        'Add products with pricing to see valuation trends.',
+                        'Add products with prices to see your stock value.',
                   )
                 : SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-                vertical: 16,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FadeSlideIn(
-                    child: _buildSummaryCards(
-                      totalCost,
-                      totalSelling,
-                      potentialProfit,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: Responsive.horizontalPadding(context),
+                      vertical: 16,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FadeSlideIn(
+                          child: _buildSummaryCards(
+                            totalCost,
+                            totalSelling,
+                            potentialProfit,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        FadeSlideIn(
+                          index: 1,
+                          child: _buildPeriodComparison(
+                            context,
+                            thisMonthRev,
+                            lastMonthRev,
+                            revChange,
+                            now,
+                            lastMonthStart,
+                            lastMonthEnd,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        FadeSlideIn(
+                          index: 2,
+                          child: _buildCategoryChart(context, byCategoryVal),
+                        ),
+                        const SizedBox(height: 20),
+                        FadeSlideIn(
+                          index: 3,
+                          child: _buildLocationChart(context, byLocation),
+                        ),
+                        const SizedBox(height: 20),
+                        FadeSlideIn(
+                          index: 4,
+                          child: _buildTop10List(context, top10),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  FadeSlideIn(
-                    index: 1,
-                    child: _buildPeriodComparison(
-                      context,
-                      thisMonthRev,
-                      lastMonthRev,
-                      revChange,
-                      now,
-                      lastMonthStart,
-                      lastMonthEnd,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  FadeSlideIn(
-                    index: 2,
-                    child: _buildCategoryChart(context, byCategoryVal),
-                  ),
-                  const SizedBox(height: 20),
-                  FadeSlideIn(
-                    index: 3,
-                    child: _buildLocationChart(context, byLocation),
-                  ),
-                  const SizedBox(height: 20),
-                  FadeSlideIn(
-                    index: 4,
-                    child: _buildTop10List(context, top10),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
@@ -198,7 +196,7 @@ class ValuationTrendsScreen extends StatelessWidget {
             ),
             _ValCard(
               width: cardWidth,
-              label: 'Potential Profit',
+              label: 'Profit if all is sold',
               value: profit,
               formatter: (v) => _fmtCompact(context, v.toDouble()),
               icon: Icons.trending_up_rounded,
@@ -355,7 +353,7 @@ class ValuationTrendsScreen extends StatelessWidget {
     ];
 
     return GlassSectionCard(
-      title: 'Valuation by Category',
+      title: 'Stock value by Category',
       icon: Icons.category_rounded,
       iconColor: AppTheme.primaryColor,
       child: SizedBox(
@@ -454,7 +452,7 @@ class ValuationTrendsScreen extends StatelessWidget {
     final maxVal = sorted.first.value;
 
     return GlassSectionCard(
-      title: 'Valuation by Location',
+      title: 'Stock value by Location',
       icon: Icons.location_on_rounded,
       iconColor: AppTheme.infoColor,
       child: Column(

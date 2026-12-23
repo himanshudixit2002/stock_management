@@ -77,7 +77,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
         if (!pickedName.endsWith('.xlsx') && !pickedName.endsWith('.csv')) {
           setState(() {
             _error =
-                'Unsupported file type. Please select an .xlsx or .csv file.';
+                'This file type does not work. Please choose an .xlsx or .csv file.';
           });
           return;
         }
@@ -164,8 +164,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
     if (parseResult.data.isEmpty) {
       setState(() {
         _error = _sheetKind == ImportSheetKind.parties
-            ? 'No parties found in the file. Make sure the file has data rows.'
-            : 'No products found in the file. Make sure the file has data rows.';
+            ? 'No customers or suppliers found in the file. Check that it has '
+                  'data rows.'
+            : 'No products found in the file. Check that it has data rows.';
         _isLoading = false;
         _parsedData = null;
       });
@@ -268,7 +269,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           }
         }
       } catch (e) {
-        throw Exception('Failed to create missing categories: $e');
+        throw Exception('Could not add the missing categories: $e');
       }
 
       final existingVendors = vendorMap.keys.toSet();
@@ -297,7 +298,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           warnings: warnings,
         );
       } catch (e) {
-        throw Exception('Failed to process product data: $e');
+        throw Exception('Could not read the products: $e');
       }
 
       if (warnings.isNotEmpty) {
@@ -360,9 +361,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           context,
           title: 'Smart Merge',
           message:
-              '${mergeResult.updateCount} product(s) match existing products and will be updated (quantities add up, prices overwrite).\n'
-              '${mergeResult.newCount} new product(s) will be created.\n\n'
-              'Continue?',
+              '${mergeResult.updateCount} product(s) are already in the app and will be updated. '
+              'Quantities are added and prices are replaced.\n${mergeResult.newCount} new product(s) '
+              'will be added.\n\nContinue?',
           confirmLabel: 'Import & Merge',
           iconColor: AppTheme.infoColor,
           icon: Icons.merge_rounded,
@@ -392,7 +393,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
             includeStock: true,
           );
         } catch (e) {
-          throw Exception('Failed to update existing products: $e');
+          throw Exception('Could not update existing products: $e');
         }
       }
 
@@ -411,7 +412,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
             userName: user.name,
           );
         } catch (e) {
-          throw Exception('Failed to create new products: $e');
+          throw Exception('Could not create new products: $e');
         }
       }
 
@@ -574,12 +575,13 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           throw Exception(
             'Could not save $failed party row(s)'
             '${lastError != null && lastError.isNotEmpty ? ': $lastError' : '.'}'
-            '${skipped > 0 ? ' ($skipped skipped as duplicates or incomplete.)' : ''}',
+            '${skipped > 0 ? ' ($skipped left out because they repeat or are not complete.)' : ''}',
           );
         }
         throw Exception(
           skipped > 0
-              ? 'No new parties were imported. $skipped row(s) were skipped as duplicates or incomplete.'
+              ? 'No new customers or suppliers were added. $skipped row(s) were left '
+                    'out because they repeat or are not complete.'
               : 'No parties were imported. Please try again.',
         );
       }
@@ -826,7 +828,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Use the SmartShelfKart template, or upload a Vyapar, myBillBook, TallyPrime, or Khatabook item/party export. Columns can be remapped before import.',
+            'Use our SmartShelfKart file, or a file from Vyapar, myBillBook, '
+            'TallyPrime or Khatabook. You can match the columns before '
+            'importing.',
             style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
           const SizedBox(height: 10),
@@ -858,7 +862,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Files without headers are also supported \u2014 columns will be auto-detected.',
+                    'A file without column names also works. The app will find the columns.',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.infoColor.withValues(alpha: 0.9),
@@ -882,16 +886,13 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
                             .generateImportTemplate();
                         await _excelService.saveAndShare(result);
                         if (mounted) {
-                          showSuccessSnackBar(
-                            context,
-                            'Template downloaded successfully.',
-                          );
+                          showSuccessSnackBar(context, 'File downloaded.');
                         }
                       } catch (e) {
                         if (mounted) {
                           showErrorSnackBar(
                             context,
-                            'Could not generate template: ${e.toString().replaceAll('Exception: ', '')}',
+                            'Could not make template: ${e.toString().replaceAll('Exception: ', '')}',
                           );
                         }
                       } finally {
@@ -935,9 +936,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
       context,
       title: 'Sync Settings from existing products',
       message:
-          'Add companies, locations, and sub-categories from your existing products to Settings. '
-          'Use this if you imported products before this sync was available.\n\n'
-          'This will read all products. For large inventories it may take a moment.',
+          'This adds companies, places and sub-categories from your products '
+          'to Settings. Use it if you imported products long ago.\n\nIf you '
+          'have many products, it can take some time.',
       confirmLabel: 'Sync',
       icon: Icons.sync_rounded,
       iconColor: AppTheme.primaryColor,
@@ -951,7 +952,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
         if (context.mounted) {
           showErrorSnackBar(
             context,
-            'Could not determine company. Please try again.',
+            'Could not find your company. Please try again.',
           );
         }
         return;
@@ -1293,7 +1294,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Smart merge: Existing products (matched by barcode or name+category+company+size) will be updated. Quantities add up, prices overwrite. Unmatched rows become new products.',
+                    'Products already in the app (same barcode, or same name, '
+                    'category, company and size) will be updated. Quantities are added '
+                    'and prices are replaced. Other rows become new products.',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppTheme.infoColor.withValues(alpha: 0.9),
@@ -1321,7 +1324,8 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Party list: customers and suppliers are created from this file. Existing names are skipped. Opening balances are saved in notes.',
+                    'This file adds customers and suppliers. Names already in the app '
+                    'are left out. Opening balances are saved in notes.',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppTheme.infoColor.withValues(alpha: 0.9),
@@ -1401,7 +1405,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
     final applied = competitorPresetLabel(_preset);
     final kind = _isPartyImport ? 'party list' : 'item list';
     final message = detection.isCompetitor
-        ? 'Detected $detected $kind (${detection.matchCount} matching columns). Using $applied mapping.'
+        ? 'This looks like $detected $kind (${detection.matchCount} columns match). Using $applied columns.'
         : 'Using $applied mapping for this $kind.';
     return Container(
       padding: const EdgeInsets.all(12),
@@ -1576,13 +1580,13 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
             ),
             DataColumn(
               label: Text(
-                'Threshold',
+                'Low Stock Threshold',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
             DataColumn(
               label: Text(
-                'Vendor',
+                'Supplier',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),

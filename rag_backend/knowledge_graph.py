@@ -27,9 +27,10 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+import naming
 from facts import BatchFact, InventoryFacts, InvoiceFact, ProductFact
 
-MAX_NGRAM = 6
+MAX_NGRAM = 12
 TYPO_CUTOFF = 84
 
 # When two names of the same length fit the same words, the broader one wins:
@@ -195,6 +196,13 @@ class KnowledgeGraph:
             if not full:
                 continue
             self._phrases[full].append(Mention(kind, name, 0, 0, products))
+            if kind == "category":
+                # "Mugs" for Mugs & Drinkware, "manga" for Manga & Graphic Novels.
+                halves = re.split(r"\s*(?:&|,|/|\band\b)\s*", name, flags=re.IGNORECASE)
+                for half in halves if len(halves) > 1 else ():
+                    said = words(half)
+                    if said and not all(naming.is_everyday(w) for w in said):
+                        shorts[tuple(stem(t) for t in said)].append(name)
             if kind not in {"supplier", "customer"}:
                 continue
             # "Green Leaf" for Green Leaf Supermarket, and "Shree Ganesh" for a
@@ -249,6 +257,10 @@ class KnowledgeGraph:
         tokens: Sequence[str],
         at: int,
     ) -> Optional[Mention]:
+        if len(raw) == 1 and raw[0].startswith("zq"):
+            known = naming.held(raw[0], self.facts)
+            if known:
+                return Mention("product", known[0], 0, 0, known[1])
         options = list(self._phrases.get(gram, ()))
         everyday = all(t in COMMON_WORDS or stem(t) in COMMON_WORDS for t in raw)
         if everyday:
@@ -266,6 +278,9 @@ class KnowledgeGraph:
             options = options if (named or whole) and "stock" not in raw else []
         elif not all(re.fullmatch(r"[\d.]+", t) for t in raw):
             products = self._name_grams.get(gram)
+            clear = any(not naming.is_everyday(t) and not t.isdigit() for t in raw)
+            if products and not clear:
+                products = [p for p in products if naming.meant(tokens, at, at + len(raw), p.name)]
             if products:
                 options.append(Mention("product", " ".join(raw), 0, 0, products))
         if not options:

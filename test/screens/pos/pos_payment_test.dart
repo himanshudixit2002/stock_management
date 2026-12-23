@@ -84,7 +84,7 @@ void main() {
   test('a bill of nothing cannot be finished', () {
     expect(
       plan(PosPayMode.cash, total: 0).problem(hasCustomer: true, money: money),
-      contains('comes to zero'),
+      contains('bill is zero'),
     );
   });
 }

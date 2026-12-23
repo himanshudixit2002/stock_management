@@ -11,7 +11,7 @@ class PosHelp extends StatelessWidget {
   static const _keys = <(List<String>, String)>[
     (['Type or scan'], 'Find a product from anywhere on the screen'),
     (['Enter'], 'Add the first match'),
-    (['3*'], 'Put a number in front to add that many, as in 3*milk'),
+    (['3*'], 'Put a number first to add many, like 3*milk'),
     (['F2'], 'Go to search'),
     (['F4'], 'Choose the customer'),
     (['Up', 'Down'], 'Move through the bill'),

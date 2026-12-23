@@ -422,6 +422,39 @@ class ShopScanController extends ChangeNotifier {
     ),
   );
 
+  /// Prices it could be. One is said back for a yes; several are offered.
+  void offerPrices(String id, List<double> prices) => _edit(
+    id,
+    (i) => i.copyWith(
+      price: ScanValue(prices.first, ScanSource.said, sure: false),
+      priceChoices: prices.length > 1 ? prices : const [],
+    ),
+  );
+
+  void offerStocks(String id, List<int> counts) => _edit(
+    id,
+    (i) => i.copyWith(
+      stock: ScanValue(counts.first, ScanSource.said, sure: false),
+      stockChoices: counts.length > 1 ? counts : const [],
+    ),
+  );
+
+  /// "No, not that": the question is open again.
+  void forgetPrice(String id) => _edit(id, (i) => i.without(price: true));
+  void forgetStock(String id) => _edit(id, (i) => i.without(stock: true));
+
+  /// Puts a product at the end of the line, to be asked about last.
+  void later(String id) {
+    final found = item(id);
+    if (found == null) return;
+    _items = [
+      for (final i in _items)
+        if (i.id != id) i,
+      found,
+    ];
+    _changed(save: true);
+  }
+
   void setCost(String id, double value) =>
       _edit(id, (i) => i.copyWith(cost: ScanValue(value, ScanSource.owner)));
 

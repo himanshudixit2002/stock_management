@@ -31,7 +31,7 @@ class GstComplianceService {
     }
     if (inv.partyGstin.trim().isEmpty ||
         !GstHelpers.isValidGstin(inv.partyGstin)) {
-      issues.add('Buyer GSTIN is required and must be a valid 15-char GSTIN.');
+      issues.add('Buyer GSTIN is needed. It must have 15 letters and numbers.');
     }
     if (GstHelpers.stateCodeOf(
       inv.placeOfSupply.isNotEmpty ? inv.placeOfSupply : inv.partyGstin,

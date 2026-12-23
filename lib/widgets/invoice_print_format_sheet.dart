@@ -74,7 +74,7 @@ class InvoicePrintFormatSheet extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'A4 stays the full tax invoice. Thermal rolls are for the counter.',
+              'A4 is the full tax invoice. Small rolls are for the counter.',
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppTheme.textSec(context),

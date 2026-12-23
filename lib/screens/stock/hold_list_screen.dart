@@ -145,7 +145,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
                               children: [
                                 Expanded(
                                   child: _miniStat(
-                                    title: 'Consumed',
+                                    title: 'Used',
                                     value: '$consumedCount',
                                     icon: Icons.check_circle_rounded,
                                     color: AppTheme.successColor,
@@ -196,7 +196,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
                                 SizedBox(
                                   width: cardWidth,
                                   child: StockSummaryCard(
-                                    title: 'Consumed',
+                                    title: 'Used',
                                     value: '$consumedCount',
                                     icon: Icons.check_circle_rounded,
                                     color: AppTheme.successColor,
@@ -242,7 +242,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
                                   AppRoutes.stockRelease,
                                 ),
                                 icon: const Icon(Icons.playlist_remove_rounded),
-                                label: const Text('Unhold by Challan'),
+                                label: const Text('Free by challan'),
                               ),
                             ),
                           ],
@@ -265,7 +265,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
                                 AppRoutes.stockRelease,
                               ),
                               icon: const Icon(Icons.playlist_remove_rounded),
-                              label: const Text('Unhold by Challan'),
+                              label: const Text('Free by challan'),
                             ),
                           ],
                         ),
@@ -276,8 +276,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
                       ? EmptyStateWidget(
                           icon: Icons.lock_clock_outlined,
                           title: 'No Active Holds',
-                          subtitle:
-                              'Create a hold with a challan number to reserve stock.',
+                          subtitle: 'Keep stock aside with a challan number.',
                           buttonText: 'Create a hold',
                           onButtonPressed: () =>
                               Navigator.pushNamed(context, AppRoutes.stockHold),
@@ -422,8 +421,8 @@ class _HoldListScreenState extends State<HoldListScreen> {
       userId: user.uid,
       userName: user.name,
       reason: hold.challanNumber.isEmpty
-          ? 'Manual unhold'
-          : 'Unhold challan ${hold.challanNumber}',
+          ? 'Freed by hand'
+          : 'Free challan ${hold.challanNumber}',
     );
     if (!mounted) return;
     if (ok) {
@@ -433,7 +432,8 @@ class _HoldListScreenState extends State<HoldListScreen> {
     } else {
       showErrorSnackBar(
         context,
-        context.read<StockProvider>().errorMessage ?? 'Failed to unhold.',
+        context.read<StockProvider>().errorMessage ??
+            'Could not free the stock.',
       );
     }
   }
@@ -642,7 +642,7 @@ class _HoldRow extends StatelessWidget {
                     ),
                     onPressed: onUnhold,
                     icon: const Icon(Icons.lock_open_rounded, size: 16),
-                    label: const Text('Unhold'),
+                    label: const Text('Free'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -653,7 +653,7 @@ class _HoldRow extends StatelessWidget {
                     ),
                     onPressed: onDespatch,
                     icon: const Icon(Icons.local_shipping_rounded, size: 16),
-                    label: const Text('Despatch'),
+                    label: const Text('Send'),
                   ),
                 ),
               ],
@@ -669,7 +669,7 @@ class _HoldRow extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Reserved by sales order — dispatch or cancel from the order.',
+                    'Kept aside for a sales order. Send it or cancel it from the order.',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.textSec(context),
@@ -736,7 +736,7 @@ class _UnholdQuantitySheetState extends State<_UnholdQuantitySheet> {
     if (qty > widget.hold.remainingQuantity) {
       setState(
         () => _error =
-            'Cannot exceed held qty (${widget.hold.remainingQuantity})',
+            'Cannot be more than what is kept aside (${widget.hold.remainingQuantity})',
       );
       return;
     }
@@ -774,7 +774,7 @@ class _UnholdQuantitySheetState extends State<_UnholdQuantitySheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Unhold stock',
+                      'Free stock',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -807,7 +807,7 @@ class _UnholdQuantitySheetState extends State<_UnholdQuantitySheet> {
                 autofocus: true,
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  labelText: 'Quantity to unhold',
+                  labelText: 'How many to free',
                   errorText: _error,
                   prefixIcon: const Icon(Icons.numbers_rounded),
                 ),
@@ -819,7 +819,7 @@ class _UnholdQuantitySheetState extends State<_UnholdQuantitySheet> {
                 child: FilledButton.icon(
                   onPressed: _submit,
                   icon: const Icon(Icons.lock_open_rounded),
-                  label: const Text('Unhold'),
+                  label: const Text('Free'),
                 ),
               ),
             ],

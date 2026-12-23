@@ -5,7 +5,6 @@ import '../models/company_model.dart';
 import '../models/company_plan_model.dart';
 import '../models/role_model.dart';
 
-
 /// One subcollection a workspace owns.
 ///
 /// Deliberately plain Dart: this list is what a purge iterates, what the
@@ -178,7 +177,11 @@ class SuperAdminService {
   Future<CompanyStats> expandedCompanyStats(String companyId) async {
     Future<int> countOf(String collection) async {
       try {
-        final snap = await _companies.doc(companyId).collection(collection).count().get();
+        final snap = await _companies
+            .doc(companyId)
+            .collection(collection)
+            .count()
+            .get();
         return snap.count ?? 0;
       } on FirebaseException {
         return 0;
@@ -273,47 +276,103 @@ class SuperAdminService {
         .collection('users')
         .where('companyId', isEqualTo: companyId)
         .snapshots()
-        .map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+        .map(
+          (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+        );
   }
 
-  Stream<List<Map<String, dynamic>>> watchCompanyProducts(String companyId, {int? limit}) {
-    var query = _companies.doc(companyId).collection('products').orderBy('updatedAt', descending: true);
+  Stream<List<Map<String, dynamic>>> watchCompanyProducts(
+    String companyId, {
+    int? limit,
+  }) {
+    var query = _companies
+        .doc(companyId)
+        .collection('products')
+        .orderBy('updatedAt', descending: true);
     if (limit != null) query = query.limit(limit);
-    return query.snapshots().map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+    return query.snapshots().map(
+      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+    );
   }
 
-  Stream<List<Map<String, dynamic>>> watchCompanyInvoices(String companyId, {int? limit}) {
-    var query = _companies.doc(companyId).collection('invoices').orderBy('createdAt', descending: true);
+  Stream<List<Map<String, dynamic>>> watchCompanyInvoices(
+    String companyId, {
+    int? limit,
+  }) {
+    var query = _companies
+        .doc(companyId)
+        .collection('invoices')
+        .orderBy('createdAt', descending: true);
     if (limit != null) query = query.limit(limit);
-    return query.snapshots().map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+    return query.snapshots().map(
+      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+    );
   }
 
-  Stream<List<Map<String, dynamic>>> watchCompanySalesOrders(String companyId, {int? limit}) {
-    var query = _companies.doc(companyId).collection('salesOrders').orderBy('createdAt', descending: true);
+  Stream<List<Map<String, dynamic>>> watchCompanySalesOrders(
+    String companyId, {
+    int? limit,
+  }) {
+    var query = _companies
+        .doc(companyId)
+        .collection('salesOrders')
+        .orderBy('createdAt', descending: true);
     if (limit != null) query = query.limit(limit);
-    return query.snapshots().map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+    return query.snapshots().map(
+      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+    );
   }
 
-  Stream<List<Map<String, dynamic>>> watchCompanyPurchaseOrders(String companyId, {int? limit}) {
-    var query = _companies.doc(companyId).collection('purchaseOrders').orderBy('createdAt', descending: true);
+  Stream<List<Map<String, dynamic>>> watchCompanyPurchaseOrders(
+    String companyId, {
+    int? limit,
+  }) {
+    var query = _companies
+        .doc(companyId)
+        .collection('purchaseOrders')
+        .orderBy('createdAt', descending: true);
     if (limit != null) query = query.limit(limit);
-    return query.snapshots().map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+    return query.snapshots().map(
+      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+    );
   }
 
-  Stream<List<Map<String, dynamic>>> watchCompanyTransactions(String companyId, {int? limit}) {
-    var query = _companies.doc(companyId).collection('transactions').orderBy('date', descending: true);
+  Stream<List<Map<String, dynamic>>> watchCompanyTransactions(
+    String companyId, {
+    int? limit,
+  }) {
+    var query = _companies
+        .doc(companyId)
+        .collection('transactions')
+        .orderBy('date', descending: true);
     if (limit != null) query = query.limit(limit);
-    return query.snapshots().map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+    return query.snapshots().map(
+      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+    );
   }
 
-  Stream<List<Map<String, dynamic>>> watchCompanyAuditLogs(String companyId, {int? limit}) {
-    var query = _companies.doc(companyId).collection('auditLogs').orderBy('timestamp', descending: true);
+  Stream<List<Map<String, dynamic>>> watchCompanyAuditLogs(
+    String companyId, {
+    int? limit,
+  }) {
+    var query = _companies
+        .doc(companyId)
+        .collection('auditLogs')
+        .orderBy('timestamp', descending: true);
     if (limit != null) query = query.limit(limit);
-    return query.snapshots().map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+    return query.snapshots().map(
+      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+    );
   }
 
   Stream<List<Map<String, dynamic>>> watchCompanyRoles(String companyId) {
-    return _companies.doc(companyId).collection('roles').snapshots().map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+    return _companies
+        .doc(companyId)
+        .collection('roles')
+        .snapshots()
+        .map(
+          (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+        );
   }
 
   Future<Map<String, dynamic>?> getCompanySettings(String companyId) async {
@@ -327,9 +386,13 @@ class SuperAdminService {
   }
 
   Stream<List<Map<String, dynamic>>> getAllUsersGlobal({int? limit}) {
-    var query = _firestore.collection('users').orderBy('createdAt', descending: true);
+    var query = _firestore
+        .collection('users')
+        .orderBy('createdAt', descending: true);
     if (limit != null) query = query.limit(limit);
-    return query.snapshots().map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+    return query.snapshots().map(
+      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -398,7 +461,9 @@ class SuperAdminService {
         .orderBy('timestamp', descending: true)
         .limit(limit)
         .snapshots()
-        .map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+        .map(
+          (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+        );
   }
 
   /// Records what a platform admin did.
@@ -533,7 +598,7 @@ class SuperAdminService {
     CompanyCollection('categories', 'Categories'),
     CompanyCollection('transactions', 'Stock ledger', orderBy: 'date'),
     CompanyCollection('stockHolds', 'Stock holds'),
-    CompanyCollection('vendors', 'Vendors'),
+    CompanyCollection('vendors', 'Suppliers'),
     CompanyCollection('purchaseOrders', 'Purchase orders'),
     CompanyCollection('salesOrders', 'Sales orders'),
     CompanyCollection('returns', 'Returns'),
@@ -550,18 +615,18 @@ class SuperAdminService {
     CompanyCollection('invites', 'Invites'),
     CompanyCollection('feedback', 'Feedback'),
     CompanyCollection('members', 'Members', orderBy: ''),
-    CompanyCollection('removedMembers', 'Removed members', orderBy: 'removedAt'),
+    CompanyCollection(
+      'removedMembers',
+      'Removed members',
+      orderBy: 'removedAt',
+    ),
 
     // --- Modules, first wave ---
     CompanyCollection('boms', 'Bills of materials', isModule: true),
     CompanyCollection('serials', 'Serial numbers', isModule: true),
     CompanyCollection('transferOrders', 'Transfer orders', isModule: true),
-    CompanyCollection('requisitions', 'Requisitions', isModule: true),
-    CompanyCollection(
-      'recurringInvoices',
-      'Billing schedules',
-      isModule: true,
-    ),
+    CompanyCollection('requisitions', 'Stock requests', isModule: true),
+    CompanyCollection('recurringInvoices', 'Billing schedules', isModule: true),
     CompanyCollection('priceLists', 'Price lists', isModule: true),
     CompanyCollection('landedCosts', 'Landed costs', isModule: true),
 
@@ -680,8 +745,10 @@ class SuperAdminService {
       }
     } catch (_) {}
     try {
-      final invites =
-          await _companies.doc(companyId).collection('invites').get();
+      final invites = await _companies
+          .doc(companyId)
+          .collection('invites')
+          .get();
       for (final doc in invites.docs) {
         codes.add(doc.id);
       }

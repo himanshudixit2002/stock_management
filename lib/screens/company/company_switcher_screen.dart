@@ -78,7 +78,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
         message: 'Switched to ${membership.companyName}',
       );
     } else {
-      showErrorSnackBar(context, auth.errorMessage ?? 'Failed to switch');
+      showErrorSnackBar(context, auth.errorMessage ?? 'Could not switch');
     }
   }
 
@@ -97,7 +97,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     } else {
       showErrorSnackBar(
         context,
-        auth.errorMessage ?? 'Failed to create company',
+        auth.errorMessage ?? 'Could not create company',
       );
     }
   }
@@ -112,10 +112,10 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final ok = await auth.joinCompany(code);
     if (!mounted) return;
     if (ok) {
-      showSuccessSnackBar(context, 'Joined company successfully');
+      showSuccessSnackBar(context, 'Joined company');
       await _loadSwitcherMeta();
     } else {
-      showErrorSnackBar(context, auth.errorMessage ?? 'Failed to join');
+      showErrorSnackBar(context, auth.errorMessage ?? 'Could not join');
     }
   }
 
@@ -124,10 +124,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final code = await auth.generateInviteCode();
     if (!mounted) return;
     if (code == null) {
-      showErrorSnackBar(
-        context,
-        auth.errorMessage ?? 'Failed to generate code',
-      );
+      showErrorSnackBar(context, auth.errorMessage ?? 'Could not make code');
       return;
     }
     showDialog(
@@ -138,7 +135,8 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Share this time-limited code. It expires in 7 days. For a code that does not expire, use the company code on each workspace card.',
+              'This code works for 7 days. For a code that always works, use the '
+              'company code on each business card.',
               style: TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 20),
@@ -217,9 +215,10 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Regenerate company code?'),
+        title: const Text('Make a new company code?'),
         content: const Text(
-          'The old company code will stop working. Anyone joining must use the new code.',
+          'The old company code will stop working. New people must use the '
+          'new code.',
         ),
         actions: [
           TextButton(
@@ -229,7 +228,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Regenerate'),
+            child: const Text('Make new'),
           ),
         ],
       ),
@@ -244,7 +243,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     } else {
       showErrorSnackBar(
         context,
-        auth.errorMessage ?? 'Could not regenerate code',
+        auth.errorMessage ?? 'Could not make a new code',
       );
     }
   }
@@ -255,8 +254,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Leave Company?'),
         content: Text(
-          'Are you sure you want to leave "${membership.companyName}"? '
-          'You will lose access to its data.',
+          'Leave "${membership.companyName}"? You will not be able to see its data.',
         ),
         actions: [
           TextButton(
@@ -282,7 +280,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
               } else {
                 showErrorSnackBar(
                   context,
-                  auth.errorMessage ?? 'Failed to leave',
+                  auth.errorMessage ?? 'Could not leave',
                 );
               }
             },
@@ -309,7 +307,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
       actions: [
         IconButton(
           icon: const Icon(Icons.refresh_rounded),
-          tooltip: 'Refresh codes',
+          tooltip: 'Load codes again',
           onPressed: _loadingMeta ? null : () => _loadSwitcherMeta(),
         ),
         if (user?.isAdmin == true)
@@ -424,7 +422,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Multi-company support lets you manage inventory across different businesses from a single account.',
+                      'You can manage the stock of many businesses with one account.',
                       style: TextStyle(
                         fontSize: 13,
                         color: AppTheme.textSec(context),
@@ -457,7 +455,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Switching workspace…',
+                          'Switching business…',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -504,7 +502,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    "You're not in a workspace",
+                    "You're not in a business",
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -529,10 +527,9 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
             ],
             Text(
               hasOtherWorkspaces
-                  ? 'Pick one of your workspaces below, join another with a '
-                        'code from its admin, or create your own.'
-                  : 'Join a workspace with a code from its admin, or create '
-                        'your own.',
+                  ? 'Pick one of your businesses, join another with a code from its '
+                        'admin, or make your own.'
+                  : 'Join a business with a code from its admin, or make your own.',
               style: TextStyle(
                 fontSize: 13,
                 color: AppTheme.textSec(context),
@@ -701,7 +698,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                       itemBuilder: (ctx) => [
                         const PopupMenuItem(
                           value: 'regen',
-                          child: Text('Regenerate company code'),
+                          child: Text('Make a new company code'),
                         ),
                       ],
                     ),
@@ -753,7 +750,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Company code (permanent): $code',
+                        'Company code (always works): $code',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -784,13 +781,13 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                   child: TextButton.icon(
                     onPressed: () => _ensureCodeForCompany(context, companyId),
                     icon: const Icon(Icons.vpn_key_rounded, size: 18),
-                    label: const Text('Generate company code'),
+                    label: const Text('Make company code'),
                   ),
                 ),
               ] else ...[
                 const SizedBox(height: 6),
                 Text(
-                  'No company code yet. Ask the workspace creator to generate one.',
+                  'No company code yet. Ask the business owner to make one.',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSec(context),
@@ -801,7 +798,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    'Tap this card to switch workspace',
+                    'Tap this card to switch business',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.textSec(context).withValues(alpha: 0.8),
@@ -909,8 +906,8 @@ class _JoinCompanyDialogState extends State<_JoinCompanyDialog> {
           ),
           const SizedBox(height: 10),
           Text(
-            '• Company code — permanent; share with your team.\n'
-            '• Invite code — expires in 7 days (from an admin).',
+            '• Company code: always works. Share it with your team.\n• Invite '
+            'code: works for 7 days. An admin gives it.',
             style: TextStyle(
               fontSize: 13,
               height: 1.45,

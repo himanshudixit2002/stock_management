@@ -207,7 +207,7 @@ void main() {
     sync.setOnline(true);
     await pumpEventQueue();
     expect(sync.waiting.single.id, 'bad');
-    expect(sync.waiting.single.error, contains('permission'));
+    expect(sync.waiting.single.error, contains('not allowed'));
     expect(sync.attentionCount, 1);
     expect(await count('invoices'), 1);
   });

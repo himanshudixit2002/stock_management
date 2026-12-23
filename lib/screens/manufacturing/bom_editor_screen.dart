@@ -85,19 +85,15 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
     final picked = await showProductPicker(
       context: context,
       products: _products,
-      title: 'Add a component',
+      title: 'Add a part',
     );
     if (picked == null || !mounted) return;
     if (picked.id == _outputProductId) {
-      showErrorSnackBar(
-        context,
-        'A product cannot be a component of itself — that recipe would consume '
-        'and produce the same stock.',
-      );
+      showErrorSnackBar(context, 'A product cannot be a part of itself.');
       return;
     }
     if (_components.any((c) => c.productId == picked.id)) {
-      showInfoSnackBar(context, '${picked.name} is already a component.');
+      showInfoSnackBar(context, '${picked.name} is already a part.');
       return;
     }
     setState(() {
@@ -135,11 +131,11 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       return;
     }
     if (_components.isEmpty) {
-      showErrorSnackBar(context, 'Add at least one component.');
+      showErrorSnackBar(context, 'Add at least one part.');
       return;
     }
     if (_components.any((c) => c.quantity <= 0)) {
-      showErrorSnackBar(context, 'Every component needs a quantity above zero.');
+      showErrorSnackBar(context, 'Every part needs a number more than zero.');
       return;
     }
 
@@ -260,7 +256,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
             ),
             const SizedBox(height: 12),
             FormSection(
-              title: 'Components',
+              title: 'Parts',
               subtitle: 'Quantities are per run, not per unit',
               icon: Icons.category_rounded,
               index: 1,
@@ -274,9 +270,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Text(
-                      'No components yet. A recipe that consumes nothing would '
-                      'create stock out of thin air, so at least one is '
-                      'required.',
+                      'No parts yet. Add at least one.',
                       style: TextStyle(
                         fontSize: 13,
                         color: AppTheme.textSec(context),
@@ -301,7 +295,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
                 CustomTextField(
                   controller: _notes,
                   label: 'Notes',
-                  hint: 'Assembly instructions, tolerances, anything useful',
+                  hint: 'How to make it, or anything useful',
                   maxLines: 3,
                 ),
               ],
@@ -401,8 +395,7 @@ class _ComponentEditor extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  'One run consumes ${component.consumptionFor(1)} '
-                  '${component.unit} including wastage',
+                  'One time uses ${component.consumptionFor(1)} ${component.unit}, with waste',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.textSec(context),
@@ -436,8 +429,9 @@ class _NumberField extends StatefulWidget {
 }
 
 class _NumberFieldState extends State<_NumberField> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initial);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
 
   @override
   void dispose() {
@@ -458,10 +452,7 @@ class _NumberFieldState extends State<_NumberField> {
         else
           FilteringTextInputFormatter.digitsOnly,
       ],
-      decoration: InputDecoration(
-        labelText: widget.label,
-        isDense: true,
-      ),
+      decoration: InputDecoration(labelText: widget.label, isDense: true),
       onChanged: widget.onChanged,
     );
   }

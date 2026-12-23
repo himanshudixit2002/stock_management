@@ -206,7 +206,7 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
         child: bytes == null
             ? const Padding(
                 padding: EdgeInsets.all(24),
-                child: Text('No bill image to inspect.'),
+                child: Text('There is no bill photo to look at.'),
               )
             : InteractiveViewer(
                 child: _effectiveMimeType == 'application/pdf'
@@ -758,7 +758,7 @@ class _CommitBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final blocked = amberCount > 0;
     final label = blocked
-        ? 'Resolve $amberCount amber items to continue'
+        ? 'Check $amberCount yellow items to go on'
         : 'Confirm & Add $checkedCount items';
     return Column(
       mainAxisSize: MainAxisSize.min,

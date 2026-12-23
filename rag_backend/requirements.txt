@@ -16,8 +16,12 @@ python-multipart>=0.0.9            # multipart photo/PDF uploads on /api/bills/s
 firebase-admin>=6.0.0             # Firestore: products, transactions, vendors
 rapidfuzz>=3.6.0                  # fast product-name resolution
 
+google-auth>=2.23.0               # embedder.py signs its own calls to Google
+requests>=2.31.0                  # and sends them
+
 # Vector search was removed from the request path: inventory is structured,
-# relational, numeric data, and querying it directly beats embedding it.
+# relational, numeric data, and querying it directly beats embedding it. What is
+# embedded is the question, to tell what was meant (embedder.py), never the stock.
 # chromadb / sentence-transformers / langchain-chroma are no longer needed.
 
 # --- Observability ---

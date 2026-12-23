@@ -963,7 +963,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Clear this conversation?',
-      message: 'The whole transcript is deleted. This cannot be undone.',
+      message: 'The whole transcript is deleted. You cannot undo this.',
       confirmLabel: 'Clear',
     );
     if (!confirmed || !mounted) return;

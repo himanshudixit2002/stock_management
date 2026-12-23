@@ -68,7 +68,7 @@ class ThermalReceiptText {
     if (invoice.hasTemporaryNumber) addLeft(temporaryNumberNote);
     addLeft('Date: ${_dateFmt.format(invoice.invoiceDate)}');
     if (invoice.partyName.trim().isNotEmpty) {
-      final partyLabel = invoice.isVendorSide ? 'Vendor' : 'Customer';
+      final partyLabel = invoice.isVendorSide ? 'Supplier' : 'Customer';
       addLeft('$partyLabel: ${invoice.partyName.trim()}');
     }
     if (invoice.partyGstin.trim().isNotEmpty) {
@@ -163,7 +163,8 @@ class ThermalReceiptText {
     return '${lines.join('\n')}\n';
   }
 
-  static const temporaryNumberNote = 'Temporary number. The final one follows.';
+  static const temporaryNumberNote =
+      'This number is for now. The final number comes later.';
 
   /// How a split was made up, and the change given out of cash.
   static List<(String, double)> paymentDetails(InvoiceModel invoice) => [

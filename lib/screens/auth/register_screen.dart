@@ -62,7 +62,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
 
     if (success && mounted) {
-      showSuccessSnackBar(context, 'Account created successfully!');
+      showSuccessSnackBar(context, 'Account created!');
       final user = authProvider.currentUser!;
       final companyId = user.companyId;
       context.read<ProductProvider>().initialize(companyId: companyId);
@@ -206,7 +206,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          'Email and password are enough to start. Add business details later.',
+                                          'Email and password are enough to start. You can add business '
+                                          'details later.',
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
                                             fontSize: 13,

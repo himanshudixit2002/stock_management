@@ -235,8 +235,7 @@ class NovaVoiceService extends ChangeNotifier {
       if (_disposed) return false;
       _speechReady = ok;
       if (!ok) {
-        _error =
-            'Microphone or speech recognition is unavailable on this device.';
+        _error = 'The mic or voice typing does not work on this phone.';
         _notify();
         return false;
       }
@@ -961,7 +960,7 @@ class NovaVoiceService extends ChangeNotifier {
       _error =
           'Microphone permission denied. Enable it in browser or device settings.';
     } else if (code == 'audio-capture') {
-      _error = 'No microphone detected on this device.';
+      _error = 'No mic found on this device.';
     } else if (code.contains('network') || code == 'error_server') {
       _error = 'Speech needs the internet. Check your connection.';
     } else {

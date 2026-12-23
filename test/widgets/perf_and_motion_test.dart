@@ -98,7 +98,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Could not load this screen'), findsOneWidget);
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(attempts, 2);
     expect(find.text('Loaded'), findsOneWidget);

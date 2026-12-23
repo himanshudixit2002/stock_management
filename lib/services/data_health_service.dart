@@ -116,14 +116,13 @@ class DataHealthService {
       findings.add(
         DataHealthFinding(
           checkId: 'hold_not_reserved',
-          title: 'Reservations the product does not know about',
+          title: 'Kept-aside stock the product does not show',
           detail:
-              '${p.name}: hold records reserve $reserved unit(s), but the '
-              'product only shows ${p.heldQuantity} reserved. Those units look '
-              'available and can be sold twice.',
+              '${p.name}: $reserved unit(s) are kept aside, but the product shows only ${p.heldQuantity}. '
+              'Someone could sell them twice.',
           remedy:
-              'Release and re-create the affected holds, then recount this '
-              'product.',
+              'Free that kept-aside stock and keep it aside again. Then count '
+              'this product.',
           severity: DataHealthSeverity.critical,
           entityType: 'Product',
           entityId: p.id,
@@ -134,9 +133,8 @@ class DataHealthService {
 
     return DataHealthCheck(
       id: 'hold_not_reserved',
-      label: 'Holds match the stock they reserve',
-      description:
-          'Every active hold is reflected in its product\'s reserved count.',
+      label: 'Kept-aside stock matches',
+      description: 'Every product shows its kept-aside stock correctly.',
       findings: findings,
     );
   }
@@ -157,14 +155,13 @@ class DataHealthService {
       findings.add(
         DataHealthFinding(
           checkId: 'invoice_over_settled',
-          title: 'Invoice settled beyond its total',
+          title: 'Invoice paid more than its total',
           detail:
               '${inv.invoiceNumber}: ${inv.amountPaid.toStringAsFixed(2)} paid '
               'plus ${inv.creditedAmount.toStringAsFixed(2)} credited against a '
               'total of ${inv.grandTotal.toStringAsFixed(2)}.',
           remedy:
-              'Refund the excess, or cancel the duplicate credit note against '
-              'this invoice.',
+              'Refund the extra money, or cancel the credit note that was made twice.',
           severity: DataHealthSeverity.critical,
           entityType: 'Invoice',
           entityId: inv.id,
@@ -174,8 +171,8 @@ class DataHealthService {
     }
     return DataHealthCheck(
       id: 'invoice_over_settled',
-      label: 'Invoices not over-settled',
-      description: 'Payments plus credits never exceed an invoice total.',
+      label: 'No invoice is paid too much',
+      description: 'No invoice has more paid than its total.',
       findings: findings,
     );
   }
@@ -190,13 +187,11 @@ class DataHealthService {
         findings.add(
           DataHealthFinding(
             checkId: 'held_exceeds_on_hand',
-            title: 'More stock reserved than exists',
+            title: 'More stock kept aside than you have',
             detail:
-                '${p.name}: ${p.heldQuantity} reserved but only ${p.quantity} '
-                'on hand.',
+                '${p.name}: ${p.heldQuantity} kept aside, but you have only ${p.quantity}.',
             remedy:
-                'Release the excess holds, then recount this product at each '
-                'location.',
+                'Free the extra kept-aside stock, then count this product in each place.',
             severity: DataHealthSeverity.critical,
             entityType: 'Product',
             entityId: p.id,
@@ -207,8 +202,8 @@ class DataHealthService {
     }
     return DataHealthCheck(
       id: 'held_exceeds_on_hand',
-      label: 'Reservations within stock',
-      description: 'Reserved units never exceed the quantity on hand.',
+      label: 'Kept-aside stock is within your stock',
+      description: 'Kept-aside stock is never more than what you have.',
       findings: findings,
     );
   }
@@ -227,9 +222,7 @@ class DataHealthService {
             detail:
                 '${p.name}: total says ${p.quantity}, locations add up to '
                 '$summed.',
-            remedy:
-                'Run a stock take for this product to reset both to the '
-                'counted figure.',
+            remedy: 'Count this product again to fix both numbers.',
             severity: DataHealthSeverity.critical,
             entityType: 'Product',
             entityId: p.id,
@@ -240,7 +233,7 @@ class DataHealthService {
     }
     return DataHealthCheck(
       id: 'quantity_location_mismatch',
-      label: 'Totals reconcile to locations',
+      label: 'Totals match the places',
       description: 'Each product total equals the sum of its locations.',
       findings: findings,
     );
@@ -259,11 +252,11 @@ class DataHealthService {
             findings.add(
               DataHealthFinding(
                 checkId: 'held_without_stock',
-                title: 'Unassigned reservation exceeds stock',
+                title:
+                    'Kept-aside stock without a place is more than your stock',
                 detail:
-                    '${p.name}: ${entry.value} reserved without a location, '
-                    'but only ${p.quantity} on hand.',
-                remedy: 'Release the unassigned holds for this product.',
+                    '${p.name}: ${entry.value} kept aside without a place, but you have only ${p.quantity}.',
+                remedy: 'Free the kept-aside stock that has no place.',
                 severity: DataHealthSeverity.critical,
                 entityType: 'Product',
                 entityId: p.id,
@@ -278,13 +271,11 @@ class DataHealthService {
           findings.add(
             DataHealthFinding(
               checkId: 'held_without_stock',
-              title: 'Reservation at a location without the stock',
+              title: 'Stock is kept aside where there is none',
               detail:
-                  '${p.name} at ${entry.key}: ${entry.value} reserved but '
-                  '$onHand on hand.',
+                  '${p.name} at ${entry.key}: ${entry.value} kept aside, but only $onHand there.',
               remedy:
-                  'Release the holds at ${entry.key}, or transfer stock in to '
-                  'cover them.',
+                  'Free the kept-aside stock at ${entry.key}, or move stock there.',
               severity: DataHealthSeverity.critical,
               entityType: 'Product',
               entityId: p.id,
@@ -296,8 +287,8 @@ class DataHealthService {
     }
     return DataHealthCheck(
       id: 'held_without_stock',
-      label: 'Reservations backed by stock',
-      description: 'Every reservation sits where the stock actually is.',
+      label: 'Kept-aside stock is really there',
+      description: 'Stock is kept aside only where you have it.',
       findings: findings,
     );
   }
@@ -321,14 +312,13 @@ class DataHealthService {
         findings.add(
           DataHealthFinding(
             checkId: 'unsafe_location_name',
-            title: 'Location name uses a reserved character',
+            title: 'Place name has a sign that cannot be used',
             detail:
-                '"$loc" contains a character Firestore treats as a field path '
-                'separator. Stock written here before the fix may have been '
-                'lost.',
+                'The name "$loc" has a sign that cannot be used. Some stock saved '
+                'here may be lost.',
             remedy:
-                'Rename this location (Warehouse Zones), moving its stock to '
-                'the new name, and recount it.',
+                'Change the name of this place in Warehouse Zones, move its stock '
+                'to the new name and count it again.',
             severity: DataHealthSeverity.warning,
             entityType: 'Location',
             entityId: loc,
@@ -366,10 +356,9 @@ class DataHealthService {
         findings.add(
           DataHealthFinding(
             checkId: 'orphaned_hold',
-            title: 'Reservation on a deleted product',
+            title: 'Stock kept aside for a deleted product',
             detail:
-                '${h.remainingQuantity} unit(s) still reserved for '
-                '"${h.productName}", which no longer exists.',
+                '${h.remainingQuantity} unit(s) still kept aside for "${h.productName}", which is deleted.',
             remedy: 'Release this hold.',
             severity: DataHealthSeverity.warning,
             entityType: 'StockHold',
@@ -387,10 +376,9 @@ class DataHealthService {
           findings.add(
             DataHealthFinding(
               checkId: 'orphaned_hold',
-              title: 'Reservation for a deleted order',
+              title: 'Stock kept aside for a deleted order',
               detail:
-                  '${h.productName}: ${h.remainingQuantity} unit(s) reserved '
-                  'for an order that no longer exists.',
+                  '${h.productName}: ${h.remainingQuantity} unit(s) kept aside for an order that is deleted.',
               remedy: 'Release this hold.',
               severity: DataHealthSeverity.warning,
               entityType: 'StockHold',
@@ -402,10 +390,9 @@ class DataHealthService {
           findings.add(
             DataHealthFinding(
               checkId: 'orphaned_hold',
-              title: 'Reservation for a cancelled order',
+              title: 'Stock kept aside for a cancelled order',
               detail:
-                  '${h.productName}: ${h.remainingQuantity} unit(s) still '
-                  'reserved for a cancelled order.',
+                  '${h.productName}: ${h.remainingQuantity} unit(s) still kept aside for a cancelled order.',
               remedy: 'Release this hold to free the stock.',
               severity: DataHealthSeverity.warning,
               entityType: 'StockHold',
@@ -418,8 +405,8 @@ class DataHealthService {
     }
     return DataHealthCheck(
       id: 'orphaned_hold',
-      label: 'No orphaned reservations',
-      description: 'Active holds point at a live product and a live order.',
+      label: 'No kept-aside stock is left behind',
+      description: 'All kept-aside stock belongs to a real product and order.',
       findings: findings,
     );
   }
@@ -435,7 +422,9 @@ class DataHealthService {
     for (final inv in invoices) {
       if (!inv.stockDeducted || inv.isCancelled) continue;
       final missing = inv.items
-          .where((i) => i.productId.isNotEmpty && !productIds.contains(i.productId))
+          .where(
+            (i) => i.productId.isNotEmpty && !productIds.contains(i.productId),
+          )
           .map((i) => i.productName.isNotEmpty ? i.productName : i.productId)
           .toSet();
       if (missing.isEmpty) continue;
@@ -444,12 +433,11 @@ class DataHealthService {
           checkId: 'invoice_missing_product',
           title: 'Invoice references a deleted product',
           detail:
-              '${inv.invoiceNumber} moved stock for ${missing.join(', ')}, '
-              'which no longer exists. Cancelling it cannot reverse that '
-              'stock.',
+              '${inv.invoiceNumber} moved stock of ${missing.join(', ')}, but that product is deleted. If you '
+              'cancel it, the stock cannot come back.',
           remedy:
-              'Re-create the product, or adjust stock manually if this invoice '
-              'is ever cancelled.',
+              'Add the product again, or change stock by hand if you cancel this '
+              'invoice.',
           severity: DataHealthSeverity.warning,
           entityType: 'Invoice',
           entityId: inv.id,
@@ -459,8 +447,8 @@ class DataHealthService {
     }
     return DataHealthCheck(
       id: 'invoice_missing_product',
-      label: 'Invoice product references intact',
-      description: 'Every stock-moving invoice still resolves its products.',
+      label: 'Invoice products are all there',
+      description: 'The products on every invoice are still in your list.',
       findings: findings,
     );
   }

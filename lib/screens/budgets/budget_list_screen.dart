@@ -59,7 +59,8 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     final expenses = context.watch<ExpenseProvider>().expenses;
     final symbol = Money.symbolOf(context);
     final canManage = context.select<AuthProvider, bool>(
-      (a) => a.currentUser?.hasPermission(AppPermissions.manageBudgets) ?? false,
+      (a) =>
+          a.currentUser?.hasPermission(AppPermissions.manageBudgets) ?? false,
     );
 
     return AppScreenScaffold(
@@ -80,9 +81,8 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
         icon: Icons.donut_small_rounded,
         title: 'No budgets set',
         subtitle:
-            'Every other report looks backwards. A budget is the one that '
-            'compares what happened to what was supposed to happen — measured '
-            'against invoices, purchase orders and expenses you already have.',
+            'A budget compares your plan with what really happened. It uses '
+            'the invoices, purchase orders and expenses you already have.',
         buttonText: canManage ? 'Set a budget' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.budgetEditor)

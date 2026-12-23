@@ -111,7 +111,7 @@ class PurchaseOrderModel {
   String get statusLabel => switch (status) {
     POStatus.draft => 'Draft',
     POStatus.sent => 'Sent',
-    POStatus.partial => 'Partially Received',
+    POStatus.partial => 'Some received',
     POStatus.received => 'Received',
     POStatus.cancelled => 'Cancelled',
   };

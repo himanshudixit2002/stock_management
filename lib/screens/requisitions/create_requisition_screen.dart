@@ -204,7 +204,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.createRequisitions,
-      featureName: 'Requisitions',
+      featureName: 'Stock requests',
       child: Builder(builder: _buildContent),
     );
   }
@@ -361,8 +361,8 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
             ),
             const SizedBox(height: 12),
             FormSection(
-              title: 'Justification',
-              subtitle: 'What the approver needs to know',
+              title: 'Why you need it',
+              subtitle: 'What should the approver know?',
               icon: Icons.help_outline_rounded,
               index: 2,
               children: [
@@ -394,7 +394,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.send_rounded),
-                    label: const Text('Submit'),
+                    label: const Text('Send'),
                   ),
                 ),
               ],
@@ -539,8 +539,7 @@ class _RequisitionLineEditorState extends State<_RequisitionLineEditor> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  'Line estimate '
-                  '${Money.withSymbol(widget.symbol, widget.line.estimatedTotal)}',
+                  'This line: about ${Money.withSymbol(widget.symbol, widget.line.estimatedTotal)}',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.textSec(context),

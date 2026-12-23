@@ -280,7 +280,7 @@ class QuickStats extends StatelessWidget {
       ],
       if (canViewSO || canViewPO)
         _StatData(
-          label: 'Pending Orders',
+          label: 'Orders waiting',
           value: pendingSales + pendingPurchase,
           icon: Icons.pending_actions_rounded,
           color: AppTheme.indigo(context),
@@ -727,59 +727,27 @@ class TipOfTheDay extends StatefulWidget {
   /// everyone. Tips used to be shown regardless of access, so a Staff member
   /// was told to "check the Dashboard" or "set up staff permissions".
   static const List<(String?, String)> _tips = [
-    (
-      'barcodeScanner',
-      'Use the barcode scanner to quickly find products by scanning their barcode.',
-    ),
+    ('barcodeScanner', 'Scan a barcode to find a product fast.'),
     (
       'lowStock',
-      'Set low stock thresholds on each product so you get alerts before running out.',
+      'Set a low stock limit on each product. The app tells you before '
+          'it finishes.',
     ),
-    (
-      'excelExport',
-      'Export your inventory to Excel for easy sharing with your team.',
-    ),
-    (
-      'transfer',
-      'Use the Stock Transfer feature to move items between warehouse locations.',
-    ),
-    (
-      'dashboard',
-      'Check the Dashboard regularly for visual insights into your inventory health.',
-    ),
-    (
-      'damage',
-      'Use the Damage Report to track and write off damaged goods properly.',
-    ),
-    (
-      'purchaseOrders',
-      'Create purchase orders to streamline your restocking workflow.',
-    ),
-    (
-      'batchTracking',
-      'Use batch tracking to monitor product expiry dates and lot numbers.',
-    ),
+    ('excelExport', 'Export your stock to Excel to share it with your team.'),
+    ('transfer', 'Use Stock Transfer to move items from one place to another.'),
+    ('dashboard', 'Open the Dashboard often to see how your stock is doing.'),
+    ('damage', 'Use Damage Report to write down damaged goods.'),
+    ('purchaseOrders', 'Make purchase orders so buying again is easy.'),
+    ('batchTracking', 'Use batches to follow expiry dates.'),
     (
       'abcAnalysis',
-      'The ABC Analysis report helps you focus on your highest-value products.',
+      'The ABC report shows the products that bring the most money.',
     ),
-    (
-      'userManagement',
-      'Set up staff permissions to control who can perform stock operations.',
-    ),
-    ('auditLog', 'Use the audit log to track every change made in the system.'),
-    (
-      null,
-      'Pin your most-used products as favorites for quick access from Home.',
-    ),
-    (
-      'profitLoss',
-      'The profit & loss report gives you a clear picture of your margins.',
-    ),
-    (
-      null,
-      'Use search on Home to find any product, customer or feature by name.',
-    ),
+    ('userManagement', 'Choose what each staff member can do with stock.'),
+    ('auditLog', 'The audit log shows every change and who made it.'),
+    (null, 'Mark the products you use most as favourites, to find them fast.'),
+    ('profitLoss', 'The Profit & Loss report shows how much you really earn.'),
+    (null, 'Use search on Home to find any product, customer or feature.'),
   ];
 
   /// The feature each tip is about (null for everyone), for tests to check

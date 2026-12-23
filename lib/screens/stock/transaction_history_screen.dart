@@ -88,7 +88,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         title: AppBarTitleRow(
           icon: Icons.history_rounded,
           color: AppTheme.primaryColor,
-          title: 'Transaction History',
+          title: 'Stock history',
         ),
       ),
       body: Center(
@@ -195,7 +195,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                       ),
                       const SizedBox(width: 8),
                       _FilterChip(
-                        label: 'Adjustment',
+                        label: 'Correction',
                         isSelected: _typeFilter == TransactionType.adjustment,
                         color: AppTheme.warningColor,
                         onTap: () => setState(
@@ -259,9 +259,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           ),
         ),
       ),
-      floatingActionButton: ScrollToTopButton(
-        controller: _scrollController,
-      ),
+      floatingActionButton: ScrollToTopButton(controller: _scrollController),
     );
   }
 
@@ -544,10 +542,10 @@ class _TransactionTile extends StatelessWidget {
                       transaction.type == TransactionType.unitConversion
                           ? transaction.conversionSummary
                           : '${switch (transaction.type) {
-                        TransactionType.stockIn => '+',
-                        TransactionType.stockOut || TransactionType.damage => '-',
-                        TransactionType.transfer || TransactionType.adjustment || TransactionType.hold || TransactionType.holdRelease || TransactionType.unitConversion => '',
-                      }}${transaction.quantity}',
+                              TransactionType.stockIn => '+',
+                              TransactionType.stockOut || TransactionType.damage => '-',
+                              TransactionType.transfer || TransactionType.adjustment || TransactionType.hold || TransactionType.holdRelease || TransactionType.unitConversion => '',
+                            }}${transaction.quantity}',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: color,

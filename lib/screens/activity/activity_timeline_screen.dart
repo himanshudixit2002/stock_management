@@ -212,16 +212,16 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
             label: _dayLabel(dayKey),
             isFirst: index == 0,
             children: transactions
-              .map(
-                (tx) => _TransactionTile(
-                  transaction: tx,
-                  icon: _iconForType(tx.type),
-                  color: _colorForType(tx.type),
-                  timeAgo: _timeAgo(tx.date),
-                  qtyPrefix: _qtyPrefix(tx.type),
-                ),
-              )
-              .toList(),
+                .map(
+                  (tx) => _TransactionTile(
+                    transaction: tx,
+                    icon: _iconForType(tx.type),
+                    color: _colorForType(tx.type),
+                    timeAgo: _timeAgo(tx.date),
+                    qtyPrefix: _qtyPrefix(tx.type),
+                  ),
+                )
+                .toList(),
           ),
         );
       },
@@ -447,7 +447,7 @@ class _TransactionTileState extends State<_TransactionTile> {
       details.add(_DetailRow('Reason', tx.reason, Icons.info_outline_rounded));
     }
     if (tx.vendorName.isNotEmpty) {
-      details.add(_DetailRow('Vendor', tx.vendorName, Icons.store_outlined));
+      details.add(_DetailRow('Supplier', tx.vendorName, Icons.store_outlined));
     }
     details.add(
       _DetailRow(

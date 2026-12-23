@@ -82,9 +82,8 @@ class _FeatureTourState extends State<FeatureTour>
           icon: Icons.bolt_rounded,
           title: 'Quick Actions',
           description:
-              'The cards at the top of Home are your shortcuts. Choose them, '
-              'and which sections Home shows, in Settings → Look and '
-              'home screen → Customize Home.',
+              'The cards at the top of Home are your shortcuts. Choose them in '
+              'Settings → Look and home screen → Change Home.',
           alignment: Alignment(0, 0.35),
         ),
       if (nav.hasFeatureShortcuts)
@@ -92,8 +91,7 @@ class _FeatureTourState extends State<FeatureTour>
           icon: Icons.dashboard_customize_rounded,
           title: 'Find Everything',
           description:
-              'Home shows the tools you use most. Tap All features to see '
-              'everything the app can do.',
+              'Home shows the tools you use most. Press All features to see everything.',
           alignment: Alignment(0, -0.1),
         ),
       if (tabs.length > 1)
@@ -109,16 +107,14 @@ class _FeatureTourState extends State<FeatureTour>
         icon: Icons.search_rounded,
         title: 'Search',
         description:
-            'Tap the search icon at the top of Home to find products, '
-            'customers or a feature by name.',
+            'Press the search icon on Home to find products, customers or any '
+            'feature.',
         alignment: Alignment(0, -0.35),
       ),
       const _TourStep(
         icon: Icons.check_circle_rounded,
         title: 'All Done!',
-        description:
-            "You're all set. Explore the app and manage your inventory "
-            'like a pro!',
+        description: 'You are ready. Start using your app!',
         alignment: Alignment.center,
       ),
     ];

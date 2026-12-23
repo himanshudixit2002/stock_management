@@ -119,7 +119,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
       case HomeActionFeatureGate.barcode:
         return 'Barcode scanner';
       case HomeActionFeatureGate.vendors:
-        return 'Vendors';
+        return 'Suppliers';
       case HomeActionFeatureGate.pricing:
         return 'Pricing';
     }
@@ -134,7 +134,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
         if (!ok) {
           showErrorSnackBar(
             context,
-            billing.errorMessage ?? 'Failed to enable billing',
+            billing.errorMessage ?? 'Could not enable billing',
           );
         }
       case HomeActionFeatureGate.barcode:
@@ -144,7 +144,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
         if (!ok) {
           showErrorSnackBar(
             context,
-            settings.errorMessage ?? 'Failed to update setting',
+            settings.errorMessage ?? 'Could not save the setting',
           );
         }
       case HomeActionFeatureGate.vendors:
@@ -154,7 +154,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
         if (!ok) {
           showErrorSnackBar(
             context,
-            settings.errorMessage ?? 'Failed to update setting',
+            settings.errorMessage ?? 'Could not save the setting',
           );
         }
       case HomeActionFeatureGate.pricing:
@@ -164,7 +164,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
         if (!ok) {
           showErrorSnackBar(
             context,
-            settings.errorMessage ?? 'Failed to update setting',
+            settings.errorMessage ?? 'Could not save the setting',
           );
         }
     }
@@ -182,7 +182,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
 
     return AppScreenScaffold(
       icon: Icons.dashboard_customize_rounded,
-      title: 'Customize Home',
+      title: 'Change Home',
       constrainWidth: false,
       isLoading: !homeCustomization.isLoaded,
       shimmerLayout: ShimmerLayout.listTile,

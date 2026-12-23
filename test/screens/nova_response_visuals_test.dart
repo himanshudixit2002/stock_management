@@ -215,7 +215,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Reorder'), findsOneWidget);
-      expect(find.text('Pending'), findsNothing);
+      expect(find.text('Waiting'), findsNothing);
       expect(find.text('4'), findsOneWidget);
     });
 
@@ -245,7 +245,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('+12 order'), findsOneWidget);
-      expect(find.text('Expires in 5d'), findsOneWidget);
+      expect(find.text('5 days left'), findsOneWidget);
       expect(find.text('Expired'), findsOneWidget);
     });
 

@@ -82,9 +82,8 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
         icon: Icons.build_circle_rounded,
         title: 'Nothing in for repair',
         subtitle:
-            'Book a unit in against its serial number and the warranty '
-            'position is decided from the record rather than from memory. '
-            'Parts fitted come out of stock for real.',
+            'Write the serial number when an item comes in. The app checks its '
+            'warranty. Parts you use go out of stock.',
         buttonText: canManage ? 'Book a job in' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.createServiceJob)
@@ -103,7 +102,7 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
               children: [
                 Expanded(
                   child: MetricCard(
-                    label: 'Overdue',
+                    label: 'Late',
                     value: '${provider.overdue.length}',
                     icon: Icons.schedule_rounded,
                     color: provider.overdue.isEmpty
@@ -117,14 +116,15 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: MetricCard(
-                    label: 'Unbilled work',
+                    label: 'Work not billed yet',
                     value: Money.compactWithSymbol(
                       symbol,
                       provider.openBillableValue,
                     ),
                     icon: Icons.receipt_long_rounded,
                     color: AppTheme.infoColor,
-                    caption: '${provider.awaitingParts.length} awaiting parts',
+                    caption:
+                        '${provider.awaitingParts.length} waiting for parts',
                     dense: true,
                     index: 1,
                   ),

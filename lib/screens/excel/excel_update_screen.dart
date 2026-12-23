@@ -118,7 +118,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
       if (!pickedName.endsWith('.xlsx')) {
         setState(() {
           _error =
-              'Please select an .xlsx file (the file you downloaded in Step 1).';
+              'Please choose an .xlsx file (the one you downloaded in Step 1).';
         });
         return;
       }
@@ -262,9 +262,8 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
         final preview = missingVendors.take(5).join(', ');
         final suffix = missingVendors.length > 5 ? ' and more' : '';
         throw Exception(
-          'Update references vendors without phone numbers configured: '
-          '$preview$suffix. Create these vendors with phone numbers in '
-          'Manage Vendors, then retry update.',
+          'These suppliers have no phone number: $preview$suffix. Add them with a '
+          'phone number in Manage Suppliers, then try again.',
         );
       }
 
@@ -684,7 +683,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
                 ),
                 _instructionRow(
                   '5',
-                  'Save and come back to upload the modified file',
+                  'Save, then come back and upload the changed file',
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
@@ -805,7 +804,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Analyzing changes...',
+                      'Checking changes...',
                       style: TextStyle(
                         fontSize: 13,
                         color: AppTheme.textSec(context),
@@ -834,7 +833,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Processing...',
+                'Working...',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppTheme.textSec(context),
@@ -858,7 +857,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
           child: Row(
             children: [
               _summaryCard(
-                'Modified',
+                'Changed',
                 _modifiedCount,
                 Icons.edit_rounded,
                 AppTheme.primaryColor,
@@ -879,7 +878,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
           child: Row(
             children: [
               _summaryCard(
-                'Unchanged',
+                'Not changed',
                 _unchangedCount,
                 Icons.check_circle_outline,
                 AppTheme.textTer(context),
@@ -899,7 +898,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
 
         // Modified products list
         if (_modifiedCount > 0) ...[
-          _sectionTitle('Modified Products', _modifiedCount),
+          _sectionTitle('Changed products', _modifiedCount),
           const SizedBox(height: 8),
           ..._diffs!
               .where((d) => d.status == UpdateStatus.modified)
@@ -1002,7 +1001,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
           const SizedBox(height: 12),
           const EmptyStateWidget(
             icon: Icons.check_circle_outline,
-            title: 'No changes detected',
+            title: 'Nothing has changed',
             subtitle: 'All products in the file match your current data.',
           ),
         ],

@@ -70,7 +70,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
       emptyState: EmptyStateWidget(
         icon: Icons.category_outlined,
         title: 'No Categories',
-        subtitle: 'Create categories to organize your products',
+        subtitle: 'Add categories to sort your products',
         buttonText: canManageCategories ? 'Add Category' : null,
         onButtonPressed: canManageCategories
             ? () => _showAddEditDialog(context)
@@ -442,7 +442,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Are you sure you want to delete "${category.name}"?'),
+              Text('Delete "${category.name}"?'),
               if (productsUsingCategory > 0) ...[
                 const SizedBox(height: 12),
                 Container(

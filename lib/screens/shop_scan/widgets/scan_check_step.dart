@@ -10,13 +10,15 @@ import '../../../models/product_model.dart';
 import '../../../models/shop_scan_item.dart';
 import '../../../services/nova_voice_service.dart';
 import '../../../services/shop_scan/shop_scan_controller.dart';
+import '../../../services/shop_scan/spoken_name.dart';
 import '../../../services/shop_scan/spoken_value.dart';
 import '../../../widgets/glass_panel.dart';
-import '../../ai/actions/nova_yes_no.dart';
+import '../scan_orders.dart';
 import '../scan_talk.dart';
 import 'scan_details_sheet.dart';
 import 'scan_keypad.dart';
 import 'scan_ready_page.dart';
+import 'scan_talk_panel.dart';
 import 'scan_visuals.dart';
 
 enum _Field { name, price, stock, cost }
@@ -39,8 +41,9 @@ class ScanCheckStep extends StatefulWidget {
   final ShopScanWords words;
   final ProductModel? Function(String id) productById;
 
-  /// Nothing is waiting and nothing is still being read.
-  final VoidCallback onFinished;
+  /// Nothing is waiting and nothing is still being read. Told whether the
+  /// owner got here by talking, and so should be answered aloud.
+  final ValueChanged<bool> onFinished;
   final NovaVoiceService Function() createVoice;
 
   @override
@@ -66,6 +69,32 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
   bool _talking = false;
   String _note = '';
 
+  /// The question being asked aloud, and the last answer to it.
+  String _asked = '';
+  String _heard = '';
+
+  /// Said before the next question: "Ten rupees." or "Removed."
+  String Function(ShopScanWords w)? _lead;
+
+  /// "Galat hai": the next question is what is wrong.
+  bool _fixing = false;
+
+  /// A number said about a finished product: the price, or the count?
+  double? _loose;
+
+  /// Products to come back to once the others are done.
+  final Set<String> _putOff = {};
+
+  /// Goes up with every tap, so the voice knows it has been overtaken.
+  int _taps = 0;
+
+  /// Something is being typed or picked; the voice waits until it is done.
+  bool _byHand = false;
+  Future<void>? _hushing;
+
+  /// Completes when something changes that the conversation may be waiting for.
+  Completer<void>? _news;
+
   ShopScanController get _scan => widget.controller;
   ShopScanWords get _w => widget.words;
 
@@ -73,13 +102,21 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
   void initState() {
     super.initState();
     _scan.addListener(_follow);
-    _show(_scan.waiting.firstOrNull);
+    _show(_nextUp());
+  }
+
+  /// The first product still waiting, leaving those put off for last.
+  ShopScanItem? _nextUp() {
+    final waiting = _scan.waiting;
+    return waiting.where((i) => !_putOff.contains(i.id)).firstOrNull ??
+        waiting.firstOrNull;
   }
 
   @override
   void dispose() {
     _scan.removeListener(_follow);
     _talking = false;
+    _wake();
     _voice?.dispose();
     _keys.dispose();
     _name.dispose();
@@ -91,15 +128,17 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
     if (!mounted) return;
     final shown = _id == null ? null : _scan.item(_id!);
     if (shown == null || shown.status != ScanStatus.waiting) {
-      final next = _scan.waiting.firstOrNull;
+      final next = _nextUp();
       _show(next);
       if (next == null && !_scan.isReading) {
+        final talking = _talking;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _scan.waiting.isEmpty) widget.onFinished();
+          if (mounted && _scan.waiting.isEmpty) widget.onFinished(talking);
         });
       }
     }
     setState(() {});
+    _wake();
   }
 
   void _show(ShopScanItem? item) {
@@ -108,6 +147,9 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
     _adding = false;
     _typed = '';
     _note = '';
+    _heard = '';
+    _fixing = false;
+    _loose = null;
     _name.text = item?.name ?? '';
   }
 
@@ -130,10 +172,20 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
   // What the buttons do
   // ---------------------------------------------------------------------------
 
+  /// A tap. Whatever was being said or listened to is out of date.
+  void _tapped(VoidCallback act, {bool more = false}) {
+    _taps++;
+    _byHand = more;
+    if (_talking || _hearing) _hushing = _talk.stop();
+    act();
+    _wake();
+  }
+
   void _open(_Field field) => setState(() {
     _opened = field;
     _typed = '';
     _note = '';
+    _fixing = false;
   });
 
   /// Keeps what was typed and moves to the next question.
@@ -200,9 +252,10 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
     if (back != null) setState(() => _show(_scan.item(back)));
   }
 
-  void _press(String key) => setState(() {
-    _typed = ScanKeypad.press(_typed, key);
-  });
+  void _press(String key) => _tapped(
+    more: true,
+    () => setState(() => _typed = ScanKeypad.press(_typed, key)),
+  );
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     final item = _id == null ? null : _scan.item(_id!);
@@ -211,25 +264,27 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
-      _primary();
+      _tapped(_primary);
       return KeyEventResult.handled;
     }
     // The name is typed into a box of its own.
     if (field == _Field.name) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.delete) {
-      _skip();
+      _tapped(_skip);
     } else if (key == LogicalKeyboardKey.backspace && field != null) {
       _press(ScanKeypad.erase);
     } else if (key == LogicalKeyboardKey.keyZ &&
         (HardwareKeyboard.instance.isControlPressed ||
             HardwareKeyboard.instance.isMetaPressed)) {
-      _undo();
+      _tapped(_undo);
     } else if (key == LogicalKeyboardKey.arrowDown ||
         key == LogicalKeyboardKey.arrowUp) {
       final list = _scan.waiting;
       final at = list.indexWhere((i) => i.id == _id);
       final to = at + (key == LogicalKeyboardKey.arrowDown ? 1 : -1);
-      if (to >= 0 && to < list.length) setState(() => _show(list[to]));
+      if (to >= 0 && to < list.length) {
+        _tapped(() => setState(() => _show(list[to])));
+      }
     } else {
       final typed = event.character ?? '';
       final isNumber = RegExp(r'^\d$').hasMatch(typed);
@@ -246,7 +301,28 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
   // Speaking
   // ---------------------------------------------------------------------------
 
-  ScanTalk get _talk => ScanTalk(_voice ??= widget.createVoice());
+  ScanTalk get _talk =>
+      ScanTalk(_voice ??= widget.createVoice()..wholeAnswer = _isWhole);
+
+  static SpokenField _asking(_Field? field) => switch (field) {
+    _Field.stock => SpokenField.count,
+    _Field.cost => SpokenField.cost,
+    _ => SpokenField.price,
+  };
+
+  /// Whether [words] answer everything, so that nobody waits for more. Never a
+  /// bare number: "ek" may still become "ek sau bees".
+  bool _isWhole(String words) {
+    final item = _id == null ? null : _scan.item(_id!);
+    if (item == null) return false;
+    if (readOrder(words) case final order?) {
+      return order == ScanOrder.yes || order == ScanOrder.skip;
+    }
+    final own = readSpoken(words);
+    return _fieldOf(item) == _Field.stock
+        ? own.count != null
+        : own.price != null && own.count != null;
+  }
 
   /// One spoken answer to the question on the card.
   Future<void> _speakOnce() async {
@@ -256,124 +332,362 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
       _hearing = true;
       _note = '';
     });
+    final taps = _taps;
     final said = await _talk.hear(_w.language.voice);
     if (!mounted) return;
     final item = _id == null ? null : _scan.item(_id!);
     setState(() => _hearing = false);
-    if (item == null) return;
+    if (item == null || taps != _taps) return;
     if (_voice?.error != null && said.isEmpty) {
       setState(() => _note = _w.noMic);
-    } else if (!_take(item, said)) {
-      setState(() => _note = _w.didNotCatch);
+    } else if (_take(item, said)) {
+      final lead = _lead;
+      _lead = null;
+      // The card already shows the new number; only news needs words.
+      if (_fixing || _loose != null) {
+        setState(() => _note = _question(_w, item, _fieldOf(item)));
+      } else if (lead != null && _putOff.contains(item.id)) {
+        setState(() => _note = lead(_w));
+      }
+    } else {
+      setState(
+        () => _note = said.isEmpty
+            ? _w.didNotCatch
+            : '${_w.iHeard} “${said.first}”. ${_w.didNotCatch}',
+      );
     }
   }
 
   /// Uses the first of [said] that makes sense here. False if none does.
-  bool _take(ShopScanItem item, List<String> said) {
+  bool _take(ShopScanItem item, List<String> said) =>
+      said.any((words) => _answer(item, words));
+
+  bool _answer(ShopScanItem item, String words) {
     final field = _fieldOf(item);
-    if (field == _Field.name) {
-      if (said.isEmpty) return false;
-      if (novaSaidYes(said.first)) return _commit(item, _Field.name);
-      _scan.setName(item.id, said.first);
-      _name.text = said.first;
+    final order = readOrder(words);
+    if (field == _Field.name && !_fixing) {
+      if (order != null && order != ScanOrder.fixName) {
+        return _obey(item, order, field);
+      }
+      final name = nameFrom(words, read: item.name);
+      if (name.isEmpty) return false;
+      _scan.setName(item.id, name);
+      _name.text = name;
       setState(() => _opened = null);
+      // "Maggi, chaudah rupaye, bees packet"
+      final rest = readSpoken(words);
+      if (!rest.isAnswerless) _use(item, rest);
+      _lead = (w) => '$name.';
       return true;
     }
-    for (final words in said) {
-      final reply = readSpoken(
-        words,
-        asking: switch (field) {
-          _Field.stock => SpokenField.count,
-          _Field.cost => SpokenField.cost,
-          _ => SpokenField.price,
-        },
-      );
-      if (reply.price != null) _scan.setPrice(item.id, reply.price!);
-      if (reply.count != null) _scan.setStock(item.id, reply.count!);
-      if (reply.cost != null) _scan.setCost(item.id, reply.cost!);
-      if (reply.dontKnow && field == _Field.stock) _scan.setStock(item.id, 0);
-      if (!reply.isEmpty) {
+
+    // Once everything is known a number has to say what it is.
+    final settled = field == null && !item.isExisting;
+    final reply = readSpoken(
+      words,
+      asking: item.isExisting
+          ? SpokenField.count
+          : settled || _fixing
+          ? null
+          : _asking(field),
+    );
+    if (!reply.isAnswerless) {
+      if (item.isExisting && reply.count == null && reply.counts.isEmpty) {
+        return false;
+      }
+      _use(item, reply);
+      return true;
+    }
+    if (settled || _fixing) {
+      final bare = readSpoken(words, asking: SpokenField.price).price;
+      if (bare != null) {
         setState(() {
-          _opened = null;
-          _typed = '';
+          _loose = bare;
+          _fixing = false;
         });
         return true;
       }
     }
-    final first = said.firstOrNull ?? '';
-    if (novaSaidYes(first)) {
-      if (field != null) return _commit(item, field);
-      _primary();
-      return true;
+    return order != null && _obey(item, order, field);
+  }
+
+  /// Puts the numbers in [reply] on the card, and says them back.
+  void _use(ShopScanItem item, SpokenReply reply) {
+    if (!item.isExisting) {
+      if (reply.prices.isNotEmpty) {
+        _scan.offerPrices(item.id, reply.prices);
+      } else if (reply.price case final price?) {
+        reply.priceSure
+            ? _scan.setPrice(item.id, price)
+            : _scan.offerPrices(item.id, [price]);
+      }
+      if (reply.cost case final cost?) _scan.setCost(item.id, cost);
     }
-    if (novaSaidNo(first)) {
-      // Something on the card is wrong; start with what is wrong most often.
-      _open(_Field.price);
-      return true;
+    if (reply.counts.isNotEmpty) {
+      _scan.offerStocks(item.id, reply.counts);
+    } else if (reply.count case final count?) {
+      reply.countSure
+          ? _scan.setStock(item.id, count)
+          : _scan.offerStocks(item.id, [count]);
     }
-    return false;
+    final next = _scan.item(item.id);
+    setState(() {
+      _opened = null;
+      _typed = '';
+      _fixing = false;
+      _loose = null;
+      if (item.isExisting) _adding = true;
+    });
+    // When all is known it is read out for a yes anyway.
+    if (next != null && _fieldOf(next) != null) {
+      _lead = (w) {
+        final back = w.sayBack(
+          price: reply.priceSure ? reply.price : null,
+          stock: reply.countSure ? reply.count : null,
+          unit: item.unit,
+        );
+        return back.isEmpty ? '' : '$back.';
+      };
+    }
+  }
+
+  /// Does what a button would. False when it makes no sense here.
+  bool _obey(ShopScanItem item, ScanOrder order, _Field? field) {
+    switch (order) {
+      case ScanOrder.yes:
+        if (_fixing || _loose != null || _opened == _Field.name) return false;
+        if (field != null) return _commit(item, field);
+        if (item.isExisting && !_adding) return false;
+        _primary();
+        _lead = (w) => w.okay;
+      case ScanOrder.no:
+        if (item.isExisting && !_adding) {
+          _skip();
+        } else if (field == null) {
+          setState(() => _fixing = true);
+        } else if (field == _Field.price && item.price != null) {
+          _scan.forgetPrice(item.id);
+        } else if (field == _Field.stock && item.stock != null) {
+          _scan.forgetStock(item.id);
+        } else if (field == _Field.name) {
+          // Asked for again, without the guess.
+          _open(_Field.name);
+        } else {
+          return false;
+        }
+      case ScanOrder.skip:
+        _skip();
+        if (!item.isExisting) _lead = (w) => w.removed;
+      case ScanOrder.later:
+        if (field == _Field.stock) {
+          _scan.setStock(item.id, 0);
+          setState(() => _opened = null);
+        } else if (_talking && _putOff.contains(item.id)) {
+          _stopTalking(_w.typeTheRest);
+        } else {
+          _leaveForLater(item);
+        }
+      case ScanOrder.undo:
+        if (!_scan.canUndo) return false;
+        _undo();
+        _lead = (w) => w.wentBack;
+      case ScanOrder.repeat:
+        break;
+      case ScanOrder.stop:
+        _stopTalking();
+      case ScanOrder.fixName:
+        _open(_Field.name);
+      case ScanOrder.fixPrice || ScanOrder.fixStock when _loose != null:
+        final value = _loose!;
+        _use(
+          item,
+          order == ScanOrder.fixPrice
+              ? SpokenReply(price: value)
+              : SpokenReply(count: value.round()),
+        );
+      case ScanOrder.fixPrice when !item.isExisting:
+        _scan.forgetPrice(item.id);
+        _open(_Field.price);
+      case ScanOrder.fixStock:
+        _scan.forgetStock(item.id);
+        _open(_Field.stock);
+      case ScanOrder.fixCost when !item.isExisting:
+        _open(_Field.cost);
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  void _leaveForLater(ShopScanItem item) {
+    _putOff.add(item.id);
+    _scan.later(item.id);
+    _lead = (w) => w.askLater;
+    setState(() => _show(_nextUp()));
+  }
+
+  void _stopTalking([String note = '']) {
+    if (!mounted) return;
+    setState(() {
+      _talking = false;
+      _hearing = false;
+      _byHand = false;
+      _asked = '';
+      _heard = '';
+      _lead = null;
+      _note = note;
+    });
+    _hushing = _voice?.stopAll();
+    _wake();
   }
 
   /// Goes through the products by voice, hands free, until stopped.
   Future<void> _converse() async {
-    if (_talking) {
-      setState(() => _talking = false);
-      return _talk.stop();
-    }
+    if (_talking) return _stopTalking();
     setState(() {
       _talking = true;
+      _byHand = false;
+      _putOff.clear();
       _note = '';
     });
-    var missed = 0;
+    var missed = 0, silent = 0;
     String? introduced;
     while (mounted && _talking) {
+      await _hushing;
+      _hushing = null;
+      if (_byHand) {
+        await _until(() => !_byHand || !_talking);
+        continue;
+      }
       final item = _id == null ? null : _scan.item(_id!);
-      if (item == null) break;
+      if (item == null) {
+        if (!_scan.isReading) break;
+        await _say((w) => w.waitForMore);
+        await _until(() => _id != null || !_scan.isReading || !_talking);
+        continue;
+      }
+      if (introduced != item.id) missed = 0;
       final field = _fieldOf(item);
-      final fresh = introduced != item.id;
+      final (taps, lead) = (_taps, _lead);
+      final whole = introduced != item.id;
+      _lead = null;
       introduced = item.id;
-      await _talk.say(
-        _w.aloud((w) => _spokenQuestion(w, item, field, whole: fresh)),
+      await _say(
+        (w) => [
+          if (lead != null) lead(w),
+          _question(w, item, field, whole: whole),
+        ].where((line) => line.isNotEmpty).join(' '),
       );
-      if (!mounted || !_talking || _id != item.id) continue;
+      if (!mounted || !_talking) break;
+      if (taps != _taps || _id != item.id) continue;
+
       setState(() => _hearing = true);
       final said = await _talk.hear(_w.language.voice);
       if (!mounted) return;
       setState(() => _hearing = false);
       if (!_talking) break;
-      if (_id != item.id) continue;
-      if (_take(item, said)) {
-        missed = 0;
-        setState(() => _note = '');
-      } else if (++missed >= 3) {
+      if (taps != _taps || _id != item.id) continue;
+
+      if (said.isEmpty) {
         // Nobody there, or too loud a street. The buttons still work.
-        setState(() {
-          _talking = false;
-          _note = _voice?.error != null ? _w.noMic : _w.didNotCatch;
-        });
+        if (++silent >= 3) {
+          return _stopTalking(_voice?.error != null ? _w.noMic : _w.cannotHear);
+        }
+        continue;
+      }
+      silent = 0;
+      setState(() => _heard = said.first);
+      if (_take(_scan.item(item.id) ?? item, said)) {
+        missed = 0;
+      } else if (++missed >= 3) {
+        // Twice round and still nothing: the keys are quicker.
+        if (_putOff.contains(item.id)) return _stopTalking(_w.typeTheRest);
+        _leaveForLater(item);
+      } else {
+        _lead = (w) => switch (field) {
+          _Field.price || _Field.cost => w.sayPriceLike,
+          _Field.stock => w.sayCountLike,
+          _ => w.didNotCatch,
+        };
       }
     }
-    if (mounted && _talking) setState(() => _talking = false);
+    if (mounted && _talking) _stopTalking();
   }
 
-  static String _spokenQuestion(
+  Future<void> _say(String Function(ShopScanWords w) line) async {
+    setState(() => _asked = line(_w));
+    await _talk.say(_w.aloud(line));
+  }
+
+  /// Waits for a tap, or for the next products to arrive.
+  Future<void> _until(bool Function() met) async {
+    while (mounted && !met()) {
+      await (_news = Completer<void>()).future;
+    }
+  }
+
+  void _wake() {
+    final waiting = _news;
+    _news = null;
+    waiting?.complete();
+  }
+
+  /// The next thing to ask about [item]. [whole] when it is new, and has to be
+  /// named first.
+  String _question(
     ShopScanWords w,
     ShopScanItem item,
     _Field? field, {
-    required bool whole,
+    bool whole = false,
   }) {
+    if (_fixing) return w.whatIsWrong;
+    if (_loose case final value?) {
+      return w.priceOrCount('${value % 1 == 0 ? value.round() : value}');
+    }
+    if (item.isExisting && !_adding) {
+      final known = widget.productById(item.existingId);
+      return w.askMore(
+        item.title,
+        known?.formatQuantity(known.quantity) ?? '0',
+      );
+    }
+    final (price, stock) = (item.price, item.stock);
+    // An answer that was opened again is asked for, not read back.
+    final guess = _opened == null;
     final question = switch (field) {
+      _Field.name when guess => w.isItCalled(item.name),
       _Field.name => w.askName,
+      _Field.price when item.priceChoices.length > 1 => w.whichPrice(
+        item.priceChoices,
+      ),
+      _Field.price when guess && price != null =>
+        '${w.rupees(price.value)}. ${w.isThisRight}',
+      _Field.price when guess && stock == null => w.askBoth(item.unit),
       _Field.price => w.askPrice(item.unit),
+      _Field.stock when item.stockChoices.length > 1 => w.whichCount(
+        item.stockChoices,
+      ),
+      _Field.stock when guess && stock != null =>
+        '${w.counted(stock.value, item.unit)}. ${w.isThisRight}',
       _Field.stock => w.askStock(item.unit),
       _Field.cost => w.askCost,
-      null => w.isThisRight,
+      null => [
+        '${w.sayBack(price: item.isExisting ? null : price?.value, stock: stock?.value, unit: item.unit)}.',
+        for (final warning
+            in item.isExisting ? const <ScanWarning>[] : item.warnings)
+          switch (warning) {
+            ScanWarning.aboveMrp => w.aboveMrp,
+            ScanWarning.belowCost => w.belowCost,
+          },
+        w.isThisRight,
+      ].join(' '),
     };
-    if (field == null) {
-      return '${w.readOut(item.title, item.price?.value, item.stock?.value)}. '
-          '$question';
-    }
-    return whole ? '${item.title}. $question' : question;
+    if (!whole || field == _Field.name) return question;
+    // The price on the pack is taken as read, so it is said along the way.
+    final known = field == _Field.stock && price != null
+        ? ' ${w.rupees(price.value)}.'
+        : '';
+    return '${item.title}.$known $question';
   }
 
   // ---------------------------------------------------------------------------
@@ -381,6 +695,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
   // ---------------------------------------------------------------------------
 
   Future<void> _checkTogether() async {
+    if (_talking) _stopTalking();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
@@ -391,8 +706,11 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
   }
 
   Future<void> _details(ShopScanItem item) async {
+    _tapped(() {}, more: true);
     await showScanDetails(context, controller: _scan, item: item, words: _w);
     if (!mounted) return;
+    _byHand = false;
+    _wake();
     _name.text = _scan.item(item.id)?.name ?? _name.text;
     _keys.requestFocus();
   }
@@ -421,7 +739,8 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                           controller: _scan,
                           words: _w,
                           shown: _id,
-                          onPick: (i) => setState(() => _show(i)),
+                          onPick: (i) =>
+                              _tapped(() => setState(() => _show(i))),
                         ),
                       ),
                       const SizedBox(width: 24),
@@ -479,7 +798,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
               ),
               IconButton(
                 tooltip: _w.undo,
-                onPressed: _scan.canUndo ? _undo : null,
+                onPressed: _scan.canUndo ? () => _tapped(_undo) : null,
                 icon: const Icon(Icons.undo_rounded),
               ),
             ],
@@ -545,7 +864,9 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
 
   Widget _card(BuildContext context, ShopScanItem item) {
     final field = _fieldOf(item);
-    final typing = _isNumber(field);
+    // While talking the number pad makes room for the conversation, until the
+    // owner reaches for it.
+    final typing = _isNumber(field) && (!_talking || _byHand);
     final still = reduceMotion(context);
     return Center(
       child: ConstrainedBox(
@@ -589,7 +910,8 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                           else ...[
                             SizedBox(
                               // Whatever the rest of the card leaves free.
-                              height: (room.maxHeight - 270).clamp(140, 340),
+                              height: (room.maxHeight - (_talking ? 430 : 270))
+                                  .clamp(_talking ? 96 : 140, 340),
                               child: PackPicture(
                                 photo: _scan.photo(item.photoId),
                                 box: item.box,
@@ -609,9 +931,19 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                             ),
                           if (_hasQuote(item, typing, room.maxHeight))
                             _said(context, item.said, lines: typing ? 1 : 2),
+                          if (_talking && !typing)
+                            ScanTalkPanel(
+                              voice: _talk.voice,
+                              words: _w,
+                              asked: _asked,
+                              heard: _heard,
+                              isHearing: _hearing,
+                            )
+                          else if (!typing && _note.isNotEmpty)
+                            _Notice(text: _note),
                           if (typing) ...[
                             const SizedBox(height: 10),
-                            _question(
+                            _numberPad(
                               context,
                               item,
                               field!,
@@ -643,7 +975,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
 
   List<Widget> _about(BuildContext context, ShopScanItem item, _Field? field) {
     final muted = TextStyle(fontSize: 14, color: AppTheme.textTer(context));
-    if (field == _Field.name) {
+    if (field == _Field.name && (!_talking || _byHand)) {
       return [
         Text(_w.askName, style: _questionStyle(context)),
         const SizedBox(height: 8),
@@ -651,7 +983,8 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
           controller: _name,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _primary(),
+          onTap: () => _tapped(() {}, more: true),
+          onSubmitted: (_) => _tapped(_primary),
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
           decoration: InputDecoration(
             suffixIcon: IconButton(
@@ -663,7 +996,6 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
             ),
           ),
         ),
-        if (_note.isNotEmpty) _Notice(text: _note),
       ];
     }
     final known = item.isExisting ? widget.productById(item.existingId) : null;
@@ -716,7 +1048,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
-            onPressed: () => _scan.isDifferentProduct(item.id),
+            onPressed: () => _tapped(() => _scan.isDifferentProduct(item.id)),
             child: Text(_w.isDifferent),
           ),
         ),
@@ -759,7 +1091,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                 isOpen: field == _Field.price,
                 isMissing: item.asks.contains(ScanAsk.price),
                 typed: field == _Field.price ? _typed : '',
-                onTap: () => _open(_Field.price),
+                onTap: () => _tapped(more: true, () => _open(_Field.price)),
               ),
             ),
             const SizedBox(width: 10),
@@ -777,7 +1109,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
               isOpen: field == _Field.stock,
               isMissing: item.asks.contains(ScanAsk.stock),
               typed: field == _Field.stock ? _typed : '',
-              onTap: () => _open(_Field.stock),
+              onTap: () => _tapped(more: true, () => _open(_Field.stock)),
             ),
           ),
           if (!item.isExisting &&
@@ -793,7 +1125,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                 isOpen: field == _Field.cost,
                 isMissing: false,
                 typed: field == _Field.cost ? _typed : '',
-                onTap: () => _open(_Field.cost),
+                onTap: () => _tapped(more: true, () => _open(_Field.cost)),
               ),
             ),
           ],
@@ -882,7 +1214,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
         ),
       );
 
-  Widget _question(
+  Widget _numberPad(
     BuildContext context,
     ShopScanItem item,
     _Field field, {
@@ -963,7 +1295,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
     );
   }
 
-  void _pick(VoidCallback set) {
+  void _pick(VoidCallback set) => _tapped(() {
     HapticFeedback.selectionClick();
     set();
     setState(() {
@@ -971,7 +1303,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
       _typed = '';
       _note = '';
     });
-  }
+  });
 
   Widget _buttons(BuildContext context, ShopScanItem item, _Field? field) {
     final existing = item.isExisting && !_adding;
@@ -995,8 +1327,11 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                 height: 58,
                 child: OutlinedButton(
                   onPressed: existing
-                      ? () => setState(() => _adding = true)
-                      : _skip,
+                      ? () => _tapped(
+                          more: true,
+                          () => setState(() => _adding = true),
+                        )
+                      : () => _tapped(_skip),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     foregroundColor: existing ? null : AppTheme.danger(context),
@@ -1011,7 +1346,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
               child: SizedBox(
                 height: 58,
                 child: FilledButton(
-                  onPressed: canNext ? _primary : null,
+                  onPressed: canNext ? () => _tapped(_primary) : null,
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     backgroundColor: field == null && !existing

@@ -49,8 +49,7 @@ class CustomerDetailScreen extends StatelessWidget {
         body: NotFoundState(
           icon: Icons.person_off_rounded,
           title: 'Customer not found',
-          message:
-              'This customer may have been deleted or is no longer available.',
+          message: 'This customer is not here. Someone may have deleted them.',
           onGoBack: () => Navigator.of(context).pop(),
         ),
       );
@@ -113,178 +112,183 @@ class CustomerDetailScreen extends StatelessWidget {
                       children: [
                         ScaleFadeIn(
                           child: GlassPanel(
-                          borderRadius: 20,
-                          padding: const EdgeInsets.all(20),
-                          useContentVariant: true,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 56,
-                                    height: 56,
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primaryColor.withValues(
-                                        alpha: 0.12,
-                                      ),
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: Center(
-                                      child: Text(
-                                        customer.name.isNotEmpty
-                                            ? customer.name[0].toUpperCase()
-                                            : '?',
-                                        style: const TextStyle(
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.primaryColor,
+                            borderRadius: 20,
+                            padding: const EdgeInsets.all(20),
+                            useContentVariant: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 56,
+                                      height: 56,
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.primaryColor.withValues(
+                                          alpha: 0.12,
                                         ),
+                                        borderRadius: BorderRadius.circular(14),
                                       ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          customer.name,
-                                          style: TextStyle(
-                                            fontSize: 20,
+                                      child: Center(
+                                        child: Text(
+                                          customer.name.isNotEmpty
+                                              ? customer.name[0].toUpperCase()
+                                              : '?',
+                                          style: const TextStyle(
+                                            fontSize: 24,
                                             fontWeight: FontWeight.w700,
-                                            color: AppTheme.textPri(context),
+                                            color: AppTheme.primaryColor,
                                           ),
                                         ),
-                                        if (customer.company.isNotEmpty) ...[
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            customer.company,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              color: AppTheme.textSec(context),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: customer.isActive
-                                          ? AppTheme.successColor.withValues(
-                                              alpha: 0.12,
-                                            )
-                                          : AppTheme.dangerColor.withValues(
-                                              alpha: 0.12,
-                                            ),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      customer.isActive ? 'Active' : 'Inactive',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: customer.isActive
-                                            ? AppTheme.successColor
-                                            : AppTheme.dangerColor,
                                       ),
                                     ),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            customer.name,
+                                            style: TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppTheme.textPri(context),
+                                            ),
+                                          ),
+                                          if (customer.company.isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              customer.company,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                color: AppTheme.textSec(
+                                                  context,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: customer.isActive
+                                            ? AppTheme.successColor.withValues(
+                                                alpha: 0.12,
+                                              )
+                                            : AppTheme.dangerColor.withValues(
+                                                alpha: 0.12,
+                                              ),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        customer.isActive
+                                            ? 'Active'
+                                            : 'Inactive',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: customer.isActive
+                                              ? AppTheme.successColor
+                                              : AppTheme.dangerColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 20),
+                                if (customer.email.isNotEmpty)
+                                  _contactRow(
+                                    context,
+                                    Icons.email_rounded,
+                                    customer.email,
+                                  ),
+                                if (customer.phone.isNotEmpty)
+                                  _contactRow(
+                                    context,
+                                    Icons.phone_rounded,
+                                    customer.phone,
+                                  ),
+                                if (customer.address.isNotEmpty)
+                                  _contactRow(
+                                    context,
+                                    Icons.location_on_rounded,
+                                    customer.address,
+                                  ),
+                                if (customer.gstin.isNotEmpty)
+                                  _contactRow(
+                                    context,
+                                    Icons.badge_rounded,
+                                    'GSTIN: ${customer.gstin}'
+                                    '${customer.state.isNotEmpty ? ' (${GstHelpers.stateLabel(customer.state)})' : ''}',
+                                  )
+                                else if (customer.state.isNotEmpty)
+                                  _contactRow(
+                                    context,
+                                    Icons.map_rounded,
+                                    GstHelpers.stateLabel(customer.state),
+                                  ),
+                                if (customer.phone.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: OutlinedButton.icon(
+                                        onPressed: () {
+                                          final invoices = context
+                                              .read<BillingProvider>()
+                                              .invoices
+                                              .where(
+                                                (i) =>
+                                                    i.customerId ==
+                                                        customer.id &&
+                                                    !i.isVendorSide &&
+                                                    !i.isCreditNote &&
+                                                    !i.isNonTaxDocument &&
+                                                    i.outstanding > 0,
+                                              )
+                                              .toList();
+                                          final due = invoices.fold(
+                                            0.0,
+                                            (s, i) => s + i.outstanding,
+                                          );
+                                          final overdue = invoices
+                                              .where((i) => i.overdueDays > 0)
+                                              .length;
+                                          shareCustomerReminderOnWhatsApp(
+                                            context,
+                                            phone: customer.phone,
+                                            customerName: customer.name,
+                                            totalDue: due,
+                                            overdueCount: overdue,
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.chat_rounded,
+                                          size: 16,
+                                        ),
+                                        label: const Text('WhatsApp'),
+                                        style: OutlinedButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (customer.notes.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  _contactRow(
+                                    context,
+                                    Icons.note_rounded,
+                                    customer.notes,
                                   ),
                                 ],
-                              ),
-                              const SizedBox(height: 20),
-                              if (customer.email.isNotEmpty)
-                                _contactRow(
-                                  context,
-                                  Icons.email_rounded,
-                                  customer.email,
-                                ),
-                              if (customer.phone.isNotEmpty)
-                                _contactRow(
-                                  context,
-                                  Icons.phone_rounded,
-                                  customer.phone,
-                                ),
-                              if (customer.address.isNotEmpty)
-                                _contactRow(
-                                  context,
-                                  Icons.location_on_rounded,
-                                  customer.address,
-                                ),
-                              if (customer.gstin.isNotEmpty)
-                                _contactRow(
-                                  context,
-                                  Icons.badge_rounded,
-                                  'GSTIN: ${customer.gstin}'
-                                  '${customer.state.isNotEmpty ? ' (${GstHelpers.stateLabel(customer.state)})' : ''}',
-                                )
-                              else if (customer.state.isNotEmpty)
-                                _contactRow(
-                                  context,
-                                  Icons.map_rounded,
-                                  GstHelpers.stateLabel(customer.state),
-                                ),
-                              if (customer.phone.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: OutlinedButton.icon(
-                                      onPressed: () {
-                                        final invoices = context
-                                            .read<BillingProvider>()
-                                            .invoices
-                                            .where(
-                                              (i) =>
-                                                  i.customerId == customer.id &&
-                                                  !i.isVendorSide &&
-                                                  !i.isCreditNote &&
-                                                  !i.isNonTaxDocument &&
-                                                  i.outstanding > 0,
-                                            )
-                                            .toList();
-                                        final due = invoices.fold(
-                                          0.0,
-                                          (s, i) => s + i.outstanding,
-                                        );
-                                        final overdue = invoices
-                                            .where((i) => i.overdueDays > 0)
-                                            .length;
-                                        shareCustomerReminderOnWhatsApp(
-                                          context,
-                                          phone: customer.phone,
-                                          customerName: customer.name,
-                                          totalDue: due,
-                                          overdueCount: overdue,
-                                        );
-                                      },
-                                      icon: const Icon(
-                                        Icons.chat_rounded,
-                                        size: 16,
-                                      ),
-                                      label: const Text('WhatsApp'),
-                                      style: OutlinedButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (customer.notes.isNotEmpty) ...[
-                                const SizedBox(height: 8),
-                                _contactRow(
-                                  context,
-                                  Icons.note_rounded,
-                                  customer.notes,
-                                ),
                               ],
-                            ],
-                          ),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -728,8 +732,7 @@ class CustomerDetailScreen extends StatelessWidget {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete Customer',
-      message:
-          'Are you sure you want to delete "${customer.name}"? This cannot be undone.',
+      message: 'Delete "${customer.name}"? You cannot undo this.',
       confirmLabel: 'Delete',
       icon: Icons.delete_forever_rounded,
     );
@@ -744,7 +747,7 @@ class CustomerDetailScreen extends StatelessWidget {
     } else {
       showErrorSnackBar(
         context,
-        context.read<CustomerProvider>().errorMessage ?? 'Failed to delete',
+        context.read<CustomerProvider>().errorMessage ?? 'Could not delete',
       );
     }
   }

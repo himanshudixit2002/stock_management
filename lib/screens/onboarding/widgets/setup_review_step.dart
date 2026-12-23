@@ -111,8 +111,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
   Widget build(BuildContext context) {
     final note = switch (_plan.source) {
       SetupSource.words =>
-        'I could not reach the assistant, so I worked this out from your '
-            'words. Please check it.',
+        'I could not connect, so I read your words myself. Please check it.',
       SetupSource.records => 'This is what your records show you use.',
       SetupSource.preset || SetupSource.ai => _plan.summary,
     };
@@ -212,8 +211,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
           ),
         const SizedBox(height: AppTheme.spacingXS),
         Text(
-          'Everything else stays out of your way. You can switch it on any '
-          'time in Settings.',
+          'The rest is hidden. You can turn it on any time in Settings.',
           style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
         ),
       ],

@@ -23,8 +23,7 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen>
-    with SettingsFocusMixin {
+class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
   bool _isEditingName = false;
   bool _resolvedFocus = false;
   late TextEditingController _nameCtrl;
@@ -85,36 +84,42 @@ class _ProfileScreenState extends State<ProfileScreen>
             maxWidth: Responsive.formMaxWidth(context),
           ),
           child: ListView(
-        padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 40),
-        children: [
-          KeyedSubtree(
-            key: keyFor('account.profile'),
-            child: FadeSlideIn(
-              index: 0,
-              child: _buildAvatarHeader(context, user),
-            ),
-          ),
-          const SizedBox(height: 24),
-          KeyedSubtree(
-            key: keyFor('account.info'),
-            child: FadeSlideIn(
-              index: 1,
-              child: _buildAccountInfoSection(context, user),
-            ),
-          ),
-          if (!inspecting) ...[
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: keyFor('account.security'),
-              child: FadeSlideIn(index: 2, child: _buildSecuritySection(context)),
-            ),
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: keyFor('account.danger'),
-              child: FadeSlideIn(index: 3, child: _buildDangerZone(context)),
-            ),
-          ],
-        ],
+            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 40),
+            children: [
+              KeyedSubtree(
+                key: keyFor('account.profile'),
+                child: FadeSlideIn(
+                  index: 0,
+                  child: _buildAvatarHeader(context, user),
+                ),
+              ),
+              const SizedBox(height: 24),
+              KeyedSubtree(
+                key: keyFor('account.info'),
+                child: FadeSlideIn(
+                  index: 1,
+                  child: _buildAccountInfoSection(context, user),
+                ),
+              ),
+              if (!inspecting) ...[
+                const SizedBox(height: 16),
+                KeyedSubtree(
+                  key: keyFor('account.security'),
+                  child: FadeSlideIn(
+                    index: 2,
+                    child: _buildSecuritySection(context),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                KeyedSubtree(
+                  key: keyFor('account.danger'),
+                  child: FadeSlideIn(
+                    index: 3,
+                    child: _buildDangerZone(context),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -266,7 +271,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       } else {
         showErrorSnackBar(
           context,
-          auth.errorMessage ?? 'Failed to update name',
+          auth.errorMessage ?? 'Could not update name',
         );
         auth.clearError();
       }
@@ -387,7 +392,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
               ),
               subtitle: Text(
-                'Permanently delete your account and data',
+                'Delete your account and data forever',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppTheme.textTer(context),
@@ -765,7 +770,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                   ),
                                   SizedBox(width: 8),
                                   Text(
-                                    'This action is permanent',
+                                    'You cannot undo this',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       color: AppTheme.dangerColor,
@@ -777,8 +782,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                               const SizedBox(height: 10),
                               Text(
                                 user.isAdmin
-                                    ? 'Your account and ALL company data (products, transactions, categories, staff accounts) will be permanently deleted.'
-                                    : 'Your account will be permanently removed. You will lose access to all company data.',
+                                    ? 'Your account and ALL company data (products, history, categories, '
+                                          'staff accounts) will be deleted forever.'
+                                    : 'Your account will be deleted forever. You will not see any '
+                                          'company data again.',
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: AppTheme.textPri(context),
@@ -859,7 +866,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                             showErrorSnackBar(
                                               context,
                                               auth.errorMessage ??
-                                                  'Failed to delete account',
+                                                  'Could not delete account',
                                             );
                                             auth.clearError();
                                           }
@@ -910,7 +917,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     final confirmed = await showConfirmDialog(
       context,
       title: 'Logout',
-      message: 'Are you sure you want to logout?',
+      message: 'Logout?',
       confirmLabel: 'Logout',
       icon: Icons.logout_rounded,
     );

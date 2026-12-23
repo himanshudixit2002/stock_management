@@ -19,9 +19,9 @@ enum ScanLanguage {
 
 /// Everything Shop Scan says, in the owner's language.
 ///
-/// The rest of the app is in English. This part is for someone who may be
-/// opening an app like this for the first time, so each sentence is one a
-/// shopkeeper would say, kept side by side so none is forgotten.
+/// This part is for someone who may be opening an app like this for the first
+/// time, so each sentence is short and uses the words one shopkeeper would use
+/// to another. The three languages are kept side by side so none is forgotten.
 class ShopScanWords {
   const ShopScanWords(this.language, {this.symbol = Money.fallbackSymbol});
 
@@ -70,38 +70,38 @@ class ShopScanWords {
 
   // Start ---------------------------------------------------------------------
 
-  String get title =>
-      _t('List my shop', 'मेरी दुकान की लिस्ट', 'Meri dukaan ki list');
+  String get title => _t(
+    'Add products by video',
+    'वीडियो से सामान जोड़ें',
+    'Video se saamaan jodein',
+  );
   String get headline =>
       _t('Show me your shop', 'अपनी दुकान दिखाइए', 'Apni dukaan dikhaiye');
   String get intro => _t(
-    'Film your shelves and say the prices. I will make the list.',
-    'अपने शेल्फ का वीडियो बनाइए और दाम बोलिए। लिस्ट मैं बना दूँगी।',
-    'Shelf ka video banaiye aur daam boliye. List main bana dungi.',
+    'Make a video of your shelves. Say the prices. I will make the list.',
+    'शेल्फ का वीडियो बनाइए। दाम बोलिए। लिस्ट मैं बना दूँगी।',
+    'Shelf ka video banaiye. Daam boliye. List main bana dungi.',
   );
-  String get film =>
-      _t('Film my shop', 'दुकान का वीडियो बनाएँ', 'Dukaan ka video banayein');
+  String get film => _t('Make a video', 'वीडियो बनाइए', 'Video banaiye');
   String get filmHint => _t(
-    'Fastest. Say: “Parle-G, ten rupees, two dozen”',
+    'Fastest way. Say: “Parle-G, 10 rupees, 2 dozen”',
     'सबसे तेज़। बोलिए: “पारले-जी, दस रुपये, दो दर्जन”',
     'Sabse tez. Boliye: “Parle-G, das rupaye, do darjan”',
   );
-  String get photos => _t('Photos', 'फ़ोटो', 'Photos');
+  String get photos => _t('Photos', 'फ़ोटो', 'Photo');
   String get video => _t('Video', 'वीडियो', 'Video');
   String get dropHere => _t(
     'Drop photos or a video here',
     'फ़ोटो या वीडियो यहाँ छोड़िए',
     'Photo ya video yahan chhodiye',
   );
-  String get choosePhotos =>
-      _t('Choose photos', 'फ़ोटो चुनिए', 'Photo chuniye');
-  String get chooseVideo =>
-      _t('Choose a video', 'वीडियो चुनिए', 'Video chuniye');
+  String get choosePhotos => _t('Pick photos', 'फ़ोटो चुनिए', 'Photo chuniye');
+  String get chooseVideo => _t('Pick a video', 'वीडियो चुनिए', 'Video chuniye');
   String get listen => _t('Listen', 'सुनिए', 'Suniye');
   String get privacy => _t(
-    'We never keep your photos or your voice.',
-    'आपकी फ़ोटो और आवाज़ हम कभी नहीं रखते।',
-    'Aapki photo aur awaaz hum kabhi nahi rakhte.',
+    'We do not keep your photos or your voice.',
+    'हम आपकी फ़ोटो और आवाज़ नहीं रखते।',
+    'Hum aapki photo aur awaaz nahi rakhte.',
   );
   String photosLeft(int left, int monthly) => _t(
     '$left of $monthly photos left this month',
@@ -109,14 +109,14 @@ class ShopScanWords {
     'Is mahine $monthly mein se $left photo baaki',
   );
   String unfinished(int count) => _t(
-    count == 1 ? '1 product is waiting' : '$count products are waiting',
-    '$count सामान बाकी हैं',
-    '$count saamaan baaki hain',
+    count == 1 ? '1 product is left to check' : '$count products left to check',
+    '$count सामान देखने बाकी हैं',
+    '$count saamaan dekhne baaki hain',
   );
-  String get carryOn => _t('Carry on', 'आगे बढ़िए', 'Aage badhiye');
-  String get startOver => _t('Discard', 'हटाइए', 'Hataiye');
+  String get carryOn => _t('Continue', 'आगे बढ़िए', 'Aage badhiye');
+  String get startOver => _t('Delete', 'हटाइए', 'Hataiye');
   String get startOverAsk => _t(
-    'Discard these products? They have not been saved.',
+    'Delete these products? They are not saved yet.',
     'ये सामान हटा दें? ये अभी सेव नहीं हुए हैं।',
     'Yeh saamaan hata dein? Yeh abhi save nahi hue hain.',
   );
@@ -125,21 +125,21 @@ class ShopScanWords {
   // Filming -------------------------------------------------------------------
 
   List<String> get filmTips => [
-    _t('Walk slowly', 'धीरे-धीरे चलिए', 'Dheere-dheere chaliye'),
+    _t('Walk slowly', 'धीरे चलिए', 'Dheere chaliye'),
     _t(
-      'Stop a moment at each shelf',
+      'Stop at each shelf',
       'हर शेल्फ पर थोड़ा रुकिए',
       'Har shelf par thoda rukiye',
     ),
     _t(
       'Say the price and how many',
-      'दाम और गिनती बोलिए',
-      'Daam aur ginti boliye',
+      'दाम बोलिए और कितने हैं बोलिए',
+      'Daam boliye aur kitne hain boliye',
     ),
     _t(
-      'Go close enough to read the pack',
-      'इतने पास जाइए कि पैकेट पढ़ा जाए',
-      'Itne paas jaiye ki packet padha jaye',
+      'Go close, so I can read the packet',
+      'पास जाइए, ताकि पैकेट पढ़ सकूँ',
+      'Paas jaiye, taaki packet padh sakoon',
     ),
   ];
   String get photoTip => _t(
@@ -148,18 +148,18 @@ class ShopScanWords {
     'Har shelf ki ek photo',
   );
   String get tapToFilm => _t(
-    'Tap to start',
+    'Press to start',
     'शुरू करने के लिए दबाइए',
     'Shuru karne ke liye dabaiye',
   );
   String get tapToStop =>
-      _t('Tap when finished', 'हो जाए तो दबाइए', 'Ho jaye to dabaiye');
+      _t('Press when done', 'हो जाए तो दबाइए', 'Ho jaye to dabaiye');
   String donePhotos(int count) =>
       _t('Done ($count)', 'हो गया ($count)', 'Ho gaya ($count)');
   String get cameraOff => _t(
-    'The camera is not available. Allow it in your settings, or choose photos instead.',
-    'कैमरा नहीं खुला। सेटिंग में इजाज़त दीजिए, या फ़ोटो चुनिए।',
-    'Camera nahi khula. Settings mein ijazat dijiye, ya photo chuniye.',
+    'The camera did not open. Allow the camera in your phone settings, or pick photos.',
+    'कैमरा नहीं खुला। फ़ोन की सेटिंग में कैमरा चालू कीजिए, या फ़ोटो चुनिए।',
+    'Camera nahi khula. Phone ki setting mein camera chalu kijiye, ya photo chuniye.',
   );
   String get openingCamera =>
       _t('Opening the camera…', 'कैमरा खुल रहा है…', 'Camera khul raha hai…');
@@ -167,14 +167,14 @@ class ShopScanWords {
   // Reading -------------------------------------------------------------------
 
   String get lookingAtVideo => _t(
-    'Picking the clearest pictures…',
-    'सबसे साफ़ तस्वीरें चुन रही हूँ…',
-    'Sabse saaf tasveerein chun rahi hoon…',
+    'Looking at your video…',
+    'आपका वीडियो देख रही हूँ…',
+    'Aapka video dekh rahi hoon…',
   );
   String get reading => _t(
-    'Reading your shelves…',
-    'शेल्फ पढ़ रही हूँ…',
-    'Shelf padh rahi hoon…',
+    'Reading your products…',
+    'सामान पढ़ रही हूँ…',
+    'Saamaan padh rahi hoon…',
   );
   String foundSoFar(int count) => _t(
     count == 1 ? 'product found' : 'products found',
@@ -188,95 +188,94 @@ class ShopScanWords {
   );
   String get addMore => _t('Add more', 'और जोड़िए', 'Aur jodiye');
   String get stillReading => _t(
-    'More are on the way',
+    'More products are coming',
     'और सामान आ रहे हैं',
     'Aur saamaan aa rahe hain',
   );
   String get walkSlower => _t(
-    'Much of the video was blurred. Walk slower next time.',
-    'वीडियो का काफ़ी हिस्सा धुंधला था। अगली बार धीरे चलिए।',
-    'Video ka kaafi hissa dhundhla tha. Agli baar dheere chaliye.',
+    'The video was not clear in many places. Walk slowly next time.',
+    'वीडियो कई जगह साफ़ नहीं था। अगली बार धीरे चलिए।',
+    'Video kai jagah saaf nahi tha. Agli baar dheere chaliye.',
   );
   String get samePhotos => _t(
-    'I have already read those photos.',
-    'ये फ़ोटो मैं पढ़ चुकी हूँ।',
-    'Yeh photo main padh chuki hoon.',
+    'I have already seen these photos.',
+    'ये फ़ोटो मैं देख चुकी हूँ।',
+    'Yeh photo main dekh chuki hoon.',
   );
   String get badVideo => _t(
-    'This video could not be opened. Try photos instead.',
-    'यह वीडियो नहीं खुला। फ़ोटो से कोशिश कीजिए।',
-    'Yeh video nahi khula. Photo se koshish kijiye.',
+    'This video did not open. Try photos.',
+    'यह वीडियो नहीं खुला। फ़ोटो से कीजिए।',
+    'Yeh video nahi khula. Photo se kijiye.',
   );
-  String get tryAgain =>
-      _t('Try again', 'फिर से कोशिश करें', 'Phir se koshish karein');
+  String get tryAgain => _t('Try again', 'फिर से कीजिए', 'Phir se kijiye');
 
   /// Why nothing was found in the photos.
   String problem(String code) => switch (code) {
     'blurry' => _t(
-      'The photos are blurred. Hold the phone still.',
-      'फ़ोटो धुंधली है। फ़ोन को स्थिर रखिए।',
-      'Photo dhundhli hai. Phone ko sthir rakhiye.',
+      'The photo is not clear. Do not move the phone.',
+      'फ़ोटो साफ़ नहीं है। फ़ोन हिलाइए मत।',
+      'Photo saaf nahi hai. Phone hilaiye mat.',
     ),
     'dark' => _t(
-      'It is too dark. Switch on a light.',
-      'अंधेरा है। लाइट जलाइए।',
-      'Andhera hai. Light jalaiye.',
+      'It is too dark. Turn on a light.',
+      'बहुत अँधेरा है। लाइट जलाइए।',
+      'Bahut andhera hai. Light jalaiye.',
     ),
     'too_far' => _t(
-      'Too far away. Go closer to the shelf.',
+      'Too far. Go closer to the shelf.',
       'बहुत दूर है। शेल्फ के पास जाइए।',
       'Bahut door hai. Shelf ke paas jaiye.',
     ),
     _ => _t(
-      'I could not find any products there. Try a closer photo.',
-      'वहाँ कोई सामान नहीं मिला। पास से फ़ोटो लीजिए।',
-      'Wahan koi saamaan nahi mila. Paas se photo lijiye.',
+      'I did not find any product. Take the photo from closer.',
+      'कोई सामान नहीं मिला। पास से फ़ोटो लीजिए।',
+      'Koi saamaan nahi mila. Paas se photo lijiye.',
     ),
   };
 
   /// Why reading failed. [message] is the server's own, used in English.
   String failure(String code, String message) => switch (code) {
     'offline' => _t(
-      'No internet. Your photos are safe; try again when it is back.',
-      'इंटरनेट नहीं है। फ़ोटो सुरक्षित हैं, नेट आने पर फिर कोशिश कीजिए।',
-      'Internet nahi hai. Photo surakshit hain, net aane par phir koshish kijiye.',
+      'No internet. Your photos are safe. Try again when the internet is back.',
+      'इंटरनेट नहीं है। आपकी फ़ोटो यहीं हैं। नेट आने पर फिर कीजिए।',
+      'Internet nahi hai. Aapki photo yahin hain. Net aane par phir kijiye.',
     ),
     'timeout' => _t(
-      'That took too long. Please try again.',
-      'बहुत समय लग गया। फिर से कोशिश कीजिए।',
-      'Bahut samay lag gaya. Phir se koshish kijiye.',
+      'It took too long. Please try again.',
+      'बहुत देर लग गई। फिर से कीजिए।',
+      'Bahut der lag gayi. Phir se kijiye.',
     ),
     'monthly_limit' => _t(
-      'This month’s photos are used up. You can still add products by barcode or by typing.',
-      'इस महीने की फ़ोटो पूरी हो गईं। बारकोड या टाइप करके सामान जोड़ सकते हैं।',
-      'Is mahine ki photo poori ho gayi. Barcode ya type karke saamaan jod sakte hain.',
+      'You have used all photos for this month. You can still add products by barcode or by typing.',
+      'इस महीने की सब फ़ोटो हो गईं। आप बारकोड से या लिखकर सामान जोड़ सकते हैं।',
+      'Is mahine ki sab photo ho gayi. Aap barcode se ya likhkar saamaan jod sakte hain.',
     ),
     'permission_denied' => _t(
-      'Ask the shop owner to let you add products.',
-      'सामान जोड़ने की इजाज़त मालिक से लीजिए।',
-      'Saamaan jodne ki ijazat maalik se lijiye.',
+      'You cannot add products yet. Ask the shop owner to allow you.',
+      'आप अभी सामान नहीं जोड़ सकते। मालिक से चालू करवाइए।',
+      'Aap abhi saamaan nahi jod sakte. Maalik se chalu karvaiye.',
     ),
     _ => _t(
       message.isEmpty
-          ? 'I could not read these right now. Please try again.'
+          ? 'I could not read the photos. Please try again.'
           : message,
-      'अभी पढ़ नहीं पाई। फिर से कोशिश कीजिए।',
-      'Abhi padh nahi paayi. Phir se koshish kijiye.',
+      'फ़ोटो पढ़ नहीं पाई। फिर से कीजिए।',
+      'Photo padh nahi paayi. Phir se kijiye.',
     ),
   };
 
   // Checking ------------------------------------------------------------------
 
   String get askName =>
-      _t('What is this called?', 'इसका नाम क्या है?', 'Iska naam kya hai?');
+      _t('What is its name?', 'इसका नाम क्या है?', 'Iska naam kya hai?');
   String askPrice(String unit) => _isLoose(unit)
       ? _t(
-          'Price for one $unit?',
-          'एक ${_unit(unit)} का दाम?',
-          'Ek $unit ka daam?',
+          'What is the price of 1 $unit?',
+          'एक ${_unit(unit)} का दाम क्या है?',
+          'Ek $unit ka daam kya hai?',
         )
       : _t(
-          'What do you sell it for?',
+          'What price do you sell it at?',
           'कितने में बेचते हैं?',
           'Kitne mein bechte hain?',
         );
@@ -287,13 +286,25 @@ class ShopScanWords {
           'Kitne $unit hain?',
         )
       : _t('How many do you have?', 'कितने पीस हैं?', 'Kitne piece hain?');
+
+  /// Both at once: most people answer both in one breath anyway.
+  String askBoth(String unit) => _isLoose(unit)
+      ? _t(
+          'What is the price of 1 $unit, and how many $unit do you have?',
+          'एक ${_unit(unit)} का दाम क्या है, और कितने ${_unit(unit)} हैं?',
+          'Ek $unit ka daam kya hai, aur kitne $unit hain?',
+        )
+      : _t(
+          'What is the price, and how many do you have?',
+          'दाम क्या है, और कितने पीस हैं?',
+          'Daam kya hai, aur kitne piece hain?',
+        );
   String get askCost => _t(
-    'What do you buy it for?',
+    'What price do you buy it at?',
     'कितने में खरीदते हैं?',
     'Kitne mein kharidte hain?',
   );
-  String get isThisRight =>
-      _t('Is this right?', 'क्या यह सही है?', 'Kya yeh sahi hai?');
+  String get isThisRight => _t('Is this right?', 'सही है?', 'Sahi hai?');
 
   static bool _isLoose(String unit) => const {
     'kg',
@@ -309,17 +320,19 @@ class ShopScanWords {
     'kg' => 'किलो',
     'g' => 'ग्राम',
     'l' || 'ltr' || 'litre' => 'लीटर',
+    'm' => 'मीटर',
+    'ft' => 'फुट',
     _ => unit,
   };
 
   String get price => _t('Price', 'दाम', 'Daam');
-  String get stock => _t('Stock', 'गिनती', 'Ginti');
+  String get stock => _t('How many', 'कितने हैं', 'Kitne hain');
   String get cost => _t('Buying price', 'खरीद दाम', 'Kharid daam');
-  String get optional => _t('if you like', 'चाहें तो', 'chahein to');
-  String get yes => _t('Yes, correct', 'हाँ, सही है', 'Haan, sahi hai');
-  String get no => _t('Not this', 'यह नहीं', 'Yeh nahi');
+  String get optional => _t('if you want', 'चाहें तो', 'chahein to');
+  String get yes => _t('Yes, right', 'हाँ, सही है', 'Haan, sahi hai');
+  String get no => _t('Remove', 'हटाइए', 'Hataiye');
   String get next => _t('Next', 'आगे', 'Aage');
-  String get undo => _t('Undo', 'वापस', 'Wapas');
+  String get undo => _t('Go back', 'पीछे', 'Peeche');
   String get speak => _t('Speak', 'बोलिए', 'Boliye');
   String get listening => _t('Listening…', 'सुन रही हूँ…', 'Sun rahi hoon…');
   String get countLater =>
@@ -327,39 +340,41 @@ class ShopScanWords {
   String iCanSee(int count) =>
       _t('I see $count', '$count दिख रहे हैं', '$count dikh rahe hain');
   String onPack(double mrp) => 'MRP ${money(mrp)}';
-  String get fromPack => _t('On the pack', 'पैकेट पर', 'Packet par');
-  String get youSaid => _t('You said', 'आपने कहा', 'Aapne kaha');
-  String get youTyped => _t('You entered', 'आपने भरा', 'Aapne bhara');
+  String get fromPack => _t('On the packet', 'पैकेट पर', 'Packet par');
+  String get youSaid => _t('You said', 'आपने बोला', 'Aapne bola');
+  String get youTyped => _t('You told me', 'आपने बताया', 'Aapne bataya');
   String get tellMe => _t('Tell me', 'बताइए', 'Bataiye');
   String get which => _t('Which one?', 'कौन सा?', 'Kaun sa?');
   String get aboveMrp => _t(
-    'This is more than the MRP on the pack.',
-    'यह पैकेट के MRP से ज़्यादा है।',
-    'Yeh packet ke MRP se zyada hai.',
+    'This price is more than the MRP.',
+    'यह दाम MRP से ज़्यादा है।',
+    'Yeh daam MRP se zyada hai.',
   );
   String get belowCost => _t(
-    'This is less than you buy it for.',
-    'यह खरीद दाम से कम है।',
-    'Yeh kharid daam se kam hai.',
+    'This price is less than your buying price.',
+    'यह दाम खरीद दाम से कम है।',
+    'Yeh daam kharid daam se kam hai.',
   );
   String alreadyListed(String stock) => _t(
-    'Already in your list, with $stock',
-    'यह लिस्ट में पहले से है, स्टॉक $stock',
-    'Yeh list mein pehle se hai, stock $stock',
+    'Already in your list. You have $stock',
+    'यह लिस्ट में पहले से है। अभी $stock हैं',
+    'Yeh list mein pehle se hai. Abhi $stock hain',
   );
   String get leaveIt => _t('Leave it', 'रहने दें', 'Rehne dein');
-  String get addStock => _t('Add this stock', 'स्टॉक जोड़ें', 'Stock jodein');
+  String get addStock => _t('Add more', 'और जोड़ें', 'Aur jodein');
   String get isDifferent => _t(
-    'It is a different product',
-    'यह अलग सामान है',
-    'Yeh alag saamaan hai',
+    'No, this is a different product',
+    'नहीं, यह अलग सामान है',
+    'Nahi, yeh alag saamaan hai',
   );
   String get details => _t('More details', 'और जानकारी', 'Aur jaankari');
   String get name => _t('Name', 'नाम', 'Naam');
-  String get brand => _t('Brand', 'ब्रांड', 'Brand');
+  String get brand => _t('Brand', 'कंपनी', 'Company');
   String get size => _t('Size', 'साइज़', 'Size');
-  String get category => _t('Category', 'किस्म', 'Kism');
-  String get unit => _t('Counted in', 'किसमें गिनते हैं', 'Kismein ginte hain');
+  String get category =>
+      _t('Type of product', 'किस तरह का सामान', 'Kis tarah ka saamaan');
+  String get unit =>
+      _t('Count it in', 'किसमें गिनते हैं', 'Kismein ginte hain');
   String get save => _t('Save', 'सेव करें', 'Save karein');
   String readyTogether(int count) => _t(
     '$count are ready. Check them together',
@@ -367,39 +382,144 @@ class ShopScanWords {
     '$count taiyaar hain. Ek saath dekhiye',
   );
   String allCorrect(int count) => _t(
-    'All $count are correct',
-    'सभी $count सही हैं',
-    'Sabhi $count sahi hain',
-  );
-  String get talkToMe =>
-      _t('Talk to me', 'मुझसे बात कीजिए', 'Mujhse baat kijiye');
-  String get stopTalking =>
-      _t('Stop talking', 'बात बंद करें', 'Baat band karein');
-  String get didNotCatch => _t(
-    'I did not catch that. Please say it again.',
-    'समझ नहीं आया। फिर से बोलिए।',
-    'Samajh nahi aaya. Phir se boliye.',
-  );
-  String get noMic => _t(
-    'The microphone is not available. You can type instead.',
-    'माइक नहीं चल रहा। आप टाइप कर सकते हैं।',
-    'Mic nahi chal raha. Aap type kar sakte hain.',
+    count == 1 ? 'Yes, this is right' : 'Yes, all $count are right',
+    'हाँ, सभी $count सही हैं',
+    'Haan, sabhi $count sahi hain',
   );
   String progressOf(int at, int of) =>
       _t('$at of $of', '$of में से $at', '$of mein se $at');
   String get everything => _t('All', 'सभी', 'Sabhi');
 
-  /// A product read out whole: "Parle-G, 100 g. Price 10 rupees. 24 pieces."
-  String readOut(String title, double? price, int? stock) => [
-    title,
-    if (price != null)
-      _t(
-        'Price ${_plain(price)} rupees',
-        'दाम ${_plain(price)} रुपये',
-        'Daam ${_plain(price)} rupaye',
-      ),
-    if (stock != null) _t('Stock $stock', 'स्टॉक $stock', 'Stock $stock'),
-  ].join('. ');
+  // Talking -------------------------------------------------------------------
+
+  String get talkToMe =>
+      _t('Talk to me', 'मुझसे बात कीजिए', 'Mujhse baat kijiye');
+  String get stopTalking =>
+      _t('Stop talking', 'बात बंद करें', 'Baat band karein');
+  String get didNotCatch => _t(
+    'I did not understand. Please say it again.',
+    'समझ नहीं आया। फिर से बोलिए।',
+    'Samajh nahi aaya. Phir se boliye.',
+  );
+
+  /// After a miss, an example says more than asking again does.
+  String get sayPriceLike => _t(
+    'I did not understand. Say only the price. Like: ten rupees.',
+    'समझ नहीं आया। सिर्फ़ दाम बोलिए। जैसे: दस रुपये।',
+    'Samajh nahi aaya. Sirf daam boliye. Jaise: das rupaye.',
+  );
+  String get sayCountLike => _t(
+    'I did not understand. Say only how many. Like: twenty.',
+    'समझ नहीं आया। सिर्फ़ गिनती बोलिए। जैसे: बीस।',
+    'Samajh nahi aaya. Sirf ginti boliye. Jaise: bees.',
+  );
+  String get noMic => _t(
+    'The mic is not working. You can type.',
+    'माइक नहीं चल रहा। आप लिख सकते हैं।',
+    'Mic nahi chal raha. Aap likh sakte hain.',
+  );
+
+  /// What can be said, shown while talking.
+  String get canSay => _t(
+    'You can say: “10 rupees, 2 dozen”, “remove”, “go back”, “stop”',
+    'आप बोल सकते हैं: “दस रुपये, दो दर्जन”, “हटाओ”, “वापस”, “रुको”',
+    'Aap bol sakte hain: “das rupaye, do darjan”, “hatao”, “wapas”, “ruko”',
+  );
+  String get iHeard => _t('I heard', 'मैंने सुना', 'Maine suna');
+  String get okay => _t('OK.', 'ठीक है।', 'Theek hai.');
+  String get removed => _t('Removed.', 'हटा दिया।', 'Hata diya.');
+  String get wentBack => _t(
+    'OK, back.',
+    'ठीक है, पीछे चलते हैं।',
+    'Theek hai, peeche chalte hain.',
+  );
+  String get askLater => _t(
+    'OK. I will ask this at the end.',
+    'ठीक है। यह आख़िर में पूछूँगी।',
+    'Theek hai. Yeh aakhir mein poochhungi.',
+  );
+  String get whatIsWrong => _t(
+    'What is wrong? Say price, count or name.',
+    'क्या गलत है? बोलिए: दाम, गिनती या नाम।',
+    'Kya galat hai? Boliye: daam, ginti ya naam.',
+  );
+  String get waitForMore => _t(
+    'Please wait. More products are coming.',
+    'थोड़ा रुकिए। और सामान आ रहे हैं।',
+    'Thoda rukiye. Aur saamaan aa rahe hain.',
+  );
+  String get cannotHear => _t(
+    'I cannot hear you. Press “Talk to me” to start again.',
+    'आपकी आवाज़ नहीं आ रही। फिर से “मुझसे बात कीजिए” दबाइए।',
+    'Aapki awaaz nahi aa rahi. Phir se “Mujhse baat kijiye” dabaiye.',
+  );
+  String get typeTheRest => _t(
+    'Something is still missing here. You can type it.',
+    'यहाँ अभी कुछ बाकी है। आप लिख सकते हैं।',
+    'Yahan abhi kuch baaki hai. Aap likh sakte hain.',
+  );
+  String get wholeOnly =>
+      _t('Say a full number.', 'पूरी गिनती बोलिए।', 'Poori ginti boliye.');
+
+  /// "Parle-G is already in your list. You have 24. How many more?"
+  String askMore(String title, String stock) => _t(
+    '$title is already in your list. You have $stock. '
+        'How many more to add? Or say: next.',
+    '$title लिस्ट में पहले से है। अभी $stock हैं। '
+        'और कितने जोड़ूँ? या बोलिए: आगे।',
+    '$title list mein pehle se hai. Abhi $stock hain. '
+        'Aur kitne jodoon? Ya boliye: aage.',
+  );
+
+  /// A name that could only be half read.
+  String isItCalled(String name) => _t(
+    'Is this $name? If not, say its name.',
+    'क्या यह $name है? नहीं तो नाम बोलिए।',
+    'Kya yeh $name hai? Nahi to naam boliye.',
+  );
+
+  /// A number with nothing to say what it is.
+  String priceOrCount(String number) => _t(
+    '$number is the price, or how many you have?',
+    '$number दाम है, या गिनती?',
+    '$number daam hai, ya ginti?',
+  );
+
+  /// "10 or 12 rupees?"
+  String whichPrice(List<double> prices) => _t(
+    '${prices.map(_plain).join(' or ')} rupees?',
+    '${prices.map(_plain).join(' या ')} रुपये?',
+    '${prices.map(_plain).join(' ya ')} rupaye?',
+  );
+  String whichCount(List<int> counts) => _t(
+    '${counts.join(' or ')}?',
+    '${counts.join(' या ')}?',
+    '${counts.join(' ya ')}?',
+  );
+
+  /// A price the way it is said: "12 rupees 50 paise".
+  String rupees(double value) {
+    final whole = value.truncate();
+    final paise = ((value - whole) * 100).round();
+    final big = _t('$whole rupees', '$whole रुपये', '$whole rupaye');
+    final small = _t('$paise paise', '$paise पैसे', '$paise paise');
+    return paise == 0
+        ? big
+        : whole == 0
+        ? small
+        : '$big $small';
+  }
+
+  /// "24", or "24 kilo" for what is weighed.
+  String counted(int value, String unit) => _isLoose(unit)
+      ? _t('$value $unit', '$value ${_unit(unit)}', '$value $unit')
+      : _t('$value', '$value पीस', '$value piece');
+
+  /// What is known, said back: "10 rupees, 24."
+  String sayBack({double? price, int? stock, String unit = ''}) => [
+    if (price != null) rupees(price),
+    if (stock != null) counted(stock, unit),
+  ].join(', ');
 
   // Finishing -----------------------------------------------------------------
 
@@ -410,26 +530,26 @@ class ShopScanWords {
   );
   String get nothingToSave => _t(
     'Nothing to save yet',
-    'अभी सेव करने को कुछ नहीं',
-    'Abhi save karne ko kuch nahi',
+    'अभी सेव करने को कुछ नहीं है',
+    'Abhi save karne ko kuch nahi hai',
   );
-  String get worth => _t('Stock worth', 'माल की कीमत', 'Maal ki keemat');
-  String get skippedCount => _t('Left out', 'छोड़े गए', 'Chhode gaye');
-  String get lookAgain => _t('Look again', 'फिर देखें', 'Phir dekhein');
+  String get worth => _t('Total value', 'कुल कीमत', 'Kul keemat');
+  String get skippedCount => _t('Removed', 'हटाए गए', 'Hataye gaye');
+  String get lookAgain => _t('See them again', 'फिर देखें', 'Phir dekhein');
   String get keptWhere => _t(
-    'Where is this stock kept?',
-    'यह माल कहाँ रखा है?',
-    'Yeh maal kahan rakha hai?',
+    'Where do you keep these?',
+    'यह सामान कहाँ रखा है?',
+    'Yeh saamaan kahan rakha hai?',
   );
   String gstFor(int count) => _t(
-    'Use suggested GST for $count',
-    '$count पर सुझाया GST लगाएँ',
-    '$count par sujhaya GST lagayein',
+    'Add GST to $count ${count == 1 ? 'product' : 'products'}',
+    '$count सामान पर GST लगाएँ',
+    '$count saamaan par GST lagayein',
   );
   String get gstNote => _t(
-    'From the government list of September 2025. Check with your accountant.',
-    'सितंबर 2025 की सरकारी सूची से। अपने अकाउंटेंट से पूछ लीजिए।',
-    'September 2025 ki sarkari soochi se. Apne accountant se poochh lijiye.',
+    'Rates are from the government list of September 2025. Ask your accountant to check.',
+    'रेट सितंबर 2025 की सरकारी लिस्ट से हैं। अपने अकाउंटेंट को दिखा लीजिए।',
+    'Rate September 2025 ki sarkari list se hain. Apne accountant ko dikha lijiye.',
   );
   String saveAll(int count) => _t(
     'Save $count ${count == 1 ? 'product' : 'products'}',
@@ -442,35 +562,35 @@ class ShopScanWords {
     '$of mein se $done save hue',
   );
   String saved(int count) => _t(
-    count == 1 ? '1 product is listed' : '$count products are listed',
-    '$count सामान लिस्ट में आ गए',
-    '$count saamaan list mein aa gaye',
+    count == 1 ? '1 product saved' : '$count products saved',
+    '$count सामान सेव हो गए',
+    '$count saamaan save ho gaye',
   );
   String get wellDone => _t(
-    'Your shop is in the app now.',
-    'अब आपकी दुकान ऐप में है।',
-    'Ab aapki dukaan app mein hai.',
+    'Your products are in the app now.',
+    'आपका सामान अब ऐप में है।',
+    'Aapka saamaan ab app mein hai.',
   );
   String get savingOffline => _t(
-    'The internet stopped. The rest are kept on this phone; press save again when it is back.',
-    'इंटरनेट रुक गया। बाकी सामान इसी फ़ोन में है, नेट आने पर फिर सेव कीजिए।',
-    'Internet ruk gaya. Baaki saamaan isi phone mein hai, net aane par phir save kijiye.',
+    'The internet stopped. The rest is safe on this phone. Press save again when the internet is back.',
+    'इंटरनेट रुक गया। बाकी सामान इसी फ़ोन में है। नेट आने पर फिर सेव दबाइए।',
+    'Internet ruk gaya. Baaki saamaan isi phone mein hai. Net aane par phir save dabaiye.',
   );
   String get savingFailed => _t(
-    'Some products could not be saved. Please try again.',
-    'कुछ सामान सेव नहीं हुए। फिर से कोशिश कीजिए।',
-    'Kuch saamaan save nahi hue. Phir se koshish kijiye.',
+    'Some products did not save. Please try again.',
+    'कुछ सामान सेव नहीं हुए। फिर से कीजिए।',
+    'Kuch saamaan save nahi hue. Phir se kijiye.',
   );
   String get anotherShelf =>
-      _t('Film another shelf', 'और शेल्फ दिखाएँ', 'Aur shelf dikhayein');
+      _t('Show another shelf', 'और शेल्फ दिखाएँ', 'Aur shelf dikhayein');
   String get seeProducts =>
       _t('See my products', 'मेरा सामान देखें', 'Mera saamaan dekhein');
   String get close => _t('Close', 'बंद करें', 'Band karein');
   String get back => _t('Back', 'पीछे', 'Peeche');
   String get leaveNote => _t(
-    'Your list is kept. Come back any time.',
-    'आपकी लिस्ट सुरक्षित है। कभी भी वापस आइए।',
-    'Aapki list surakshit hai. Kabhi bhi wapas aaiye.',
+    'Your list is safe. You can come back any time.',
+    'आपकी लिस्ट यहीं है। कभी भी वापस आइए।',
+    'Aapki list yahin hai. Kabhi bhi wapas aaiye.',
   );
 
   static String _plain(double value) => value == value.roundToDouble()

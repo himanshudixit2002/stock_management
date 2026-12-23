@@ -38,28 +38,28 @@ class _AboutScreenState extends State<AboutScreen> {
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.contentMaxWidth(context),
-            ),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(hPad, 24, hPad, 40),
-              children: [
-                FadeSlideIn(child: _buildLogoSection(context)),
-                const SizedBox(height: 28),
-                FadeSlideIn(index: 1, child: _buildAppInfoSection(context)),
-                const SizedBox(height: 16),
-                FadeSlideIn(index: 2, child: _buildLinksSection(context)),
-                const SizedBox(height: 16),
-                FadeSlideIn(index: 3, child: _buildRateSection(context)),
-                const SizedBox(height: 32),
-                FadeSlideIn(index: 4, child: _buildFlutterBadge(context)),
-              ],
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: Responsive.contentMaxWidth(context),
+              ),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(hPad, 24, hPad, 40),
+                children: [
+                  FadeSlideIn(child: _buildLogoSection(context)),
+                  const SizedBox(height: 28),
+                  FadeSlideIn(index: 1, child: _buildAppInfoSection(context)),
+                  const SizedBox(height: 16),
+                  FadeSlideIn(index: 2, child: _buildLinksSection(context)),
+                  const SizedBox(height: 16),
+                  FadeSlideIn(index: 3, child: _buildRateSection(context)),
+                  const SizedBox(height: 32),
+                  FadeSlideIn(index: 4, child: _buildFlutterBadge(context)),
+                ],
+              ),
             ),
           ),
-        ),
         ),
       ),
     );
@@ -98,7 +98,7 @@ class _AboutScreenState extends State<AboutScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Simple Inventory Management',
+          'Simple Stock Management',
           style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
         ),
       ],
@@ -197,7 +197,7 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Leave us a rating on the app store to help other businesses discover us.',
+            'Please rate us in the app store. It helps other shops find us.',
             style: TextStyle(
               fontSize: 13,
               color: AppTheme.textSec(context),

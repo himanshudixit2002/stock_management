@@ -110,9 +110,9 @@ void main() {
     await _phone(tester);
     await tester.pumpWidget(_host(_scan(includeUnmatched: false)));
     expect(find.text('⚠ Pick item'), findsOneWidget);
-    expect(find.text('Resolve 1 amber items to continue'), findsOneWidget);
+    expect(find.text('Check 1 yellow items to go on'), findsOneWidget);
     final blocked = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, 'Resolve 1 amber items to continue'),
+      find.widgetWithText(ElevatedButton, 'Check 1 yellow items to go on'),
     );
     expect(blocked.onPressed, isNull);
 

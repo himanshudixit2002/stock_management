@@ -67,8 +67,10 @@ class _ReportsScreenState extends State<ReportsScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Select Date Filter',
-                  style: Theme.of(sheetContext).textTheme.titleLarge),
+              Text(
+                'Select Date Filter',
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
               const SizedBox(height: 16),
               ListTile(
                 leading: const Icon(Icons.today_rounded),
@@ -128,14 +130,14 @@ class _ReportsScreenState extends State<ReportsScreen>
                             end: stockProvider.filterEndDate ?? DateTime.now(),
                           )
                         : DateTimeRange(
-                            start: DateTime.now()
-                                .subtract(const Duration(days: 30)),
+                            start: DateTime.now().subtract(
+                              const Duration(days: 30),
+                            ),
                             end: DateTime.now(),
                           ),
                   );
                   if (picked != null && mounted) {
-                    stockProvider.setDateRangeFilter(
-                        picked.start, picked.end);
+                    stockProvider.setDateRangeFilter(picked.start, picked.end);
                   }
                 },
               ),
@@ -172,13 +174,17 @@ class _ReportsScreenState extends State<ReportsScreen>
   @override
   Widget build(BuildContext context) {
     final perms = context.select<AuthProvider, Map<String, bool>>(
-      (a) => a.currentUser?.effectivePermissions ?? UserModel.defaultPermissions,
+      (a) =>
+          a.currentUser?.effectivePermissions ?? UserModel.defaultPermissions,
     );
-    final (barcodeEnabled, vendorsEnabled, pricingEnabled, plan, hidden) =
-        context.select<
-          SettingsProvider,
-          (bool, bool, bool, CompanyPlan, Set<String>)
-        >(
+    final (
+      barcodeEnabled,
+      vendorsEnabled,
+      pricingEnabled,
+      plan,
+      hidden,
+    ) = context
+        .select<SettingsProvider, (bool, bool, bool, CompanyPlan, Set<String>)>(
           (s) => (
             s.barcodeEnabled,
             s.vendorsEnabled,
@@ -227,11 +233,16 @@ class _ReportsScreenState extends State<ReportsScreen>
               GestureDetector(
                 onTap: _showDateRangeSheet,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.primaryColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.25)),
+                    border: Border.all(
+                      color: AppTheme.primaryColor.withValues(alpha: 0.25),
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: AppTheme.primaryColor.withValues(alpha: 0.05),
@@ -243,7 +254,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.calendar_today_rounded, size: 12, color: AppTheme.primaryColor),
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 12,
+                        color: AppTheme.primaryColor,
+                      ),
                       const SizedBox(width: 5),
                       Text(
                         dateLabel,
@@ -253,7 +268,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                           color: AppTheme.primaryColor,
                         ),
                       ),
-                      Icon(Icons.arrow_drop_down_rounded, size: 16, color: AppTheme.primaryColor),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        size: 16,
+                        color: AppTheme.primaryColor,
+                      ),
                     ],
                   ),
                 ),
@@ -262,7 +281,11 @@ class _ReportsScreenState extends State<ReportsScreen>
               // Export button
               IconButton(
                 visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.ios_share_rounded, size: 20, color: AppTheme.textSec(context)),
+                icon: Icon(
+                  Icons.ios_share_rounded,
+                  size: 20,
+                  color: AppTheme.textSec(context),
+                ),
                 tooltip: 'Export PDF / Excel',
                 onPressed: _openExportSheet,
               ),
@@ -292,7 +315,10 @@ class _ReportsScreenState extends State<ReportsScreen>
             indicatorWeight: 2.5,
             labelColor: AppTheme.primaryColor,
             unselectedLabelColor: AppTheme.textSec(context),
-            labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+            labelStyle: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 12.5,
+            ),
             unselectedLabelStyle: const TextStyle(fontSize: 12.5),
             tabs: const [
               Tab(
@@ -331,7 +357,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     Icon(Icons.speed_rounded, size: 14),
                     SizedBox(width: 5),
-                    Text('Forecast'),
+                    Text('Future sales'),
                   ],
                 ),
               ),

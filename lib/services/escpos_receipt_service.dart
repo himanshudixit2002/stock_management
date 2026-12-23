@@ -65,7 +65,7 @@ class EscPosReceiptService {
     if (upi.isNotEmpty) {
       text('-' * w);
       align(1);
-      text('Scan to Pay via UPI');
+      text('Scan to pay by UPI');
       _appendQr(out, upi);
       align(0);
     }

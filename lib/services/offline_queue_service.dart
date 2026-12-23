@@ -117,8 +117,8 @@ class OfflineQueueService {
     all.removeWhere((e) => e.id == item.id);
     if (all.length >= maxQueuedItems) {
       throw const OfflineQueueException(
-        'This device is holding as many unsent changes as it can. Connect to '
-        'the internet to send them first.',
+        'This phone is full of changes that are not sent yet. Connect to '
+        'the internet to send them.',
       );
     }
     all.add(item);
@@ -180,8 +180,7 @@ class OfflineQueueService {
     );
     if (!saved) {
       throw const OfflineQueueException(
-        'This device could not store the change. Free some space and try '
-        'again.',
+        'This phone could not save the change. Free some space and try again.',
       );
     }
   }

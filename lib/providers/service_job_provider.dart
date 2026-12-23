@@ -91,7 +91,7 @@ class ServiceJobProvider extends ChangeNotifier {
   Future<String?> addJob(ServiceJobModel job) async {
     final result = await _run(
       () => _databaseService.addServiceJob(job),
-      'Failed to save the job.',
+      'Could not save the job.',
     );
     return result is String ? result : null;
   }
@@ -99,7 +99,7 @@ class ServiceJobProvider extends ChangeNotifier {
   Future<bool> updateJob(ServiceJobModel job) async {
     final result = await _run(
       () => _databaseService.updateServiceJob(job),
-      'Failed to update the job.',
+      'Could not update the job.',
     );
     return result != null;
   }
@@ -107,7 +107,7 @@ class ServiceJobProvider extends ChangeNotifier {
   Future<bool> deleteJob(String id) async {
     final result = await _run(
       () => _databaseService.deleteServiceJob(id),
-      'Failed to delete the job.',
+      'Could not delete the job.',
     );
     return result != null;
   }

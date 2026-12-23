@@ -108,7 +108,7 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
           indicatorColor: AppTheme.primaryColor,
           tabs: const [
             Tab(text: 'Customer Returns'),
-            Tab(text: 'Vendor Returns'),
+            Tab(text: 'Supplier Returns'),
           ],
         ),
       ),
@@ -176,9 +176,9 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
                     ),
                     children: [
                       _buildFilterChip('All', null),
-                      _buildFilterChip('Pending', ReturnStatus.pending),
+                      _buildFilterChip('Waiting', ReturnStatus.pending),
                       _buildFilterChip('Approved', ReturnStatus.approved),
-                      _buildFilterChip('Processed', ReturnStatus.processed),
+                      _buildFilterChip('Done', ReturnStatus.processed),
                       _buildFilterChip('Rejected', ReturnStatus.rejected),
                     ],
                   ),
@@ -234,7 +234,7 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
       return EmptyStateWidget(
         icon: Icons.assignment_return_outlined,
         title:
-            'No ${type == ReturnType.customerReturn ? 'Customer' : 'Vendor'} Returns',
+            'No ${type == ReturnType.customerReturn ? 'Customer' : 'Supplier'} Returns',
         subtitle: hasFilters
             ? 'Try changing filters or search query.'
             : 'Returns will appear here when created.',

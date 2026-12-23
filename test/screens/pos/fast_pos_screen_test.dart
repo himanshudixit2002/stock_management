@@ -111,38 +111,34 @@ void main() {
     expect(find.text('1 item, see bill'), findsOneWidget);
   });
 
-  testWidgets(
-    'the whole sale works from the keyboard',
-    (tester) async {
-      final app = PosTestApp();
-      await app.pump(tester);
-      await tester.enterText(find.byKey(const Key('pos-search')), '3*neem');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(find.text('3 items'), findsOneWidget);
+  testWidgets('the whole sale works from the keyboard', (tester) async {
+    final app = PosTestApp();
+    await app.pump(tester);
+    await tester.enterText(find.byKey(const Key('pos-search')), '3*neem');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('3 items'), findsOneWidget);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.numpadAdd, character: '+');
-      await tester.pumpAndSettle();
-      expect(find.text('4 items'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
-      await tester.pumpAndSettle();
-      expect(find.text('New bill'), findsOneWidget);
-      await tester.tap(find.text('Undo'));
-      await tester.pumpAndSettle();
-      expect(find.text('4 items'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadAdd, character: '+');
+    await tester.pumpAndSettle();
+    expect(find.text('4 items'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    expect(find.text('New bill'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 items'), findsOneWidget);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.f9);
-      await tester.pumpAndSettle();
-      expect(find.text('Payment'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.f9);
-      await tester.pumpAndSettle();
-      expect(find.text('Sale saved'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(find.text('New bill'), findsOneWidget);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-  );
+    await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+    await tester.pumpAndSettle();
+    expect(find.text('Payment'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+    await tester.pumpAndSettle();
+    expect(find.text('Sale saved'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('New bill'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('stock that went meanwhile is explained and can be fixed', (
     tester,
@@ -308,7 +304,10 @@ void main() {
             },
     );
     await app.pump(tester);
-    expect(find.textContaining('cannot take stock out'), findsOneWidget);
+    expect(
+      find.textContaining('not allowed to take stock out'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a paid bill can be refunded in part from recent bills', (

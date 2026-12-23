@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import conversation
+import naming
 import deterministic as bank
 import language
 import money
@@ -765,9 +766,15 @@ class Solver:
         if name == "sold":
             known = [(p, v) for p, v in known if v > 0 or self.q.order == "asc"]
         if not known:
-            return Part(
-                f"No {self.noun(2)} has a {spec.label.lower()} on record, so I can't rank them.", kind="prose"
-            )
+            if self.hi:
+                text = "Abhi bikri likhi nahi hai, isliye nahi bata sakti." if name == "sold" else (
+                    f"Kisi product ka {spec.label.lower()} likha nahi hai, isliye nahi bata sakti."
+                )
+            elif name == "sold":
+                text = "No sales are written down yet, so I can't tell. Record stock out as you sell and I can."
+            else:
+                text = f"No product has its {spec.label.lower()} written down, so I can't tell."
+            return Part(text, kind="prose")
         ranked = sorted(known, key=lambda row: row[1], reverse=self.q.order != "asc")
         asked = min(self.q.limit or 1, planner.MAX_LIMIT)
         highest = self.q.order != "asc"
@@ -1549,7 +1556,7 @@ def reason(
         ready = query.specific or (query.kind in {"lookup", "receivables"} and query.understood)
         part = solve(query, facts, can_view_invoices=can_view_invoices) if ready else None
         if part is None and not query.narrower_than_read:
-            chatty += conversation.reply(query.text, facts, business_type, history) is not None
+            chatty += conversation.reply(naming.hold(query.text, facts), facts, business_type, history) is not None
             part = _from_bank(
                 query.text, facts, can_view_invoices,
                 company_id=company_id, business_type=business_type, history=history, memory=memory,

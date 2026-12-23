@@ -79,9 +79,8 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
         icon: Icons.inventory_rounded,
         title: 'Nothing on the packing bench',
         subtitle:
-            'A shipment records what was actually picked and packed for a '
-            'sales order, so a short pick is caught at the bench rather than '
-            'by the customer.',
+            'A shipment shows what you really picked and packed for an order, '
+            'so you catch a mistake before the customer does.',
         buttonText: canManage ? 'Raise a shipment' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.createShipment)

@@ -54,7 +54,7 @@ class DeferredScreenLoader extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'If the app was just updated, refresh the page and try again.',
+                      'If the app was just updated, load the page again.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppTheme.textSec(ctx)),
                     ),
@@ -63,7 +63,7 @@ class DeferredScreenLoader extends StatelessWidget {
                       FilledButton.icon(
                         onPressed: onRetry,
                         icon: const Icon(Icons.refresh_rounded, size: 18),
-                        label: const Text('Retry'),
+                        label: const Text('Try again'),
                       ),
                     ],
                   ],

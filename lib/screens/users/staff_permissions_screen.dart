@@ -24,10 +24,10 @@ class StaffPermissionsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageUsers,
-      featureName: 'Permission Overrides',
+      featureName: 'Special permissions',
       child: AppScreenScaffold(
         icon: Icons.shield_rounded,
-        title: 'User Permission Overrides',
+        title: 'Special permissions for one person',
         iconColor: AppTheme.warningColor,
         constrainWidth: false,
         body: StreamBuilder<List<UserModel>>(
@@ -46,7 +46,7 @@ class StaffPermissionsScreen extends StatelessWidget {
                 icon: Icons.people_outline,
                 title: 'No other users yet',
                 subtitle:
-                    'Staff you add will appear here so you can override their permissions.',
+                    'People you add show here. You can give them special permissions.',
               );
             }
 
@@ -66,7 +66,7 @@ class StaffPermissionsScreen extends StatelessWidget {
                         8,
                       ),
                       child: Text(
-                        'Override permissions for individual users on top of their role.',
+                        'Give one person more or less than their role allows.',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppTheme.textTer(context),
@@ -262,12 +262,12 @@ class _OverrideEditorState extends State<_OverrideEditor> {
     // and no way to save again.
     setState(() => _saving = false);
     if (ok) {
-      showSuccessOverlay(context, message: 'Permission overrides saved');
+      showSuccessOverlay(context, message: 'Special permissions saved');
       Navigator.pop(context);
     } else {
       showErrorSnackBar(
         context,
-        auth.errorMessage ?? 'Could not save the permission overrides.',
+        auth.errorMessage ?? 'Could not save the special permissions.',
       );
     }
   }
@@ -309,7 +309,7 @@ class _OverrideEditorState extends State<_OverrideEditor> {
                           ),
                         ),
                         Text(
-                          'Role: ${widget.role?.name ?? "Unknown"} — Override individual permissions',
+                          'Role: ${widget.role?.name ?? "Unknown"}. Choose special permissions',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppTheme.textTer(context),
@@ -428,7 +428,7 @@ class _OverrideEditorState extends State<_OverrideEditor> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               child: ShimmerButton(
-                label: _saving ? 'Saving...' : 'Save Overrides',
+                label: _saving ? 'Saving...' : 'Save special permissions',
                 icon: _saving ? null : Icons.save_rounded,
                 onPressed: _saving ? null : _save,
               ),

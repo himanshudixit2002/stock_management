@@ -112,8 +112,8 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
       context,
       title: 'Delete ${_serial.serialNumber}?',
       message:
-          'The unit and its history go for good. Scrapping it instead keeps '
-          'the record.',
+          'This item and its history are deleted forever. Mark it as scrap '
+          'to keep the record.',
     );
     if (!confirmed || !mounted) return;
     final provider = context.read<SerialProvider>();

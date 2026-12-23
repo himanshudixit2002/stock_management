@@ -123,7 +123,10 @@ class _RecurringInvoiceEditorScreenState
       title: 'Add a line',
     );
     if (picked == null || !mounted) return;
-    final defaultTax = context.read<BillingSettingsProvider>().settings.defaultTaxRate;
+    final defaultTax = context
+        .read<BillingSettingsProvider>()
+        .settings
+        .defaultTaxRate;
     setState(() {
       _items = [
         ..._items,
@@ -155,8 +158,7 @@ class _RecurringInvoiceEditorScreenState
         _startDate = picked;
         // A schedule that has never run bills first on its start date. One
         // that has already issued invoices keeps its place in the cycle.
-        if (widget.schedule == null ||
-            widget.schedule!.generatedCount == 0) {
+        if (widget.schedule == null || widget.schedule!.generatedCount == 0) {
           _nextRunAt = picked;
         }
       } else {
@@ -231,8 +233,7 @@ class _RecurringInvoiceEditorScreenState
       context,
       title: 'Delete this schedule?',
       message:
-          'Invoices it has already issued stay exactly where they are. Only '
-          'the schedule goes.',
+          'Invoices already made stay as they are. Only the repeat is deleted.',
     );
     if (!confirmed || !mounted) return;
     final provider = context.read<RecurringInvoiceProvider>();
@@ -298,10 +299,9 @@ class _RecurringInvoiceEditorScreenState
                 CustomTextField(
                   controller: _title,
                   label: 'Schedule name',
-                  hint: 'e.g. Acme — monthly retainer',
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Name the schedule'
-                      : null,
+                  hint: 'e.g. Acme, monthly fee',
+                  validator: (value) =>
+                      (value ?? '').trim().isEmpty ? 'Name the schedule' : null,
                 ),
                 const SizedBox(height: 12),
                 EntityPickerField(
@@ -355,7 +355,7 @@ class _RecurringInvoiceEditorScreenState
             ),
             const SizedBox(height: 12),
             FormSection(
-              title: 'Cadence',
+              title: 'How often',
               icon: Icons.autorenew_rounded,
               index: 2,
               children: [
@@ -422,7 +422,7 @@ class _RecurringInvoiceEditorScreenState
                     ),
                     DropdownMenuItem(
                       value: InvoiceStatus.sent,
-                      child: Text('Sent — treat as issued immediately'),
+                      child: Text('Sent (counts as made right away)'),
                     ),
                   ],
                   onChanged: (value) {
@@ -480,9 +480,8 @@ class _RecurringInvoiceEditorScreenState
             ),
             const SizedBox(height: 8),
             Text(
-              'Invoices are issued when someone presses Generate — there is no '
-              'background scheduler, so nothing is billed while the app is '
-              'closed.',
+              'Press Make to make the invoices. The app does not make them by '
+              'itself when it is closed.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),
@@ -523,9 +522,7 @@ class _DateRow extends StatelessWidget {
               color: AppTheme.textSec(context),
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(label, style: const TextStyle(fontSize: 14)),
-            ),
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
             Text(
               value,
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),

@@ -69,7 +69,7 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen>
                 AppListRow(
                   icon: Icons.dashboard_customize_rounded,
                   accent: AppTheme.primaryColor,
-                  title: 'Customize Home',
+                  title: 'Change Home',
                   subtitle: home.isLoaded
                       ? '$actionCount quick '
                             '${actionCount == 1 ? 'action' : 'actions'} · '

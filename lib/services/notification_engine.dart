@@ -48,18 +48,19 @@ class AlertType {
     lowStock => 'Low stock',
     batchExpired => 'Expired batches',
     batchExpiring => 'Batches nearing expiry',
-    invoiceOverdue => 'Overdue invoices',
+    invoiceOverdue => 'Late invoices',
     purchaseOrderOverdue => 'Late purchase orders',
     _ => 'Other',
   };
 
   static String description(String type) => switch (type) {
-    outOfStock => 'A product has no sellable stock left.',
+    outOfStock => 'A product has no stock left to sell.',
     lowStock => 'A product has fallen to or below its reorder point.',
     batchExpired => 'An active batch is past its expiry date.',
-    batchExpiring => 'An active batch expires within the warning window.',
+    batchExpiring => 'A batch is about to expire.',
     invoiceOverdue => 'An invoice is unpaid past its due date.',
-    purchaseOrderOverdue => 'A sent order has not arrived by its expected date.',
+    purchaseOrderOverdue =>
+      'A sent order has not arrived by its expected date.',
     _ => '',
   };
 }
@@ -164,9 +165,11 @@ class NotificationEngine {
   /// produce identical candidate ids, so the second one writes nothing.
   static int _bucket(String type, DateTime now) {
     final cooldown = _cooldownDays[type] ?? 1;
-    final days = DateTime.utc(now.year, now.month, now.day)
-        .difference(DateTime.utc(1970))
-        .inDays;
+    final days = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(1970)).inDays;
     return days ~/ cooldown;
   }
 
@@ -242,7 +245,7 @@ class NotificationEngine {
             id: _id(AlertType.outOfStock, p.id, now),
             type: AlertType.outOfStock,
             title: '${p.name} is out of stock',
-            message: 'No units available to sell or despatch.',
+            message: 'No stock to sell or send.',
             severity: AlertSeverity.critical,
             entityType: 'product',
             entityId: p.id,
@@ -342,7 +345,8 @@ class NotificationEngine {
           active
               .where(
                 (b) =>
-                    !b.expiryDate.isBefore(now) && b.expiryDate.isBefore(cutoff),
+                    !b.expiryDate.isBefore(now) &&
+                    b.expiryDate.isBefore(cutoff),
               )
               .toList()
             ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
@@ -370,7 +374,8 @@ class NotificationEngine {
           summaryBuilder: (count) => NotificationCandidate(
             id: _summaryId(AlertType.batchExpiring, now),
             type: AlertType.batchExpiring,
-            title: '$count batches expire within '
+            title:
+                '$count batches expire within '
                 '${config.expiryWarningDays} days',
             message: 'Tap to plan sell-through or returns.',
             severity: AlertSeverity.warning,
@@ -426,7 +431,7 @@ class NotificationEngine {
         return NotificationCandidate(
           id: _id(AlertType.invoiceOverdue, i.id, now),
           type: AlertType.invoiceOverdue,
-          title: 'Invoice ${i.invoiceNumber} is overdue',
+          title: 'Invoice ${i.invoiceNumber} is late',
           message: [
             if (who.isNotEmpty) who,
             days <= 0
@@ -441,7 +446,7 @@ class NotificationEngine {
       summaryBuilder: (count) => NotificationCandidate(
         id: _summaryId(AlertType.invoiceOverdue, now),
         type: AlertType.invoiceOverdue,
-        title: '$count invoices are overdue',
+        title: '$count invoices are late',
         message: 'Tap to chase payment.',
         severity: AlertSeverity.warning,
         entityType: 'invoice_list',
@@ -479,7 +484,8 @@ class NotificationEngine {
         return NotificationCandidate(
           id: _id(AlertType.purchaseOrderOverdue, o.id, now),
           type: AlertType.purchaseOrderOverdue,
-          title: 'Order from ${o.vendorName.isEmpty ? 'vendor' : o.vendorName} '
+          title:
+              'Order from ${o.vendorName.isEmpty ? 'vendor' : o.vendorName} '
               'is late',
           message: days <= 0
               ? 'Expected today'
@@ -493,7 +499,7 @@ class NotificationEngine {
         id: _summaryId(AlertType.purchaseOrderOverdue, now),
         type: AlertType.purchaseOrderOverdue,
         title: '$count purchase orders are late',
-        message: 'Tap to follow up with vendors.',
+        message: 'Press to call your suppliers.',
         severity: AlertSeverity.info,
         entityType: 'purchase_order_list',
       ),

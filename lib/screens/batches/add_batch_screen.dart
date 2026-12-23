@@ -104,11 +104,11 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
     if (mounted) {
       setState(() => _isSaving = false);
       if (success) {
-        showSuccessOverlay(context, message: 'Batch added successfully');
+        showSuccessOverlay(context, message: 'Batch added');
       } else {
         showErrorSnackBar(
           context,
-          context.read<BatchProvider>().errorMessage ?? 'Failed to add batch',
+          context.read<BatchProvider>().errorMessage ?? 'Could not add batch',
         );
       }
     }
@@ -124,7 +124,6 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final products = context.watch<ProductProvider>().allProducts;
     final filtered = _productSearch.isEmpty
         ? products
@@ -353,10 +352,7 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
                             ),
                           ),
                         )
-                      : ShimmerButton(
-                          label: 'Save Batch',
-                          onPressed: _save,
-                        ),
+                      : ShimmerButton(label: 'Save Batch', onPressed: _save),
                   const SizedBox(height: 24),
                 ],
               ),

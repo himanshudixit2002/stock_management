@@ -67,7 +67,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return zone.copyWith(id: newId);
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to add zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add zone.');
       _isLoading = false;
       notifyListeners();
       return null;
@@ -85,7 +85,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to update zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update zone.');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -103,7 +103,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to delete zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not delete zone.');
       _isLoading = false;
       notifyListeners();
       return false;

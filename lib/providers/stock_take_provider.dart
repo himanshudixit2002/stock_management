@@ -58,7 +58,7 @@ class StockTakeProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to create stock take.',
+        fallback: 'Could not create stock take.',
       );
       notifyListeners();
       return false;
@@ -73,7 +73,7 @@ class StockTakeProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to update stock take.',
+        fallback: 'Could not update stock take.',
       );
       notifyListeners();
       return false;
@@ -139,7 +139,7 @@ class StockTakeProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to complete stock take.',
+        fallback: 'Could not complete stock take.',
       );
       notifyListeners();
       return false;
@@ -172,9 +172,8 @@ class StockTakeProvider extends ChangeNotifier {
     if (stocked.isEmpty) return 'Main';
 
     throw Exception(
-      '$productName holds stock in ${stocked.length} locations, so this count '
-      'cannot be applied to one of them. Run a stock take scoped to a single '
-      'location for this product.',
+      'You keep $productName in ${stocked.length} places, so this count cannot be saved for '
+      'only one. Count this product again for a single place.',
     );
   }
 

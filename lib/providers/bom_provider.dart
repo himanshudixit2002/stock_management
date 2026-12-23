@@ -69,7 +69,7 @@ class BomProvider extends ChangeNotifier {
   Future<String?> addBom(BomModel bom) async {
     final result = await _run(
       () => _databaseService.addBom(bom),
-      'Failed to save the BOM.',
+      'Could not save the BOM.',
     );
     return result is String ? result : null;
   }
@@ -77,7 +77,7 @@ class BomProvider extends ChangeNotifier {
   Future<bool> updateBom(BomModel bom) async {
     final result = await _run(
       () => _databaseService.updateBom(bom),
-      'Failed to update the BOM.',
+      'Could not update the BOM.',
     );
     return result != null;
   }
@@ -85,7 +85,7 @@ class BomProvider extends ChangeNotifier {
   Future<bool> deleteBom(String id) async {
     final result = await _run(
       () => _databaseService.deleteBom(id),
-      'Failed to delete the BOM.',
+      'Could not delete the BOM.',
     );
     return result != null;
   }
@@ -130,7 +130,10 @@ class BomProvider extends ChangeNotifier {
 
   /// Shared write wrapper. Returns a sentinel on success so callers can null-
   /// check without every method needing its own try/catch ladder.
-  Future<Object?> _run(Future<Object?> Function() action, String fallback) async {
+  Future<Object?> _run(
+    Future<Object?> Function() action,
+    String fallback,
+  ) async {
     if (_isBusy) return null;
     _isBusy = true;
     _errorMessage = null;

@@ -107,7 +107,7 @@ class QuotationProvider extends ChangeNotifier {
   Future<String?> addQuotation(QuotationModel quotation) async {
     final result = await _run(
       () => _databaseService.addQuotation(quotation),
-      'Failed to save the quotation.',
+      'Could not save the quotation.',
     );
     return result is String ? result : null;
   }
@@ -115,7 +115,7 @@ class QuotationProvider extends ChangeNotifier {
   Future<bool> updateQuotation(QuotationModel quotation) async {
     final result = await _run(
       () => _databaseService.updateQuotation(quotation),
-      'Failed to update the quotation.',
+      'Could not update the quotation.',
     );
     return result != null;
   }
@@ -123,7 +123,7 @@ class QuotationProvider extends ChangeNotifier {
   Future<bool> deleteQuotation(String id) async {
     final result = await _run(
       () => _databaseService.deleteQuotation(id),
-      'Failed to delete the quotation.',
+      'Could not delete the quotation.',
     );
     return result != null;
   }

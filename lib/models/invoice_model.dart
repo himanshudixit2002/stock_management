@@ -392,7 +392,7 @@ class InvoiceModel {
     InvoiceStatus.sent => 'Sent',
     InvoiceStatus.partiallyPaid => 'Partial',
     InvoiceStatus.paid => 'Paid',
-    InvoiceStatus.overdue => 'Overdue',
+    InvoiceStatus.overdue => 'Late',
     InvoiceStatus.cancelled => 'Cancelled',
     InvoiceStatus.refunded => 'Refunded',
   };

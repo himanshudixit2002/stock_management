@@ -88,7 +88,10 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
     });
   }
 
-  Future<void> _run(Future<void> Function() action, String failureMessage) async {
+  Future<void> _run(
+    Future<void> Function() action,
+    String failureMessage,
+  ) async {
     if (_busy || _requests.isEmpty) return;
     setState(() => _busy = true);
     try {
@@ -146,7 +149,10 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
                 decoration: const InputDecoration(labelText: 'Layout'),
                 items: [
                   for (final preset in LabelLayout.presets)
-                    DropdownMenuItem(value: preset.id, child: Text(preset.name)),
+                    DropdownMenuItem(
+                      value: preset.id,
+                      child: Text(preset.name),
+                    ),
                 ],
                 onChanged: (id) {
                   if (id == null) return;
@@ -207,7 +213,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
                     setState(() => _options = _options.copyWith(showSku: v)),
               ),
               _Toggle(
-                label: 'Size / variant',
+                label: 'Size or colour',
                 value: options.showSize,
                 onChanged: (v) =>
                     setState(() => _options = _options.copyWith(showSize: v)),

@@ -60,7 +60,7 @@ class VendorProvider extends ChangeNotifier {
       _vendors = vendors;
       notifyListeners();
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not fetch vendors.');
+      _errorMessage = friendlyError(e, fallback: 'Could not fetch suppliers.');
       notifyListeners();
     }
     return getVendorNameMap();
@@ -88,7 +88,7 @@ class VendorProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = friendlyError(
           error,
-          fallback: 'Could not load vendors.',
+          fallback: 'Could not load suppliers.',
         );
         _isLoading = false;
         notifyListeners();
@@ -108,7 +108,7 @@ class VendorProvider extends ChangeNotifier {
       notifyListeners();
       return vendor.copyWith(id: newId);
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Vendor operation failed.');
+      _errorMessage = friendlyError(e, fallback: 'Supplier operation failed.');
       _isLoading = false;
       notifyListeners();
       return null;
@@ -127,7 +127,7 @@ class VendorProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Vendor operation failed.');
+      _errorMessage = friendlyError(e, fallback: 'Supplier operation failed.');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -145,7 +145,7 @@ class VendorProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Vendor operation failed.');
+      _errorMessage = friendlyError(e, fallback: 'Supplier operation failed.');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -171,7 +171,7 @@ class VendorProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Vendor operation failed.');
+      _errorMessage = friendlyError(e, fallback: 'Supplier operation failed.');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -262,8 +262,7 @@ class VendorProvider extends ChangeNotifier {
   ) {
     final items = <Map<String, dynamic>>[];
     for (final p in allProducts) {
-      if (p.preferredVendorId == vendorId &&
-          p.needsReorder) {
+      if (p.preferredVendorId == vendorId && p.needsReorder) {
         final suggestedQty = (p.lowStockThreshold * 2) - p.quantity;
         items.add({
           'productId': p.id,

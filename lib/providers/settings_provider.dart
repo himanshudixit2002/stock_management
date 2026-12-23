@@ -267,7 +267,7 @@ class SettingsProvider extends ChangeNotifier {
 
   Future<bool> togglePricing(bool enabled) async {
     if (_companyId.isEmpty) {
-      _errorMessage = 'Settings not initialized. Please restart the app.';
+      _errorMessage = 'Settings did not load. Please open the app again.';
       notifyListeners();
       return false;
     }
@@ -280,7 +280,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _pricingEnabled = previous;
-      _errorMessage = friendlyError(e, fallback: 'Failed to update settings.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update settings.');
       notifyListeners();
       return false;
     }
@@ -288,7 +288,7 @@ class SettingsProvider extends ChangeNotifier {
 
   Future<bool> toggleVendors(bool enabled) async {
     if (_companyId.isEmpty) {
-      _errorMessage = 'Settings not initialized. Please restart the app.';
+      _errorMessage = 'Settings did not load. Please open the app again.';
       notifyListeners();
       return false;
     }
@@ -301,7 +301,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _vendorsEnabled = previous;
-      _errorMessage = friendlyError(e, fallback: 'Failed to update settings.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update settings.');
       notifyListeners();
       return false;
     }
@@ -310,7 +310,7 @@ class SettingsProvider extends ChangeNotifier {
   /// Switches the module [featureId] on or off for everyone in the workspace.
   Future<bool> setFeatureHidden(String featureId, bool hidden) async {
     if (_companyId.isEmpty) {
-      _errorMessage = 'Settings not initialized. Please restart the app.';
+      _errorMessage = 'Settings did not load. Please open the app again.';
       notifyListeners();
       return false;
     }
@@ -334,7 +334,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _hiddenFeatures = previous;
-      _errorMessage = friendlyError(e, fallback: 'Failed to update modules.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update modules.');
       notifyListeners();
       return false;
     }
@@ -362,7 +362,7 @@ class SettingsProvider extends ChangeNotifier {
     List<String> units = const [],
   }) async {
     if (_companyId.isEmpty) {
-      _errorMessage = 'Settings not initialized. Please restart the app.';
+      _errorMessage = 'Settings did not load. Please open the app again.';
       notifyListeners();
       return false;
     }
@@ -481,7 +481,7 @@ class SettingsProvider extends ChangeNotifier {
 
   Future<bool> toggleBarcode(bool enabled) async {
     if (_companyId.isEmpty) {
-      _errorMessage = 'Settings not initialized. Please restart the app.';
+      _errorMessage = 'Settings did not load. Please open the app again.';
       notifyListeners();
       return false;
     }
@@ -494,7 +494,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _barcodeEnabled = previous;
-      _errorMessage = friendlyError(e, fallback: 'Failed to update settings.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update settings.');
       notifyListeners();
       return false;
     }
@@ -516,7 +516,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _companies.remove(trimmed);
-      _errorMessage = friendlyError(e, fallback: 'Failed to add company.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add company.');
       notifyListeners();
       return false;
     }
@@ -536,7 +536,7 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       _companies.add(actual);
       _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to remove company.');
+      _errorMessage = friendlyError(e, fallback: 'Could not remove company.');
       notifyListeners();
       return false;
     }
@@ -596,7 +596,7 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       _companies[idx] = actual;
       _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to rename company.');
+      _errorMessage = friendlyError(e, fallback: 'Could not rename company.');
       notifyListeners();
       return false;
     }
@@ -626,7 +626,7 @@ class SettingsProvider extends ChangeNotifier {
         _companies.remove(n);
       }
       _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to add companies.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add companies.');
       notifyListeners();
       return false;
     }
@@ -648,7 +648,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _sizes.remove(trimmed);
-      _errorMessage = friendlyError(e, fallback: 'Failed to add size.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add size.');
       notifyListeners();
       return false;
     }
@@ -666,7 +666,7 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       _sizes.add(actual);
       _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to remove size.');
+      _errorMessage = friendlyError(e, fallback: 'Could not remove size.');
       notifyListeners();
       return false;
     }
@@ -722,7 +722,7 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       _sizes[idx] = actual;
       _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to rename size.');
+      _errorMessage = friendlyError(e, fallback: 'Could not rename size.');
       notifyListeners();
       return false;
     }
@@ -752,7 +752,7 @@ class SettingsProvider extends ChangeNotifier {
         _sizes.remove(n);
       }
       _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to add sizes.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add sizes.');
       notifyListeners();
       return false;
     }
@@ -783,7 +783,7 @@ class SettingsProvider extends ChangeNotifier {
     final previous = List<String>.from(_units);
     _units = [..._units, trimmed];
     notifyListeners();
-    return _writeUnits(previous, 'Failed to add unit.');
+    return _writeUnits(previous, 'Could not add unit.');
   }
 
   /// Takes a unit off the list offered in pickers. Products and conversions
@@ -794,7 +794,7 @@ class SettingsProvider extends ChangeNotifier {
     final previous = List<String>.from(_units);
     _units = [..._units]..removeAt(idx);
     notifyListeners();
-    return _writeUnits(previous, 'Failed to remove unit.');
+    return _writeUnits(previous, 'Could not remove unit.');
   }
 
   /// Rename a unit everywhere: the list, the conversions and every product
@@ -853,7 +853,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _units = previous;
-      _errorMessage = friendlyError(e, fallback: 'Failed to rename unit.');
+      _errorMessage = friendlyError(e, fallback: 'Could not rename unit.');
       notifyListeners();
       return false;
     }
@@ -926,8 +926,7 @@ class SettingsProvider extends ChangeNotifier {
     final problem =
         rule.validationError ??
         (duplicate
-            ? 'A conversion for exactly these products already exists. '
-                  'Edit that one instead.'
+            ? 'You already have this conversion for the same products. Change that one.'
             : null);
     if (problem != null) {
       _errorMessage = problem;
@@ -950,7 +949,7 @@ class SettingsProvider extends ChangeNotifier {
     return _writeUnitConversions(
       next,
       previous,
-      'Failed to save the conversion.',
+      'Could not save the conversion.',
     );
   }
 
@@ -961,7 +960,7 @@ class SettingsProvider extends ChangeNotifier {
     return _writeUnitConversions(
       next,
       previous,
-      'Failed to delete the conversion.',
+      'Could not delete the conversion.',
     );
   }
 
@@ -1000,7 +999,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _shopType = previous;
-      _errorMessage = friendlyError(e, fallback: 'Failed to save shop type.');
+      _errorMessage = friendlyError(e, fallback: 'Could not save shop type.');
       notifyListeners();
       return false;
     }
@@ -1022,7 +1021,7 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _locations.remove(trimmed);
-      _errorMessage = friendlyError(e, fallback: 'Failed to add location.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add location.');
       notifyListeners();
       return false;
     }
@@ -1042,7 +1041,7 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       _locations.add(actual);
       _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to remove location.');
+      _errorMessage = friendlyError(e, fallback: 'Could not remove location.');
       notifyListeners();
       return false;
     }
@@ -1121,7 +1120,7 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       _locations[idx] = actual;
       _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to rename location.');
+      _errorMessage = friendlyError(e, fallback: 'Could not rename location.');
       notifyListeners();
       return false;
     }
@@ -1220,7 +1219,7 @@ class SettingsProvider extends ChangeNotifier {
         _locations.remove(n);
       }
       _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Failed to add locations.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add locations.');
       notifyListeners();
       return false;
     }

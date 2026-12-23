@@ -76,7 +76,9 @@ void main() {
     expect(find.text('Sale saved'), findsNothing);
     expect(find.textContaining('Assam Tea').hitTestable(), findsWidgets);
     expect(
-      find.textContaining(RegExp('no longer|not saved')).hitTestable(),
+      find
+          .textContaining(RegExp('not in your products|not saved'))
+          .hitTestable(),
       findsOneWidget,
     );
     expect(find.byKey(const Key('pos-finish')), findsOneWidget);

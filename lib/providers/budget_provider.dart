@@ -83,7 +83,7 @@ class BudgetProvider extends ChangeNotifier {
   Future<String?> addBudget(BudgetModel budget) async {
     final result = await _run(
       () => _databaseService.addBudget(budget),
-      'Failed to save the budget.',
+      'Could not save the budget.',
     );
     return result is String ? result : null;
   }
@@ -91,7 +91,7 @@ class BudgetProvider extends ChangeNotifier {
   Future<bool> updateBudget(BudgetModel budget) async {
     final result = await _run(
       () => _databaseService.updateBudget(budget),
-      'Failed to update the budget.',
+      'Could not update the budget.',
     );
     return result != null;
   }
@@ -99,7 +99,7 @@ class BudgetProvider extends ChangeNotifier {
   Future<bool> deleteBudget(String id) async {
     final result = await _run(
       () => _databaseService.deleteBudget(id),
-      'Failed to delete the budget.',
+      'Could not delete the budget.',
     );
     return result != null;
   }

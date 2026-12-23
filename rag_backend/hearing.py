@@ -15,6 +15,7 @@ change stock is still shown on a card before it happens.
 
 from __future__ import annotations
 
+import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -26,6 +27,7 @@ from rapidfuzz.distance import Indel
 
 import actions
 import conversation
+import naming
 import pending
 import planner
 from facts import InventoryFacts, ProductFact
@@ -351,9 +353,16 @@ _REPAIRS: Tuple[Tuple[str, str], ...] = (
     (r"\b(baaki|baki|kitna|kitni|kitne|kya|rate|price|stock) he\b", r"\1 hai"),
     (r"\b(?:prize|prise|prais|prays)\b", "price"),
     (r"\b(?:odor|odar|ordar|oder|aurder)\b", "order"),
-    (r"\b(?:aid|aed|edd|ed|ad|at|and) (?=\d)", "add "),
+    (r"\b(?:aid|aed|edd|ed|ad|and) (?=\d)", "add "),
+    # "Do char piece" is a few, not two and not four.
+    (r"\b(?:do|2) (?:teen|3|char|chaar|4)\b(?= (?:hi )?(?:piece|pieces|pcs|packet|packets|nag)\b.*\b(?:bach|reh|rah)\w*)", "thode"),
+    # "At bees maggi" is an add. "Sell Maggi at 15" is a price.
+    (r"^((?:(?!\b(?:sell\w*|sale|rate|price|cost|mrp|bech\w*|put|keep|set|make|from now)\b).)*)\bat (?=\d)", r"\1add "),
     (r"\b(?:aid|aed|edd|ed|ad|ead) (kar\w*)\b", r"add \1"),
     (r"\b(?:stok|stalks?|stoke)\b", "stock"),
+    (r"\bkaha\b", "kahan"),
+    (r"\baj\b", "aaj"),
+    (r"\bsel (?=kitn|hui|ka\b|ki\b|bata)", "sale "),
     (r"\bret\b", "rate"),
     (r"\b(?:rupaye|rupay|rupaya|rupya|rupiya|rupe|rupai)\b", "rupees"),
     (r"\b(?:hisab|hisaab|hisaap)\b", "hisaab"),
@@ -442,7 +451,7 @@ _VERB_WORDS = {
 }
 _ASKING = re.compile(
     r"^(?:how|what|whats|which|who|whom|whose|why|when|where|is|are|do i|do we|did|does|has|have|should|kyu\w*|kaun\w*|kab)\b"
-    r"|\b(?:kya|kitn\w*|kaun\w*|kon ?s[aei]|kyu\w*|kyon|kab|kaha\w*|how many|how much|kis\w*)\b"
+    r"|\b(?:kais[aei]|kya|kitn\w*|kaun\w*|kon ?s[aei]|kyu\w*|kyon|kab|kaha\w*|how many|how much|kis\w*)\b"
 )
 
 
@@ -453,10 +462,24 @@ _ORDINARY = sorted(
 _ORDINARY_SOUNDS = [sound(w) for w in _ORDINARY]
 
 
+@lru_cache(maxsize=1)
+def language_words() -> frozenset:
+    """Every word in the example sentences of ``meanings.txt``.
+
+    Words people use to talk about a shop. One of them said clearly is itself:
+    "kitne tarah ke" has no Toor Dal in it, nor "paise de" a Good Day.
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "meanings.txt")
+    with open(path, encoding="utf-8") as handle:
+        lines = [line for line in handle if not line.startswith(("[", "#"))]
+    said = re.sub(r"\{\w\}", " ", " ".join(lines))
+    return frozenset(w for w in words(latin(said)) if not w.isdigit())
+
+
 @lru_cache(maxsize=8000)
 def ordinary(token: str) -> str:
     """The everyday word [token] is a misspelling of, or ""."""
-    if len(token) < 4 or token[:1].isdigit():
+    if len(token) < 4 or token[:1].isdigit() or token in language_words():
         return ""
     best = max(((alike(token, w), w) for w in _closest(token, _ORDINARY, _ORDINARY_SOUNDS, 6)), default=(0.0, ""))
     return best[1] if best[0] >= 0.88 else ""
@@ -492,6 +515,9 @@ MIN_ALIKE_SHORT = 0.84
 MIN_COVER = 0.78
 
 
+_COUNTING = dict(zip("0123456789", "zero one two three four five six seven eight nine".split()))
+
+
 class Ear:
     """Knows how everything in one shop is pronounced."""
 
@@ -521,10 +547,29 @@ class Ear:
             core = list(whole)
             while len(core) > 1 and re.fullmatch(r"\d+[a-z]+", core[-1]):
                 core.pop()                        # the 70g on the end, which people leave out
-            for said in dict.fromkeys((tuple(whole), tuple(core))):
+            for said in dict.fromkeys((tuple(whole), tuple(core), naming.core(p.name))):
                 if any(w[:1].isdigit() for w in said) and any(re.search("[a-z]", w) for w in said):
                     self.numbered.append((said, p))
         self.numbered.sort(key=lambda row: -len(row[0]))
+        # Long names, whole. "(Sage)" on the end is all that tells one pen from another.
+        self.entire: Dict[Tuple[str, ...], List[ProductFact]] = defaultdict(list)
+        for p in self.facts.products:
+            whole = tuple(words(p.name))
+            if len(whole) >= 4:
+                self.entire[whole].append(p)
+        self._longest = max(map(len, self.entire), default=0)
+        # Names with nothing but everyday words in them: "The Power", "What If".
+        # Said whole, and where a name belongs, they are that name.
+        self.plain: Dict[Tuple[str, ...], List[ProductFact]] = defaultdict(list)
+        for p in self.facts.products:
+            core = naming.core(p.name)
+            if all(naming.is_everyday(w) or w.isdigit() for w in core):
+                self.plain[core].append(p)
+                if len(core) > 2 and core[0] in {"the", "a", "an"}:
+                    self.plain[core[1:]].append(p)
+        self._longest_plain = max(map(len, self.plain), default=0)
+        self._beside = {p.id: naming.pairs(words(p.name)) for p in self.facts.products}
+        self._all_beside = {pair for beside in self._beside.values() for pair in beside}
         self.groups = {n.lower() for n in (*graph.categories, *graph.locations, *graph.suppliers) if len(words(n)) == 1}
         self.codes = {str(p.barcode).lower(): p for p in self.facts.products if p.barcode}
         self.vocabulary = [w for w in self.words if len(w) > 2]
@@ -571,7 +616,7 @@ class Ear:
         for other in _SAME.get(token, ()):
             if other in self.words:
                 found.setdefault(other, 0.97)
-        if not found and not self.known(token) and len(token) > 1:
+        if not found and not self.known(token) and len(token) > 1 and token not in language_words():
             floor = MIN_ALIKE if len(sound(token)) > 4 else MIN_ALIKE_SHORT
             for word in _closest(token, self.vocabulary, self._sounds):
                 score = alike(token, word)
@@ -602,6 +647,8 @@ class Ear:
             return []
         if not self._joins(first) or not (letter or self._joins(second)):
             return []
+        if all(naming.is_everyday(w) or w not in self.words and self.known(w) for w in (first, second)):
+            return []                             # "money is" is not half of Money Talks
         cached = self._pairs.get((first, second))
         if cached is not None:
             return cached
@@ -611,11 +658,19 @@ class Ear:
             parts, products = self.joined[joined]
             if letter and not self._joins(second) and len(parts[-1]) > 1:
                 continue                          # "ji" is only a G where the name has one
+            if any(w in naming.GLUE and w != part for w, part in ((first, parts[0]), (second, parts[-1]))):
+                continue                          # the "of" of "price of atomic" is not a sound in a name
+            if first in naming.GLUE and second in self.words and second != parts[-1]:
+                continue                          # and "of dot" is not "of d..." when there is a Dot
             score = alike(said, joined)
+            if letter and second in self.words and len(parts[-1]) == 1:
+                score -= 0.05                     # "rustic tea" is tea before it is a T
             if score >= MIN_ALIKE:
                 out.append((parts, products, score))
-        if not letter:
+        if not letter and not {first, second} & naming.GLUE:
             for word in _closest(said, self.vocabulary, self._sounds):
+                if word in (first, second):
+                    continue                      # one half said it already; the other says something else
                 score = alike(said, word)
                 if len(word) >= 5 and score >= 0.8:
                     out.append(((word,), self.words[word], score))
@@ -629,8 +684,23 @@ class Ear:
     def products_in(self, tokens: Sequence[str]) -> List[Named]:
         """Every product a sentence names, best reading of it as a whole."""
         n = len(tokens)
+        tokens = list(tokens)
+        for i, t in enumerate(tokens):
+            # The "one" of "One of Us Is Lying" came in as a number.
+            word = _COUNTING.get(t)
+            if not word or i + 1 < n and tokens[i + 1] in UNITS:
+                continue
+
+            def beside(w: str) -> bool:
+                return i + 1 < n and (w, tokens[i + 1]) in self._all_beside or i > 0 and (tokens[i - 1], w) in self._all_beside
+
+            if beside(word) and not beside(t):
+                tokens[i] = word
         said = list(tokens)
-        codes = [Named(i, i + 1, [self.codes[t]], 1.0) for i, t in enumerate(tokens) if t in self.codes]
+        codes = [
+            Named(i, i + 1, [self.codes[t]], 1.0) for i, t in enumerate(tokens)
+            if t in self.codes and not (t.isalpha() and t in self.words)
+        ]
         if codes:
             return codes                          # a barcode, read out or tapped
         whole = self._whole_names(tokens)
@@ -646,6 +716,7 @@ class Ear:
         solid = [
             bool(hits) and not (self.known(tokens[i]) and tokens[i] not in _SAME and tokens[i] not in self.words)
             and not (tokens[i] in planner._NEUTRAL or tokens[i] in _LEAVE or tokens[i] in _VERB_WORDS or tokens[i] in COMMON_WORDS)
+            and not naming.is_everyday(tokens[i])
             for i, hits in enumerate(single)
         ]
         best: List[Tuple[float, List[Named]]] = [(0.0, [])] * (n + 1)
@@ -661,12 +732,35 @@ class Ear:
                 if total > best[end][0]:
                     best[end] = (total, best[start][1] + [named])
         found = sorted([*whole, *best[n][1]], key=lambda named: named.start)
-        return self._with_their_kind(self._rejoined(found, said), said)
+        return self._with_their_kind(self._rejoined(self._numbered_off(found, said), said), said)
+
+    def _numbered_off(self, names: List[Named], tokens: Sequence[str]) -> List[Named]:
+        """"PVC pipe 2 kitna hai" is the two inch one, of the three there are."""
+        counted = sum(t.isdigit() for t in tokens)
+        doing = any(t in _VERB_WORDS for t in tokens)
+        out: List[Named] = []
+        for named in names:
+            at = named.end
+            if len(named.products) > 1 and at < len(tokens) and tokens[at].isdigit() and (counted > 1 or not doing):
+                pair = (tokens[at - 1], tokens[at])
+                these = [p for p in named.products if pair in self._beside[p.id]]
+                if these and len(these) < len(named.products):
+                    said = tokens[named.start : at + 1]
+                    word = naming.shared([p.name for p in these], said) if len(these) > 1 else ""
+                    named = Named(named.start, at + 1, these, named.score, word or " ".join(said))
+            out.append(named)
+        return out
 
     def _whole_names(self, tokens: Sequence[str]) -> List[Named]:
         """Names said in full whose own number would otherwise be taken for a quantity."""
         found: List[Named] = []
         taken: Set[int] = set()
+        for size in range(min(self._longest, len(tokens)), 3, -1):
+            for at in range(len(tokens) - size + 1):
+                named = self.entire.get(tuple(tokens[at : at + size]))
+                if named and not taken & set(range(at, at + size)):
+                    found.append(Named(at, at + size, named, 1.0, " ".join(tokens[at : at + size])))
+                    taken |= set(range(at, at + size))
         for name, _ in self.numbered:
             for at in range(len(tokens) - len(name) + 1):
                 span = range(at, at + len(name))
@@ -675,6 +769,13 @@ class Ear:
                 products = [p for said, p in self.numbered if said == name]
                 found.append(Named(at, at + len(name), list({p.id: p for p in products}.values()), 1.0))
                 taken |= set(span)
+        for size in range(min(self._longest_plain, len(tokens)), 0, -1):
+            for at in range(len(tokens) - size + 1):
+                span = range(at, at + size)
+                named = self.plain.get(tuple(tokens[at : at + size]))
+                if named and not taken & set(span) and naming.meant(tokens, at, at + size, named[0].name):
+                    found.append(Named(at, at + size, named, 1.0, " ".join(tokens[at : at + size])))
+                    taken |= set(span)
         return found
 
     def _rejoined(self, names: List[Named], tokens: Sequence[str]) -> List[Named]:
@@ -740,16 +841,20 @@ class Ear:
             hits = self.near_pair(tokens[i], tokens[i + 1])
             if hits:
                 pairs[i] = hits
-        if not any(solid[i] for i in span) and not pairs and not (
-            end - start > 1 and all(tokens[i] in self.words for i in span)
-        ):
+        certain = any(solid[i] for i in span) or bool(pairs)
+        if not certain and not (end - start > 1 and all(tokens[i] in self.words for i in span)):
+            return None
+        if tokens[start] in naming.GLUE and tokens[end - 1] in naming.GLUE:
             return None
         size = end - start
         if size == 1 and (tokens[start] in self.groups or len(tokens[start]) == 1):
             # "Dairy" is the shelf before it is Mother Dairy, and the g of
             # "Sharma g" is not the G of Parle-G.
             return None
+        glue = [i for i in span if tokens[i] in naming.GLUE]
         for i in span:
+            if i in glue:
+                continue
             for word, score in single[i]:
                 for p in self.words[word]:
                     by_id[p.id] = p
@@ -763,8 +868,23 @@ class Ear:
                     if score * 2 > row[i - start] + row[i + 1 - start]:
                         row[i - start] = max(row[i - start], score)
                         row[i + 1 - start] = max(row[i + 1 - start], score)
+        for i in glue:
+            # "The" counts where the name has it, beside the word it is beside.
+            for pid, row in scores.items():
+                beside = self._beside[pid]
+                if any(
+                    0 <= j < len(tokens) and pair in beside
+                    for j, pair in ((i - 1, (tokens[i - 1], tokens[i])), (i + 1, (tokens[i], tokens[min(i + 1, len(tokens) - 1)])))
+                ) or tokens[i] in self.name_words[pid] and any(j in span and single[j] and tokens[j] not in self.words for j in (i - 1, i + 1)):
+                    row[i - start] = 1.0
         if not scores:
             return None
+        if not certain:
+            # Words anybody might say. Enough of them, side by side as in the
+            # name and where a name belongs, are that name.
+            scores = {pid: row for pid, row in scores.items() if naming.meant(tokens, start, end, by_id[pid].name)}
+            if not scores:
+                return None
         # Beside a word that is certain, a mangled one gets the benefit of the
         # doubt: "party ji biscuit" can only be one biscuit.
         loose = [i for i in span if not single[i] and tokens[i].isalpha() and not self.known(tokens[i])]
@@ -794,9 +914,19 @@ class Ear:
             return None
         close = [by_id[pid] for score, pid in ranked if top - score < 0.035]
         close.sort(key=lambda p: p.name)
+        if len(close) > 1:
+            # Said just as it is written on one of them.
+            exact = [p for p in close if self.name_words[p.id] == list(tokens[start:end])]
+            close = exact if len(exact) == 1 else close
         word = ""
         if len(close) > 1:
-            word = next((w for i in span for w, _ in single[i][:1] if len(self.words[w]) >= len(close)), "")
+            heard = [w for i in span for w, _ in single[i][:1]]
+            word = naming.shared([p.name for p in close], heard)
+            if any(w not in word.split() for w in heard if w not in naming.GLUE):
+                word = " ".join(heard)            # "rustic tea": a tea cup, and a tray for tea
+            word = word or next(
+                (w for i in span for w, _ in single[i][:1] if len(self.words[w]) >= len(close)), ""
+            )
         return Named(start, end, close, top, word)
 
 
@@ -874,7 +1004,7 @@ _ASKED = [
     (re.compile(p, re.IGNORECASE), r)
     for p, r in (
         # Running out, as opposed to gone.
-        (r"\bkhat(?:a)?m hone (?:wal\w*|ko|ja rah\w*)\b|\bkhatam ho rah\w*\b|\bkam (?:ho rah\w*|bach\w*|pad\w*)\b", "running low"),
+        (r"\bkhat(?:a)?m hone (?:wal\w*|ko|ja rah\w*)\b|\bkhatam ho rah\w*\b|\bkam (?:ho rah\w*|bach(?!t)\w*|pad\w*)\b", "running low"),
         (r"\bkitn[aei] din (?:(?:tak|aur|or) )*chal\w*\b", "days of cover"),
         (r"\bbach(?:a|i|e|ha|hi|he)(?: hua| hui| hue)?\b", "left"),
         (r"\bsabse kam (?:kya )?bik\w*\b", "slowest selling"),
@@ -916,7 +1046,10 @@ def _plainly_asked(line: str) -> str:
 
 def _hear(text: str, ear: Ear) -> Heard:
     said = (text or "").strip()
-    tokens = _plain_tokens(said, lambda w: bool(w) and (w in ear.words or bool(not ear.known(w) and ear.near(w))))
+    # "I" is in the title of a book, and still not what "do" counts in "do i have".
+    tokens = _plain_tokens(
+        said, lambda w: bool(w) and w not in naming.GLUE and (w in ear.words or bool(not ear.known(w) and ear.near(w)))
+    )
     if not tokens:
         return Heard(said, said)
     # "Chai pe 50 kharch hue" is about the money, whatever the shop sells.
@@ -927,7 +1060,7 @@ def _hear(text: str, ear: Ear) -> Heard:
         if t in {"g", "jee", "gee"} and i and i not in named and tokens[i - 1].isalpha():
             tokens[i] = "ji"                      # "Sharma g"
     corrected = [
-        t if i in named or ear.known(t) or t in ear.words else ordinary(t) or ear.somebody(t) or t
+        t if i in named or ear.known(t) or t in ear.words or t in language_words() else ordinary(t) or ear.somebody(t) or t
         for i, t in enumerate(tokens)
     ]
     covered: Dict[int, float] = {i: n.score for n in names for i in range(n.start, n.end)}

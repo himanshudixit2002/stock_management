@@ -85,7 +85,7 @@ void main() {
       expect(find.text(chatSuggestions.first.title), findsOneWidget);
       expect(find.text('Kya khatam ho raha hai?'), findsOneWidget);
       expect(find.text('Who still owes me?'), findsOneWidget);
-      expect(find.text('What expires in 30 days?'), findsOneWidget);
+      expect(find.text('What will expire in 30 days?'), findsOneWidget);
       expect(find.text("What hasn't sold in 60 days?"), findsOneWidget);
       expect(find.textContaining('Hinglish'), findsOneWidget);
     });
@@ -315,10 +315,10 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.byTooltip('Stop generating'), findsOneWidget);
+      expect(find.byTooltip('Stop'), findsOneWidget);
       expect(find.byTooltip('Send'), findsNothing);
 
-      await tester.tap(find.byTooltip('Stop generating'));
+      await tester.tap(find.byTooltip('Stop'));
       await _settle(tester);
 
       expect(find.byTooltip('Send'), findsOneWidget);
@@ -878,7 +878,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Pending'), findsOneWidget);
+      expect(find.text('Waiting'), findsOneWidget);
       expect(find.text('2'), findsWidgets);
     });
   });

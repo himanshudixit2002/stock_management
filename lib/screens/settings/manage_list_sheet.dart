@@ -620,7 +620,7 @@ Future<bool> _showRemoveConfirmation(
               ),
               const SizedBox(height: 6),
               Text(
-                'Existing products with this value won\'t be affected.',
+                'Products that already use this value will not change.',
                 style: TextStyle(
                   fontSize: 13,
                   color: AppTheme.textSec(context),

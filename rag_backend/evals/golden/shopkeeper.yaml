@@ -57,7 +57,7 @@ cases:
     expect:
       answered_by: [deterministic]
       max_llm_calls: 0
-      must_contain: ["none of the"]
+      must_contain: ["nobody is late", "i checked all"]
       must_not_contain: ["Sharma Traders", "16,700.50"]
 
   - id: overdue_admits_missing_receivables

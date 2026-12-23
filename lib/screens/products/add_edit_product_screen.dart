@@ -377,9 +377,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   Future<bool> _confirmDuplicate(String name) async {
     return showConfirmDialog(
       context,
-      title: 'Duplicate Name',
-      message:
-          'A product named "$name" already exists. Do you want to add it anyway?',
+      title: 'Name already used',
+      message: 'You already have a product called "$name". Add it anyway?',
       confirmLabel: 'Add Anyway',
       iconColor: AppTheme.warningColor,
     );
@@ -700,8 +699,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                       controller: _barcodeController,
                                       decoration: InputDecoration(
                                         labelText: 'Barcode',
-                                        hintText:
-                                            'Auto-generated or enter manually',
+                                        hintText: 'Made by the app, or type it',
                                         prefixIcon: const Icon(
                                           Icons.qr_code_rounded,
                                         ),
@@ -749,7 +747,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                                 Icons.refresh_rounded,
                                                 size: 20,
                                               ),
-                                              tooltip: 'Generate new barcode',
+                                              tooltip: 'Make new barcode',
                                               onPressed: () {
                                                 setState(() {
                                                   _barcodeController.text =
@@ -1057,7 +1055,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                   controller: _descriptionController,
                                   label: 'Description',
                                   hint:
-                                      'Brief details (variant, color, material...)',
+                                      'Short details (type, colour, material...)',
                                   prefixIcon: Icons.description_rounded,
                                   maxLines: 2,
                                 ),
@@ -1201,7 +1199,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                         formFieldKey: _lowStockFormKey,
                                         label: 'Low Stock Alert',
                                         hint: 'e.g., 10',
-                                        helperText: 'Alert threshold',
+                                        helperText: 'Low stock limit',
                                         prefixIcon: Icons.warning_amber_rounded,
                                         keyboardType: TextInputType.number,
                                         inputFormatters: [
@@ -1319,13 +1317,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                 children: [
                                   const SizedBox(height: 16),
                                   GlassSectionCard(
-                                    title: 'Vendor',
+                                    title: 'Supplier',
                                     icon: Icons.local_shipping_rounded,
                                     child: GestureDetector(
                                       onTap: () async {
                                         final result = await showSearchablePicker(
                                           context: context,
-                                          title: 'Preferred Vendor',
+                                          title: 'Preferred Supplier',
                                           selectedValue: _selectedVendorId,
                                           items: activeVendors
                                               .map(
@@ -1354,7 +1352,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                       },
                                       child: InputDecorator(
                                         decoration: InputDecoration(
-                                          labelText: 'Preferred Vendor',
+                                          labelText: 'Preferred Supplier',
                                           prefixIcon: const Icon(
                                             Icons.local_shipping_rounded,
                                           ),
@@ -1373,7 +1371,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                         ),
                                         child: Text(
                                           _selectedVendorName ??
-                                              'Select preferred vendor',
+                                              'Select preferred supplier',
                                           style: TextStyle(
                                             color: _selectedVendorName != null
                                                 ? null
@@ -1513,7 +1511,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 16),
                               child: Text(
-                                'Stock quantity and locations are managed via Stock In operations after creating the product.',
+                                'To add stock, use Stock In after you save the product.',
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: AppTheme.textSec(context),
@@ -1594,12 +1592,11 @@ class _ConversionRuleTile extends StatelessWidget {
           '${rule.baseUnit} or ${rule.packUnit}.';
     } else if (!useRule) {
       detail =
-          'Set by hand for this product. Changes in Settings won\'t touch '
-          'it.';
+          'You set this by hand for this product. Settings will not change it.';
     } else if (fit == UnitChangeKind.convertStock) {
       detail =
-          'Counted in ${rule.packUnit} today. Its stock is converted to '
-          '${rule.baseUnit} in Settings › Unit conversions.';
+          'Counted in ${rule.packUnit} now. It will change to ${rule.baseUnit} in Settings › Unit '
+          'conversions.';
     } else {
       detail = 'Changing this conversion in Settings updates this product.';
     }

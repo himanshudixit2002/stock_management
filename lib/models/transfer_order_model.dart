@@ -130,14 +130,18 @@ class TransferOrderModel {
   int get totalQuantity =>
       lines.fold(0, (acc, l) => acc + (l.quantity > 0 ? l.quantity : 0));
 
-  int get totalDispatched => lines.fold(0, (acc, l) => acc + l.dispatchedQuantity);
+  int get totalDispatched =>
+      lines.fold(0, (acc, l) => acc + l.dispatchedQuantity);
 
   int get totalReceived => lines.fold(0, (acc, l) => acc + l.receivedQuantity);
 
-  int get totalInTransit => lines.fold(0, (acc, l) => acc + l.inTransitQuantity);
+  int get totalInTransit =>
+      lines.fold(0, (acc, l) => acc + l.inTransitQuantity);
 
   bool get canDispatch =>
-      status == TransferOrderStatus.draft && lines.isNotEmpty && totalQuantity > 0;
+      status == TransferOrderStatus.draft &&
+      lines.isNotEmpty &&
+      totalQuantity > 0;
 
   bool get canReceive =>
       status == TransferOrderStatus.dispatched && totalInTransit > 0;
@@ -169,7 +173,7 @@ class TransferOrderModel {
 
   static String statusLabelOf(TransferOrderStatus s) => switch (s) {
     TransferOrderStatus.draft => 'Draft',
-    TransferOrderStatus.dispatched => 'In transit',
+    TransferOrderStatus.dispatched => 'On the way',
     TransferOrderStatus.received => 'Received',
     TransferOrderStatus.cancelled => 'Cancelled',
   };

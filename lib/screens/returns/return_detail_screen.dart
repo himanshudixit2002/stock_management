@@ -42,8 +42,7 @@ class ReturnDetailScreen extends StatelessWidget {
         body: NotFoundState(
           icon: Icons.assignment_return_rounded,
           title: 'Return not found',
-          message:
-              'This return may have been deleted or is no longer available.',
+          message: 'This return is not here. Someone may have deleted it.',
           onGoBack: () => Navigator.of(context).pop(),
         ),
       );
@@ -53,7 +52,7 @@ class ReturnDetailScreen extends StatelessWidget {
     final statusColor = _statusColor(ret.status);
     final partyName = ret.type == ReturnType.customerReturn
         ? (ret.customerName.isNotEmpty ? ret.customerName : 'Unknown Customer')
-        : (ret.vendorName.isNotEmpty ? ret.vendorName : 'Unknown Vendor');
+        : (ret.vendorName.isNotEmpty ? ret.vendorName : 'Unknown Supplier');
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
@@ -76,89 +75,89 @@ class ReturnDetailScreen extends StatelessWidget {
               children: [
                 ScaleFadeIn(
                   child: GlassPanel(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.all(20),
-                  useContentVariant: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  partyName,
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPri(context),
+                    borderRadius: 20,
+                    padding: const EdgeInsets.all(20),
+                    useContentVariant: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    partyName,
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.textPri(context),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  ret.typeLabel,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: AppTheme.textSec(context),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    ret.typeLabel,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppTheme.textSec(context),
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              ret.statusLabel,
-                              style: TextStyle(
-                                color: statusColor,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
+                                ],
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      _detailRow(
-                        context,
-                        'Created',
-                        dateFormat.format(ret.createdAt),
-                      ),
-                      _detailRow(context, 'Created By', ret.createdByName),
-                      if (ret.relatedOrderId.isNotEmpty) ...[
-                        if (ret.relatedOrderSummary.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                ret.statusLabel,
+                                style: TextStyle(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        _detailRow(
+                          context,
+                          'Created',
+                          dateFormat.format(ret.createdAt),
+                        ),
+                        _detailRow(context, 'Created By', ret.createdByName),
+                        if (ret.relatedOrderId.isNotEmpty) ...[
+                          if (ret.relatedOrderSummary.isNotEmpty)
+                            _detailRow(
+                              context,
+                              'Related order',
+                              ret.relatedOrderSummary,
+                            ),
                           _detailRow(
                             context,
-                            'Related order',
-                            ret.relatedOrderSummary,
+                            'Order document ID',
+                            ret.relatedOrderId,
                           ),
-                        _detailRow(
-                          context,
-                          'Order document ID',
-                          ret.relatedOrderId,
-                        ),
+                        ],
+                        if (ret.notes.isNotEmpty)
+                          _detailRow(context, 'Notes', ret.notes),
+                        if (ret.refundAmount > 0)
+                          _detailRow(
+                            context,
+                            'Refund Amount',
+                            NumberFormat.currency(
+                              symbol: Money.symbolOf(context),
+                            ).format(ret.refundAmount),
+                          ),
                       ],
-                      if (ret.notes.isNotEmpty)
-                        _detailRow(context, 'Notes', ret.notes),
-                      if (ret.refundAmount > 0)
-                        _detailRow(
-                          context,
-                          'Refund Amount',
-                          NumberFormat.currency(
-                            symbol: Money.symbolOf(context),
-                          ).format(ret.refundAmount),
-                        ),
-                    ],
-                  ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -338,7 +337,7 @@ class ReturnDetailScreen extends StatelessWidget {
     final confirm = await showConfirmDialog(
       context,
       title: 'Reject Return?',
-      message: 'Are you sure you want to reject this return?',
+      message: 'Reject this return?',
       confirmLabel: 'Reject',
     );
     if (!confirm || !context.mounted) return;
@@ -356,7 +355,7 @@ class ReturnDetailScreen extends StatelessWidget {
   Future<void> _showProcessDialog(BuildContext context, ReturnModel ret) async {
     final locations = context.read<SettingsProvider>().locations;
     if (locations.isEmpty) {
-      showErrorSnackBar(context, 'Configure locations in Settings first');
+      showErrorSnackBar(context, 'Add places in Settings first');
       return;
     }
 
@@ -378,8 +377,8 @@ class ReturnDetailScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   ret.type == ReturnType.customerReturn
-                      ? 'The linked sales order will be updated with returned quantities (where the product lines match).'
-                      : 'The linked purchase order will be updated (received quantities reduced where lines match).',
+                      ? 'The sales order will also change to show what came back.'
+                      : 'The purchase order will also change to show what you sent back.',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSec(context),
@@ -458,11 +457,11 @@ class ReturnDetailScreen extends StatelessWidget {
     if (context.mounted && success) {
       context.read<ProductProvider>().invalidateAnalytics();
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Return processed');
+      showSuccessOverlay(context, message: 'Return done');
     } else if (context.mounted) {
       showErrorSnackBar(
         context,
-        context.read<ReturnProvider>().errorMessage ?? 'Processing failed',
+        context.read<ReturnProvider>().errorMessage ?? 'Could not do it',
       );
     }
   }

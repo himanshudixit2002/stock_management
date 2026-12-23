@@ -137,7 +137,7 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: MetricCard(
-                  label: 'Qualifying base',
+                  label: 'Counted amount',
                   value: Money.compactWithSymbol(symbol, run.totalBase),
                   icon: Icons.calculate_rounded,
                   color: AppTheme.infoColor,
@@ -162,9 +162,8 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '${run.invoicesWithoutPlan} invoice(s) were raised by '
-                      'somebody no active plan covers. Usually a plan that has '
-                      'not been told about a new starter.',
+                      '${run.invoicesWithoutPlan} invoice(s) were made by people who are not in any plan. Maybe '
+                      'someone new joined.',
                       style: const TextStyle(fontSize: 12.5),
                     ),
                   ),
@@ -178,9 +177,8 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
               icon: Icons.workspace_premium_rounded,
               title: 'No commission plans yet',
               subtitle:
-                  'A plan names a basis — revenue or margin — a rate, and who '
-                  'it applies to. Statements are then computed straight from '
-                  'the invoices, so nobody has to keep a spreadsheet.',
+                  'Choose what to count (sales or profit), the rate and who gets it. '
+                  'The app works out the commission from your invoices.',
               buttonText: canManage ? 'Create a plan' : null,
               onButtonPressed: canManage
                   ? () => context.pushAppRoute(AppRoutes.commissionPlanEditor)

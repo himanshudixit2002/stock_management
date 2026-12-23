@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 import voice
 import voice_cloud
@@ -38,6 +39,8 @@ import actions
 import auth
 import bill_ocr
 import bills
+import comprehend
+import embedder
 import hearing
 import llm as llm_factory
 import planner
@@ -1836,6 +1839,12 @@ def get_cache_stats(_: auth.Principal = Depends(auth.require_super_admin)):
     }
 
 
+if os.environ.get("K_SERVICE") or os.environ.get("FLY_APP_NAME"):
+    # On a real server, signing in to Google and reading the meanings is done
+    # before the first question, not during it.
+    threading.Thread(target=comprehend.warm, daemon=True).start()
+
+
 @app.get("/health")
 async def health_check():
     # Deliberately unauthenticated so Cloud Run can probe it, and deliberately
@@ -1846,6 +1855,10 @@ async def health_check():
         "status": "ok",
         "llm": llm_factory.health()["models"],
         "provider": llm_factory.active_provider() or "lazy",
+        # False while Google is refusing the model: answers then come from the
+        # records alone. Only yes or no, as anyone may ask.
+        "model_answering": llm_factory.health()["answering"],
+        "understands_by_meaning": embedder.available(),
     }
     return payload
 

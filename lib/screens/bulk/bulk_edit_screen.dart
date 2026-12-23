@@ -182,7 +182,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       setState(() => _isApplying = false);
       showErrorSnackBar(
         context,
-        'Nothing to apply — check the values for the fields you selected.',
+        'Nothing to change. Check what you filled in.',
       );
       return;
     }
@@ -231,7 +231,8 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
     // Opening this screen before the catalog arrives used to render "No
     // Products — add products first", which is a different and alarming claim
     // from "still loading".
-    final bool loading = !productProvider.isFullCatalogLoaded &&
+    final bool loading =
+        !productProvider.isFullCatalogLoaded &&
         products.isEmpty &&
         (productProvider.isLoadingAnalytics || productProvider.isLoading);
     final bool isEmpty = !loading && products.isEmpty;
@@ -446,7 +447,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       ('category', 'Category', Icons.category_rounded),
       ('company', 'Company / Brand', Icons.business_rounded),
       ('size', 'Sub-Category', Icons.label_rounded),
-      ('threshold', 'Low Stock Threshold', Icons.warning_amber_rounded),
+      ('threshold', 'Low stock limit', Icons.warning_amber_rounded),
     ];
 
     return ListView(
@@ -466,31 +467,31 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
             child: FadeSlideIn(
               index: i,
               child: GlassPanel(
-              useContentVariant: true,
-              borderRadius: 14,
-              child: CheckboxListTile(
-                value: selected,
-                onChanged: (v) {
-                  setState(() {
-                    if (v == true) {
-                      _selectedFields.add(f.$1);
-                    } else {
-                      _selectedFields.remove(f.$1);
-                    }
-                  });
-                },
-                title: Row(
-                  children: [
-                    Icon(f.$3, size: 20, color: AppTheme.primaryColor),
-                    const SizedBox(width: 10),
-                    Text(
-                      f.$2,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ],
+                useContentVariant: true,
+                borderRadius: 14,
+                child: CheckboxListTile(
+                  value: selected,
+                  onChanged: (v) {
+                    setState(() {
+                      if (v == true) {
+                        _selectedFields.add(f.$1);
+                      } else {
+                        _selectedFields.remove(f.$1);
+                      }
+                    });
+                  },
+                  title: Row(
+                    children: [
+                      Icon(f.$3, size: 20, color: AppTheme.primaryColor),
+                      const SizedBox(width: 10),
+                      Text(
+                        f.$2,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  activeColor: AppTheme.primaryColor,
                 ),
-                activeColor: AppTheme.primaryColor,
-              ),
               ),
             ),
           );
@@ -618,10 +619,8 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
             current: _newSize,
             onPicked: (v) => setState(() => _newSize = v),
             emptyMessage: 'No sub-categories yet — tap to add one',
-            onConfigure: () => context.pushAppRoute(
-              AppRoutes.settingsCatalog,
-              extra: 'sizes',
-            ),
+            onConfigure: () =>
+                context.pushAppRoute(AppRoutes.settingsCatalog, extra: 'sizes'),
           ),
           const SizedBox(height: 16),
         ],
@@ -629,7 +628,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
           TextFormField(
             controller: _thresholdController,
             decoration: const InputDecoration(
-              labelText: 'New Low Stock Threshold',
+              labelText: 'New low stock limit',
               prefixIcon: Icon(Icons.warning_amber_rounded),
             ),
             keyboardType: TextInputType.number,
@@ -707,7 +706,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
                 _summaryRow('Sub-Category', _newSize!),
               if (_selectedFields.contains('threshold') &&
                   _thresholdController.text.isNotEmpty)
-                _summaryRow('Threshold', _thresholdController.text),
+                _summaryRow('Low stock limit', _thresholdController.text),
             ],
           ),
         ),

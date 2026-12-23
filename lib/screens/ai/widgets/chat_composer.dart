@@ -223,7 +223,7 @@ class _ChatComposerState extends State<ChatComposer> {
           const SizedBox(width: AppTheme.spacingXS),
           widget.isGenerating
               ? _RoundButton(
-                  tooltip: 'Stop generating',
+                  tooltip: 'Stop',
                   icon: Icons.stop_rounded,
                   background: AppTheme.inputFill(context),
                   foreground: AppTheme.textPri(context),
@@ -285,7 +285,7 @@ class _HoldMicButton extends StatelessWidget {
         ? danger
         : AppTheme.textTer(context);
     final label = disabled
-        ? 'Microphone unavailable while generating'
+        ? 'The mic is off while I am answering'
         : isListening
         ? 'Stop listening'
         : 'Tap or hold to speak';

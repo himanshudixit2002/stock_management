@@ -50,9 +50,7 @@ class _BomListScreenState extends State<BomListScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete "${bom.name}"?',
-      message:
-          'The recipe goes; the stock movements it has already made stay on '
-          'the ledger.',
+      message: 'The recipe is deleted. The stock changes it already made stay.',
     );
     if (!confirmed || !mounted) return;
     final ok = await context.read<BomProvider>().deleteBom(bom.id);
@@ -122,9 +120,7 @@ class _BomListScreenState extends State<BomListScreen> {
       emptyState: EmptyStateWidget(
         icon: Icons.account_tree_rounded,
         title: 'No bills of materials yet',
-        subtitle:
-            'Define what a finished product is made of, then build it in one '
-            'step instead of two manual stock movements.',
+        subtitle: 'Write what a product is made of. Then make it in one step.',
         buttonText: canManage ? 'Create the first one' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.bomEditor)
@@ -179,10 +175,8 @@ class _BomListScreenState extends State<BomListScreen> {
                   index: i,
                   canManage: canManage,
                   canBuild: canBuild,
-                  onEdit: () => context.pushAppRoute(
-                    AppRoutes.bomEditor,
-                    extra: boms[i],
-                  ),
+                  onEdit: () =>
+                      context.pushAppRoute(AppRoutes.bomEditor, extra: boms[i]),
                   onDelete: () => _delete(boms[i]),
                   onBuild: () => _build(boms[i]),
                   onUnbuild: () => _build(boms[i], reverse: true),
@@ -321,8 +315,10 @@ class _BomCard extends StatelessWidget {
                 if (canBuild && bom.isBuildable) ...[
                   FilledButton.icon(
                     onPressed: maxRuns > 0 ? onBuild : null,
-                    icon: const Icon(Icons.precision_manufacturing_rounded,
-                        size: 16),
+                    icon: const Icon(
+                      Icons.precision_manufacturing_rounded,
+                      size: 16,
+                    ),
                     label: const Text('Build'),
                   ),
                   const SizedBox(width: 8),

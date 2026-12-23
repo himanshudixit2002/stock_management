@@ -107,7 +107,8 @@ class NovaActionRunner {
     final run = _runs[tool];
     if (run == null) {
       return const NovaOutcome.failed(
-        "This version of the app can't do that yet. Update it and try again.",
+        'This version of the app cannot do that yet. Update the app and '
+        'try again.',
       );
     }
     final args = Map<String, dynamic>.from(action['args'] as Map? ?? const {});
@@ -182,7 +183,7 @@ class NovaActionRunner {
         );
         recorded += amount;
       } catch (e) {
-        final why = friendlyError(e, fallback: 'it was refused.');
+        final why = friendlyError(e, fallback: 'it was not allowed.');
         if (recorded == 0) {
           return NovaOutcome.failed('Nothing was recorded: $why');
         }
@@ -362,9 +363,9 @@ class NovaActionRunner {
     if (good.isEmpty) {
       return NovaOutcome.failed(
         rows.length == 1
-            ? "**${_text(rows.first['name'])}**'s price has changed since I "
-                  'showed you this, so I left it. Ask me again.'
-            : 'Those prices have changed since I showed you this, so I left '
+            ? 'The price of **${_text(rows.first['name'])}** changed after I showed you this, so I did '
+                  'not touch it. Ask me again.'
+            : 'Those prices changed after I showed you this, so I did not touch '
                   'them. Ask me again.',
       );
     }
@@ -431,8 +432,8 @@ class NovaActionRunner {
         .firstOrNull;
     if (vendor == null) {
       return NovaOutcome.failed(
-        "**$wanted** isn't saved as a supplier yet. Say "
-        '*add supplier $wanted* with their phone number first.',
+        '**$wanted** is not saved as a supplier yet. First say *add supplier '
+        '$wanted* with their phone number.',
       );
     }
     return _repoint(

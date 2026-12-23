@@ -41,7 +41,7 @@ List<String> bulkEditMissingValues({
       'Sub-Category',
     if (selectedFields.contains(BulkEditField.threshold) &&
         !isValidThreshold(thresholdText))
-      'Low Stock Threshold',
+      'Low stock limit',
   ];
 }
 

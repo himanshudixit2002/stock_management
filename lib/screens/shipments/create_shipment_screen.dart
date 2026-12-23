@@ -156,7 +156,10 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     }
     final lines = _lines.where((l) => l.orderedQuantity > 0).toList();
     if (lines.isEmpty) {
-      showErrorSnackBar(context, 'There is nothing left to pick on this order.');
+      showErrorSnackBar(
+        context,
+        'There is nothing left to pick on this order.',
+      );
       return;
     }
 
@@ -244,9 +247,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
                   initialValue: locations.contains(_location)
                       ? _location
                       : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Picking from',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Picking from'),
                   items: [
                     for (final location in locations)
                       DropdownMenuItem(value: location, child: Text(location)),
@@ -256,7 +257,8 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
                     setState(() {
                       _location = value;
                       _lines = [
-                        for (final line in _lines) line.copyWith(location: value),
+                        for (final line in _lines)
+                          line.copyWith(location: value),
                       ];
                     });
                   },
@@ -370,8 +372,8 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Raising a shipment moves no stock. The units leave when the '
-              'packed shipment is dispatched, through the sales order.',
+              'Making a shipment does not change stock. Stock goes out when you '
+              'send the packed shipment.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

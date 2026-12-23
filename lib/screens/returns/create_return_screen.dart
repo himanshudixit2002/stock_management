@@ -61,7 +61,7 @@ class _ReturnItemRow {
   static const List<({String value, String label})> conditions = [
     (value: resaleable, label: 'Good — back to stock'),
     (value: 'damaged', label: 'Damaged'),
-    (value: 'defective', label: 'Defective'),
+    (value: 'defective', label: 'Not working'),
     (value: 'expired', label: 'Expired'),
     (value: 'broken', label: 'Broken'),
   ];
@@ -189,7 +189,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
       showErrorSnackBar(
         context,
         context.read<ReturnProvider>().errorMessage ??
-            'Failed to create return',
+            'Could not create return',
       );
     }
   }
@@ -230,7 +230,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
           return _buildOrderLookupSheet(
             orders.map((o) => _orderRefFromSales(o, dateFmt)).toList(),
             emptyMessage: _selectedPartyId == null
-                ? 'Select a customer above to list their sales orders, or all orders are shown below.'
+                ? 'Choose a customer above to see their sales orders. All orders are below.'
                 : 'No sales orders for this customer.',
             showAllHint: _selectedPartyId == null,
           );
@@ -244,8 +244,9 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
           return _buildOrderLookupSheet(
             orders.map((o) => _orderRefFromPurchase(o, dateFmt)).toList(),
             emptyMessage: _selectedPartyId == null
-                ? 'Select a vendor above to filter purchase orders, or all orders are shown below.'
-                : 'No purchase orders for this vendor.',
+                ? 'Choose a supplier above to see their purchase orders. All orders '
+                      'are below.'
+                : 'No purchase orders for this supplier.',
             showAllHint: _selectedPartyId == null,
           );
         }
@@ -292,7 +293,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
     final detail =
         '${o.statusLabel} · ${dateFmt.format(o.createdAt)} · ${o.items.length} line(s) · Total ${o.totalAmount.toStringAsFixed(2)}';
     final summary = [
-      'Purchase order · ${o.vendorName.isNotEmpty ? o.vendorName : 'Vendor'} · ${o.statusLabel}',
+      'Purchase order · ${o.vendorName.isNotEmpty ? o.vendorName : 'Supplier'} · ${o.statusLabel}',
       detail,
       if (preview.isNotEmpty) 'Lines: $preview$more',
       'Document ID: ${o.id}',
@@ -481,7 +482,6 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final customers = context.watch<CustomerProvider>().activeCustomers;
     final vendors = context.watch<VendorProvider>().activeVendors;
 
@@ -533,7 +533,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: _typeChip(
-                                'Vendor Return',
+                                'Supplier Return',
                                 ReturnType.vendorReturn,
                               ),
                             ),
@@ -612,9 +612,9 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                             onTap: () async {
                               final result = await showSearchablePicker(
                                 context: context,
-                                title: 'Vendor',
+                                title: 'Supplier',
                                 selectedValue: _selectedPartyId,
-                                addNewLabel: 'Create new vendor',
+                                addNewLabel: 'Add a new supplier',
                                 addNewValue: '__create_new__',
                                 items: vendors
                                     .map(
@@ -656,12 +656,12 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                             },
                             child: InputDecorator(
                               decoration: const InputDecoration(
-                                labelText: 'Vendor',
+                                labelText: 'Supplier',
                                 prefixIcon: Icon(Icons.local_shipping_rounded),
                               ),
                               child: Text(
                                 _selectedPartyName.isEmpty
-                                    ? 'Select vendor'
+                                    ? 'Select supplier'
                                     : _selectedPartyName,
                                 style: TextStyle(
                                   color: _selectedPartyName.isNotEmpty
@@ -834,8 +834,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                                         child: TextFormField(
                                           controller: item.qtyController,
                                           decoration: InputDecoration(
-                                            labelText:
-                                                '${item.packUnit} Qty *',
+                                            labelText: '${item.packUnit} Qty *',
                                             isDense: true,
                                           ),
                                           keyboardType: TextInputType.number,
@@ -848,14 +847,13 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                                               return null;
                                             }
                                             final baseQty = toBaseQuantity(
-                                              packs:
-                                                  int.tryParse(v ?? '') ?? 0,
-                                              pieces: int.tryParse(
+                                              packs: int.tryParse(v ?? '') ?? 0,
+                                              pieces:
+                                                  int.tryParse(
                                                     item.pieceController.text,
                                                   ) ??
                                                   0,
-                                              unitsPerPack:
-                                                  item.unitsPerPack,
+                                              unitsPerPack: item.unitsPerPack,
                                             );
                                             if (baseQty <= 0) {
                                               return 'Required';
@@ -905,12 +903,10 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                                       labelText: 'Condition',
                                       isDense: true,
                                       helperText:
-                                          'Anything but "Good" is written off '
-                                          'instead of returning to stock',
+                                          'Only "Good" items go back to stock. The rest is written off',
                                     ),
                                     items: [
-                                      for (final c
-                                          in _ReturnItemRow.conditions)
+                                      for (final c in _ReturnItemRow.conditions)
                                         DropdownMenuItem(
                                           value: c.value,
                                           child: Text(c.label),
@@ -942,7 +938,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                             ),
                           )
                         : const Icon(Icons.check_rounded),
-                    label: const Text('Submit Return'),
+                    label: const Text('Save return'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.warningColor,
                       minimumSize: const Size(double.infinity, 52),

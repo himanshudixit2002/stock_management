@@ -20,19 +20,16 @@ class LowStockScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
     final analyticsProducts = productProvider.analyticsProducts;
-    final lowStock =
-        analyticsProducts
-            .where((p) => p.needsReorder)
-            .toList()
-          ..sort((a, b) {
-            final aRatio = a.lowStockThreshold > 0
-                ? a.quantity / a.lowStockThreshold
-                : 0.0;
-            final bRatio = b.lowStockThreshold > 0
-                ? b.quantity / b.lowStockThreshold
-                : 0.0;
-            return aRatio.compareTo(bRatio);
-          });
+    final lowStock = analyticsProducts.where((p) => p.needsReorder).toList()
+      ..sort((a, b) {
+        final aRatio = a.lowStockThreshold > 0
+            ? a.quantity / a.lowStockThreshold
+            : 0.0;
+        final bRatio = b.lowStockThreshold > 0
+            ? b.quantity / b.lowStockThreshold
+            : 0.0;
+        return aRatio.compareTo(bRatio);
+      });
 
     final outOfStock = lowStock.where((p) => p.isOutOfStock).length;
     final critical = lowStock.where((p) => !p.isOutOfStock).length;
@@ -48,17 +45,15 @@ class LowStockScreen extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.chat_rounded),
                 tooltip: 'Share on WhatsApp',
-                onPressed: () => shareLowStockNudgeOnWhatsApp(
-                  context,
-                  products: lowStock,
-                ),
+                onPressed: () =>
+                    shareLowStockNudgeOnWhatsApp(context, products: lowStock),
               ),
             ],
       body: lowStock.isEmpty
           ? const EmptyStateWidget(
               icon: Icons.check_circle_outline_rounded,
               title: 'All Stocked Up!',
-              subtitle: 'All products are above their low stock threshold.',
+              subtitle: 'All products are above their low stock limit.',
             )
           : Column(
               children: [

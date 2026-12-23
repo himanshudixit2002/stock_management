@@ -68,7 +68,7 @@ class RequisitionProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = friendlyError(
           error,
-          fallback: 'Could not load requisitions.',
+          fallback: 'Could not load stock requests.',
         );
         _isLoading = false;
         notifyListeners();
@@ -86,7 +86,7 @@ class RequisitionProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to save the requisition.',
+        fallback: 'Could not save the stock request.',
       );
       return null;
     } finally {
@@ -97,12 +97,12 @@ class RequisitionProvider extends ChangeNotifier {
 
   Future<bool> update(RequisitionModel requisition) => _guard(
     () => _databaseService.updateRequisition(requisition),
-    'Failed to update the requisition.',
+    'Could not update the stock request.',
   );
 
   Future<bool> remove(String id) => _guard(
     () => _databaseService.deleteRequisition(id),
-    'Failed to delete the requisition.',
+    'Could not delete the stock request.',
   );
 
   /// Moves a draft into the approval queue.
@@ -168,7 +168,7 @@ class RequisitionProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not raise a purchase order from this requisition.',
+        fallback: 'Could not raise a purchase order from this stock request.',
       );
       return null;
     } finally {

@@ -207,6 +207,32 @@ class ShopScanItem {
     status: status ?? this.status,
   );
 
+  /// Without a price, or a count, that turned out to be wrong.
+  ShopScanItem without({bool price = false, bool stock = false}) =>
+      ShopScanItem(
+        id: id,
+        name: name,
+        nameSure: nameSure,
+        brand: brand,
+        size: size,
+        category: category,
+        unit: unit,
+        price: price ? null : this.price,
+        mrp: mrp,
+        cost: cost,
+        stock: stock ? null : this.stock,
+        priceChoices: price ? const [] : priceChoices,
+        stockChoices: stock ? const [] : stockChoices,
+        barcode: barcode,
+        visible: visible,
+        gst: gst,
+        photoId: photoId,
+        box: box,
+        said: said,
+        existingId: existingId,
+        status: status,
+      );
+
   /// From one entry of `/api/products/scan`.
   ///
   /// [photoIds] are the photos sent, in order; an entry points at one by

@@ -47,4 +47,4 @@ bool isInspectingWorkspace(BuildContext context) =>
 
 /// The banner text shown above controls that cannot be used right now.
 const String kInspectionReadOnlyNote =
-    'You are inspecting this workspace. Settings here are read-only.';
+    'You are only looking at this business. You cannot change settings here.';

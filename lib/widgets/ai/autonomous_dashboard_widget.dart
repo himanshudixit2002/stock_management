@@ -105,7 +105,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
         debugPrint('Autonomous dashboard loader failed: $e');
         if (!mounted) return;
         setState(() {
-          _loadError = 'Could not load assistant insights.';
+          _loadError = 'Could not load the tips.';
           _isLoading = false;
         });
       }
@@ -206,7 +206,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
       debugPrint('Autonomous dashboard load error: $e');
       if (!mounted) return;
       setState(() {
-        _loadError = 'Could not load assistant insights.';
+        _loadError = 'Could not load the tips.';
         _syncFailed = !syncOk;
         _isLoading = false;
       });
@@ -246,7 +246,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
         : _loadError != null
         ? ('Offline', danger, dangerInk)
         : _syncFailed
-        ? ('Stale data', warning, warning)
+        ? ('Old data', warning, warning)
         : _totalCount == 0
         ? ('All clear', success, successInk)
         : ('$_totalCount signals', violet, violet);
@@ -323,7 +323,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        'Anomalies, reorders & forecasts',
+                        'Unusual changes, what to buy and future sales',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -354,7 +354,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                           color: AppTheme.textSec(context),
                         ),
                   onPressed: _isLoading ? null : _loadAgentData,
-                  tooltip: 'Refresh insights',
+                  tooltip: 'Load tips again',
                 ),
               ],
             ),
@@ -429,8 +429,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                 icon: Icons.cloud_off_rounded,
                 color: danger,
                 message:
-                    '$_loadError These insights are unavailable — this is not '
-                    'a clean bill of health.',
+                    '$_loadError The tips did not load. This does not mean everything is fine.',
               ),
               const SizedBox(height: 10),
             ] else if (!_isLoading && _syncFailed) ...[
@@ -438,8 +437,8 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                 icon: Icons.sync_problem_rounded,
                 color: warning,
                 message:
-                    'Current stock could not be sent to the assistant, so the '
-                    'suggestions below may be based on older figures.',
+                    'Your latest stock did not reach the assistant, so these tips may '
+                    'use old numbers.',
               ),
               const SizedBox(height: 10),
             ],
@@ -460,7 +459,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                   final items = [
                     (
                       _InsightFilter.anomalies,
-                      'Anomalies',
+                      'Unusual changes',
                       _anomalies.length,
                       Icons.warning_amber_rounded,
                       dangerInk,
@@ -481,7 +480,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                     ),
                     (
                       _InsightFilter.forecasts,
-                      'Forecasts',
+                      'Future sales',
                       _forecasts.length,
                       Icons.trending_up_rounded,
                       indigo,
@@ -557,7 +556,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
         !_syncFailed) {
       return _AllClearBanner(
         color: success,
-        onTap: () => _askNova('Give me a stock snapshot'),
+        onTap: () => _askNova('Show me my stock today'),
       );
     }
 
@@ -568,10 +567,10 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
         filter == _InsightFilter.anomalies) {
       sections.add(
         _InsightSection(
-          title: 'Anomalies & shrinkage',
+          title: 'Unusual changes and missing stock',
           icon: Icons.warning_amber_rounded,
           color: danger,
-          emptyText: 'No anomalies or shrinkage spikes detected.',
+          emptyText: 'Nothing unusual found.',
           count: _anomalies.length,
           children: _anomalies
               .take(showAll ? 2 : 5)
@@ -588,7 +587,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
           title: 'Auto-reorder drafts',
           icon: Icons.shopping_cart_checkout_rounded,
           color: primary,
-          emptyText: 'All stock levels are optimal. No reorders needed.',
+          emptyText: 'You have enough stock. Nothing to buy now.',
           count: _autopilotRecs.length,
           children: _autopilotRecs
               .take(showAll ? 2 : 5)
@@ -619,10 +618,10 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
         filter == _InsightFilter.forecasts) {
       sections.add(
         _InsightSection(
-          title: '30-day demand projections',
+          title: 'Sales in the next 30 days',
           icon: Icons.trending_up_rounded,
           color: indigo,
-          emptyText: 'No demand velocity data available.',
+          emptyText: 'Not enough sales yet to say.',
           count: _forecasts.length,
           children: _forecasts
               .take(showAll ? 2 : 5)
@@ -828,7 +827,7 @@ class _AllClearBanner extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'All clear — no anomalies or urgent reorders right now.',
+                  'All good. Nothing unusual and nothing to buy now.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppTheme.textPri(context),
                     fontWeight: FontWeight.w600,
@@ -932,7 +931,7 @@ class _AnomalyTile extends StatelessWidget {
     final color = isCritical
         ? AppTheme.danger(context)
         : AppTheme.warning(context);
-    final name = _safeLabel(anomaly['product_name'], 'Product Anomaly');
+    final name = _safeLabel(anomaly['product_name'], 'Unusual change');
     final severity = _safeLabel(anomaly['severity'], 'ALERT');
 
     return _InsightRowCard(
@@ -942,10 +941,11 @@ class _AnomalyTile extends StatelessWidget {
       color: color,
       tinted: true,
       title: name,
-      subtitle: _safeLabel(anomaly['description'], 'Check stock movement.'),
+      subtitle: _safeLabel(anomaly['description'], 'Check the stock changes.'),
       badgeLabel: severity,
       badgeSolid: true,
-      onTap: () => onTap('Explain the anomaly for "$name" and what to check'),
+      onTap: () =>
+          onTap('What is unusual about "$name", and what should I check?'),
     );
   }
 }
@@ -970,7 +970,7 @@ class _ReorderTile extends StatelessWidget {
       icon: Icons.add_shopping_cart_rounded,
       color: primary,
       title: name,
-      subtitle: 'Stock: $stock · Velocity: $velocity units/wk',
+      subtitle: 'Stock: $stock · Sells $velocity a week',
       badgeLabel: qty != null ? '+$qty' : null,
       onTap: () => onTap(
         qty != null
@@ -1034,7 +1034,7 @@ class _ForecastTile extends StatelessWidget {
       title: name,
       subtitle: '30D Demand: ~$demand units ($rate/day)',
       badgeLabel: days >= 999 ? 'Stable' : '$days d',
-      onTap: () => onTap('Show demand forecast and reorder plan for "$name"'),
+      onTap: () => onTap('Show future sales and what to buy for "$name"'),
     );
   }
 }

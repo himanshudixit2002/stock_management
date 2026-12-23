@@ -72,7 +72,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
       }
     } catch (e) {
       if (mounted) {
-        showErrorSnackBar(context, 'Failed to generate PDF: $e');
+        showErrorSnackBar(context, 'Could not make PDF: $e');
       }
     } finally {
       if (mounted) setState(() => _isGenerating = false);
@@ -95,161 +95,163 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
     final outstanding = totalBilled - totalPaid;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Vendor Statement')),
+      appBar: AppBar(title: const Text('Supplier Statement')),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              80,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: Responsive.formMaxWidth(context),
             ),
-            children: [
-              GlassPanel(
-                borderRadius: 14,
-                useContentVariant: true,
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Select Vendor',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textTer(context),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                12,
+                Responsive.horizontalPadding(context),
+                80,
+              ),
+              children: [
+                GlassPanel(
+                  borderRadius: 14,
+                  useContentVariant: true,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Select Supplier',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textTer(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () async {
-                        final value = await showSearchablePicker(
-                          context: context,
-                          items: vendors
-                              .map(
-                                (v) => PickerItem(
-                                  value: v.id,
-                                  label: v.name,
-                                  subtitle: v.phone,
-                                ),
-                              )
-                              .toList(),
-                          selectedValue: _selectedVendorId,
-                          title: 'Select Vendor',
-                        );
-                        if (value != null) {
-                          final v = vendors.firstWhere((v) => v.id == value);
-                          setState(() {
-                            _selectedVendorId = v.id;
-                            _selectedVendorName = v.name;
-                          });
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: AppTheme.dividerC(context)),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _selectedVendorName.isEmpty
-                                    ? 'Choose vendor'
-                                    : _selectedVendorName,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: _selectedVendorName.isEmpty
-                                      ? AppTheme.textMuted
-                                      : AppTheme.textPri(context),
+                      const SizedBox(height: 8),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () async {
+                          final value = await showSearchablePicker(
+                            context: context,
+                            items: vendors
+                                .map(
+                                  (v) => PickerItem(
+                                    value: v.id,
+                                    label: v.name,
+                                    subtitle: v.phone,
+                                  ),
+                                )
+                                .toList(),
+                            selectedValue: _selectedVendorId,
+                            title: 'Select Supplier',
+                          );
+                          if (value != null) {
+                            final v = vendors.firstWhere((v) => v.id == value);
+                            setState(() {
+                              _selectedVendorId = v.id;
+                              _selectedVendorName = v.name;
+                            });
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: AppTheme.dividerC(context),
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _selectedVendorName.isEmpty
+                                      ? 'Choose supplier'
+                                      : _selectedVendorName,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: _selectedVendorName.isEmpty
+                                        ? AppTheme.textMuted
+                                        : AppTheme.textPri(context),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const Icon(Icons.arrow_drop_down, size: 20),
-                          ],
+                              const Icon(Icons.arrow_drop_down, size: 20),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              GlassPanel(
-                borderRadius: 14,
-                useContentVariant: true,
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _DateTile(
-                        label: 'From',
-                        date: _startDate,
-                        onPicked: (d) => setState(() => _startDate = d),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _DateTile(
-                        label: 'To',
-                        date: _endDate,
-                        onPicked: (d) => setState(() => _endDate = d),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_selectedVendorId != null) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    _MiniStat(
-                      label: 'Billed',
-                      value: '$sym${_numFmt.format(totalBilled)}',
-                      color: AppTheme.primaryColor,
-                    ),
-                    const SizedBox(width: 8),
-                    _MiniStat(
-                      label: 'Paid',
-                      value: '$sym${_numFmt.format(totalPaid)}',
-                      color: AppTheme.successColor,
-                    ),
-                    const SizedBox(width: 8),
-                    _MiniStat(
-                      label: 'Outstanding',
-                      value: '$sym${_numFmt.format(outstanding)}',
-                      color: AppTheme.dangerColor,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (invoices.isEmpty)
-                  const EmptyStateWidget(
-                    icon: Icons.receipt_long_rounded,
-                    title: 'No bills in this period',
-                    subtitle: 'Try widening the date range above',
-                  )
-                else
-                  ...invoices.asMap().entries.map(
-                    (e) => FadeSlideIn(
-                      index: e.key,
-                      child: _BillRow(invoice: e.value, sym: sym),
-                    ),
+                    ],
                   ),
+                ),
+                const SizedBox(height: 12),
+                GlassPanel(
+                  borderRadius: 14,
+                  useContentVariant: true,
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _DateTile(
+                          label: 'From',
+                          date: _startDate,
+                          onPicked: (d) => setState(() => _startDate = d),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _DateTile(
+                          label: 'To',
+                          date: _endDate,
+                          onPicked: (d) => setState(() => _endDate = d),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_selectedVendorId != null) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      _MiniStat(
+                        label: 'Billed',
+                        value: '$sym${_numFmt.format(totalBilled)}',
+                        color: AppTheme.primaryColor,
+                      ),
+                      const SizedBox(width: 8),
+                      _MiniStat(
+                        label: 'Paid',
+                        value: '$sym${_numFmt.format(totalPaid)}',
+                        color: AppTheme.successColor,
+                      ),
+                      const SizedBox(width: 8),
+                      _MiniStat(
+                        label: 'Left to pay',
+                        value: '$sym${_numFmt.format(outstanding)}',
+                        color: AppTheme.dangerColor,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (invoices.isEmpty)
+                    const EmptyStateWidget(
+                      icon: Icons.receipt_long_rounded,
+                      title: 'No bills in this period',
+                      subtitle: 'Try more days above',
+                    )
+                  else
+                    ...invoices.asMap().entries.map(
+                      (e) => FadeSlideIn(
+                        index: e.key,
+                        child: _BillRow(invoice: e.value, sym: sym),
+                      ),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
         ),
       ),
       floatingActionButton: _selectedVendorId != null && invoices.isNotEmpty
@@ -265,7 +267,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                       ),
                     )
                   : const Icon(Icons.picture_as_pdf_rounded),
-              label: const Text('Generate PDF'),
+              label: const Text('Make PDF'),
             )
           : null,
     );

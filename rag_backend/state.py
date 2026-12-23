@@ -15,6 +15,12 @@ class GraphState(TypedDict, total=False):
     # The recogniser's other guesses at the same words, best first.
     alternatives: List[str]
     heard: Any                    # hearing.Heard: the sentence, understood
+    # What the message was taken to mean, when that took some working out.
+    understood: Optional[Dict[str, str]]      # {meaning, say, by}
+    settled: Optional[Dict[str, Any]]         # {answer, kind, by}: answered already
+    # The nearest meanings, for when nothing else understands: {options, bare}.
+    guesses: Optional[Dict[str, Any]]
+    choosing: Optional[bool]                  # "did you mean" is what was answered
     change: Any                   # stock_talk.Change being put together
     user_name: Optional[str]
     speech: Optional[Dict[str, str]]      # {text, lang}: the answer as it is said

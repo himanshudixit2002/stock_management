@@ -28,12 +28,13 @@ Future<NovaOutcome> carryOutNovaAction(
   final who = FeatureVisibility.read(context);
   if (needed == null) {
     return const NovaOutcome.failed(
-      "This version of the app can't do that yet. Update it and try again.",
+      'This version of the app cannot do that yet. Update the app and '
+      'try again.',
     );
   }
   if (!who.has(needed)) {
     return const NovaOutcome.failed(
-      "You don't have permission to do that. An admin can turn it on for you.",
+      'You are not allowed to do that. An admin can turn it on for you.',
     );
   }
 

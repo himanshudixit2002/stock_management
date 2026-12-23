@@ -66,7 +66,7 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
     final amount = double.tryParse(_amountCtrl.text) ?? 0;
     if (amount <= 0) return;
     if (amount > widget.amountDue + 0.01) {
-      showInfoSnackBar(context, 'Amount cannot exceed amount due');
+      showInfoSnackBar(context, 'Cannot be more than the amount left to pay');
       return;
     }
 
@@ -142,7 +142,7 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
                   final amt = double.tryParse(v ?? '');
                   if (amt == null || amt <= 0) return 'Enter a valid amount';
                   if (amt > widget.amountDue + 0.01) {
-                    return 'Cannot exceed amount due';
+                    return 'Cannot be more than the amount left to pay';
                   }
                   return null;
                 },

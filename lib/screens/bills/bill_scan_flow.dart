@@ -209,7 +209,7 @@ class BillScanFlow {
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Retry'),
+                child: const Text('Try again'),
               ),
             ],
           ),

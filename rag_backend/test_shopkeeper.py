@@ -176,7 +176,7 @@ clear = testkit.seed(
     ]
 )
 none_due = deterministic.answer("Show top overdue parties", clear, CID)
-contains("says none overdue", none_due.text, "none of the")
+contains("says none overdue", none_due.text, "Nobody is late")
 
 
 print("\n== Tenant isolation for receivables ==")

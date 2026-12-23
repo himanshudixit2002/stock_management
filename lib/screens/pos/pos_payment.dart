@@ -117,7 +117,7 @@ class PosPaymentPlan {
     required String Function(double) money,
   }) {
     if (total <= 0) {
-      return 'This bill comes to zero. Set a price on it to finish the sale.';
+      return 'This bill is zero. Put a price to finish the sale.';
     }
     if (_over > 0 && change == 0) {
       return 'That is ${money(_over)} more than the bill. Only cash can be '
@@ -126,7 +126,7 @@ class PosPaymentPlan {
     if (due > 0 && !hasCustomer) {
       return mode == PosPayMode.later
           ? 'Choose who is paying later.'
-          : '${money(due)} is still to pay. Choose a customer to leave it due.';
+          : '${money(due)} is still to pay. Choose a customer to take it later.';
     }
     return null;
   }

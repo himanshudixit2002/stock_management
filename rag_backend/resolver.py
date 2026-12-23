@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional, Sequence
 
+import naming
+
 try:  # optional: ~10x faster on large catalogs
     from rapidfuzz.fuzz import token_set_ratio as _rf_ratio  # type: ignore
 
@@ -178,8 +180,9 @@ class Resolution:
 class ProductResolver:
     """Builds a small IDF index over a catalog and ranks products against a query."""
 
-    def __init__(self, products: Sequence[Any]):
+    def __init__(self, products: Sequence[Any], facts: Any = None):
         self.products = list(products)
+        self.facts = facts
         self._name_tokens: List[List[str]] = []
         self._idf: Dict[str, float] = {}
         self._df: Dict[str, int] = {}
@@ -209,6 +212,14 @@ class ProductResolver:
             return Resolution("not_found", [], raw)
 
         raw_tokens = tokenize(raw)
+        for token in raw_tokens:
+            known = naming.held(token, self.facts) if token.startswith("zq") else None
+            if known:
+                said, products = known
+                exact = [p for p in products if normalize(p.name) == normalize(said)]
+                if len(exact) == 1 or len(products) == 1:
+                    return Resolution("resolved", [Candidate((exact or products)[0], 1.0, "said")], said)
+                return Resolution("ambiguous", [Candidate(p, 1.0, "said") for p in products[:limit]], said)
 
         # 1. Exact barcode or document id anywhere in the query — unambiguous.
         for p in self.products:
@@ -307,7 +318,7 @@ def resolver_for(facts: Any) -> ProductResolver:
     """
     cached = getattr(facts, "_resolver", None)
     if cached is None:
-        cached = ProductResolver(getattr(facts, "products", []) or [])
+        cached = ProductResolver(getattr(facts, "products", []) or [], facts)
         try:
             facts._resolver = cached
         except Exception:

@@ -65,7 +65,8 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
     final provider = context.watch<ExpenseProvider>();
     final symbol = Money.symbolOf(context);
     final canManage = context.select<AuthProvider, bool>(
-      (a) => a.currentUser?.hasPermission(AppPermissions.manageExpenses) ?? false,
+      (a) =>
+          a.currentUser?.hasPermission(AppPermissions.manageExpenses) ?? false,
     );
 
     final from = _month;
@@ -185,8 +186,9 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                         ),
                         selected: _headFilter == head.key,
                         onSelected: (_) => setState(
-                          () => _headFilter =
-                              _headFilter == head.key ? null : head.key,
+                          () => _headFilter = _headFilter == head.key
+                              ? null
+                              : head.key,
                         ),
                       ),
                     ),
@@ -199,9 +201,8 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                     icon: Icons.account_balance_wallet_rounded,
                     title: 'Nothing recorded for this month',
                     subtitle:
-                        'Rent, wages, freight out and the rest. Without them '
-                        'the Profit & Loss report is a gross margin wearing '
-                        'the word profit.',
+                        'Rent, salary, transport and other costs. Add them to see your '
+                        'real profit.',
                     buttonText: canManage ? 'Record spend' : null,
                     onButtonPressed: canManage
                         ? () => context.pushAppRoute(AppRoutes.expenseEditor)

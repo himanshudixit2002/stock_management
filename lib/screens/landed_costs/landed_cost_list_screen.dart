@@ -68,8 +68,7 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
       isLoading: provider.isLoading && provider.sheets.isEmpty,
       floatingActionButton: canManage
           ? FloatingActionButton.extended(
-              onPressed: () =>
-                  context.pushAppRoute(AppRoutes.landedCostEditor),
+              onPressed: () => context.pushAppRoute(AppRoutes.landedCostEditor),
               icon: const Icon(Icons.add_rounded),
               label: const Text('New sheet'),
             )
@@ -79,9 +78,8 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
         icon: Icons.local_shipping_outlined,
         title: 'No landed cost sheets yet',
         subtitle:
-            'Cost price is the supplier price today, so every margin report '
-            'ignores what it cost to get the goods in. A sheet spreads freight '
-            'and duty across the lines that carried them.',
+            'Your cost price has only the supplier price now. Here you can add '
+            'transport and duty, so your profit is right.',
         buttonText: canManage ? 'Create a sheet' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.landedCostEditor)
@@ -97,7 +95,7 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: MetricCard(
-              label: 'Charges captured',
+              label: 'Charges added',
               value: Money.withSymbol(symbol, provider.appliedCharges),
               icon: Icons.calculate_rounded,
               color: AppTheme.warningColor,
@@ -237,7 +235,7 @@ class _SheetCard extends StatelessWidget {
                   ),
                   Expanded(
                     child: _Stat(
-                      label: 'Uplift',
+                      label: 'Increase',
                       value: '${sheet.upliftPercent.toStringAsFixed(1)}%',
                       accent: sheet.upliftPercent > 15
                           ? AppTheme.dangerColor

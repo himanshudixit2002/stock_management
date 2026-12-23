@@ -30,7 +30,7 @@ String friendlyError(
 
   final msg = error.toString().toLowerCase();
   if (msg.contains('permission') || msg.contains('denied')) {
-    return 'You don\'t have permission to perform this action.';
+    return 'You are not allowed to do this.';
   }
   if (msg.contains('not-found') || msg.contains('not found')) {
     return 'The requested item was not found.';

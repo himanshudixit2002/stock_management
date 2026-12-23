@@ -295,7 +295,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: CompactTabHeader(
                     icon: Icons.settings_rounded,
                     title: 'Settings & Account',
-                    subtitle: 'Preferences, features, data and your team',
+                    subtitle: 'Your choices, features, data and team',
                     initiallyExpanded: true,
                     padding: EdgeInsets.zero,
                   ),
@@ -366,7 +366,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Log out',
-      message: 'Are you sure you want to log out?',
+      message: 'Log out?',
       confirmLabel: 'Log out',
       icon: Icons.logout_rounded,
     );

@@ -135,7 +135,8 @@ class RoleModel {
         id: managerRoleId,
         name: 'Manager',
         description:
-            'Can approve orders and returns, manage products and stock, view reports.',
+            'Can approve orders and returns, manage products and stock, and '
+            'see reports.',
         permissions: {
           ...AppPermissions.allFalse(),
           // Dashboard & Reports
@@ -220,7 +221,7 @@ class RoleModel {
         id: staffRoleId,
         name: 'Staff',
         description:
-            'Basic stock operations and product viewing. No approvals or management.',
+            'Can do daily stock work and see products. Cannot approve or manage.',
         permissions: {
           ...AppPermissions.allFalse(),
           AppPermissions.viewDashboard: true,

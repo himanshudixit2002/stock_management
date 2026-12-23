@@ -510,7 +510,7 @@ class BillingPdfService {
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           pw.Text(
-            'GST Compliance / Dispatch Details',
+            'GST and dispatch details',
             style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 3),
@@ -835,7 +835,7 @@ class BillingPdfService {
                   borderRadius: pw.BorderRadius.circular(4),
                 ),
                 child: pw.Text(
-                  'Outstanding Balance: ${_fmt(runningBalance, sym)}',
+                  'Left to pay: ${_fmt(runningBalance, sym)}',
                   style: pw.TextStyle(
                     fontSize: 11,
                     fontWeight: pw.FontWeight.bold,
@@ -903,7 +903,7 @@ class BillingPdfService {
         margin: const pw.EdgeInsets.all(40),
         build: (context) => [
           pw.Text(
-            'Vendor Statement',
+            'Supplier Statement',
             style: pw.TextStyle(
               fontSize: 18,
               fontWeight: pw.FontWeight.bold,
@@ -924,7 +924,7 @@ class BillingPdfService {
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    'Vendor: $vendorName',
+                    'Supplier: $vendorName',
                     style: pw.TextStyle(
                       fontSize: 11,
                       fontWeight: pw.FontWeight.bold,
@@ -976,7 +976,7 @@ class BillingPdfService {
                   borderRadius: pw.BorderRadius.circular(4),
                 ),
                 child: pw.Text(
-                  'Outstanding Balance: ${_fmt(runningBalance, sym)}',
+                  'Left to pay: ${_fmt(runningBalance, sym)}',
                   style: pw.TextStyle(
                     fontSize: 11,
                     fontWeight: pw.FontWeight.bold,

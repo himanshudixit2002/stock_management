@@ -17,6 +17,7 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/app_navigation.dart';
 import '../../widgets/scroll_to_top_button.dart';
+
 // Vendor routes registered in app.dart onGenerateRoute
 
 enum _VendorSort {
@@ -135,7 +136,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                     Row(
                       children: [
                         Text(
-                          'Filter Vendors',
+                          'Filter Suppliers',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -276,7 +277,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewVendors,
-      featureName: 'Vendors',
+      featureName: 'Suppliers',
       child: Builder(builder: _buildContent),
     );
   }
@@ -290,7 +291,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.store_rounded,
-      title: 'Vendors (${vendors.length})',
+      title: 'Suppliers (${vendors.length})',
       actions: [
         PopupMenuButton<_VendorSort>(
           icon: const Icon(Icons.sort_rounded),
@@ -352,7 +353,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
             ),
             child: TextField(
               decoration: InputDecoration(
-                hintText: 'Search vendors...',
+                hintText: 'Search suppliers...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 filled: true,
                 fillColor: AppTheme.inputFill(context),
@@ -387,17 +388,17 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 ? EmptyStateWidget(
                     icon: Icons.local_shipping_outlined,
                     title: _searchQuery.isEmpty && !_hasActiveFilters
-                        ? 'No vendors added yet'
-                        : 'No matching vendors',
+                        ? 'No suppliers added yet'
+                        : 'No matching suppliers',
                     subtitle: _searchQuery.isEmpty && !_hasActiveFilters
-                        ? 'Add your first vendor to get started'
+                        ? 'Add your first supplier to get started'
                         : 'Try different search terms or filters',
                     buttonText:
                         _searchQuery.isEmpty &&
                             !_hasActiveFilters &&
                             (user?.hasPermission(AppPermissions.addVendors) ??
                                 false)
-                        ? 'Add Vendor'
+                        ? 'Add Supplier'
                         : null,
                     onButtonPressed:
                         _searchQuery.isEmpty &&
@@ -472,9 +473,9 @@ class _VendorListScreenState extends State<VendorListScreen> {
             const SizedBox(height: 8),
             FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.addVendor),
-              tooltip: 'Add Vendor',
+              tooltip: 'Add Supplier',
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add Vendor'),
+              label: const Text('Add Supplier'),
             ),
           ],
         ],

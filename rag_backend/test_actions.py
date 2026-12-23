@@ -269,7 +269,7 @@ def test_cancel():
 
 def test_permission_is_checked_before_anything_is_asked():
     refused = say("Sharma paid 5000", permissions=("canViewInvoices",))
-    assert "permission to record payments" in refused["generation"]
+    assert "not allowed to record payments" in refused["generation"]
     assert not refused.get("pending_action")
 
 

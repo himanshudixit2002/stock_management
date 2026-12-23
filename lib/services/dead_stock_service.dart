@@ -226,7 +226,7 @@ class DeadStockService {
   static String bandLabel(MovementBand band) => switch (band) {
     MovementBand.fresh => 'Moving',
     MovementBand.slowing => 'Slowing',
-    MovementBand.stale => 'Stale',
+    MovementBand.stale => 'Slow',
     MovementBand.dead => 'Dead',
     MovementBand.neverSold => 'Never sold',
   };
@@ -235,7 +235,7 @@ class DeadStockService {
     MovementBand.fresh => 'Sold recently and still turning over',
     MovementBand.slowing => 'Demand has thinned but has not stopped',
     MovementBand.stale => 'No sale for long enough to be worth reviewing',
-    MovementBand.dead => 'No sale in the dead-stock window — capital at rest',
-    MovementBand.neverSold => 'No outbound movement on record at all',
+    MovementBand.dead => 'Not sold for a long time. Your money is stuck here',
+    MovementBand.neverSold => 'Never went out',
   };
 }

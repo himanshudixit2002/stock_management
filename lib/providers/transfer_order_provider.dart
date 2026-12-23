@@ -79,7 +79,7 @@ class TransferOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to save the transfer order.',
+        fallback: 'Could not save the transfer order.',
       );
       return null;
     } finally {
@@ -88,13 +88,14 @@ class TransferOrderProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateOrder(TransferOrderModel order) =>
-      _guard(() => _databaseService.updateTransferOrder(order),
-          'Failed to update the transfer order.');
+  Future<bool> updateOrder(TransferOrderModel order) => _guard(
+    () => _databaseService.updateTransferOrder(order),
+    'Could not update the transfer order.',
+  );
 
   Future<bool> deleteOrder(String id) => _guard(
     () => _databaseService.deleteTransferOrder(id),
-    'Failed to delete the transfer order.',
+    'Could not delete the transfer order.',
   );
 
   Future<bool> dispatch({

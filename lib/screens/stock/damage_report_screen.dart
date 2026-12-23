@@ -100,8 +100,8 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
       context,
       title: 'Confirm Damage Report',
       message:
-          'Report ${_selectedProduct?.formatQuantity(qty) ?? "$qty pcs"} of "${_selectedProduct?.name}" at $_selectedLocation as damaged?\n\n'
-          'This will reduce stock and cannot be undone.',
+          'Mark ${_selectedProduct?.formatQuantity(qty) ?? "$qty pcs"} of "${_selectedProduct?.name}" at $_selectedLocation as damaged?\n\nThis takes them out of '
+          'stock. You cannot undo it.',
       confirmLabel: 'Report Damage',
       icon: Icons.report_problem_rounded,
     );
@@ -112,8 +112,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     return showConfirmDialog(
       context,
       title: 'Large Quantity',
-      message:
-          'Are you sure you want to report $qty items as damaged? Please confirm this is correct.',
+      message: 'Mark $qty items as damaged? Please check that this is right.',
       confirmLabel: 'Confirm',
     );
   }
@@ -176,14 +175,14 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
         _submitted = false;
         _formKey = GlobalKey<FormState>();
       });
-      showSuccessOverlay(context, message: 'Damage reported successfully');
+      showSuccessOverlay(context, message: 'Damage reported');
       if (mounted && newQuantity < threshold) {
         _showLowStockBanner(context, productName);
       }
     } else {
       showErrorSnackBar(
         context,
-        context.read<StockProvider>().errorMessage ?? 'Failed to report damage',
+        context.read<StockProvider>().errorMessage ?? 'Could not report damage',
       );
     }
   }
@@ -265,7 +264,6 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final allProducts = context.watch<ProductProvider>().allProducts;
 
     // Keep _selectedProduct in sync with provider data
@@ -330,7 +328,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
           icon: Icons.inventory_2_outlined,
           title: 'No Stock Available',
           subtitle:
-              'All products are out of stock. There is nothing to report as damaged.',
+              'You have no stock, so there is nothing to mark as damaged.',
           buttonText: 'Go to Stock In',
           onButtonPressed: () =>
               Navigator.pushReplacementNamed(context, AppRoutes.stockIn),
@@ -388,356 +386,364 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
                       padding: const EdgeInsets.all(20),
                       useContentVariant: true,
                       child: Form(
-                      key: _formKey,
-                      autovalidateMode: _submitted
-                          ? AutovalidateMode.onUserInteraction
-                          : AutovalidateMode.disabled,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Was a hand-built pseudo-field duplicated across the
-                          // stock screens; EntityPickerField also gives it a
-                          // validation error state, which it never had.
-                          EntityPickerField(
-                            label: 'Product *',
-                            icon: Icons.inventory_2_rounded,
-                            value: _selectedProduct?.name,
-                            placeholder: 'Tap to select a product',
-                            detail: _selectedProduct == null
-                                ? null
-                                : '${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)} '
-                                      'on hand',
-                            errorText: _submitted && _selectedProduct == null
-                                ? 'Choose the product being reported'
-                                : null,
-                            onTap: () => _pickProduct(products),
-                          ),
+                        key: _formKey,
+                        autovalidateMode: _submitted
+                            ? AutovalidateMode.onUserInteraction
+                            : AutovalidateMode.disabled,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Was a hand-built pseudo-field duplicated across the
+                            // stock screens; EntityPickerField also gives it a
+                            // validation error state, which it never had.
+                            EntityPickerField(
+                              label: 'Product *',
+                              icon: Icons.inventory_2_rounded,
+                              value: _selectedProduct?.name,
+                              placeholder: 'Tap to select a product',
+                              detail: _selectedProduct == null
+                                  ? null
+                                  : '${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)} '
+                                        'on hand',
+                              errorText: _submitted && _selectedProduct == null
+                                  ? 'Choose the product being reported'
+                                  : null,
+                              onTap: () => _pickProduct(products),
+                            ),
 
-
-                          // Stock by location breakdown
-                          if (_selectedProduct != null &&
-                              _selectedProduct!
-                                  .locationQuantities
-                                  .isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AppTheme.primaryColor.withValues(
-                                  alpha: 0.06,
-                                ),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
+                            // Stock by location breakdown
+                            if (_selectedProduct != null &&
+                                _selectedProduct!
+                                    .locationQuantities
+                                    .isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
                                   color: AppTheme.primaryColor.withValues(
-                                    alpha: 0.15,
+                                    alpha: 0.06,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppTheme.primaryColor.withValues(
+                                      alpha: 0.15,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.warehouse_rounded,
-                                        size: 16,
-                                        color: AppTheme.primaryColor,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Stock by Location',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.warehouse_rounded,
+                                          size: 16,
                                           color: AppTheme.primaryColor,
                                         ),
-                                      ),
-                                      const Spacer(),
-                                      Text(
-                                        'Total: ${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppTheme.textSec(context),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  ..._selectedProduct!
-                                      .locationQuantities
-                                      .entries
-                                      .map(
-                                        (e) => Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 4,
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Stock by Location',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTheme.primaryColor,
                                           ),
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.location_on_rounded,
-                                                size: 14,
-                                                color: e.value > 0
-                                                    ? AppTheme.textSec(context)
-                                                    : AppTheme.textTer(context),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: Text(
-                                                  e.key,
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    color: AppTheme.textPri(
-                                                      context,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              Text(
-                                                _selectedProduct!.formatQuantity(e.value),
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w600,
+                                        ),
+                                        const Spacer(),
+                                        Text(
+                                          'Total: ${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTheme.textSec(context),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ..._selectedProduct!
+                                        .locationQuantities
+                                        .entries
+                                        .map(
+                                          (e) => Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 4,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.location_on_rounded,
+                                                  size: 14,
                                                   color: e.value > 0
-                                                      ? AppTheme.textPri(
+                                                      ? AppTheme.textSec(
                                                           context,
                                                         )
                                                       : AppTheme.textTer(
                                                           context,
                                                         ),
                                                 ),
-                                              ),
-                                            ],
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    e.key,
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      color: AppTheme.textPri(
+                                                        context,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  _selectedProduct!
+                                                      .formatQuantity(e.value),
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: e.value > 0
+                                                        ? AppTheme.textPri(
+                                                            context,
+                                                          )
+                                                        : AppTheme.textTer(
+                                                            context,
+                                                          ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                ],
+                                  ],
+                                ),
                               ),
+                            ],
+
+                            const SizedBox(height: 16),
+
+                            // Location selector
+                            if (_selectedProduct != null &&
+                                productLocations.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: GestureDetector(
+                                  onTap: () async {
+                                    final settingsProvider = context
+                                        .read<SettingsProvider>();
+                                    final result = await showSearchablePicker(
+                                      context: context,
+                                      title: 'Location',
+                                      selectedValue: _selectedLocation.isEmpty
+                                          ? null
+                                          : _selectedLocation,
+                                      addNewLabel: 'Add new location',
+                                      addNewValue: '__create_new__',
+                                      items: productLocations.map((loc) {
+                                        final qty =
+                                            _selectedProduct!
+                                                .locationQuantities[loc] ??
+                                            0;
+                                        return PickerItem(
+                                          value: loc,
+                                          label: loc,
+                                          subtitle: _selectedProduct!
+                                              .formatQuantity(qty),
+                                          icon: Icons.location_on_rounded,
+                                          iconColor: AppTheme.primaryColor,
+                                        );
+                                      }).toList(),
+                                    );
+                                    if (result == null || !context.mounted)
+                                      return;
+                                    if (result == '__create_new__') {
+                                      final newName = await showAddNameDialog(
+                                        context,
+                                        title: 'Add new location',
+                                        labelText: 'Location name',
+                                        hint: 'e.g. Main Warehouse',
+                                        validator: validateLocationName,
+                                        onAdd: (name) =>
+                                            settingsProvider.addLocation(name),
+                                      );
+                                      if (newName != null && mounted) {
+                                        setState(
+                                          () => _selectedLocation = newName,
+                                        );
+                                      }
+                                    } else {
+                                      setState(
+                                        () => _selectedLocation = result,
+                                      );
+                                    }
+                                  },
+                                  child: InputDecorator(
+                                    decoration: InputDecoration(
+                                      labelText: 'Location *',
+                                      prefixIcon: const Icon(
+                                        Icons.location_on_rounded,
+                                      ),
+                                      suffixIcon: _selectedLocation.isNotEmpty
+                                          ? IconButton(
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 18,
+                                              ),
+                                              onPressed: () => setState(
+                                                () => _selectedLocation = '',
+                                              ),
+                                            )
+                                          : const Icon(Icons.arrow_drop_down),
+                                      errorText:
+                                          _submitted &&
+                                              _selectedLocation.isEmpty
+                                          ? 'Please select a location'
+                                          : null,
+                                    ),
+                                    child: Text(
+                                      _selectedLocation.isEmpty
+                                          ? 'Select location'
+                                          : _selectedLocation,
+                                      style: TextStyle(
+                                        color: _selectedLocation.isNotEmpty
+                                            ? AppTheme.textPri(context)
+                                            : AppTheme.textSec(context),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                            if (_selectedProduct != null &&
+                                productLocations.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: Text(
+                                  'No stock at any location for this product.',
+                                  style: TextStyle(
+                                    color: AppTheme.dangerColor,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+
+                            QuantityStepper(
+                              controller: _quantityController,
+                              label: 'Damaged Quantity *',
+                              unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
+                              packUnit: _selectedProduct?.packUnit ?? 'box',
+                              baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return 'Enter quantity';
+                                }
+                                final qty = int.tryParse(value);
+                                if (qty == null || qty <= 0) {
+                                  return 'Enter a valid quantity';
+                                }
+                                if (qty > _availableAtLocation) {
+                                  return 'More than the stock at $_selectedLocation ($_availableAtLocation)';
+                                }
+                                return null;
+                              },
+                            ),
+
+                            const SizedBox(height: 16),
+
+                            Text(
+                              'Reason for Damage *',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textSec(context),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _damageReasons.map((r) {
+                                final selected = _selectedReason == r;
+                                return ChoiceChip(
+                                  label: Text(r),
+                                  selected: selected,
+                                  onSelected: (_) {
+                                    setState(() {
+                                      _selectedReason = selected ? null : r;
+                                      if (r == 'Other') {
+                                        _reasonController.clear();
+                                        _reasonFocusNode.requestFocus();
+                                      } else if (!selected) {
+                                        _reasonController.text = r;
+                                      } else {
+                                        _reasonController.clear();
+                                      }
+                                    });
+                                  },
+                                  selectedColor: AppTheme.dangerColor
+                                      .withValues(alpha: 0.15),
+                                  labelStyle: TextStyle(
+                                    fontSize: 13,
+                                    color: selected
+                                        ? AppTheme.dangerColor
+                                        : AppTheme.textPri(context),
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              controller: _reasonController,
+                              focusNode: _reasonFocusNode,
+                              decoration: InputDecoration(
+                                hintText: _selectedReason == 'Other'
+                                    ? 'Describe the reason...'
+                                    : 'Add details (optional)',
+                                prefixIcon: const Icon(Icons.note_rounded),
+                                isDense: true,
+                              ),
+                              maxLines: 2,
+                              textCapitalization: TextCapitalization.sentences,
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'Please write what happened';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 24),
+
+                            ValueListenableBuilder<TextEditingValue>(
+                              valueListenable: _quantityController,
+                              builder: (context, value, _) {
+                                final qty = int.tryParse(value.text) ?? 0;
+                                final exceedsStock = qty > _availableAtLocation;
+                                return ElevatedButton.icon(
+                                  onPressed: _isLoading || exceedsStock
+                                      ? null
+                                      : _reportDamage,
+                                  icon: _isLoading
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(Icons.report_rounded),
+                                  label: const Text('Report Damage'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppTheme.dangerColor,
+                                  ),
+                                );
+                              },
                             ),
                           ],
-
-                          const SizedBox(height: 16),
-
-                          // Location selector
-                          if (_selectedProduct != null &&
-                              productLocations.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: GestureDetector(
-                                onTap: () async {
-                                  final settingsProvider = context.read<SettingsProvider>();
-                                  final result = await showSearchablePicker(
-                                    context: context,
-                                    title: 'Location',
-                                    selectedValue: _selectedLocation.isEmpty
-                                        ? null
-                                        : _selectedLocation,
-                                    addNewLabel: 'Add new location',
-                                    addNewValue: '__create_new__',
-                                    items: productLocations.map((loc) {
-                                      final qty =
-                                          _selectedProduct!
-                                              .locationQuantities[loc] ??
-                                          0;
-                                      return PickerItem(
-                                        value: loc,
-                                        label: loc,
-                                        subtitle:
-                                            _selectedProduct!.formatQuantity(qty),
-                                        icon: Icons.location_on_rounded,
-                                        iconColor: AppTheme.primaryColor,
-                                      );
-                                    }).toList(),
-                                  );
-                                  if (result == null || !context.mounted) return;
-                                  if (result == '__create_new__') {
-                                    final newName = await showAddNameDialog(
-                                      context,
-                                      title: 'Add new location',
-                                      labelText: 'Location name',
-                                      hint: 'e.g. Main Warehouse',
-                                  validator: validateLocationName,
-                                      onAdd: (name) =>
-                                          settingsProvider.addLocation(name),
-                                    );
-                                    if (newName != null && mounted) {
-                                      setState(
-                                        () => _selectedLocation = newName,
-                                      );
-                                    }
-                                  } else {
-                                    setState(() => _selectedLocation = result);
-                                  }
-                                },
-                                child: InputDecorator(
-                                  decoration: InputDecoration(
-                                    labelText: 'Location *',
-                                    prefixIcon: const Icon(
-                                      Icons.location_on_rounded,
-                                    ),
-                                    suffixIcon: _selectedLocation.isNotEmpty
-                                        ? IconButton(
-                                            icon: const Icon(
-                                              Icons.close_rounded,
-                                              size: 18,
-                                            ),
-                                            onPressed: () => setState(
-                                              () => _selectedLocation = '',
-                                            ),
-                                          )
-                                        : const Icon(Icons.arrow_drop_down),
-                                    errorText:
-                                        _submitted && _selectedLocation.isEmpty
-                                        ? 'Please select a location'
-                                        : null,
-                                  ),
-                                  child: Text(
-                                    _selectedLocation.isEmpty
-                                        ? 'Select location'
-                                        : _selectedLocation,
-                                    style: TextStyle(
-                                      color: _selectedLocation.isNotEmpty
-                                          ? AppTheme.textPri(context)
-                                          : AppTheme.textSec(context),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                          if (_selectedProduct != null &&
-                              productLocations.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: Text(
-                                'No stock at any location for this product.',
-                                style: TextStyle(
-                                  color: AppTheme.dangerColor,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-
-                          QuantityStepper(
-                            controller: _quantityController,
-                            label: 'Damaged Quantity *',
-                            unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
-                            packUnit: _selectedProduct?.packUnit ?? 'box',
-                            baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Enter quantity';
-                              }
-                              final qty = int.tryParse(value);
-                              if (qty == null || qty <= 0) {
-                                return 'Enter a valid quantity';
-                              }
-                              if (qty > _availableAtLocation) {
-                                return 'Exceeds stock at $_selectedLocation ($_availableAtLocation)';
-                              }
-                              return null;
-                            },
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          Text(
-                            'Reason for Damage *',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: _damageReasons.map((r) {
-                              final selected = _selectedReason == r;
-                              return ChoiceChip(
-                                label: Text(r),
-                                selected: selected,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _selectedReason = selected ? null : r;
-                                    if (r == 'Other') {
-                                      _reasonController.clear();
-                                      _reasonFocusNode.requestFocus();
-                                    } else if (!selected) {
-                                      _reasonController.text = r;
-                                    } else {
-                                      _reasonController.clear();
-                                    }
-                                  });
-                                },
-                                selectedColor: AppTheme.dangerColor.withValues(
-                                  alpha: 0.15,
-                                ),
-                                labelStyle: TextStyle(
-                                  fontSize: 13,
-                                  color: selected
-                                      ? AppTheme.dangerColor
-                                      : AppTheme.textPri(context),
-                                  fontWeight: selected
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 10),
-                          TextFormField(
-                            controller: _reasonController,
-                            focusNode: _reasonFocusNode,
-                            decoration: InputDecoration(
-                              hintText: _selectedReason == 'Other'
-                                  ? 'Describe the reason...'
-                                  : 'Add details (optional)',
-                              prefixIcon: const Icon(Icons.note_rounded),
-                              isDense: true,
-                            ),
-                            maxLines: 2,
-                            textCapitalization: TextCapitalization.sentences,
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return 'Please provide a reason for the damage';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 24),
-
-                          ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: _quantityController,
-                            builder: (context, value, _) {
-                              final qty = int.tryParse(value.text) ?? 0;
-                              final exceedsStock = qty > _availableAtLocation;
-                              return ElevatedButton.icon(
-                                onPressed: _isLoading || exceedsStock
-                                    ? null
-                                    : _reportDamage,
-                                icon: _isLoading
-                                    ? const SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(Icons.report_rounded),
-                                label: const Text('Report Damage'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.dangerColor,
-                                ),
-                              );
-                            },
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
                   ),
                 ),
               ),

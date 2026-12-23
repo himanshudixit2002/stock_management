@@ -17,12 +17,12 @@ class UnitConversionException implements UserFacingException {
   const UnitConversionException(this.message);
 
   /// Putting back a document's stock after its products were converted.
-  factory UnitConversionException.convertedSince(List<String> names) =>
-      UnitConversionException(
-        '${names.join(', ')} ${names.length == 1 ? 'was' : 'were'} converted '
-        'to new units after this document was made, so its quantities are in '
-        'the old unit. Adjust the stock by hand instead.',
-      );
+  factory UnitConversionException.convertedSince(
+    List<String> names,
+  ) => UnitConversionException(
+    '${names.join(', ')} ${names.length == 1 ? 'was' : 'were'} changed to a new unit after this was made, so its numbers '
+    'are in the old unit. Change the stock by hand.',
+  );
 
   @override
   final String message;

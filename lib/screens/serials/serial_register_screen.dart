@@ -144,10 +144,9 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
       isEmpty: provider.serials.isEmpty && !provider.isLoading,
       emptyState: EmptyStateWidget(
         icon: Icons.qr_code_2_rounded,
-        title: 'No serialised units yet',
+        title: 'No units with serial numbers yet',
         subtitle:
-            'Register units to track them individually — for warranty, returns '
-            'and recalls, where a batch number is not specific enough.',
+            'Save each unit with its own number, for warranty, returns and recalls.',
         buttonText: canManage ? 'Register units' : null,
         onButtonPressed: canManage ? _register : null,
       ),
@@ -201,8 +200,9 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
                         ),
                         selected: _statusFilter == status,
                         onSelected: (_) => setState(
-                          () => _statusFilter =
-                              _statusFilter == status ? null : status,
+                          () => _statusFilter = _statusFilter == status
+                              ? null
+                              : status,
                         ),
                       ),
                     ),

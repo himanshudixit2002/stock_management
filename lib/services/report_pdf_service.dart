@@ -12,24 +12,23 @@ import 'report_analytics_service.dart';
 class ReportPdfService {
   static final DateFormat _dateFormat = DateFormat('MMM dd, yyyy');
   static final DateFormat _dateTimeFormat = DateFormat('MMM dd, yyyy HH:mm');
+
   /// Cached per symbol — [NumberFormat] parses its pattern on construction and
   /// the company's currency symbol is configurable, so one static instance
   /// would pin whichever symbol was seen first.
   static final Map<String, NumberFormat> _currencyFormats = {};
 
-  static NumberFormat _currency(String symbol) =>
-      _currencyFormats[symbol] ??= NumberFormat.currency(
-        symbol: symbol,
-        decimalDigits: 0,
-        locale: 'en_IN',
-      );
+  static NumberFormat _currency(String symbol) => _currencyFormats[symbol] ??=
+      NumberFormat.currency(symbol: symbol, decimalDigits: 0, locale: 'en_IN');
 
   static pw.Font? _notoSans;
 
   static Future<pw.Font> _loadFont() async {
     if (_notoSans != null) return _notoSans!;
     try {
-      final fontData = await rootBundle.load('assets/fonts/NotoSans-Regular.ttf');
+      final fontData = await rootBundle.load(
+        'assets/fonts/NotoSans-Regular.ttf',
+      );
       _notoSans = pw.Font.ttf(fontData);
     } catch (_) {
       _notoSans = pw.Font.helvetica();
@@ -52,7 +51,7 @@ class ReportPdfService {
     final font = await _loadFont();
     final theme = pw.ThemeData.withFont(base: font, bold: font);
     final pdf = pw.Document(
-      title: '$companyName Executive Inventory Report',
+      title: '$companyName stock report',
       author: companyName,
       theme: theme,
     );
@@ -90,8 +89,10 @@ class ReportPdfService {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
-        header: (context) => _buildHeader(companyName, startDate, endDate, context.pageNumber),
-        footer: (context) => _buildFooter(context.pageNumber, context.pagesCount),
+        header: (context) =>
+            _buildHeader(companyName, startDate, endDate, context.pageNumber),
+        footer: (context) =>
+            _buildFooter(context.pageNumber, context.pagesCount),
         build: (context) => [
           pw.SizedBox(height: 10),
           _buildKpiSummaryGrid(
@@ -111,16 +112,24 @@ class ReportPdfService {
           ],
 
           pw.Text(
-            'Category Performance Breakdown',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey800),
+            'Sales by category',
+            style: pw.TextStyle(
+              fontSize: 14,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.blueGrey800,
+            ),
           ),
           pw.SizedBox(height: 8),
           _buildCategoryTable(categoryRows, currencyFormat),
           pw.SizedBox(height: 20),
 
           pw.Text(
-            'Recent Transaction Activity (Sample)',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey800),
+            'Latest stock changes (some of them)',
+            style: pw.TextStyle(
+              fontSize: 14,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.blueGrey800,
+            ),
           ),
           pw.SizedBox(height: 8),
           _buildTransactionsTable(transactions.take(15).toList()),
@@ -157,15 +166,23 @@ class ReportPdfService {
 
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdfBytes,
-      name: '${companyName.replaceAll(' ', '_')}_Report_${_dateFormat.format(DateTime.now())}.pdf',
+      name:
+          '${companyName.replaceAll(' ', '_')}_Report_${_dateFormat.format(DateTime.now())}.pdf',
     );
   }
 
-  static pw.Widget _buildHeader(String companyName, DateTime start, DateTime end, int pageNumber) {
+  static pw.Widget _buildHeader(
+    String companyName,
+    DateTime start,
+    DateTime end,
+    int pageNumber,
+  ) {
     return pw.Container(
       padding: const pw.EdgeInsets.only(bottom: 8),
       decoration: const pw.BoxDecoration(
-        border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300, width: 1)),
+        border: pw.Border(
+          bottom: pw.BorderSide(color: PdfColors.grey300, width: 1),
+        ),
       ),
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -175,11 +192,18 @@ class ReportPdfService {
             children: [
               pw.Text(
                 companyName.toUpperCase(),
-                style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900),
+                style: pw.TextStyle(
+                  fontSize: 16,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.blue900,
+                ),
               ),
               pw.Text(
-                'Executive Inventory & Operational Performance Report',
-                style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                'Stock and sales report',
+                style: const pw.TextStyle(
+                  fontSize: 10,
+                  color: PdfColors.grey700,
+                ),
               ),
             ],
           ),
@@ -188,11 +212,18 @@ class ReportPdfService {
             children: [
               pw.Text(
                 'Date Range: ${_dateFormat.format(start)} - ${_dateFormat.format(end)}',
-                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.grey800),
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.grey800,
+                ),
               ),
               pw.Text(
-                'Generated: ${_dateTimeFormat.format(DateTime.now())}',
-                style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+                'Made: ${_dateTimeFormat.format(DateTime.now())}',
+                style: const pw.TextStyle(
+                  fontSize: 8,
+                  color: PdfColors.grey600,
+                ),
               ),
             ],
           ),
@@ -206,13 +237,15 @@ class ReportPdfService {
       margin: const pw.EdgeInsets.only(top: 12),
       padding: const pw.EdgeInsets.only(top: 6),
       decoration: const pw.BoxDecoration(
-        border: pw.Border(top: pw.BorderSide(color: PdfColors.grey300, width: 1)),
+        border: pw.Border(
+          top: pw.BorderSide(color: PdfColors.grey300, width: 1),
+        ),
       ),
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
           pw.Text(
-            'Confidential - Internal Business Intelligence Report',
+            'Private. Only for your business',
             style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
           ),
           pw.Text(
@@ -235,20 +268,50 @@ class ReportPdfService {
   }) {
     return pw.Row(
       children: [
-        _kpiBox('Asset Valuation', currencyFormat.format(totalValuation), PdfColors.blue100, PdfColors.blue900),
+        _kpiBox(
+          'Stock value',
+          currencyFormat.format(totalValuation),
+          PdfColors.blue100,
+          PdfColors.blue900,
+        ),
         pw.SizedBox(width: 8),
-        _kpiBox('Est. Revenue', currencyFormat.format(totalRevenue), PdfColors.green100, PdfColors.green900),
+        _kpiBox(
+          'Sales (about)',
+          currencyFormat.format(totalRevenue),
+          PdfColors.green100,
+          PdfColors.green900,
+        ),
         pw.SizedBox(width: 8),
-        _kpiBox('Stock In', '$totalIn units', PdfColors.teal50, PdfColors.teal900),
+        _kpiBox(
+          'Stock In',
+          '$totalIn units',
+          PdfColors.teal50,
+          PdfColors.teal900,
+        ),
         pw.SizedBox(width: 8),
-        _kpiBox('Stock Out', '$totalOut units', PdfColors.orange50, PdfColors.orange900),
+        _kpiBox(
+          'Stock Out',
+          '$totalOut units',
+          PdfColors.orange50,
+          PdfColors.orange900,
+        ),
         pw.SizedBox(width: 8),
-        _kpiBox('Damaged', '$totalDamage units', PdfColors.red50, PdfColors.red900),
+        _kpiBox(
+          'Damaged',
+          '$totalDamage units',
+          PdfColors.red50,
+          PdfColors.red900,
+        ),
       ],
     );
   }
 
-  static pw.Widget _kpiBox(String title, String value, PdfColor bg, PdfColor textCol) {
+  static pw.Widget _kpiBox(
+    String title,
+    String value,
+    PdfColor bg,
+    PdfColor textCol,
+  ) {
     return pw.Expanded(
       child: pw.Container(
         padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 8),
@@ -259,9 +322,23 @@ class ReportPdfService {
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Text(title.toUpperCase(), style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold, color: textCol)),
+            pw.Text(
+              title.toUpperCase(),
+              style: pw.TextStyle(
+                fontSize: 7,
+                fontWeight: pw.FontWeight.bold,
+                color: textCol,
+              ),
+            ),
             pw.SizedBox(height: 4),
-            pw.Text(value, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: textCol)),
+            pw.Text(
+              value,
+              style: pw.TextStyle(
+                fontSize: 10,
+                fontWeight: pw.FontWeight.bold,
+                color: textCol,
+              ),
+            ),
           ],
         ),
       ),
@@ -279,12 +356,27 @@ class ReportPdfService {
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text('Executive AI Summary & Observations', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.indigo900)),
+          pw.Text(
+            'AI summary',
+            style: pw.TextStyle(
+              fontSize: 10,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.indigo900,
+            ),
+          ),
           pw.SizedBox(height: 6),
-          ...insights.map((insight) => pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 3),
-                child: pw.Text(insight, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.blueGrey900)),
-              )),
+          ...insights.map(
+            (insight) => pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 3),
+              child: pw.Text(
+                insight,
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColors.blueGrey900,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -296,40 +388,65 @@ class ReportPdfService {
   ) {
     return pw.TableHelper.fromTextArray(
       border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
-      headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+      headerStyle: pw.TextStyle(
+        fontSize: 8,
+        fontWeight: pw.FontWeight.bold,
+        color: PdfColors.white,
+      ),
       headerDecoration: const pw.BoxDecoration(color: PdfColors.blueGrey800),
       rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
       cellStyle: const pw.TextStyle(fontSize: 8),
       cellAlignment: pw.Alignment.centerLeft,
-      headers: ['Category / Group', 'Est. Revenue', 'Cost', 'Est. Profit', 'Margin %', 'Stock In', 'Stock Out', 'Damage'],
-      data: rows.map((r) => [
-            r.groupName,
-            currencyFormat.format(r.salesRevenue),
-            currencyFormat.format(r.estimatedCost),
-            currencyFormat.format(r.profit),
-            '${r.profitMarginPct.toStringAsFixed(1)}%',
-            '${r.stockInQty}',
-            '${r.stockOutQty}',
-            '${r.damageQty}',
-          ]).toList(),
+      headers: [
+        'Category / Group',
+        'Sales (about)',
+        'Cost',
+        'Est. Profit',
+        'Margin %',
+        'Stock In',
+        'Stock Out',
+        'Damage',
+      ],
+      data: rows
+          .map(
+            (r) => [
+              r.groupName,
+              currencyFormat.format(r.salesRevenue),
+              currencyFormat.format(r.estimatedCost),
+              currencyFormat.format(r.profit),
+              '${r.profitMarginPct.toStringAsFixed(1)}%',
+              '${r.stockInQty}',
+              '${r.stockOutQty}',
+              '${r.damageQty}',
+            ],
+          )
+          .toList(),
     );
   }
 
   static pw.Widget _buildTransactionsTable(List<StockTransactionModel> txs) {
     return pw.TableHelper.fromTextArray(
       border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
-      headerStyle: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+      headerStyle: pw.TextStyle(
+        fontSize: 7.5,
+        fontWeight: pw.FontWeight.bold,
+        color: PdfColors.white,
+      ),
       headerDecoration: const pw.BoxDecoration(color: PdfColors.grey700),
       cellStyle: const pw.TextStyle(fontSize: 7),
       headers: ['Date', 'Product', 'Type', 'Qty', 'User', 'Reason / Location'],
-      data: txs.map((tx) => [
-            _dateTimeFormat.format(tx.date),
-            tx.productName,
-            tx.typeLabel,
-            '${tx.quantity}',
-            tx.userName.isNotEmpty ? tx.userName : tx.userId,
-            tx.reason.isNotEmpty ? tx.reason : tx.location,
-          ]).toList(),
+      data: txs
+          .map(
+            (tx) => [
+              _dateTimeFormat.format(tx.date),
+              tx.productName,
+              tx.typeLabel,
+              '${tx.quantity}',
+              tx.userName.isNotEmpty ? tx.userName : tx.userId,
+              tx.reason.isNotEmpty ? tx.reason : tx.location,
+            ],
+          )
+          .toList(),
     );
   }
 
@@ -342,7 +459,10 @@ class ReportPdfService {
           children: [
             pw.Container(width: 140, height: 1, color: PdfColors.grey400),
             pw.SizedBox(height: 4),
-            pw.Text('Prepared By / Store Manager', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+            pw.Text(
+              'Prepared By / Store Manager',
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+            ),
           ],
         ),
         pw.Column(
@@ -350,7 +470,10 @@ class ReportPdfService {
           children: [
             pw.Container(width: 140, height: 1, color: PdfColors.grey400),
             pw.SizedBox(height: 4),
-            pw.Text('Approved By / Auditor', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+            pw.Text(
+              'Approved By / Auditor',
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+            ),
           ],
         ),
       ],

@@ -31,14 +31,13 @@ class WarehouseZonesScreen extends StatelessWidget {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final zones = context.watch<WarehouseZoneProvider>().zones;
     final isLoading = context.watch<WarehouseZoneProvider>().isLoading;
     final locations = context.watch<SettingsProvider>().locations;
 
     final grouped = <String, List<WarehouseZoneModel>>{};
     for (final z in zones) {
-      final loc = z.locationName.isNotEmpty ? z.locationName : 'Unassigned';
+      final loc = z.locationName.isNotEmpty ? z.locationName : 'Nobody';
       grouped.putIfAbsent(loc, () => []).add(z);
     }
 
@@ -64,7 +63,7 @@ class WarehouseZonesScreen extends StatelessWidget {
                 icon: Icons.warehouse_rounded,
                 title: 'No Zones Yet',
                 subtitle:
-                    'Organize your warehouse into zones and bins for better tracking.',
+                    'Divide your warehouse into areas so things are easy to find.',
                 buttonText: 'Add Zone',
                 onButtonPressed: () =>
                     _showZoneForm(context, locations: locations),
@@ -79,7 +78,10 @@ class WarehouseZonesScreen extends StatelessWidget {
                     onRefresh: () async {
                       context.read<WarehouseZoneProvider>().initialize(
                         companyId:
-                            context.read<AuthProvider>().currentUser?.companyId ??
+                            context
+                                .read<AuthProvider>()
+                                .currentUser
+                                ?.companyId ??
                             '',
                       );
                       await Future<void>.delayed(
@@ -351,7 +353,7 @@ class _ZoneCard extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    'Capacity: ',
+                    'Space: ',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.textSec(context),
@@ -405,7 +407,7 @@ class _ZoneCard extends StatelessWidget {
     final confirm = await showConfirmDialog(
       context,
       title: 'Delete Zone',
-      message: 'Are you sure you want to delete "${zone.zoneName}"?',
+      message: 'Delete "${zone.zoneName}"?',
     );
     if (!confirm || !context.mounted) return;
     context.read<WarehouseZoneProvider>().deleteZone(zone.id);
@@ -512,9 +514,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
         color: AppTheme.surface(context),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Form(
@@ -620,7 +620,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
               TextFormField(
                 controller: _capacityController,
                 decoration: const InputDecoration(
-                  labelText: 'Capacity (units)',
+                  labelText: 'Space (units)',
                   prefixIcon: Icon(Icons.all_inbox_rounded),
                   hintText: '0 = unlimited',
                 ),
@@ -693,11 +693,7 @@ WarehouseCapacity warehouseCapacityOf(List<WarehouseZoneModel> zones) {
     used += z.currentStock;
     if (z.capacity > 0 && z.currentStock > z.capacity) over++;
   }
-  return WarehouseCapacity(
-    capacity: capacity,
-    used: used,
-    overCapacity: over,
-  );
+  return WarehouseCapacity(capacity: capacity, used: used, overCapacity: over);
 }
 
 /// Overview of the whole warehouse: how many zones, how full, and whether
@@ -712,7 +708,7 @@ class _WarehouseSummary extends StatelessWidget {
     final use = warehouseCapacityOf(zones);
     final active = zones.where((z) => z.isActive).length;
     final locations = zones
-        .map((z) => z.locationName.isNotEmpty ? z.locationName : 'Unassigned')
+        .map((z) => z.locationName.isNotEmpty ? z.locationName : 'Nobody')
         .toSet()
         .length;
 
@@ -748,7 +744,7 @@ class _WarehouseSummary extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      '${use.overCapacity} over capacity',
+                      '${use.overCapacity} too many',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -817,11 +813,7 @@ class _WarehouseSummary extends StatelessWidget {
 }
 
 class _SummaryStat extends StatelessWidget {
-  const _SummaryStat({
-    required this.label,
-    required this.value,
-    this.color,
-  });
+  const _SummaryStat({required this.label, required this.value, this.color});
 
   final String label;
   final String value;

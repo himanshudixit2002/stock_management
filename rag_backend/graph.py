@@ -21,8 +21,10 @@ import language
 import money
 import offers
 import persona
+import replies
 import voice_text
 from actions import next_steps
+from comprehend import comprehend
 from nodes import (
     analytics_agent_node,
     execution_agent_node,
@@ -74,8 +76,8 @@ _REMIND = re.compile(r"\b(?:remind\w*|yaad dila\w*)\b", re.IGNORECASE)
 
 
 def _prepare(inputs: Dict[str, Any]) -> Dict[str, Any]:
-    """Load session memory and resolve pronouns before routing."""
-    from memory import resolve_pronoun, rewrite_with_product, session_memory
+    """Load session memory and hear what was said."""
+    from memory import session_memory
 
     payload = dict(inputs)
     company_id = payload.get("company_id") or "default"
@@ -109,7 +111,15 @@ def _prepare(inputs: Dict[str, Any]) -> Dict[str, Any]:
             hearing.words(question), ["customer"]
         ):
             question = payload["question"] = f"{question} {memory.customer}"
-    resolved = resolve_pronoun(question, memory, facts)
+    return payload
+
+
+def _refer(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Settle who or what "it" is, before routing."""
+    from memory import resolve_pronoun, rewrite_with_product
+
+    question, facts = payload.get("question") or "", payload.get("facts")
+    resolved = resolve_pronoun(question, payload["memory"], facts)
     payload["pronoun_status"] = resolved.get("status") or "none"
     if resolved.get("status") == "resolved" and resolved.get("product") is not None:
         payload["question"] = rewrite_with_product(question, resolved["product"])
@@ -139,7 +149,11 @@ def _decorate(state: Any, inputs: Any) -> Any:
         state["generation"] = persona.naturally(state["generation"], facts)
     decorate_turn(state, facts, question, memory=memory)
     hinglish = language.is_hinglish(question)
-    state["speech"] = voice_text.speech(state.get("generation") or "", hinglish, state.get("sections"))
+    asked = [str(s.get("label") or "") for s in state.get("suggestions") or []] if state.get("choosing") else []
+    state["speech"] = (
+        voice_text.speech(replies.aloud(asked, hinglish), hinglish) if asked
+        else voice_text.speech(state.get("generation") or "", hinglish, state.get("sections"))
+    )
     # Whether the mic should open by itself once this has been said.
     state["expects_reply"] = bool(
         state.get("offer") or (state.get("response_kind") or "") in {"clarification", "preview", "bulk_preview"}
@@ -168,6 +182,11 @@ def _decorate(state: Any, inputs: Any) -> Any:
     return state
 
 
+async def _ready(inputs: Any) -> Dict[str, Any]:
+    """Heard, understood, and with every "it" named."""
+    return _refer(await comprehend(_prepare(inputs if isinstance(inputs, dict) else {})))
+
+
 class _Pipeline:
     """The compiled graph, plus the additive suggestion fields on every turn."""
 
@@ -178,12 +197,12 @@ class _Pipeline:
         return getattr(self._inner, name)
 
     async def ainvoke(self, inputs: Dict[str, Any], *args: Any, **kwargs: Any) -> Dict[str, Any]:
-        prepared = _prepare(inputs if isinstance(inputs, dict) else {})
+        prepared = await _ready(inputs)
         state = await self._inner.ainvoke(prepared, *args, **kwargs)
         return _decorate(state, prepared)
 
     async def astream_events(self, inputs: Dict[str, Any], *args: Any, **kwargs: Any):
-        prepared = _prepare(inputs if isinstance(inputs, dict) else {})
+        prepared = await _ready(inputs)
         async for event in self._inner.astream_events(prepared, *args, **kwargs):
             if (
                 isinstance(event, dict)

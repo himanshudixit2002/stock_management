@@ -66,8 +66,8 @@ class _PosShiftSheetState extends State<PosShiftSheet> {
       return const PosPanel(
         title: 'No shift open',
         child: PosNotice(
-          'Sales still go through, but they will not be on a cash-up. Ask '
-          'someone who manages shifts to open one.',
+          "You can still sell, but the sales will not be in the day's cash "
+          "count. Ask someone who manages shifts to open one.",
         ),
       );
     }
@@ -83,7 +83,8 @@ class _PosShiftSheetState extends State<PosShiftSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const PosNotice(
-            'Without a shift, sales still go through but are not on a cash-up.',
+            'You can sell without a shift, but the sales will not be in the '
+            'cash count.',
           ),
           if (_problem != null) ...[
             const SizedBox(height: 12),

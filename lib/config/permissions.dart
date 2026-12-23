@@ -47,7 +47,7 @@ class AppPermissions {
     ),
     PermissionGroup(
       id: 'stock',
-      label: 'Stock Operations',
+      label: 'Stock work',
       icon: Icons.swap_vert_rounded,
     ),
     PermissionGroup(
@@ -70,10 +70,14 @@ class AppPermissions {
       label: 'Customers',
       icon: Icons.people_rounded,
     ),
-    PermissionGroup(id: 'vendors', label: 'Vendors', icon: Icons.store_rounded),
+    PermissionGroup(
+      id: 'vendors',
+      label: 'Suppliers',
+      icon: Icons.store_rounded,
+    ),
     PermissionGroup(
       id: 'inventory',
-      label: 'Inventory & Batches',
+      label: 'Stock & Batches',
       icon: Icons.layers_rounded,
     ),
     PermissionGroup(
@@ -269,7 +273,7 @@ class AppPermissions {
     PermissionDef(
       key: viewDashboard,
       label: 'View Dashboard',
-      description: 'Access the analytics dashboard',
+      description: 'See the dashboard and charts',
       group: 'dashboard',
       icon: Icons.dashboard_rounded,
     ),
@@ -310,8 +314,9 @@ class AppPermissions {
     ),
     PermissionDef(
       key: viewVendorScorecard,
-      label: 'View Vendor Scorecard',
-      description: 'See supplier delivery, fill rate and price performance',
+      label: 'See supplier report',
+      description:
+          'See how fast, how fully and at what price suppliers deliver',
       group: 'dashboard',
       icon: Icons.grading_rounded,
     ),
@@ -334,7 +339,7 @@ class AppPermissions {
     PermissionDef(
       key: editProducts,
       label: 'Edit Products',
-      description: 'Modify existing product details',
+      description: 'Change product details',
       group: 'products',
       icon: Icons.edit_rounded,
     ),
@@ -355,7 +360,7 @@ class AppPermissions {
     PermissionDef(
       key: printLabels,
       label: 'Print Labels',
-      description: 'Generate barcode and shelf label sheets',
+      description: 'Make barcode and shelf label sheets',
       group: 'products',
       icon: Icons.local_offer_rounded,
     ),
@@ -413,7 +418,7 @@ class AppPermissions {
     PermissionDef(
       key: holdStock,
       label: 'Hold Stock',
-      description: 'Create stock holds/reservations',
+      description: 'Keep stock aside for someone',
       group: 'stock',
       icon: Icons.pause_circle_rounded,
     ),
@@ -434,7 +439,7 @@ class AppPermissions {
     PermissionDef(
       key: viewTransferOrders,
       label: 'View Transfer Orders',
-      description: 'See transfers between locations and stock in transit',
+      description: 'See stock moving from one place to another',
       group: 'stock',
       icon: Icons.local_shipping_rounded,
     ),
@@ -478,7 +483,7 @@ class AppPermissions {
     PermissionDef(
       key: editPurchaseOrders,
       label: 'Edit Purchase Orders',
-      description: 'Modify existing purchase orders',
+      description: 'Change purchase orders',
       group: 'purchaseOrders',
       icon: Icons.edit_rounded,
     ),
@@ -492,7 +497,7 @@ class AppPermissions {
     PermissionDef(
       key: approvePurchaseOrders,
       label: 'Approve Purchase Orders',
-      description: 'Approve and send purchase orders to vendors',
+      description: 'Approve and send purchase orders to suppliers',
       group: 'purchaseOrders',
       icon: Icons.check_circle_rounded,
     ),
@@ -512,21 +517,21 @@ class AppPermissions {
     ),
     PermissionDef(
       key: viewRequisitions,
-      label: 'View Requisitions',
+      label: 'See stock requests',
       description: 'See internal requests to buy',
       group: 'purchaseOrders',
       icon: Icons.assignment_rounded,
     ),
     PermissionDef(
       key: createRequisitions,
-      label: 'Raise Requisitions',
-      description: 'Ask for stock without committing an order',
+      label: 'Ask for stock',
+      description: 'Ask for stock before making an order',
       group: 'purchaseOrders',
       icon: Icons.post_add_rounded,
     ),
     PermissionDef(
       key: approveRequisitions,
-      label: 'Approve Requisitions',
+      label: 'Approve stock requests',
       description: 'Approve or reject requests, and turn them into orders',
       group: 'purchaseOrders',
       icon: Icons.verified_rounded,
@@ -534,14 +539,14 @@ class AppPermissions {
     PermissionDef(
       key: viewLandedCosts,
       label: 'View Landed Costs',
-      description: 'See freight and duty allocated onto received stock',
+      description: 'See transport and tax costs added to your stock',
       group: 'purchaseOrders',
       icon: Icons.local_shipping_outlined,
     ),
     PermissionDef(
       key: manageLandedCosts,
       label: 'Manage Landed Costs',
-      description: 'Allocate shipping charges and update product cost prices',
+      description: 'Add transport cost to the cost price of products',
       group: 'purchaseOrders',
       icon: Icons.calculate_rounded,
     ),
@@ -550,7 +555,7 @@ class AppPermissions {
     PermissionDef(
       key: viewQuotations,
       label: 'View Quotations',
-      description: 'See quotations and the sales pipeline',
+      description: 'See quotations',
       group: 'salesOrders',
       icon: Icons.request_quote_rounded,
     ),
@@ -606,7 +611,7 @@ class AppPermissions {
     PermissionDef(
       key: editSalesOrders,
       label: 'Edit Sales Orders',
-      description: 'Modify existing sales orders',
+      description: 'Change sales orders',
       group: 'salesOrders',
       icon: Icons.edit_rounded,
     ),
@@ -701,7 +706,7 @@ class AppPermissions {
     PermissionDef(
       key: editCustomers,
       label: 'Edit Customers',
-      description: 'Modify existing customer details',
+      description: 'Change customer details',
       group: 'customers',
       icon: Icons.edit_rounded,
     ),
@@ -715,7 +720,7 @@ class AppPermissions {
     PermissionDef(
       key: viewCreditControl,
       label: 'View Credit Control',
-      description: 'See customer exposure, limits and overdue balances',
+      description: 'See how much customers owe, their limits and late payments',
       group: 'customers',
       icon: Icons.credit_score_rounded,
     ),
@@ -730,29 +735,29 @@ class AppPermissions {
     // Vendors
     PermissionDef(
       key: viewVendors,
-      label: 'View Vendors',
-      description: 'View vendor list and details',
+      label: 'See suppliers',
+      description: 'See supplier list and details',
       group: 'vendors',
       icon: Icons.visibility_rounded,
     ),
     PermissionDef(
       key: addVendors,
-      label: 'Add Vendors',
-      description: 'Create new vendors',
+      label: 'Add suppliers',
+      description: 'Add new suppliers',
       group: 'vendors',
       icon: Icons.add_business_rounded,
     ),
     PermissionDef(
       key: editVendors,
-      label: 'Edit Vendors',
-      description: 'Modify existing vendor details',
+      label: 'Change suppliers',
+      description: 'Change supplier details',
       group: 'vendors',
       icon: Icons.edit_rounded,
     ),
     PermissionDef(
       key: deleteVendors,
-      label: 'Delete Vendors',
-      description: 'Remove vendors',
+      label: 'Delete suppliers',
+      description: 'Remove suppliers',
       group: 'vendors',
       icon: Icons.delete_rounded,
     ),
@@ -788,15 +793,15 @@ class AppPermissions {
     ),
     PermissionDef(
       key: viewStockForecast,
-      label: 'View Stock Forecast',
-      description: 'View stock demand forecasts',
+      label: 'See future sales',
+      description: 'See how much you may sell in the coming days',
       group: 'inventory',
       icon: Icons.trending_up_rounded,
     ),
     PermissionDef(
       key: viewSerials,
       label: 'View Serial Numbers',
-      description: 'Look up individual tracked units',
+      description: 'Find a single unit',
       group: 'inventory',
       icon: Icons.qr_code_2_rounded,
     ),
@@ -812,7 +817,7 @@ class AppPermissions {
     PermissionDef(
       key: viewBoms,
       label: 'View Bills of Materials',
-      description: 'See assembly recipes and their components',
+      description: 'See recipes and their parts',
       group: 'manufacturing',
       icon: Icons.account_tree_rounded,
     ),
@@ -826,14 +831,14 @@ class AppPermissions {
     PermissionDef(
       key: buildAssemblies,
       label: 'Build Assemblies',
-      description: 'Consume components to produce finished goods',
+      description: 'Use parts to make finished goods',
       group: 'manufacturing',
       icon: Icons.precision_manufacturing_rounded,
     ),
     PermissionDef(
       key: viewJobWork,
       label: 'View Job Work',
-      description: 'See work sent out to subcontractors',
+      description: 'See work sent outside',
       group: 'manufacturing',
       icon: Icons.handyman_rounded,
     ),
@@ -847,14 +852,14 @@ class AppPermissions {
     PermissionDef(
       key: issueJobWork,
       label: 'Issue Job Work',
-      description: 'Send components out to a subcontractor',
+      description: 'Send material outside for work',
       group: 'manufacturing',
       icon: Icons.outbox_rounded,
     ),
     PermissionDef(
       key: receiveJobWork,
       label: 'Receive Job Work',
-      description: 'Take finished goods back from a subcontractor',
+      description: 'Take finished goods back from outside work',
       group: 'manufacturing',
       icon: Icons.move_to_inbox_rounded,
     ),
@@ -877,7 +882,7 @@ class AppPermissions {
     PermissionDef(
       key: editInvoices,
       label: 'Edit Invoices',
-      description: 'Modify existing invoices',
+      description: 'Change invoices',
       group: 'billing',
       icon: Icons.edit_rounded,
     ),
@@ -905,21 +910,21 @@ class AppPermissions {
     PermissionDef(
       key: viewRecurringInvoices,
       label: 'View Billing Schedules',
-      description: 'See recurring invoice schedules',
+      description: 'See invoices that repeat',
       group: 'billing',
       icon: Icons.event_repeat_rounded,
     ),
     PermissionDef(
       key: manageRecurringInvoices,
       label: 'Manage Billing Schedules',
-      description: 'Create schedules and generate the invoices they owe',
+      description: 'Set repeat invoices and make them on time',
       group: 'billing',
       icon: Icons.autorenew_rounded,
     ),
     PermissionDef(
       key: viewPriceLists,
       label: 'View Price Lists',
-      description: 'See customer pricing and discount tiers',
+      description: 'See customer prices and discounts',
       group: 'billing',
       icon: Icons.sell_rounded,
     ),
@@ -933,14 +938,14 @@ class AppPermissions {
     PermissionDef(
       key: viewRegisterSessions,
       label: 'View Register Shifts',
-      description: 'See till shifts, takings and cash variances',
+      description: 'See shifts, cash taken and cash missing',
       group: 'billing',
       icon: Icons.point_of_sale_rounded,
     ),
     PermissionDef(
       key: manageRegisterSessions,
       label: 'Open & Close Registers',
-      description: 'Start a shift, record cash movements and cash up',
+      description: 'Start a shift, save cash in and out, and close it',
       group: 'billing',
       icon: Icons.savings_rounded,
     ),
@@ -956,7 +961,7 @@ class AppPermissions {
     PermissionDef(
       key: manageExpenses,
       label: 'Manage Expenses',
-      description: 'Record, edit and settle operating expenses',
+      description: 'Add, change and pay expenses',
       group: 'finance',
       icon: Icons.post_add_rounded,
     ),
@@ -970,7 +975,7 @@ class AppPermissions {
     PermissionDef(
       key: manageBudgets,
       label: 'Manage Budgets',
-      description: 'Set period budgets for revenue, purchases and expenses',
+      description: 'Set how much to sell, buy and spend',
       group: 'finance',
       icon: Icons.tune_rounded,
     ),
@@ -1007,7 +1012,7 @@ class AppPermissions {
     PermissionDef(
       key: closeServiceJobs,
       label: 'Close Service Jobs',
-      description: 'Resolve and close a job, handing the unit back',
+      description: 'Finish a job and give the item back',
       group: 'service',
       icon: Icons.task_alt_rounded,
     ),
@@ -1055,7 +1060,7 @@ class AppPermissions {
     PermissionDef(
       key: manageCompanySettings,
       label: 'Manage Company Settings',
-      description: 'Edit company settings and preferences',
+      description: 'Change company settings',
       group: 'settings',
       icon: Icons.business_rounded,
     ),
@@ -1069,7 +1074,7 @@ class AppPermissions {
     PermissionDef(
       key: manageNotificationSettings,
       label: 'Manage Notifications',
-      description: 'Configure notification preferences',
+      description: 'Choose which alerts you get',
       group: 'settings',
       icon: Icons.notifications_rounded,
     ),

@@ -99,10 +99,8 @@ class StockProvider extends ChangeNotifier {
   /// Distinct challan numbers that still have active held stock.
   List<String> get activeChallans {
     _ensureHoldCaches();
-    return _cachedActiveChallans ??= (activeHoldsByChallan.keys
-        .where((c) => c.isNotEmpty)
-        .toList()
-      ..sort());
+    return _cachedActiveChallans ??=
+        (activeHoldsByChallan.keys.where((c) => c.isNotEmpty).toList()..sort());
   }
 
   /// Active holds (with remaining qty) for a given product.
@@ -683,7 +681,7 @@ class StockProvider extends ChangeNotifier {
     _loadingTimeout = Timer(const Duration(seconds: 15), () {
       if (_isLoading) {
         _isLoading = false;
-        _errorMessage ??= 'Transactions are still loading. Pull to refresh.';
+        _errorMessage ??= 'Still loading. Pull down to load again.';
         notifyListeners();
       }
     });
@@ -785,8 +783,7 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -844,8 +841,7 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -901,8 +897,7 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -952,8 +947,7 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1015,18 +1009,17 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if ((adjustmentDelta == null) == (countedQuantity == null)) {
-      _errorMessage = 'Adjustment is missing its quantity.';
+      _errorMessage = 'Write how many to correct.';
       notifyListeners();
       return false;
     }
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
     if (adjustmentDelta == 0) {
-      _errorMessage = 'No adjustment needed — count matches current stock.';
+      _errorMessage = 'Nothing to correct. The count matches your stock.';
       notifyListeners();
       return false;
     }
@@ -1057,7 +1050,10 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Adjustment failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the correction.',
+      );
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -1090,8 +1086,7 @@ class StockProvider extends ChangeNotifier {
     DateTime? expiresAt,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1133,7 +1128,7 @@ class StockProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to create stock hold.',
+        fallback: 'Could not create stock hold.',
       );
       _isLoading = false;
       _operationInFlight = false;
@@ -1154,8 +1149,7 @@ class StockProvider extends ChangeNotifier {
     DateTime? expiresAt,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1185,7 +1179,7 @@ class StockProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to create stock holds.',
+        fallback: 'Could not create stock holds.',
       );
       _isLoading = false;
       _operationInFlight = false;
@@ -1201,8 +1195,7 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1222,7 +1215,7 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to release hold.');
+      _errorMessage = friendlyError(e, fallback: 'Could not release hold.');
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -1238,8 +1231,7 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1265,7 +1257,10 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to unhold stock.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not free the kept-aside stock.',
+      );
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -1282,8 +1277,7 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1310,7 +1304,7 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to despatch hold.');
+      _errorMessage = friendlyError(e, fallback: 'Could not dispatch hold.');
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();

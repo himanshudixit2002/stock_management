@@ -211,7 +211,7 @@ class ExcelService {
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       return ExportResult('stock_report_$timestamp.xlsx', fileBytes);
     }
-    throw Exception('Failed to generate Excel file');
+    throw Exception('Could not make Excel file');
   }
 
   Future<void> saveAndShare(ExportResult result) async {
@@ -379,7 +379,7 @@ class ExcelService {
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       return ExportResult('products_for_update_$timestamp.xlsx', fileBytes);
     }
-    throw Exception('Failed to generate Excel file');
+    throw Exception('Could not make Excel file');
   }
 
   // ==================== PARSE FOR UPDATE ====================
@@ -1667,7 +1667,7 @@ class ExcelService {
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       return ExportResult('full_report_$timestamp.xlsx', fileBytes);
     }
-    throw Exception('Failed to generate Excel file');
+    throw Exception('Could not make Excel file');
   }
 
   Future<ExportResult> generateImportTemplate() async {
@@ -1746,7 +1746,7 @@ class ExcelService {
     if (fileBytes != null) {
       return ExportResult('import_template.xlsx', fileBytes);
     }
-    throw Exception('Failed to generate template file');
+    throw Exception('Could not make template file');
   }
 
   // ==================== CSV EXPORT ====================
@@ -1980,9 +1980,7 @@ class ExcelService {
     try {
       csvString = utf8.decode(bytes);
     } catch (_) {
-      throw Exception(
-        'Could not read the CSV file. It may be corrupted or use an unsupported encoding.',
-      );
+      throw Exception('Could not read the CSV file. It may be damaged.');
     }
     final rows = _csvRows(csvString);
 
@@ -2167,9 +2165,7 @@ class ExcelService {
     try {
       csvString = utf8.decode(bytes);
     } catch (_) {
-      throw Exception(
-        'Could not read the CSV file. It may be corrupted or use an unsupported encoding.',
-      );
+      throw Exception('Could not read the CSV file. It may be damaged.');
     }
     final decoded = csvString.startsWith('\uFEFF')
         ? csvString.substring(1)

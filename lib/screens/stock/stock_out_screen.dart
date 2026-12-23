@@ -122,8 +122,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
     return showConfirmDialog(
       context,
       title: 'Large Quantity',
-      message:
-          'Are you sure you want to remove $qty items? Please confirm this is correct.',
+      message: 'Remove $qty items? Please check that this is right.',
       confirmLabel: 'Confirm',
       iconColor: AppTheme.warningColor,
     );
@@ -148,7 +147,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
       if (qty > _fromHold!.remainingQuantity) {
         showErrorSnackBar(
           context,
-          'Cannot despatch more than held qty (${_fromHold!.remainingQuantity}).',
+          'You cannot send more than what is kept aside (${_fromHold!.remainingQuantity}).',
         );
         return;
       }
@@ -187,8 +186,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
         location: _selectedLocation,
         reason: _reasonController.text.trim().isNotEmpty
             ? _reasonController.text.trim()
-            : 'Despatched from held stock'
-                '${_fromHold!.challanNumber.isNotEmpty ? ' (Challan ${_fromHold!.challanNumber})' : ''}',
+            : 'Sent from kept-aside stock${_fromHold!.challanNumber.isNotEmpty ? ' (Challan ${_fromHold!.challanNumber})' : ''}',
       );
     } else {
       success = await stockProvider.removeStock(
@@ -228,14 +226,14 @@ class _StockOutScreenState extends State<StockOutScreen> {
         _fromHold = null;
         _formKey = GlobalKey<FormState>();
       });
-      showSuccessOverlay(context, message: 'Stock removed successfully');
+      showSuccessOverlay(context, message: 'Stock removed');
       if (mounted && newQuantity < threshold) {
         _showLowStockBanner(context, productName);
       }
     } else {
       showErrorSnackBar(
         context,
-        context.read<StockProvider>().errorMessage ?? 'Failed to remove stock',
+        context.read<StockProvider>().errorMessage ?? 'Could not remove stock',
       );
     }
   }
@@ -310,14 +308,15 @@ class _StockOutScreenState extends State<StockOutScreen> {
         .where((h) => h.isManual)
         .toList();
     if (manualHolds.isEmpty || !mounted) return;
-    final totalHeld =
-        manualHolds.fold<int>(0, (s, h) => s + h.remainingQuantity);
+    final totalHeld = manualHolds.fold<int>(
+      0,
+      (s, h) => s + h.remainingQuantity,
+    );
     final yes = await showConfirmDialog(
       context,
-      title: 'Despatch from held stock?',
+      title: 'Send from kept-aside stock?',
       message:
-          '${product.name} has $totalHeld unit(s) on manual hold across '
-          '${manualHolds.length} challan(s). Despatch from held stock?',
+          '${product.name} has $totalHeld unit(s) kept aside on ${manualHolds.length} challan(s). Send from those?',
       confirmLabel: 'Yes, from held',
       cancelLabel: 'No, normal',
       icon: Icons.lock_clock_rounded,
@@ -363,7 +362,8 @@ class _StockOutScreenState extends State<StockOutScreen> {
     setState(() {
       _fromHold = null;
       _quantityController.clear();
-      final locs = _selectedProduct?.locationQuantities.entries
+      final locs =
+          _selectedProduct?.locationQuantities.entries
               .where((e) => _selectedProduct!.availableAtLocation(e.key) > 0)
               .toList() ??
           [];
@@ -396,7 +396,6 @@ class _StockOutScreenState extends State<StockOutScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final allProducts = context.watch<ProductProvider>().allProducts;
 
     // Resolve the product for a hold deep-link (Despatch from dashboard).
@@ -468,7 +467,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
         body: EmptyStateWidget(
           icon: Icons.inventory_2_rounded,
           title: 'No Products Yet',
-          subtitle: 'Add your first product to start dispatching stock.',
+          subtitle: 'Add your first product to start sending stock.',
           buttonText: 'Add Product',
           onButtonPressed: () {
             Navigator.pushNamed(context, AppRoutes.addProduct);
@@ -489,8 +488,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
         body: EmptyStateWidget(
           icon: Icons.inventory_2_outlined,
           title: 'No Stock Available',
-          subtitle:
-              'All products are out of stock. Add stock before dispatching.',
+          subtitle: 'You have no stock. Add stock first.',
           buttonText: 'Go to Stock In',
           onButtonPressed: () =>
               Navigator.pushReplacementNamed(context, AppRoutes.stockIn),
@@ -548,455 +546,470 @@ class _StockOutScreenState extends State<StockOutScreen> {
                       padding: const EdgeInsets.all(20),
                       useContentVariant: true,
                       child: Form(
-                    key: _formKey,
-                    autovalidateMode: _submitted
-                        ? AutovalidateMode.onUserInteraction
-                        : AutovalidateMode.disabled,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Was ~55 lines of hand-built pseudo-field, repeated
-                        // near-identically across all six stock screens.
-                        EntityPickerField(
-                          label: 'Product *',
-                          icon: Icons.inventory_2_rounded,
-                          value: _selectedProduct?.name,
-                          placeholder: 'Tap to select a product',
-                          detail: _selectedProduct == null
-                              ? null
-                              : '${_selectedProduct!.formatQuantity(_selectedProduct!.availableQuantity)} '
-                                    'available',
-                          errorText: _submitted && _selectedProduct == null
-                              ? 'Choose the product being removed'
-                              : null,
-                          onTap: () => _pickProduct(products),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Despatch-from-held banner
-                        if (_fromHold != null) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppTheme.warningColor.withValues(
-                                alpha: 0.1,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AppTheme.warningColor.withValues(
-                                  alpha: 0.25,
-                                ),
-                              ),
+                        key: _formKey,
+                        autovalidateMode: _submitted
+                            ? AutovalidateMode.onUserInteraction
+                            : AutovalidateMode.disabled,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Was ~55 lines of hand-built pseudo-field, repeated
+                            // near-identically across all six stock screens.
+                            EntityPickerField(
+                              label: 'Product *',
+                              icon: Icons.inventory_2_rounded,
+                              value: _selectedProduct?.name,
+                              placeholder: 'Tap to select a product',
+                              detail: _selectedProduct == null
+                                  ? null
+                                  : '${_selectedProduct!.formatQuantity(_selectedProduct!.availableQuantity)} '
+                                        'available',
+                              errorText: _submitted && _selectedProduct == null
+                                  ? 'Choose the product being removed'
+                                  : null,
+                              onTap: () => _pickProduct(products),
                             ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.lock_clock_rounded,
-                                  color: AppTheme.warningColor,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Despatching from held stock',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.warningColor,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${_fromHold!.challanNumber.isEmpty ? 'No challan' : 'Challan ${_fromHold!.challanNumber}'} • '
-                                        '${_fromHold!.remainingQuantity} held'
-                                        '${_fromHold!.hasLocation ? ' • ${_fromHold!.location}' : ''}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AppTheme.textSec(context),
-                                        ),
-                                      ),
-                                    ],
+                            const SizedBox(height: 12),
+
+                            // Despatch-from-held banner
+                            if (_fromHold != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.warningColor.withValues(
+                                    alpha: 0.1,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppTheme.warningColor.withValues(
+                                      alpha: 0.25,
+                                    ),
                                   ),
                                 ),
-                                TextButton(
-                                  onPressed: _exitHoldMode,
-                                  child: const Text('Cancel'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-
-                        // Stock by location breakdown
-                        if (_fromHold == null &&
-                            _selectedProduct != null &&
-                            _selectedProduct!
-                                .locationQuantities
-                                .isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryColor.withValues(
-                                alpha: 0.06,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AppTheme.primaryColor.withValues(
-                                  alpha: 0.15,
-                                ),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                                child: Row(
                                   children: [
-                                    Icon(
-                                      Icons.warehouse_rounded,
-                                      size: 16,
-                                      color: AppTheme.primaryColor,
+                                    const Icon(
+                                      Icons.lock_clock_rounded,
+                                      color: AppTheme.warningColor,
+                                      size: 20,
                                     ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Stock by Location',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.primaryColor,
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Sending from kept-aside stock',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              color: AppTheme.warningColor,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${_fromHold!.challanNumber.isEmpty ? 'No challan' : 'Challan ${_fromHold!.challanNumber}'} • '
+                                            '${_fromHold!.remainingQuantity} held'
+                                            '${_fromHold!.hasLocation ? ' • ${_fromHold!.location}' : ''}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: AppTheme.textSec(context),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const Spacer(),
-                                    Text(
-                                      'On Hand: ${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)} • Available: ${_selectedProduct!.formatQuantity(_selectedProduct!.availableQuantity)}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.textSec(context),
-                                      ),
+                                    TextButton(
+                                      onPressed: _exitHoldMode,
+                                      child: const Text('Cancel'),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 8),
-                                ..._selectedProduct!.locationQuantities.entries.map(
-                                  (e) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: Row(
+                              ),
+                            ],
+
+                            // Stock by location breakdown
+                            if (_fromHold == null &&
+                                _selectedProduct != null &&
+                                _selectedProduct!
+                                    .locationQuantities
+                                    .isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryColor.withValues(
+                                    alpha: 0.06,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppTheme.primaryColor.withValues(
+                                      alpha: 0.15,
+                                    ),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
                                       children: [
                                         Icon(
-                                          Icons.location_on_rounded,
-                                          size: 14,
-                                          color: e.value > 0
-                                              ? AppTheme.textSec(context)
-                                              : AppTheme.textTer(context),
+                                          Icons.warehouse_rounded,
+                                          size: 16,
+                                          color: AppTheme.primaryColor,
                                         ),
                                         const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            e.key,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: AppTheme.textPri(context),
-                                            ),
-                                          ),
-                                        ),
                                         Text(
-                                          '${_selectedProduct!.formatQuantity(e.value)}'
-                                          '${(_selectedProduct!.heldLocationQuantities[e.key] ?? 0) > 0 ? ' (${_selectedProduct!.formatQuantity(_selectedProduct!.availableAtLocation(e.key))} available)' : ''}',
+                                          'Stock by Location',
                                           style: TextStyle(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w600,
-                                            color: e.value > 0
-                                                ? AppTheme.textPri(context)
-                                                : AppTheme.textTer(context),
+                                            color: AppTheme.primaryColor,
+                                          ),
+                                        ),
+                                        const Spacer(),
+                                        Text(
+                                          'On Hand: ${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)} • Available: ${_selectedProduct!.formatQuantity(_selectedProduct!.availableQuantity)}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTheme.textSec(context),
                                           ),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-
-                        const SizedBox(height: 16),
-
-                        // Location selector (shown for normal stock out and for
-                        // hold despatch, where the user chooses the source).
-                        if (_selectedProduct != null &&
-                            locationOptions.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: GestureDetector(
-                              onTap: () async {
-                                final settingsProvider = context.read<SettingsProvider>();
-                                final result = await showSearchablePicker(
-                                  context: context,
-                                  title: holdMode
-                                      ? 'Despatch From'
-                                      : 'Location',
-                                  selectedValue: _selectedLocation.isEmpty
-                                      ? null
-                                      : _selectedLocation,
-                                  addNewLabel:
-                                      holdMode ? null : 'Add new location',
-                                  addNewValue:
-                                      holdMode ? null : '__create_new__',
-                                  items: locationOptions.map((loc) {
-                                    final onHand =
-                                        _selectedProduct!
-                                            .locationQuantities[loc] ??
-                                        0;
-                                    final available = _selectedProduct!
-                                        .availableAtLocation(loc);
-                                    return PickerItem(
-                                      value: loc,
-                                      label: loc,
-                                      subtitle: holdMode
-                                          ? '${_selectedProduct!.formatQuantity(onHand)} on hand'
-                                          : '${_selectedProduct!.formatQuantity(available)} available • ${_selectedProduct!.formatQuantity(onHand)} on hand',
-                                      icon: Icons.location_on_rounded,
-                                      iconColor: AppTheme.primaryColor,
-                                    );
-                                  }).toList(),
-                                );
-                                if (result == null || !context.mounted) return;
-                                if (result == '__create_new__') {
-                                  final newName = await showAddNameDialog(
-                                    context,
-                                    title: 'Add new location',
-                                    labelText: 'Location name',
-                                    hint: 'e.g. Main Warehouse',
-                                  validator: validateLocationName,
-                                    onAdd: (name) =>
-                                        settingsProvider.addLocation(name),
-                                  );
-                                  if (newName != null && mounted) {
-                                    setState(() => _selectedLocation = newName);
-                                  }
-                                } else {
-                                  setState(() => _selectedLocation = result);
-                                }
-                              },
-                              child: InputDecorator(
-                                decoration: InputDecoration(
-                                  labelText: holdMode
-                                      ? 'Despatch From *'
-                                      : 'Location *',
-                                  prefixIcon: const Icon(
-                                    Icons.location_on_rounded,
-                                  ),
-                                  suffixIcon: _selectedLocation.isNotEmpty
-                                      ? IconButton(
-                                          icon: const Icon(
-                                            Icons.close_rounded,
-                                            size: 18,
-                                          ),
-                                          onPressed: () => setState(
-                                            () => _selectedLocation = '',
-                                          ),
-                                        )
-                                      : const Icon(Icons.arrow_drop_down),
-                                  errorText:
-                                      _submitted && _selectedLocation.isEmpty
-                                      ? 'Please select a location'
-                                      : null,
-                                ),
-                                child: Text(
-                                  _selectedLocation.isEmpty
-                                      ? (holdMode
-                                          ? 'Select despatch location'
-                                          : 'Select location')
-                                      : _selectedLocation,
-                                  style: TextStyle(
-                                    color: _selectedLocation.isNotEmpty
-                                        ? AppTheme.textPri(context)
-                                        : AppTheme.textSec(context),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-
-                        if (_selectedProduct != null &&
-                            locationOptions.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: Text(
-                              'No stock at any location for this product.',
-                              style: TextStyle(
-                                color: AppTheme.dangerColor,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-
-                        if (_selectedLocation.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: Text(
-                              _fromHold != null
-                                  ? 'Despatching up to $_maxQty of ${_fromHold!.remainingQuantity} held from $_selectedLocation'
-                                  : 'Available at $_selectedLocation: ${_selectedProduct?.formatQuantity(_availableAtLocation) ?? "$_availableAtLocation pcs"}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.textSec(context),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-
-                        QuantityStepper(
-                          controller: _quantityController,
-                          label: 'Quantity to Remove *',
-                          unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
-                          packUnit: _selectedProduct?.packUnit ?? 'box',
-                          baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Enter quantity';
-                            }
-                            final qty = int.tryParse(value);
-                            if (qty == null || qty <= 0) {
-                              return 'Enter a valid quantity';
-                            }
-                            if (qty > _maxQty) {
-                              return _fromHold != null
-                                  ? 'Exceeds held qty ($_maxQty)'
-                                  : 'Exceeds stock at $_selectedLocation ($_maxQty)';
-                            }
-                            return null;
-                          },
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        TextFormField(
-                          controller: _reasonController,
-                          textInputAction: TextInputAction.done,
-                          decoration: const InputDecoration(
-                            labelText: 'Reason (optional)',
-                            prefixIcon: Icon(Icons.note_rounded),
-                            hintText: 'e.g., Sold to customer, Returned',
-                          ),
-                          maxLines: 2,
-                        ),
-
-                        Consumer<SettingsProvider>(
-                          builder: (context, settings, _) {
-                            if (!settings.vendorsEnabled) {
-                              return const SizedBox.shrink();
-                            }
-                            final vendorProvider = context
-                                .watch<VendorProvider>();
-                            final activeVendors = vendorProvider.activeVendors;
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 16),
-                              child: GestureDetector(
-                                onTap: () async {
-                                  final result = await showSearchablePicker(
-                                    context: context,
-                                    title: 'Vendor',
-                                    selectedValue: _selectedVendorId.isEmpty
-                                        ? null
-                                        : _selectedVendorId,
-                                    items: activeVendors
-                                        .map(
-                                          (v) => PickerItem(
-                                            value: v.id,
-                                            label: v.name,
-                                            icon: Icons.local_shipping_rounded,
-                                          ),
-                                        )
-                                        .toList(),
-                                  );
-                                  if (result != null && mounted) {
-                                    final v = vendorProvider.getVendorById(
-                                      result,
-                                    );
-                                    setState(() {
-                                      _selectedVendorId = result;
-                                      _selectedVendorName = v?.name ?? '';
-                                    });
-                                  }
-                                },
-                                child: InputDecorator(
-                                  decoration: InputDecoration(
-                                    labelText: 'Vendor (optional)',
-                                    prefixIcon: const Icon(
-                                      Icons.local_shipping_rounded,
-                                    ),
-                                    suffixIcon: _selectedVendorId.isNotEmpty
-                                        ? IconButton(
-                                            icon: const Icon(
-                                              Icons.close_rounded,
-                                              size: 18,
+                                    const SizedBox(height: 8),
+                                    ..._selectedProduct!.locationQuantities.entries.map(
+                                      (e) => Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 4,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.location_on_rounded,
+                                              size: 14,
+                                              color: e.value > 0
+                                                  ? AppTheme.textSec(context)
+                                                  : AppTheme.textTer(context),
                                             ),
-                                            onPressed: () => setState(() {
-                                              _selectedVendorId = '';
-                                              _selectedVendorName = '';
-                                            }),
-                                          )
-                                        : const Icon(Icons.arrow_drop_down),
-                                  ),
-                                  child: Text(
-                                    _selectedVendorName.isEmpty
-                                        ? 'Select vendor'
-                                        : _selectedVendorName,
-                                    style: TextStyle(
-                                      color: _selectedVendorName.isNotEmpty
-                                          ? AppTheme.textPri(context)
-                                          : AppTheme.textSec(context),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                e.key,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  color: AppTheme.textPri(
+                                                    context,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              '${_selectedProduct!.formatQuantity(e.value)}'
+                                              '${(_selectedProduct!.heldLocationQuantities[e.key] ?? 0) > 0 ? ' (${_selectedProduct!.formatQuantity(_selectedProduct!.availableAtLocation(e.key))} available)' : ''}',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                                color: e.value > 0
+                                                    ? AppTheme.textPri(context)
+                                                    : AppTheme.textTer(context),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+
+                            const SizedBox(height: 16),
+
+                            // Location selector (shown for normal stock out and for
+                            // hold despatch, where the user chooses the source).
+                            if (_selectedProduct != null &&
+                                locationOptions.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: GestureDetector(
+                                  onTap: () async {
+                                    final settingsProvider = context
+                                        .read<SettingsProvider>();
+                                    final result = await showSearchablePicker(
+                                      context: context,
+                                      title: holdMode
+                                          ? 'Send from'
+                                          : 'Location',
+                                      selectedValue: _selectedLocation.isEmpty
+                                          ? null
+                                          : _selectedLocation,
+                                      addNewLabel: holdMode
+                                          ? null
+                                          : 'Add new location',
+                                      addNewValue: holdMode
+                                          ? null
+                                          : '__create_new__',
+                                      items: locationOptions.map((loc) {
+                                        final onHand =
+                                            _selectedProduct!
+                                                .locationQuantities[loc] ??
+                                            0;
+                                        final available = _selectedProduct!
+                                            .availableAtLocation(loc);
+                                        return PickerItem(
+                                          value: loc,
+                                          label: loc,
+                                          subtitle: holdMode
+                                              ? '${_selectedProduct!.formatQuantity(onHand)} on hand'
+                                              : '${_selectedProduct!.formatQuantity(available)} available • ${_selectedProduct!.formatQuantity(onHand)} on hand',
+                                          icon: Icons.location_on_rounded,
+                                          iconColor: AppTheme.primaryColor,
+                                        );
+                                      }).toList(),
+                                    );
+                                    if (result == null || !context.mounted)
+                                      return;
+                                    if (result == '__create_new__') {
+                                      final newName = await showAddNameDialog(
+                                        context,
+                                        title: 'Add new location',
+                                        labelText: 'Location name',
+                                        hint: 'e.g. Main Warehouse',
+                                        validator: validateLocationName,
+                                        onAdd: (name) =>
+                                            settingsProvider.addLocation(name),
+                                      );
+                                      if (newName != null && mounted) {
+                                        setState(
+                                          () => _selectedLocation = newName,
+                                        );
+                                      }
+                                    } else {
+                                      setState(
+                                        () => _selectedLocation = result,
+                                      );
+                                    }
+                                  },
+                                  child: InputDecorator(
+                                    decoration: InputDecoration(
+                                      labelText: holdMode
+                                          ? 'Send from *'
+                                          : 'Location *',
+                                      prefixIcon: const Icon(
+                                        Icons.location_on_rounded,
+                                      ),
+                                      suffixIcon: _selectedLocation.isNotEmpty
+                                          ? IconButton(
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 18,
+                                              ),
+                                              onPressed: () => setState(
+                                                () => _selectedLocation = '',
+                                              ),
+                                            )
+                                          : const Icon(Icons.arrow_drop_down),
+                                      errorText:
+                                          _submitted &&
+                                              _selectedLocation.isEmpty
+                                          ? 'Please select a location'
+                                          : null,
+                                    ),
+                                    child: Text(
+                                      _selectedLocation.isEmpty
+                                          ? (holdMode
+                                                ? 'Choose the place to send from'
+                                                : 'Select location')
+                                          : _selectedLocation,
+                                      style: TextStyle(
+                                        color: _selectedLocation.isNotEmpty
+                                            ? AppTheme.textPri(context)
+                                            : AppTheme.textSec(context),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            );
-                          },
-                        ),
 
-                        const SizedBox(height: 32),
-
-                        ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _quantityController,
-                          builder: (context, value, _) {
-                            final qty = int.tryParse(value.text) ?? 0;
-                            final exceedsStock = qty > _maxQty;
-                            return ElevatedButton.icon(
-                              onPressed: _isLoading || exceedsStock
-                                  ? null
-                                  : _removeStock,
-                              icon: _isLoading
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Icon(
-                                      _fromHold != null
-                                          ? Icons.local_shipping_rounded
-                                          : Icons.check_rounded,
-                                    ),
-                              label: Text(
-                                _fromHold != null
-                                    ? 'Despatch from Hold'
-                                    : 'Remove Stock',
+                            if (_selectedProduct != null &&
+                                locationOptions.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: Text(
+                                  'No stock at any location for this product.',
+                                  style: TextStyle(
+                                    color: AppTheme.dangerColor,
+                                    fontSize: 13,
+                                  ),
+                                ),
                               ),
-                            );
-                          },
+
+                            if (_selectedLocation.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: Text(
+                                  _fromHold != null
+                                      ? 'Sending up to $_maxQty of ${_fromHold!.remainingQuantity} kept aside from $_selectedLocation'
+                                      : 'Available at $_selectedLocation: ${_selectedProduct?.formatQuantity(_availableAtLocation) ?? "$_availableAtLocation pcs"}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.textSec(context),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+
+                            QuantityStepper(
+                              controller: _quantityController,
+                              label: 'Quantity to Remove *',
+                              unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
+                              packUnit: _selectedProduct?.packUnit ?? 'box',
+                              baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return 'Enter quantity';
+                                }
+                                final qty = int.tryParse(value);
+                                if (qty == null || qty <= 0) {
+                                  return 'Enter a valid quantity';
+                                }
+                                if (qty > _maxQty) {
+                                  return _fromHold != null
+                                      ? 'More than what is kept aside ($_maxQty)'
+                                      : 'More than the stock at $_selectedLocation ($_maxQty)';
+                                }
+                                return null;
+                              },
+                            ),
+
+                            const SizedBox(height: 16),
+
+                            TextFormField(
+                              controller: _reasonController,
+                              textInputAction: TextInputAction.done,
+                              decoration: const InputDecoration(
+                                labelText: 'Reason (optional)',
+                                prefixIcon: Icon(Icons.note_rounded),
+                                hintText: 'e.g., Sold to customer, Returned',
+                              ),
+                              maxLines: 2,
+                            ),
+
+                            Consumer<SettingsProvider>(
+                              builder: (context, settings, _) {
+                                if (!settings.vendorsEnabled) {
+                                  return const SizedBox.shrink();
+                                }
+                                final vendorProvider = context
+                                    .watch<VendorProvider>();
+                                final activeVendors =
+                                    vendorProvider.activeVendors;
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 16),
+                                  child: GestureDetector(
+                                    onTap: () async {
+                                      final result = await showSearchablePicker(
+                                        context: context,
+                                        title: 'Supplier',
+                                        selectedValue: _selectedVendorId.isEmpty
+                                            ? null
+                                            : _selectedVendorId,
+                                        items: activeVendors
+                                            .map(
+                                              (v) => PickerItem(
+                                                value: v.id,
+                                                label: v.name,
+                                                icon: Icons
+                                                    .local_shipping_rounded,
+                                              ),
+                                            )
+                                            .toList(),
+                                      );
+                                      if (result != null && mounted) {
+                                        final v = vendorProvider.getVendorById(
+                                          result,
+                                        );
+                                        setState(() {
+                                          _selectedVendorId = result;
+                                          _selectedVendorName = v?.name ?? '';
+                                        });
+                                      }
+                                    },
+                                    child: InputDecorator(
+                                      decoration: InputDecoration(
+                                        labelText: 'Supplier (optional)',
+                                        prefixIcon: const Icon(
+                                          Icons.local_shipping_rounded,
+                                        ),
+                                        suffixIcon: _selectedVendorId.isNotEmpty
+                                            ? IconButton(
+                                                icon: const Icon(
+                                                  Icons.close_rounded,
+                                                  size: 18,
+                                                ),
+                                                onPressed: () => setState(() {
+                                                  _selectedVendorId = '';
+                                                  _selectedVendorName = '';
+                                                }),
+                                              )
+                                            : const Icon(Icons.arrow_drop_down),
+                                      ),
+                                      child: Text(
+                                        _selectedVendorName.isEmpty
+                                            ? 'Select supplier'
+                                            : _selectedVendorName,
+                                        style: TextStyle(
+                                          color: _selectedVendorName.isNotEmpty
+                                              ? AppTheme.textPri(context)
+                                              : AppTheme.textSec(context),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+
+                            const SizedBox(height: 32),
+
+                            ValueListenableBuilder<TextEditingValue>(
+                              valueListenable: _quantityController,
+                              builder: (context, value, _) {
+                                final qty = int.tryParse(value.text) ?? 0;
+                                final exceedsStock = qty > _maxQty;
+                                return ElevatedButton.icon(
+                                  onPressed: _isLoading || exceedsStock
+                                      ? null
+                                      : _removeStock,
+                                  icon: _isLoading
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Icon(
+                                          _fromHold != null
+                                              ? Icons.local_shipping_rounded
+                                              : Icons.check_rounded,
+                                        ),
+                                  label: Text(
+                                    _fromHold != null
+                                        ? 'Send kept-aside stock'
+                                        : 'Remove Stock',
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                  ),
                   ),
                 ),
               ),

@@ -113,7 +113,7 @@ facts = testkit.seed([
 state = run("add 10 units to every low stock item", facts)
 check("no pending write", state.get("pending_action"), None)
 check("plain prose", state.get("response_kind"), "prose")
-contains("says nothing is low", state.get("generation"), "nothing is running low")
+contains("says nothing is low", state.get("generation"), "nothing is low")
 excludes("does not ask for a location", state.get("generation"), "where should")
 
 
@@ -143,7 +143,7 @@ check("negative delta", (action.get("args") or {}).get("qty_change"), -5)
 check("covers every product", action.get("count"), 4)
 
 state = run("confirm", facts, permissions=frozenset())
-contains("refused without the grant", state.get("generation"), "permission")
+contains("refused without the grant", state.get("generation"), "not allowed")
 after = fact_store.get(CID, force=True)
 check("nothing was deducted", after.by_barcode("89010002").quantity, 100)
 
@@ -181,7 +181,7 @@ big = testkit.seed([
 plan = bulk.parse("add 1 unit to all low stock products", big)
 check("capped", plan.count, bulk.MAX_BULK_TARGETS)
 check("remembers the real total", plan.truncated_from, bulk.MAX_BULK_TARGETS + 25)
-contains("says so in the preview", bulk.preview(plan, big), "capped this at")
+contains("says so in the preview", bulk.preview(plan, big), "I can do only")
 
 
 print("\n" + "=" * 60)

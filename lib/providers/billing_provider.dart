@@ -364,7 +364,8 @@ class BillingProvider extends ChangeNotifier {
                     userName: userName,
                     sourceType: 'invoice',
                     sourceId: id,
-                    reason: 'INV #${invoice.invoiceNumber} hold consumed',
+                    reason:
+                        'INV #${invoice.invoiceNumber}: kept-aside stock used',
                     unitCostAtSale: item.unitCostAtSale,
                     snapshotLiveCost: item.unitCostAtSale != null,
                   );
@@ -444,11 +445,11 @@ class BillingProvider extends ChangeNotifier {
               } catch (_) {}
             }
             _errorMessage = undone
-                ? 'Could not deduct stock for this invoice, so it was saved as '
-                      'a draft and no stock was moved: $stockErr'
-                : 'Could not deduct stock for this invoice ($stockErr), and '
-                      'reversing the partial deduction also failed. Check '
-                      'stock levels for this invoice before re-issuing it.';
+                ? 'Could not take the stock out, so the invoice is saved as a draft. '
+                      'Your stock did not change: $stockErr'
+                : 'Could not take all the stock out for this invoice ($stockErr), and '
+                      'could not put it back either. Check the stock before you make '
+                      'this invoice again.';
             notifyListeners();
             return null;
           }
@@ -538,11 +539,10 @@ class BillingProvider extends ChangeNotifier {
               } catch (_) {}
             }
             _errorMessage = undone
-                ? 'Could not receive stock for this bill, so it was saved as a '
-                      'draft and no stock was moved: $stockErr'
-                : 'Could not receive stock for this bill ($stockErr), and '
-                      'reversing the partial receipt also failed. Check stock '
-                      'levels for this bill before re-issuing it.';
+                ? 'Could not add the stock, so the bill is saved as a draft. Your '
+                      'stock did not change: $stockErr'
+                : 'Could not add all the stock for this bill ($stockErr), and could not '
+                      'undo it either. Check the stock before you make this bill again.';
             notifyListeners();
             return null;
           }
@@ -574,11 +574,10 @@ class BillingProvider extends ChangeNotifier {
             } catch (_) {}
           }
           _errorMessage = undone
-              ? 'Could not finalize invoice status, so it was kept as a draft '
-                    'and no stock was moved: $promoteErr'
-              : 'Could not finalize invoice status ($promoteErr), and reversing '
-                    'stock movement also failed. Check stock levels for this '
-                    'invoice before re-issuing it.';
+              ? 'Could not finish the invoice, so it is saved as a draft. Your '
+                    'stock did not change: $promoteErr'
+              : 'Could not finish the invoice ($promoteErr), and could not put the stock '
+                    'back either. Check the stock before you make this invoice again.';
           notifyListeners();
           return null;
         }
@@ -586,7 +585,7 @@ class BillingProvider extends ChangeNotifier {
 
       return id;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to create invoice.');
+      _errorMessage = friendlyError(e, fallback: 'Could not create invoice.');
       notifyListeners();
       return null;
     }
@@ -675,7 +674,7 @@ class BillingProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to issue credit note.',
+        fallback: 'Could not issue credit note.',
       );
       notifyListeners();
       return null;
@@ -688,7 +687,7 @@ class BillingProvider extends ChangeNotifier {
       await _databaseService.updateInvoice(invoice);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to update invoice.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update invoice.');
       notifyListeners();
       return false;
     }
@@ -700,7 +699,7 @@ class BillingProvider extends ChangeNotifier {
       await _databaseService.deleteInvoice(id);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to delete invoice.');
+      _errorMessage = friendlyError(e, fallback: 'Could not delete invoice.');
       notifyListeners();
       return false;
     }
@@ -729,8 +728,8 @@ class BillingProvider extends ChangeNotifier {
     // totalInvoiced and totalReceived).
     if (inv.amountPaid > 0.01) {
       _errorMessage =
-          'This invoice has payments recorded against it. Refund or issue a '
-          'credit note instead of cancelling it.';
+          'This invoice already has payments, so you cannot cancel it. Give '
+          'a refund or make a credit note.';
       notifyListeners();
       return false;
     }
@@ -785,7 +784,7 @@ class BillingProvider extends ChangeNotifier {
         await _databaseService.setInvoiceStockDeducted(id, false);
         didReverseSalesStock = true;
       } catch (e) {
-        _errorMessage = 'Invoice cancelled but stock reversal failed: $e';
+        _errorMessage = 'Invoice cancelled, but the stock was not put back: $e';
         notifyListeners();
       }
     }
@@ -813,7 +812,7 @@ class BillingProvider extends ChangeNotifier {
         didReversePurchaseStock = true;
       } catch (e) {
         _errorMessage =
-            'Invoice cancelled but purchase stock reversal failed: $e';
+            'Invoice cancelled, but the bought stock was not taken out: $e';
         notifyListeners();
       }
     }
@@ -894,7 +893,7 @@ class BillingProvider extends ChangeNotifier {
       await _databaseService.recordPaymentOnInvoice(invoiceId, payment);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to record payment.');
+      _errorMessage = friendlyError(e, fallback: 'Could not record payment.');
       notifyListeners();
       return false;
     }
@@ -935,7 +934,7 @@ class BillingProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to generate invoice number.',
+        fallback: 'Could not make invoice number.',
       );
       notifyListeners();
       return null;
@@ -1153,7 +1152,7 @@ class BillingProvider extends ChangeNotifier {
       totalAmount: invoice.grandTotal,
       expectedDate: invoice.invoiceDate,
       receivedDate: now,
-      notes: 'Auto-generated from bill ${invoice.invoiceNumber}',
+      notes: 'Made from bill ${invoice.invoiceNumber}',
       invoiceId: '',
       originInvoiceId: invoiceId,
       createdBy: userId,
@@ -1189,7 +1188,7 @@ class BillingProvider extends ChangeNotifier {
       status: SOStatus.dispatched,
       items: items,
       totalAmount: invoice.grandTotal,
-      notes: 'Auto-generated from invoice ${invoice.invoiceNumber}',
+      notes: 'Made from invoice ${invoice.invoiceNumber}',
       invoiceId: '',
       originInvoiceId: invoiceId,
       createdBy: userId,

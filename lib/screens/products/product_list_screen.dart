@@ -174,9 +174,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
     final isMobile = Responsive.isMobile(context);
     // Through FeatureVisibility so the workspace switches apply too: Label
     // Printing stayed in this strip with the barcode switch off.
-    final shortcuts = FeatureVisibility.watch(
-      context,
-    ).entriesIn(FeatureCategory.inventory, placement: FeaturePlacement.tabShortcut);
+    final shortcuts = FeatureVisibility.watch(context).entriesIn(
+      FeatureCategory.inventory,
+      placement: FeaturePlacement.tabShortcut,
+    );
 
     return PermissionGate(
       permission: AppPermissions.viewProducts,
@@ -187,374 +188,386 @@ class _ProductListScreenState extends State<ProductListScreen> {
           decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
           child: Center(
             child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.contentMaxWidth(context),
-            ),
-            child: NestedScrollView(
-              headerSliverBuilder: (context, innerBoxIsScrolled) {
-                return [
-                  SliverAppBar(
-                    pinned: true,
-                    floating: true,
-                    snap: true,
-                    elevation: 0,
-                    backgroundColor: AppTheme.surface(context),
-                    surfaceTintColor: Colors.transparent,
-                    automaticallyImplyLeading: true,
-                    title: Text(
-                      'Products (${productProvider.products.length})',
-                      style: TextStyle(
-                        color: AppTheme.textPri(context),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+              constraints: BoxConstraints(
+                maxWidth: Responsive.contentMaxWidth(context),
+              ),
+              child: NestedScrollView(
+                headerSliverBuilder: (context, innerBoxIsScrolled) {
+                  return [
+                    SliverAppBar(
+                      pinned: true,
+                      floating: true,
+                      snap: true,
+                      elevation: 0,
+                      backgroundColor: AppTheme.surface(context),
+                      surfaceTintColor: Colors.transparent,
+                      automaticallyImplyLeading: true,
+                      title: Text(
+                        'Products (${productProvider.products.length})',
+                        style: TextStyle(
+                          color: AppTheme.textPri(context),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    actions: [
-                      if (canManageProducts)
-                        Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                          decoration: BoxDecoration(
-                            gradient: AppTheme.primaryGrad(context),
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppTheme.primary(
-                                  context,
-                                ).withValues(alpha: 0.28),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              )
-                            ]
+                      actions: [
+                        if (canManageProducts)
+                          Container(
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: AppTheme.primaryGrad(context),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppTheme.primary(
+                                    context,
+                                  ).withValues(alpha: 0.28),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: IconButton(
+                              icon: const Icon(
+                                Icons.add_rounded,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                              tooltip: 'Add Product',
+                              onPressed: () => Navigator.pushNamed(
+                                context,
+                                AppRoutes.addProduct,
+                              ),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 40,
+                              ),
+                            ),
                           ),
-                          child: IconButton(
-                            icon: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
-                            tooltip: 'Add Product',
-                            onPressed: () => Navigator.pushNamed(context, AppRoutes.addProduct),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                        PopupMenuButton<String>(
+                          icon: const Icon(Icons.sort_rounded, size: 22),
+                          tooltip: 'Sort',
+                          onSelected: (value) {
+                            productProvider.sortProducts(value);
+                          },
+                          itemBuilder: (context) => [
+                            const PopupMenuItem(
+                              value: 'name',
+                              child: Text('Name (A-Z)'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'quantity',
+                              child: Text('Stock (Low-High)'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'quantity_desc',
+                              child: Text('Stock (High-Low)'),
+                            ),
+                          ],
+                        ),
+                        if (shortcuts.isNotEmpty)
+                          PopupMenuButton<String>(
+                            icon: const Icon(Icons.more_vert_rounded, size: 22),
+                            tooltip: 'Shortcuts',
+                            onSelected: (route) =>
+                                Navigator.pushNamed(context, route),
+                            itemBuilder: (context) => [
+                              for (final entry in shortcuts)
+                                PopupMenuItem<String>(
+                                  value: entry.route,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        entry.icon,
+                                        size: 18,
+                                        color: AppTheme.primary(context),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(entry.label),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                      ],
+                      bottom: PreferredSize(
+                        preferredSize: const Size(double.infinity, 64),
+                        child: Container(
+                          color: AppTheme.surface(context),
+                          padding: EdgeInsets.fromLTRB(
+                            Responsive.horizontalPadding(context),
+                            6,
+                            Responsive.horizontalPadding(context),
+                            6,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(child: _buildSearchBar(productProvider)),
+                              const SizedBox(width: 10),
+                              _buildFilterButton(productProvider, isMobile),
+                            ],
                           ),
                         ),
-                      PopupMenuButton<String>(
-                        icon: const Icon(Icons.sort_rounded, size: 22),
-                        tooltip: 'Sort',
-                        onSelected: (value) {
-                          productProvider.sortProducts(value);
-                        },
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'name',
-                            child: Text('Name (A-Z)'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'quantity',
-                            child: Text('Stock (Low-High)'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'quantity_desc',
-                            child: Text('Stock (High-Low)'),
-                          ),
-                        ],
                       ),
-                      if (shortcuts.isNotEmpty)
-                        PopupMenuButton<String>(
-                          icon: const Icon(Icons.more_vert_rounded, size: 22),
-                          tooltip: 'Shortcuts',
-                          onSelected: (route) =>
-                              Navigator.pushNamed(context, route),
-                          itemBuilder: (context) => [
-                            for (final entry in shortcuts)
-                              PopupMenuItem<String>(
-                                value: entry.route,
-                                child: Row(
+                    ),
+                    if (productProvider.errorMessage != null &&
+                        productProvider.products.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            Responsive.horizontalPadding(context),
+                            0,
+                            Responsive.horizontalPadding(context),
+                            8,
+                          ),
+                          child: ProviderErrorBanner(
+                            message: productProvider.errorMessage!,
+                            onDismiss: () => productProvider.clearError(),
+                            onRetry: () => productProvider.refreshProducts(),
+                          ),
+                        ),
+                      ),
+                    SliverToBoxAdapter(
+                      child: _PrimaryFilterChips(
+                        productProvider: productProvider,
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: _ActiveFilterChips(
+                        onClearAll: () {
+                          productProvider.clearFilters();
+                          _searchController.clear();
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                    if (!isMobile && _showFilters)
+                      SliverToBoxAdapter(child: const _FilterSection()),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: AppTheme.dividerC(context),
+                        ),
+                      ),
+                    ),
+                  ];
+                },
+                body: RefreshIndicator(
+                  color: AppTheme.primary(context),
+                  onRefresh: () async {
+                    _searchDebounce.cancel();
+                    _isDebouncing = false;
+                    await productProvider.refreshProducts();
+                    if (mounted) {
+                      _searchController.clear();
+                      setState(() {});
+                    }
+                  },
+                  child: Builder(
+                    builder: (context) {
+                      if (productProvider.isLoading) {
+                        _startLoadingTimer();
+                        if (_loadingTooLong) {
+                          return SingleChildScrollView(
+                            physics: Responsive.scrollPhysics(context),
+                            child: SizedBox(
+                              height: MediaQuery.sizeOf(context).height * 0.5,
+                              child: Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(
-                                      entry.icon,
-                                      size: 18,
-                                      color: AppTheme.primary(context),
+                                    const SizedBox(
+                                      width: 32,
+                                      height: 32,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                      ),
                                     ),
-                                    const SizedBox(width: 10),
-                                    Text(entry.label),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'Loading is taking longer than usual...',
+                                      style: TextStyle(
+                                        color: AppTheme.textSec(context),
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        _cancelLoadingTimer();
+                                        productProvider.refreshProducts();
+                                      },
+                                      icon: const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Try again'),
+                                    ),
                                   ],
                                 ),
                               ),
-                          ],
-                        ),
-                    ],
-                    bottom: PreferredSize(
-                      preferredSize: const Size(double.infinity, 64),
-                      child: Container(
-                        color: AppTheme.surface(context),
-                        padding: EdgeInsets.fromLTRB(
-                          Responsive.horizontalPadding(context),
-                          6,
-                          Responsive.horizontalPadding(context),
-                          6,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(child: _buildSearchBar(productProvider)),
-                            const SizedBox(width: 10),
-                            _buildFilterButton(productProvider, isMobile),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (productProvider.errorMessage != null &&
-                      productProvider.products.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          Responsive.horizontalPadding(context),
-                          0,
-                          Responsive.horizontalPadding(context),
-                          8,
-                        ),
-                        child: ProviderErrorBanner(
-                          message: productProvider.errorMessage!,
-                          onDismiss: () => productProvider.clearError(),
-                          onRetry: () => productProvider.refreshProducts(),
-                        ),
-                      ),
-                    ),
-                  SliverToBoxAdapter(
-                    child: _PrimaryFilterChips(
-                      productProvider: productProvider,
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: _ActiveFilterChips(
-                      onClearAll: () {
-                        productProvider.clearFilters();
-                        _searchController.clear();
-                        setState(() {});
-                      },
-                    ),
-                  ),
-                  if (!isMobile && _showFilters)
-                    SliverToBoxAdapter(child: const _FilterSection()),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: AppTheme.dividerC(context),
-                      ),
-                    ),
-                  ),
-                ];
-              },
-              body: RefreshIndicator(
-                color: AppTheme.primary(context),
-                onRefresh: () async {
-                  _searchDebounce.cancel();
-                  _isDebouncing = false;
-                  await productProvider.refreshProducts();
-                  if (mounted) {
-                    _searchController.clear();
-                    setState(() {});
-                  }
-                },
-                child: Builder(
-                  builder: (context) {
-                    if (productProvider.isLoading) {
-                      _startLoadingTimer();
-                      if (_loadingTooLong) {
-                        return SingleChildScrollView(
-                          physics: Responsive.scrollPhysics(context),
-                          child: SizedBox(
-                            height: MediaQuery.sizeOf(context).height * 0.5,
-                            child: Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const SizedBox(
-                                    width: 32,
-                                    height: 32,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'Loading is taking longer than usual...',
-                                    style: TextStyle(
-                                      color: AppTheme.textSec(context),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  TextButton.icon(
-                                    onPressed: () {
-                                      _cancelLoadingTimer();
-                                      productProvider.refreshProducts();
-                                    },
-                                    icon: const Icon(
-                                      Icons.refresh_rounded,
-                                      size: 18,
-                                    ),
-                                    label: const Text('Retry'),
-                                  ),
-                                ],
-                              ),
                             ),
-                          ),
+                          );
+                        }
+                        return const ShimmerLoading(
+                          itemCount: 6,
+                          layout: ShimmerLayout.card,
                         );
                       }
-                      return const ShimmerLoading(
-                        itemCount: 6,
-                        layout: ShimmerLayout.card,
-                      );
-                    }
 
-                    _cancelLoadingTimer();
+                      _cancelLoadingTimer();
 
-                    if (productProvider.errorMessage != null) {
-                      return SingleChildScrollView(
-                        physics: Responsive.scrollPhysics(context),
-                        child: SizedBox(
-                          height: MediaQuery.sizeOf(context).height * 0.5,
-                          child: EmptyStateWidget(
-                            icon: Icons.cloud_off_rounded,
-                            title: 'Could Not Load Products',
-                            subtitle: productProvider.errorMessage!,
-                            buttonText: 'Retry',
-                            onButtonPressed: () {
-                              productProvider.refreshProducts();
-                            },
-                          ),
-                        ),
-                      );
-                    }
-
-                    final isSearchOrDebounce =
-                        productProvider.isSearching || _isDebouncing;
-
-                    if (productProvider.products.isEmpty) {
-                      if (isSearchOrDebounce) {
+                      if (productProvider.errorMessage != null) {
                         return SingleChildScrollView(
                           physics: Responsive.scrollPhysics(context),
                           child: SizedBox(
                             height: MediaQuery.sizeOf(context).height * 0.5,
-                            child: Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const SizedBox(
-                                    width: 32,
-                                    height: 32,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'Searching...',
-                                    style: TextStyle(
-                                      color: AppTheme.textSec(context),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            child: EmptyStateWidget(
+                              icon: Icons.cloud_off_rounded,
+                              title: 'Could Not Load Products',
+                              subtitle: productProvider.errorMessage!,
+                              buttonText: 'Try again',
+                              onButtonPressed: () {
+                                productProvider.refreshProducts();
+                              },
                             ),
                           ),
                         );
                       }
 
-                      // Analytics still loading — filter may find more once
-                      // the full set arrives.
-                      if (productProvider.hasActiveFilters &&
-                          productProvider.isLoadingAnalytics) {
+                      final isSearchOrDebounce =
+                          productProvider.isSearching || _isDebouncing;
+
+                      if (productProvider.products.isEmpty) {
+                        if (isSearchOrDebounce) {
+                          return SingleChildScrollView(
+                            physics: Responsive.scrollPhysics(context),
+                            child: SizedBox(
+                              height: MediaQuery.sizeOf(context).height * 0.5,
+                              child: Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const SizedBox(
+                                      width: 32,
+                                      height: 32,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'Searching...',
+                                      style: TextStyle(
+                                        color: AppTheme.textSec(context),
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+
+                        // Analytics still loading — filter may find more once
+                        // the full set arrives.
+                        if (productProvider.hasActiveFilters &&
+                            productProvider.isLoadingAnalytics) {
+                          return SingleChildScrollView(
+                            physics: Responsive.scrollPhysics(context),
+                            child: SizedBox(
+                              height: MediaQuery.sizeOf(context).height * 0.5,
+                              child: Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const SizedBox(
+                                      width: 32,
+                                      height: 32,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'Loading products...',
+                                      style: TextStyle(
+                                        color: AppTheme.textSec(context),
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+
                         return SingleChildScrollView(
                           physics: Responsive.scrollPhysics(context),
                           child: SizedBox(
-                            height: MediaQuery.sizeOf(context).height * 0.5,
-                            child: Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const SizedBox(
-                                    width: 32,
-                                    height: 32,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'Loading products...',
-                                    style: TextStyle(
-                                      color: AppTheme.textSec(context),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            height: MediaQuery.sizeOf(context).height * 0.6,
+                            child: EmptyStateWidget(
+                              icon: Icons.inventory_2_outlined,
+                              title: 'No Products Found',
+                              subtitle:
+                                  _searchController.text.isNotEmpty ||
+                                      productProvider.hasActiveFilters
+                                  ? 'Try different search or filters'
+                                  : 'Add your first product to get started',
+                              buttonText: canManageProducts
+                                  ? 'Add Product'
+                                  : null,
+                              onButtonPressed: canManageProducts
+                                  ? () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.addProduct,
+                                    )
+                                  : null,
                             ),
                           ),
                         );
                       }
 
-                      return SingleChildScrollView(
-                        physics: Responsive.scrollPhysics(context),
-                        child: SizedBox(
-                          height: MediaQuery.sizeOf(context).height * 0.6,
-                          child: EmptyStateWidget(
-                            icon: Icons.inventory_2_outlined,
-                            title: 'No Products Found',
-                            subtitle:
-                                _searchController.text.isNotEmpty ||
-                                    productProvider.hasActiveFilters
-                                ? 'Try different search or filters'
-                                : 'Add your first product to get started',
-                            buttonText: canManageProducts
-                                ? 'Add Product'
-                                : null,
-                            onButtonPressed: canManageProducts
-                                ? () => Navigator.pushNamed(
-                                    context,
-                                    AppRoutes.addProduct,
-                                  )
-                                : null,
-                          ),
-                        ),
-                      );
-                    }
-
-                    return _buildProductList(context, productProvider);
-                  },
+                      return _buildProductList(context, productProvider);
+                    },
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         ),
         floatingActionButton: Padding(
           padding: EdgeInsets.only(bottom: floatingNavContentInset(context)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-            if (_showScrollTop)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: FloatingActionButton.small(
-                  heroTag: 'scroll_top',
-                  tooltip: 'Scroll to top',
-                  onPressed: () => _scrollController.animateTo(
-                    0,
-                    duration: const Duration(milliseconds: 400),
-                    curve: Curves.easeOutCubic,
+              if (_showScrollTop)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: FloatingActionButton.small(
+                    heroTag: 'scroll_top',
+                    tooltip: 'Scroll to top',
+                    onPressed: () => _scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 400),
+                      curve: Curves.easeOutCubic,
+                    ),
+                    backgroundColor: AppTheme.surface(context),
+                    foregroundColor: AppTheme.primary(context),
+                    child: const Icon(Icons.arrow_upward_rounded),
                   ),
-                  backgroundColor: AppTheme.surface(context),
-                  foregroundColor: AppTheme.primary(context),
-                  child: const Icon(Icons.arrow_upward_rounded),
                 ),
-              ),
-
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );
@@ -599,8 +612,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
             decoration: InputDecoration(
               hintText: Responsive.isMobile(context)
                   ? 'Search products…'
-                  : 'Search name, barcode, vendor, location… (typos OK). '
-                        'Try stock:low  cat:snacks',
+                  : 'Search by name, barcode, supplier or place… Try stock:low  cat:snacks',
               hintStyle: TextStyle(
                 color: AppTheme.textTer(context),
                 fontSize: 14,
@@ -807,7 +819,12 @@ class _ProductListScreenState extends State<ProductListScreen> {
         physics: Responsive.scrollPhysics(context),
         cacheExtent: 600,
         addAutomaticKeepAlives: false,
-        padding: EdgeInsets.fromLTRB(hPad, 10, hPad, floatingNavContentInset(context)),
+        padding: EdgeInsets.fromLTRB(
+          hPad,
+          10,
+          hPad,
+          floatingNavContentInset(context),
+        ),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: gridColumns,
           crossAxisSpacing: 10,
@@ -828,7 +845,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
       physics: Responsive.scrollPhysics(context),
       cacheExtent: 600,
       addAutomaticKeepAlives: false,
-      padding: EdgeInsets.only(top: 10, bottom: floatingNavContentInset(context)),
+      padding: EdgeInsets.only(
+        top: 10,
+        bottom: floatingNavContentInset(context),
+      ),
       itemCount: itemCount,
       itemBuilder: (context, index) {
         final loadMore = buildLoadMore(index);
@@ -975,7 +995,7 @@ class _ActiveFilterChips extends StatelessWidget {
     if (productProvider.selectedVendorId != null) {
       chips.add(
         _ActiveChipData(
-          label: 'Vendor',
+          label: 'Supplier',
           icon: Icons.storefront_rounded,
           onRemove: () => productProvider.filterByVendor(null),
         ),
@@ -1433,7 +1453,7 @@ class _FilterContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 14),
-                const _FilterLabel(label: 'Vendor'),
+                const _FilterLabel(label: 'Supplier'),
                 const SizedBox(height: 6),
                 _FilterChipGroup(
                   isWide: isWide,
@@ -1612,7 +1632,11 @@ class _FilterChipItemState extends State<_FilterChipItem> {
                     const SizedBox(width: 6),
                   ],
                   if (widget.icon != null && !widget.isSelected) ...[
-                    Icon(widget.icon, size: 14, color: AppTheme.textSec(context)),
+                    Icon(
+                      widget.icon,
+                      size: 14,
+                      color: AppTheme.textSec(context),
+                    ),
                     const SizedBox(width: 4),
                   ],
                   Text(

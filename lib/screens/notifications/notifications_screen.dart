@@ -170,10 +170,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(error),
-            backgroundColor: AppTheme.dangerColor,
-          ),
+          SnackBar(content: Text(error), backgroundColor: AppTheme.dangerColor),
         );
         provider.clearError();
       });
@@ -194,9 +191,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         buttonText: 'Check now',
         onButtonPressed: _rescan,
         subtitle:
-            'Alerts appear here when stock runs low or runs out, batches near '
-            'expiry, invoices fall overdue, or a purchase order is late. '
-            'Choose which of those you want in Settings.',
+            'You see alerts here when stock is low or finished, a batch is '
+            'about to expire, an invoice is late or an order is late. Choose '
+            'the ones you want in Settings.',
       ),
       actions: [
         IconButton(
@@ -213,9 +210,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             },
             icon: const Icon(Icons.done_all_rounded, size: 18),
             label: const Text('Mark all read', style: TextStyle(fontSize: 12)),
-            style: TextButton.styleFrom(
-              foregroundColor: AppTheme.primaryColor,
-            ),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.primaryColor),
           ),
       ],
       body: RefreshIndicator(
@@ -355,8 +350,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   ) async {
     HapticFeedback.selectionClick();
     if (!n.isRead) provider.markRead(n.id);
-    if (!NotificationRouting.isActionable(n.entityType) &&
-        n.entityId.isEmpty) {
+    if (!NotificationRouting.isActionable(n.entityType) && n.entityId.isEmpty) {
       return;
     }
     setState(() => _openingId = n.id);
@@ -593,10 +587,7 @@ class _NotificationCard extends StatelessWidget {
     // row vanish and then reappear when the write bounced, so staff get a
     // non-dismissible card instead.
     if (!canDelete) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: card,
-      );
+      return Padding(padding: const EdgeInsets.only(bottom: 6), child: card);
     }
 
     return Padding(

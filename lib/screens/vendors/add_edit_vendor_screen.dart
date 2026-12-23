@@ -157,14 +157,14 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
       if (mounted) {
         showSuccessOverlay(
           context,
-          message: _isEditing ? 'Vendor updated!' : 'Vendor added!',
+          message: _isEditing ? 'Supplier updated!' : 'Supplier added!',
           popResult: newId,
         );
       }
     } else if (mounted) {
       showErrorSnackBar(
         context,
-        vendorProvider.errorMessage ?? 'Failed to save vendor',
+        vendorProvider.errorMessage ?? 'Could not save supplier',
       );
     }
   }
@@ -175,13 +175,12 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
       permission: _isEditing
           ? AppPermissions.editVendors
           : AppPermissions.addVendors,
-      featureName: _isEditing ? 'Edit Vendor' : 'Add Vendor',
+      featureName: _isEditing ? 'Edit Supplier' : 'Add Supplier',
       child: Builder(builder: _buildContent),
     );
   }
 
   Widget _buildContent(BuildContext context) {
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -207,7 +206,7 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
         child: Scaffold(
           backgroundColor: AppTheme.bg(context),
           appBar: AppBar(
-            title: Text(_isEditing ? 'Edit Vendor' : 'Add Vendor'),
+            title: Text(_isEditing ? 'Edit Supplier' : 'Add Supplier'),
           ),
           body: Container(
             decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
@@ -237,7 +236,7 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
                             TextFormField(
                               controller: _nameCtrl,
                               decoration: const InputDecoration(
-                                labelText: 'Vendor Name *',
+                                labelText: 'Supplier Name *',
                                 prefixIcon: Icon(Icons.business_rounded),
                               ),
                               textCapitalization: TextCapitalization.words,
@@ -427,8 +426,8 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
                           ),
                           subtitle: Text(
                             _isActive
-                                ? 'Vendor is available for selection'
-                                : 'Vendor is hidden from selection',
+                                ? 'You can choose this supplier'
+                                : 'This supplier is hidden from lists',
                             style: TextStyle(
                               fontSize: 12,
                               color: AppTheme.textTer(context),
@@ -466,7 +465,9 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
                                     ),
                                   )
                                 : Text(
-                                    _isEditing ? 'Update Vendor' : 'Add Vendor',
+                                    _isEditing
+                                        ? 'Update Supplier'
+                                        : 'Add Supplier',
                                     style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w600,

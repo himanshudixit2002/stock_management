@@ -140,9 +140,9 @@ Future<bool> confirmDiscardChanges(
   if (!hasChanges) return true;
   return showConfirmDialog(
     context,
-    title: 'Discard changes?',
-    message: 'You have unsaved changes. Are you sure you want to go back?',
-    confirmLabel: 'Discard',
+    title: 'Leave without saving?',
+    message: 'Your changes are not saved. Go back?',
+    confirmLabel: 'Leave',
   );
 }
 

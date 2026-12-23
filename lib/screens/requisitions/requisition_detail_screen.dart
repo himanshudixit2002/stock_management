@@ -29,7 +29,7 @@ class RequisitionDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewRequisitions,
-      featureName: 'Requisitions',
+      featureName: 'Stock requests',
       child: Builder(builder: _buildContent),
     );
   }
@@ -41,8 +41,8 @@ class RequisitionDetailScreen extends StatelessWidget {
     final requisition = provider.byId(requisitionId);
     if (requisition == null) {
       return const NotFoundState(
-        title: 'Requisition not found',
-        message: 'It may have been deleted, or belongs to another workspace.',
+        title: 'Stock request not found',
+        message: 'Someone may have deleted it, or it is from another business.',
       );
     }
 
@@ -122,7 +122,7 @@ class _Summary extends StatelessWidget {
               _Fact(label: 'Urgency', value: requisition.urgencyLabel),
               _Fact(label: 'Units', value: '${requisition.totalQuantity}'),
               _Fact(
-                label: 'Estimate',
+                label: 'About',
                 value: Money.withSymbol(symbol, requisition.estimatedTotal),
               ),
               if (requisition.vendorName.isNotEmpty)
@@ -139,7 +139,7 @@ class _Summary extends StatelessWidget {
           if (requisition.submittedAt != null)
             _Line(
               icon: Icons.send_rounded,
-              text: 'Submitted ${dateFormat.format(requisition.submittedAt!)}',
+              text: 'Sent ${dateFormat.format(requisition.submittedAt!)}',
             ),
           if (requisition.neededBy != null)
             _Line(
@@ -292,7 +292,7 @@ class _DecisionNote extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  rejected ? 'Why it was rejected' : 'Approver note',
+                  rejected ? 'Why it was rejected' : 'Note from the approver',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -348,7 +348,7 @@ class _Actions extends StatelessWidget {
               decoration: InputDecoration(
                 labelText: approved ? 'Note (optional)' : 'Reason',
                 hintText: approved
-                    ? 'Anything the requester should know'
+                    ? 'Anything they should know'
                     : 'Why this cannot go ahead',
               ),
             ),
@@ -431,7 +431,7 @@ class _Actions extends StatelessWidget {
     if (ok) {
       showSuccessSnackBar(context, 'Sent for approval.');
     } else {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Submit failed.');
+      showErrorSnackBar(context, provider.errorMessage ?? 'Could not send.');
     }
   }
 
@@ -460,7 +460,7 @@ class _Actions extends StatelessWidget {
         FilledButton.icon(
           onPressed: busy ? null : () => _submit(context),
           icon: const Icon(Icons.send_rounded, size: 18),
-          label: const Text('Submit for approval'),
+          label: const Text('Send for approval'),
         ),
       if (canApprove && requisition.canDecide) ...[
         FilledButton.icon(

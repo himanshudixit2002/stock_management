@@ -122,7 +122,7 @@ class ThermalReceiptPdf {
             ),
             if (invoice.partyName.trim().isNotEmpty)
               pw.Text(
-                '${invoice.isVendorSide ? 'Vendor' : 'Customer'}: ${invoice.partyName.trim()}',
+                '${invoice.isVendorSide ? 'Supplier' : 'Customer'}: ${invoice.partyName.trim()}',
                 style: pw.TextStyle(fontSize: bodySize),
               ),
             if (invoice.partyGstin.trim().isNotEmpty)

@@ -126,7 +126,7 @@ class CounterSaleService {
   }) async {
     if (companyId.isEmpty) {
       throw const CounterSaleException(
-        'Your workspace is still loading. Try again in a moment.',
+        'Your business is still loading. Try again in a moment.',
       );
     }
     if (invoice.items.isEmpty) {
@@ -186,8 +186,7 @@ class CounterSaleService {
           if (goodsAlreadyGone) continue;
           return _Outcome.failed(
             CounterSaleException(
-              '$name is no longer in your products. Remove it from the bill '
-              'to continue.',
+              '$name is not in your products now. Remove it from the bill to go on.',
             ),
           );
         }
@@ -416,8 +415,8 @@ class CounterSaleService {
           (live.amountPaid - source.amountPaid).abs() > 0.005) {
         return const _Outcome.failed(
           CounterSaleException(
-            'This bill has changed since you opened it. Close it and open it '
-            'again to see what is left to refund.',
+            'This bill changed after you opened it. Close it and open it again '
+            'to see what you can still refund.',
           ),
         );
       }
@@ -444,8 +443,8 @@ class CounterSaleService {
         if (data == null) {
           return _Outcome.failed(
             CounterSaleException(
-              '$name is no longer in your products. Turn off "Put back in '
-              'stock" to refund it.',
+              '$name is not in your products now. Turn off "Put back in stock" to '
+              'refund it.',
             ),
           );
         }
@@ -454,8 +453,8 @@ class CounterSaleService {
             safeTimestamp(converted).isAfter(source.createdAt)) {
           return _Outcome.failed(
             CounterSaleException(
-              '$name is counted in a different unit now. Turn off "Put back in '
-              'stock" and adjust its stock by hand.',
+              '$name is counted in another unit now. Turn off "Put back in stock" '
+              'and change its stock by hand.',
             ),
           );
         }
@@ -721,7 +720,7 @@ class CounterSaleService {
           ),
     ],
     totalAmount: invoice.grandTotal,
-    notes: 'Auto-generated from invoice ${invoice.invoiceNumber}',
+    notes: 'Made from invoice ${invoice.invoiceNumber}',
     invoiceId: invoice.id,
     originInvoiceId: invoice.id,
     createdBy: invoice.createdBy,

@@ -143,7 +143,7 @@ class BillScanService {
       rethrow;
     } on TimeoutException {
       throw BillScanException(
-        'Adding the bill timed out. Check stock before retrying.',
+        'It took too long. Check your stock before you try again.',
       );
     } catch (e) {
       debugPrint('Bill commit failed: $e');

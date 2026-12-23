@@ -171,8 +171,9 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this expense?',
-      message: 'It disappears from the month totals and any budget built on '
-          'them.',
+      message:
+          'It will also go from the month totals and from any budget that '
+          'uses them.',
     );
     if (!confirmed || !mounted) return;
     final provider = context.read<ExpenseProvider>();
@@ -242,8 +243,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
                     label: 'Name this head',
                     hint: 'Cleaning, subscriptions, licence fees…',
                     helperText:
-                        'Kept as its own head so next month lands in the same '
-                        'bucket.',
+                        'Saved as its own type, so next month goes to the same place.',
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -365,7 +365,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
                   onChanged: (value) => setState(() => _isRecurring = value),
                   title: const Text('This one repeats every period'),
                   subtitle: Text(
-                    'A label only — nothing is generated automatically.',
+                    'Only a name. Nothing is made by itself.',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: AppTheme.textSec(context),
@@ -396,9 +396,8 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Recorded spend flows into the Profit & Loss report as an '
-              'operating cost, beneath the gross margin. Amounts are in '
-              '$symbol.',
+              'These expenses also show in the Profit & Loss report. Amounts are '
+              'in $symbol.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

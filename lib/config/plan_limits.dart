@@ -64,9 +64,8 @@ class PlanLimitException implements Exception {
   final String planLabel;
 
   String get message =>
-      '${PlanLimitKeys.labelOf(key)} limit reached. The $planLabel plan allows '
-      '$limit. Ask your platform administrator to raise the limit or move this '
-      'workspace to a higher plan.';
+      'You have reached the ${PlanLimitKeys.labelOf(key)} limit. Your $planLabel plan allows $limit. Ask '
+      'support for a bigger plan.';
 
   @override
   String toString() => message;
@@ -112,8 +111,7 @@ class PlanLimits {
     Map<String, int> usage,
   ) {
     return [
-      for (final key in PlanLimitKeys.all)
-        check(plan, key, usage[key] ?? 0),
+      for (final key in PlanLimitKeys.all) check(plan, key, usage[key] ?? 0),
     ];
   }
 

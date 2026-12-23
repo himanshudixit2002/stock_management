@@ -53,7 +53,8 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<JobWorkProvider>();
     final canManage = context.select<AuthProvider, bool>(
-      (a) => a.currentUser?.hasPermission(AppPermissions.manageJobWork) ?? false,
+      (a) =>
+          a.currentUser?.hasPermission(AppPermissions.manageJobWork) ?? false,
     );
 
     final orders = _filter == null
@@ -63,7 +64,7 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
     return AppScreenScaffold(
       icon: Icons.handyman_rounded,
       title: 'Job Work',
-      subtitle: '${provider.atVendor.length} out with vendors',
+      subtitle: '${provider.atVendor.length} out with suppliers',
       iconColor: AppTheme.violetColor,
       isLoading: provider.isLoading && provider.orders.isEmpty,
       floatingActionButton: canManage
@@ -78,9 +79,8 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
         icon: Icons.handyman_rounded,
         title: 'Nothing out for job work',
         subtitle:
-            'Send components to a plater, a tailor or a machinist and they '
-            'stay on your books in an "At vendor" bucket while they are gone, '
-            'instead of vanishing and reappearing as something else.',
+            'Send material to someone outside, like a tailor or a polish shop. '
+            'It still shows as yours, "At vendor", until it comes back.',
         buttonText: canManage ? 'Raise a job' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.createJobWork)
@@ -99,11 +99,11 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
               children: [
                 Expanded(
                   child: MetricCard(
-                    label: 'Units at vendors',
+                    label: 'Units at suppliers',
                     value: '${provider.unitsAtVendor}',
                     icon: Icons.outbox_rounded,
                     color: AppTheme.violetColor,
-                    caption: 'Components, still yours',
+                    caption: 'Parts, still yours',
                     dense: true,
                     index: 0,
                   ),
@@ -280,7 +280,7 @@ class JobWorkCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         [
-                          '${order.componentUnitsAtVendor} component units out',
+                          '${order.componentUnitsAtVendor} part units out',
                           if (days != null) '$days day${days == 1 ? '' : 's'}',
                           if (order.expectedAt != null)
                             'due ${_dateFormat.format(order.expectedAt!)}',

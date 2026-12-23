@@ -17,6 +17,8 @@ question got one answer.
 ```
 message
   │
+  ├─ hearing.py          spelling, accent, Hindi script, spoken numbers, product names
+  ├─ comprehend.py       what it means, whatever words were used (see below)
   ├─ planner.py          split into questions; turn each into a logical form
   │                      every word is accounted for, or the plan says what it missed
   ├─ knowledge_graph.py  product ─ category, supplier, shelf, batch, invoice ─ customer
@@ -38,6 +40,65 @@ message
 
 Requests to *do* something keep their own path: preview, confirm, write. See
 [Doing things](#doing-things).
+
+## Understanding other words
+
+Everything after this point knows a fixed set of words. "Which product is flying off
+the shelf" has none of them, though it only means "best sellers". On 129 questions
+written after the code was finished, the version before this answered 64 and this one
+120; in 6 of the 9 it missed it offered the right choice.
+
+`comprehend.py` runs before anything is routed, cheapest first:
+
+1. **What this shop taught her.** A choice made at "did you mean" is kept in
+   `companies/{id}/ai_usage/meanings`, with names and numbers taken out.
+2. **Rules** (`understanding._RULES`) for small words that turn a meaning round: who pays
+   whom, "what if", "should I", "sell X at 15" against "sell 15 X".
+3. **Nearness in meaning.** Names and numbers are lifted out ("{p} kitne din chalega"),
+   and the rest is compared with about 900 examples of 54 meanings in `meanings.txt`,
+   by Google's `gemini-embedding-001` and by the ideas in `concepts.py` together.
+4. **The model**, only when two meanings are too close. It may pick from the list, no more.
+5. **"Did you mean one of these?"**, up to three choices, also said aloud.
+
+A sure reading is swapped for the plain sentence ("best sellers"), so the figures still
+come from the same tested code. An answer that was already right is left alone, and with
+no network it works from `concepts.py` (68% of those 129).
+
+One call to Google per new sentence, given 1.5 seconds at most. After three failures
+it is left alone for a minute. `MEANINGS=off` turns the whole step off, `EMBEDDINGS=off`
+only the call. `/health` shows `model_answering` and `understands_by_meaning`.
+
+Design follows the usual order for these systems (rules, then embeddings, then a model,
+then asking): [uncertainty-driven routing](https://arxiv.org/abs/2507.01541),
+[Google on embeddings](https://docs.cloud.google.com/gemini/platform/models/embeddings/get-text-embeddings).
+
+## Finding a product by its name
+
+`naming.py` decides whether some words are enough to mean a product, and everything that
+looks for one asks it. It was written after trying Nova on a live bookshop of 700 titles,
+where "the", "one" and "rich" are all in some title, and 44 of 70 books were found by
+their short name. All 70 are now.
+
+- One word that is not everyday speech (`everyday_words.txt`) is a name: "maggi".
+- Everyday words are a name when they are all of it, or its start, and stand where a name
+  belongs: "how many **the power** do i have", but not "how **rich** is my stock".
+- A long name said exactly as written wins over everything that begins like it.
+- When several products fit, what is kept is the longest name they share ("elegant board
+  game"), never one word of it.
+- Before a sentence is read for its meaning, names made of ordinary words are swapped for
+  a marker (`naming.hold`), so "price of The Best of Me" is not about best sellers and
+  "The Splendid and the Vile" is not two questions. The marker is never shown.
+
+`evals/shops.py` has six made-up shops (books, gifts, medicines, clothes, hardware,
+mobiles) with these shapes. Add a shop there when a new kind of catalogue gives trouble.
+Never copy a customer's list into it.
+
+## Sales by day
+
+`sales_days.py` answers "aaj kitni bikri hui" from the sales bills already loaded: a day,
+a week, a month, the last N days, the best weekday, one product, and profit where the cost
+was kept with the bill. Drafts and cancelled bills are left out and returns taken off, as
+in the app's reports. It needs `canViewInvoices`.
 
 ## Why this shape
 
@@ -124,6 +185,14 @@ To add one: an `Action` in `actions.py`, a case in `NovaActionRunner`, then rege
 - **A new link**: an edge in `KnowledgeGraph._build`.
 - Then a case in `evals/golden/reasoning.yaml` with the figure worked out by hand.
 
+- **Another way of saying something**: a line under its meaning in `meanings.txt`, then
+  `venv/bin/python tools/build_meanings.py` (needs a `gcloud` sign-in). A test fails until
+  that is run. Add the question to `PRACTICE` in `evals/meaning.py` and run
+  `venv/bin/python tools/record_evals.py`. Never copy a line from `LOCKED` or `STRANGERS`
+  into `meanings.txt`: they are there to find out how she does with words nobody planned.
+- **A new meaning**: a new `[id] ask: plain sentence` there, and how it is shown in
+  `understanding._SHOWN`.
+
 If a neutral word blocks an answer, add it to `planner._NEUTRAL`. If a word should have
 been a name, do not.
 
@@ -146,7 +215,9 @@ build with `--dart-define=USE_FIREBASE_EMULATORS=true
 
 - Nova shows only for people allowed to view reports (`home_screen.dart`), so counter
   staff without that permission can't use its actions.
-- The planner reads English and Hinglish in Latin script, not Devanagari.
+- Hindi script is turned into Latin letters by `hearing.py` before the planner reads it.
+- With no working model (see `/health`), anything outside the 54 meanings and the planner
+  gets "did you mean" or an honest "I don't know".
 - Orders and their status are not in the snapshot, so "pending purchase orders" goes to
   the model.
 - "Who bought X" sees the invoices loaded into the snapshot (up to `FACTS_MAX_INVOICES`).

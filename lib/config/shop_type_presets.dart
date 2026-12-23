@@ -346,7 +346,7 @@ const List<ShopTypePreset> kShopTypePresets = [
   ShopTypePreset(
     type: ShopType.wholesale,
     id: 'wholesale',
-    label: 'Wholesale / Distribution',
+    label: 'Wholesale',
     subtitle: 'Bulk supply to shops and other businesses',
     icon: Icons.local_shipping_outlined,
     defaultLocation: 'Main Godown',

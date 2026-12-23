@@ -229,9 +229,8 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
                           const SizedBox(height: 12),
                           FadeSlideIn(
                             child: Text(
-                              '$excludedLegacy older sale line${excludedLegacy == 1 ? '' : 's'} '
-                              'had no cost recorded at the time of sale, so '
-                              '${excludedLegacy == 1 ? 'it is' : 'they are'} left out of this margin.',
+                              '$excludedLegacy old sale${excludedLegacy == 1 ? '' : 's'} had no cost price saved, so ${excludedLegacy == 1 ? 'it is' : 'they are'} not counted in '
+                              'this profit.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: AppTheme.textSec(context),
@@ -333,7 +332,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
             SizedBox(
               width: cardWidth,
               child: _SummaryCard(
-                label: 'Total Revenue',
+                label: 'Total Sales',
                 value: revenue,
                 formatter: (v) => _fmtCurrency(context, v.toDouble()),
                 icon: Icons.trending_up_rounded,
@@ -411,9 +410,8 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'Nothing recorded in this period. Rent, wages and freight out '
-                'belong here — without them the profit above is a gross margin, '
-                'not a net one.',
+                'No expenses saved for these days. Add rent, salary and transport '
+                'to see your real profit.',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppTheme.textSec(context),
@@ -435,7 +433,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
               ),
             if (expenses.taxTotal > 0)
               _PnLLine(
-                label: 'Recoverable tax (excluded)',
+                label: 'Tax you get back (not counted)',
                 value: _fmtCurrency(context, expenses.taxTotal),
                 muted: true,
               ),
@@ -496,7 +494,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
     if (maxY == 0 && minY == 0) maxY = 100;
 
     return GlassSectionCard(
-      title: 'Revenue vs Cost Trend',
+      title: 'Sales and cost',
       icon: Icons.show_chart_rounded,
       iconColor: AppTheme.primaryColor,
       child: Column(
@@ -579,7 +577,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
                 lineTouchData: LineTouchData(
                   touchTooltipData: LineTouchTooltipData(
                     getTooltipItems: (spots) => spots.map((s) {
-                      final labels = ['Revenue', 'Cost'];
+                      final labels = ['Sales', 'Cost'];
                       final colors = [
                         AppTheme.successColor,
                         AppTheme.dangerColor,
@@ -602,7 +600,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _legend(AppTheme.successColor, 'Revenue'),
+              _legend(AppTheme.successColor, 'Sales'),
               const SizedBox(width: 20),
               _legend(AppTheme.dangerColor, 'Cost'),
             ],
@@ -618,7 +616,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen>
     Map<String, PnLEntry> byDay,
   ) {
     return GlassSectionCard(
-      title: 'Breakdown',
+      title: 'Details',
       child: Column(
         children: [
           TabBar(
@@ -942,7 +940,7 @@ ProfitLossSummary computeProfitLossSummary({
     totalRevenue += revenue;
     totalCost += cost;
     final product = productsById[productId];
-    final cat = product?.categoryName ?? 'Uncategorized';
+    final cat = product?.categoryName ?? 'No category';
     byCategory.putIfAbsent(cat, () => PnLEntry(cat));
     byCategory[cat]!.revenue += revenue;
     byCategory[cat]!.cost += cost;

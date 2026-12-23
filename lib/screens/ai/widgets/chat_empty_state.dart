@@ -25,7 +25,7 @@ const chatSuggestions = <ChatSuggestion>[
   ChatSuggestion(
     Icons.payments_outlined,
     'Who still owes me?',
-    'Which customers have overdue payments today?',
+    'Which customers are late to pay?',
   ),
   ChatSuggestion(
     Icons.shopping_cart_checkout_rounded,
@@ -44,13 +44,13 @@ const chatSuggestions = <ChatSuggestion>[
   ),
   ChatSuggestion(
     Icons.tune_rounded,
-    'How is my inventory set up?',
-    'How is my inventory configured?',
+    'How is my stock set up?',
+    'How is my stock set up?',
   ),
   ChatSuggestion(
     Icons.inventory_2_rounded,
-    'Stock snapshot',
-    'Give me a stock snapshot',
+    'My stock today',
+    'Show me my stock today',
   ),
   ChatSuggestion(
     Icons.receipt_long_rounded,
@@ -59,7 +59,7 @@ const chatSuggestions = <ChatSuggestion>[
   ),
   ChatSuggestion(
     Icons.event_busy_rounded,
-    'What expires in 30 days?',
+    'What will expire in 30 days?',
     'What stock is expiring in the next 30 days?',
   ),
   ChatSuggestion(

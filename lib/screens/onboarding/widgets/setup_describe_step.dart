@@ -137,8 +137,8 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
         const SizedBox(height: AppTheme.spacingSM),
         Text(
           widget.isExisting
-              ? 'I will show only what you need. Your stock, bills and records '
-                    'stay as they are.'
+              ? 'I will show only what you need. Your stock, bills and records do '
+                    'not change.'
               : 'Say it in your own words, in any language. I will set up the '
                     'app for you.',
           textAlign: TextAlign.center,
@@ -154,8 +154,8 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
           decoration: InputDecoration(
             hintText: _listening
                 ? 'Listening…'
-                : 'Example: I run Sharma Medical in Pune. We buy from 3 '
-                      'suppliers and some customers pay later.',
+                : 'Example: I run Sharma Medical in Pune. We buy from 3 suppliers. '
+                      'Some customers pay later.',
             hintMaxLines: 4,
             counterText: '',
           ),

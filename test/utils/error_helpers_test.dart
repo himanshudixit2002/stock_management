@@ -15,7 +15,9 @@ void main() {
     test('one that happens to contain a keyword', () {
       // "not found" used to turn this into "The requested item was not found."
       expect(
-        friendlyError(Exception('Product not found for one of the held items.')),
+        friendlyError(
+          Exception('Product not found for one of the held items.'),
+        ),
         'Product not found for one of the held items.',
       );
     });
@@ -41,9 +43,12 @@ void main() {
     test('a Firestore permission error', () {
       expect(
         friendlyError(
-          FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+          FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+          ),
         ),
-        "You don't have permission to perform this action.",
+        'You are not allowed to do this.',
       );
     });
 

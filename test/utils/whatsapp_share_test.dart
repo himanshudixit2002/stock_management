@@ -164,7 +164,7 @@ void main() {
         expect(
           msg,
           contains(
-            'Sent via SmartShelfKart — Free Stock & Billing App: smartshelfkart.com/?ref=wa',
+            'Sent by SmartShelfKart, the free stock and billing app: smartshelfkart.com/?ref=wa',
           ),
         );
       },
@@ -231,7 +231,7 @@ void main() {
       final english = WhatsAppShare.buildOverdueReminderMessage(_invoice(), bs);
       expect(english, contains('INV-0001'));
       expect(english, contains('Asha'));
-      expect(english, contains('pending balance'));
+      expect(english, contains('left to pay'));
       expect(english, contains('upi://pay?'));
       expect(english, contains('demo@upi'));
       _expectFooterAfterBlankLine(english, WhatsAppShareLanguage.english);
@@ -251,10 +251,10 @@ void main() {
         overdueCount: 1,
         bs: bs,
       );
-      expect(customer, contains('1 overdue'));
+      expect(customer, contains('1 late'));
       expect(customer, contains('demo@upi'));
       expect(customer, contains('upi://pay?'));
-      expect(customer, contains('Pay ₹500.00 via UPI:'));
+      expect(customer, contains('Pay ₹500.00 by UPI:'));
       _expectFooterAfterBlankLine(customer, WhatsAppShareLanguage.english);
     });
 

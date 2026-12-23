@@ -25,8 +25,7 @@ class NotificationSettingsScreen extends StatefulWidget {
       _NotificationSettingsScreenState();
 }
 
-class _NotificationSettingsScreenState
-    extends State<NotificationSettingsScreen>
+class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     with SettingsFocusMixin {
   bool _systemPermitted = true;
   bool _checkedPermission = false;
@@ -80,13 +79,12 @@ class _NotificationSettingsScreenState
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: prefs.systemEnabled,
-                    onChanged: (v) => provider.updatePrefs(
-                      prefs.copyWith(systemEnabled: v),
-                    ),
+                    onChanged: (v) =>
+                        provider.updatePrefs(prefs.copyWith(systemEnabled: v)),
                     title: const Text('Show alerts in the notification tray'),
                     subtitle: const Text(
-                      'Important alerts also appear on your phone outside the '
-                      'app. Alerts always appear in this list either way.',
+                      'Big alerts also come on your phone when the app is closed. You '
+                      'always see alerts in this list.',
                     ),
                   ),
                   if (_checkedPermission &&
@@ -108,20 +106,22 @@ class _NotificationSettingsScreenState
                 for (final type in AlertType.all)
                   if (provider.isTypeRelevant(type))
                     SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: prefs.isEnabled(type),
-                    onChanged: (v) {
-                      final next = Set<String>.from(prefs.enabledTypes);
-                      if (v) {
-                        next.add(type);
-                      } else {
-                        next.remove(type);
-                      }
-                      provider.updatePrefs(prefs.copyWith(enabledTypes: next));
-                    },
-                    title: Text(AlertType.label(type)),
-                    subtitle: Text(AlertType.description(type)),
-                  ),
+                      contentPadding: EdgeInsets.zero,
+                      value: prefs.isEnabled(type),
+                      onChanged: (v) {
+                        final next = Set<String>.from(prefs.enabledTypes);
+                        if (v) {
+                          next.add(type);
+                        } else {
+                          next.remove(type);
+                        }
+                        provider.updatePrefs(
+                          prefs.copyWith(enabledTypes: next),
+                        );
+                      },
+                      title: Text(AlertType.label(type)),
+                      subtitle: Text(AlertType.description(type)),
+                    ),
               ],
             ),
           ),
@@ -216,8 +216,8 @@ class _PermissionNotice extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Turn them on for SmartShelfKart in your phone\'s Settings '
-                  '> Apps > Notifications. Alerts still appear inside the app.',
+                  'Turn them on for SmartShelfKart in your phone Settings > Apps > '
+                  'Notifications. You still see alerts inside the app.',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSec(context),

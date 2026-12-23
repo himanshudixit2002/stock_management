@@ -123,7 +123,7 @@ class SerialModel {
 
   static String statusLabelOf(SerialStatus s) => switch (s) {
     SerialStatus.inStock => 'In stock',
-    SerialStatus.allocated => 'Allocated',
+    SerialStatus.allocated => 'Given',
     SerialStatus.sold => 'Sold',
     SerialStatus.returned => 'Returned',
     SerialStatus.scrapped => 'Scrapped',

@@ -233,10 +233,10 @@ class ServiceJobModel {
 
   static String statusLabelOf(ServiceJobStatus s) => switch (s) {
     ServiceJobStatus.received => 'Received',
-    ServiceJobStatus.diagnosed => 'Diagnosed',
+    ServiceJobStatus.diagnosed => 'Problem found',
     ServiceJobStatus.inProgress => 'In progress',
-    ServiceJobStatus.awaitingParts => 'Awaiting parts',
-    ServiceJobStatus.resolved => 'Resolved',
+    ServiceJobStatus.awaitingParts => 'Waiting for parts',
+    ServiceJobStatus.resolved => 'Finished',
     ServiceJobStatus.closed => 'Closed',
     ServiceJobStatus.cancelled => 'Cancelled',
   };

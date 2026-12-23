@@ -95,7 +95,7 @@ class PriceListProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to save the price list.',
+        fallback: 'Could not save the price list.',
       );
       return null;
     } finally {
@@ -106,12 +106,12 @@ class PriceListProvider extends ChangeNotifier {
 
   Future<bool> update(PriceListModel list) => _guard(
     () => _databaseService.updatePriceList(list),
-    'Failed to update the price list.',
+    'Could not update the price list.',
   );
 
   Future<bool> remove(String id) => _guard(
     () => _databaseService.deletePriceList(id),
-    'Failed to delete the price list.',
+    'Could not delete the price list.',
   );
 
   Future<bool> _guard(Future<void> Function() action, String fallback) async {

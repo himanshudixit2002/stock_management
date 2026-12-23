@@ -33,7 +33,9 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
       final companyName = settingsProvider.companyId.isNotEmpty
           ? settingsProvider.companyId
           : 'Stock Management';
-      final startDate = stockProvider.filterStartDate ?? DateTime.now().subtract(const Duration(days: 30));
+      final startDate =
+          stockProvider.filterStartDate ??
+          DateTime.now().subtract(const Duration(days: 30));
       final endDate = stockProvider.filterEndDate ?? DateTime.now();
 
       final pMap = {for (final p in productProvider.analyticsProducts) p.id: p};
@@ -45,12 +47,22 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
 
       final now = DateTime.now();
       final currentEnd = stockProvider.filterEndDate ?? now;
-      final currentStart = stockProvider.filterStartDate ?? currentEnd.subtract(const Duration(days: 30));
+      final currentStart =
+          stockProvider.filterStartDate ??
+          currentEnd.subtract(const Duration(days: 30));
       final duration = currentEnd.difference(currentStart);
       final prevEnd = currentStart.subtract(const Duration(days: 1));
       final prevStart = prevEnd.subtract(duration);
-      final prevStartDay = DateTime(prevStart.year, prevStart.month, prevStart.day);
-      final prevEndExcl = DateTime(prevEnd.year, prevEnd.month, prevEnd.day + 1);
+      final prevStartDay = DateTime(
+        prevStart.year,
+        prevStart.month,
+        prevStart.day,
+      );
+      final prevEndExcl = DateTime(
+        prevEnd.year,
+        prevEnd.month,
+        prevEnd.day + 1,
+      );
 
       final previousTx = stockProvider.allTransactions.where((t) {
         return !t.date.isBefore(prevStartDay) && t.date.isBefore(prevEndExcl);
@@ -84,7 +96,7 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
     } catch (e) {
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(content: Text('Failed to generate PDF: $e')),
+          SnackBar(content: Text('Could not make PDF: $e')),
         );
       }
     } finally {
@@ -123,7 +135,7 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
         navigator.pop();
         messenger.showSnackBar(
           const SnackBar(
-            content: Text('Excel report exported successfully!'),
+            content: Text('Excel report exported!'),
             backgroundColor: AppTheme.successColor,
           ),
         );
@@ -154,16 +166,16 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
                 Icon(Icons.output_rounded, color: AppTheme.primaryColor),
                 const SizedBox(width: 10),
                 Text(
-                  'Export Executive Report',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                  'Export report',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              'Select format for filtered transaction & inventory data.',
+              'Choose the file type for these records.',
               style: TextStyle(color: AppTheme.textSec(context), fontSize: 13),
             ),
             const SizedBox(height: 20),
@@ -176,7 +188,9 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
               )
             else ...[
               ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 tileColor: AppTheme.primaryColor.withValues(alpha: 0.08),
                 leading: Container(
                   padding: const EdgeInsets.all(8),
@@ -184,16 +198,26 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
                     color: Colors.redAccent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.picture_as_pdf_rounded, color: Colors.redAccent),
+                  child: const Icon(
+                    Icons.picture_as_pdf_rounded,
+                    color: Colors.redAccent,
+                  ),
                 ),
-                title: const Text('PDF Executive Report', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Formatted multi-page document with header, charts & tables'),
+                title: const Text(
+                  'PDF report',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: const Text(
+                  'Formatted multi-page document with header, charts & tables',
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _exportPdf(context),
               ),
               const SizedBox(height: 10),
               ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 tileColor: AppTheme.primaryColor.withValues(alpha: 0.08),
                 leading: Container(
                   padding: const EdgeInsets.all(8),
@@ -201,10 +225,18 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
                     color: Colors.green.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.table_chart_rounded, color: Colors.green),
+                  child: const Icon(
+                    Icons.table_chart_rounded,
+                    color: Colors.green,
+                  ),
                 ),
-                title: const Text('Excel Workbook (.xlsx)', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Raw transactions and calculated summary worksheets'),
+                title: const Text(
+                  'Excel Workbook (.xlsx)',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: const Text(
+                  'Raw transactions and calculated summary worksheets',
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _exportExcel(context),
               ),

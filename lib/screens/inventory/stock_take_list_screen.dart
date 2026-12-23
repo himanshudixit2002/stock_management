@@ -38,8 +38,8 @@ class StockTakeListScreen extends StatelessWidget {
   String _varianceSummary(StockTakeModel st) {
     if (st.items.isEmpty) return 'No items';
     final withVariance = st.items.where((i) => i.variance != 0).length;
-    if (withVariance == 0) return 'No variance';
-    return '$withVariance item${withVariance == 1 ? '' : 's'} with variance';
+    if (withVariance == 0) return 'No difference';
+    return '$withVariance item${withVariance == 1 ? '' : 's'} with difference';
   }
 
   @override
@@ -52,7 +52,6 @@ class StockTakeListScreen extends StatelessWidget {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final provider = context.watch<StockTakeProvider>();
     final stockTakes = provider.stockTakes;
 
@@ -82,7 +81,7 @@ class StockTakeListScreen extends StatelessWidget {
                 ? EmptyStateWidget(
                     icon: Icons.assignment_outlined,
                     title: 'No Stock Takes',
-                    subtitle: 'Create a stock take to verify inventory counts.',
+                    subtitle: 'Start a stock count to check your numbers.',
                     buttonText: 'New Stock Take',
                     onButtonPressed: () =>
                         context.pushAppRoute(AppRoutes.createStockTake),
@@ -115,135 +114,135 @@ class StockTakeListScreen extends StatelessWidget {
                           child: AnimatedListItem(
                             index: index,
                             child: GlassCard(
-                            onTap: st.status != StockTakeStatus.completed
-                                ? () => context.pushAppRoute(
-                                    AppRoutes.stockTakeCount,
-                                    extra: st,
-                                  )
-                                : null,
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 40,
-                                        height: 40,
-                                        decoration: BoxDecoration(
-                                          color: statusColor.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          _statusIcon(st.status),
-                                          color: statusColor,
-                                          size: 20,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              st.name,
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 15,
-                                                color: AppTheme.textPri(
-                                                  context,
-                                                ),
-                                              ),
-                                            ),
-                                            Text(
-                                              DateFormat.yMMMd().format(
-                                                st.startedAt,
-                                              ),
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: AppTheme.textSec(
-                                                  context,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: statusColor.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          st.statusLabel,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: statusColor,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  const Divider(height: 1),
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      _infoChip(
-                                        context,
-                                        Icons.inventory_2_outlined,
-                                        '${st.items.length} items',
-                                      ),
-                                      const SizedBox(width: 16),
-                                      _infoChip(
-                                        context,
-                                        Icons.compare_arrows_rounded,
-                                        _varianceSummary(st),
-                                      ),
-                                    ],
-                                  ),
-                                  if (st.locationFilter.isNotEmpty ||
-                                      st.categoryFilter.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
+                              onTap: st.status != StockTakeStatus.completed
+                                  ? () => context.pushAppRoute(
+                                      AppRoutes.stockTakeCount,
+                                      extra: st,
+                                    )
+                                  : null,
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     Row(
                                       children: [
-                                        if (st.locationFilter.isNotEmpty)
-                                          _infoChip(
-                                            context,
-                                            Icons.location_on_outlined,
-                                            st.locationFilter,
+                                        Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: statusColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
                                           ),
-                                        if (st.locationFilter.isNotEmpty &&
-                                            st.categoryFilter.isNotEmpty)
-                                          const SizedBox(width: 12),
-                                        if (st.categoryFilter.isNotEmpty)
-                                          _infoChip(
-                                            context,
-                                            Icons.category_outlined,
-                                            st.categoryFilter,
+                                          child: Icon(
+                                            _statusIcon(st.status),
+                                            color: statusColor,
+                                            size: 20,
                                           ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                st.name,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 15,
+                                                  color: AppTheme.textPri(
+                                                    context,
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(
+                                                DateFormat.yMMMd().format(
+                                                  st.startedAt,
+                                                ),
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  color: AppTheme.textSec(
+                                                    context,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: statusColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            st.statusLabel,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: statusColor,
+                                            ),
+                                          ),
+                                        ),
                                       ],
                                     ),
+                                    const SizedBox(height: 12),
+                                    const Divider(height: 1),
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        _infoChip(
+                                          context,
+                                          Icons.inventory_2_outlined,
+                                          '${st.items.length} items',
+                                        ),
+                                        const SizedBox(width: 16),
+                                        _infoChip(
+                                          context,
+                                          Icons.compare_arrows_rounded,
+                                          _varianceSummary(st),
+                                        ),
+                                      ],
+                                    ),
+                                    if (st.locationFilter.isNotEmpty ||
+                                        st.categoryFilter.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          if (st.locationFilter.isNotEmpty)
+                                            _infoChip(
+                                              context,
+                                              Icons.location_on_outlined,
+                                              st.locationFilter,
+                                            ),
+                                          if (st.locationFilter.isNotEmpty &&
+                                              st.categoryFilter.isNotEmpty)
+                                            const SizedBox(width: 12),
+                                          if (st.categoryFilter.isNotEmpty)
+                                            _infoChip(
+                                              context,
+                                              Icons.category_outlined,
+                                              st.categoryFilter,
+                                            ),
+                                        ],
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
                             ),
-                          ),
                           ),
                         );
                       },

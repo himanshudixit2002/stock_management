@@ -24,29 +24,22 @@ void main() {
 
   group('bulkEditMissingValues', () {
     test('a field nobody selected is never missing', () {
-      expect(
-        bulkEditMissingValues(selectedFields: const {}),
-        isEmpty,
-      );
+      expect(bulkEditMissingValues(selectedFields: const {}), isEmpty);
     });
 
     test('a selected field with no value is reported', () {
-      expect(
-        bulkEditMissingValues(selectedFields: {BulkEditField.category}),
-        ['Category'],
-      );
-      expect(
-        bulkEditMissingValues(selectedFields: {BulkEditField.company}),
-        ['Company / Brand'],
-      );
-      expect(
-        bulkEditMissingValues(selectedFields: {BulkEditField.size}),
-        ['Sub-Category'],
-      );
-      expect(
-        bulkEditMissingValues(selectedFields: {BulkEditField.threshold}),
-        ['Low Stock Threshold'],
-      );
+      expect(bulkEditMissingValues(selectedFields: {BulkEditField.category}), [
+        'Category',
+      ]);
+      expect(bulkEditMissingValues(selectedFields: {BulkEditField.company}), [
+        'Company / Brand',
+      ]);
+      expect(bulkEditMissingValues(selectedFields: {BulkEditField.size}), [
+        'Sub-Category',
+      ]);
+      expect(bulkEditMissingValues(selectedFields: {BulkEditField.threshold}), [
+        'Low stock limit',
+      ]);
     });
 
     test('a selected field with a value is not reported', () {
@@ -75,7 +68,7 @@ void main() {
         category: 'Beverages',
         thresholdText: 'not a number',
       );
-      expect(missing, ['Low Stock Threshold']);
+      expect(missing, ['Low stock limit']);
     });
 
     test('reports every missing field, in the wizard\'s order', () {
@@ -91,7 +84,7 @@ void main() {
         'Category',
         'Company / Brand',
         'Sub-Category',
-        'Low Stock Threshold',
+        'Low stock limit',
       ]);
     });
 

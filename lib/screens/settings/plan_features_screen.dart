@@ -294,7 +294,7 @@ class _PlanCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'No limits on products, orders, invoices, users, or AI capabilities.',
+                      'No limits on products, orders, invoices, users or AI.',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: AppTheme.onGradient,
                         fontWeight: FontWeight.w500,
@@ -490,10 +490,9 @@ class _FeatureRow extends StatelessWidget {
       FeatureAccess.featureOff =>
         offGate.isEmpty
             ? 'Switched off in What the app shows'
-            : '$offGate is switched off for this workspace',
+            : '$offGate is switched off for this business',
       FeatureAccess.needsPlan =>
-        'Not included in your plan — ask your platform administrator to '
-            'upgrade this workspace',
+        'Not in your plan. Ask support to upgrade this business',
     };
 
     final muted = Theme.of(context).textTheme.bodySmall?.color;

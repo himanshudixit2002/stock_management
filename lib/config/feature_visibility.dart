@@ -122,6 +122,30 @@ class FeatureVisibility {
   ///
   /// Search-only tools such as Ageing, Payments and Landed Costs are reached
   /// this way and nowhere else, which global search did not use to cover.
+  ///
+  /// Names an entry used to have, and what people in a shop call it, find it
+  /// as well: someone who learned "Ageing" should not have to learn it again.
+  static const Map<String, String> _alsoCalled = {
+    'shopScan': 'list my shop film scan shelf bulk add saamaan jodo',
+    'stockIn': 'maal aaya receive',
+    'stockOut': 'maal gaya issue',
+    'stockForecast': 'stock forecast demand prediction',
+    'valuationTrends': 'inventory valuation worth maal ki keemat',
+    'aging':
+        'ageing aging report receivables payables overdue outstanding udhaar '
+        'baaki',
+    'stockLedger': 'stock ledger movements',
+    'dataHealth': 'reconcile mismatch',
+    'requisitions': 'requisitions indent',
+    'vendorScorecard': 'vendor scorecard performance',
+    'variantGenerator': 'product variants attributes size color',
+    'landedCosts': 'transport freight duty',
+    'recurringInvoices': 'repeat invoices recurring',
+    'creditControl': 'udhaar limit',
+    'expenses': 'kharcha',
+    'profitLoss': 'munafa',
+  };
+
   List<FeatureEntry> searchFeatures(String query, {int limit = 5}) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return const [];
@@ -130,6 +154,7 @@ class FeatureVisibility {
       if (label.startsWith(q)) return 0;
       if (label.contains(q)) return 1;
       if (e.subtitle.toLowerCase().contains(q)) return 2;
+      if (_alsoCalled[e.id]?.contains(q) ?? false) return 2;
       return -1;
     }
 

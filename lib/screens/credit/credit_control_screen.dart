@@ -37,9 +37,7 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
           : customer.creditLimit.toStringAsFixed(0),
     );
     final termsController = TextEditingController(
-      text: customer.paymentTermDays == 0
-          ? ''
-          : '${customer.paymentTermDays}',
+      text: customer.paymentTermDays == 0 ? '' : '${customer.paymentTermDays}',
     );
     var hold = customer.creditHold;
 
@@ -67,8 +65,7 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'A limit of zero means no limit is set — it does not stop '
-                'credit sales.',
+                'Zero means no limit. Credit sales will not stop.',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: AppTheme.textSec(sheetCtx),
@@ -89,7 +86,7 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
                   labelText: 'Payment terms (days)',
-                  helperText: 'Blank uses the workspace default',
+                  helperText: 'If empty, the business setting is used',
                 ),
               ),
               SwitchListTile(
@@ -97,7 +94,9 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
                 value: hold,
                 onChanged: (value) => setSheet(() => hold = value),
                 title: const Text('Credit hold'),
-                subtitle: const Text('Refuses further credit whatever the limit'),
+                subtitle: const Text(
+                  'No more credit for this customer, whatever the limit is',
+                ),
               ),
               const SizedBox(height: 8),
               SizedBox(
@@ -166,16 +165,15 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
     return AppScreenScaffold(
       icon: Icons.credit_score_rounded,
       title: 'Credit Control',
-      subtitle: '${book.exposures.length} accounts carrying credit',
+      subtitle: '${book.exposures.length} customers have credit',
       iconColor: AppTheme.violetColor,
       isEmpty: book.exposures.isEmpty,
       emptyState: const EmptyStateWidget(
         icon: Icons.credit_score_rounded,
         title: 'Nobody is on credit',
         subtitle:
-            'Once a customer has an unpaid invoice or a credit limit, their '
-            'exposure is tracked here — and checked at the invoice screen and '
-            'the till before the next credit sale.',
+            'When a customer owes you money or has a credit limit, you see it '
+            'here. The app checks it before the next credit sale.',
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),

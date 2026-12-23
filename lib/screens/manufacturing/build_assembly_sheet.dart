@@ -151,7 +151,7 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
                           ? null
                           : (maxRuns > 0
                                 ? 'Up to $maxRuns with stock on hand'
-                                : 'Not enough components at $_location'),
+                                : 'Not enough parts at $_location'),
                     ),
                   ),
                 ),
@@ -178,7 +178,7 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
             ),
             const SizedBox(height: 16),
             Text(
-              widget.reverse ? 'Returns to stock' : 'Consumes',
+              widget.reverse ? 'Returns to stock' : 'Uses',
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
@@ -206,7 +206,7 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${widget.reverse ? 'Takes back' : 'Produces'} '
+                    '${widget.reverse ? 'Takes back' : 'Makes'} '
                     '${bom.outputFor(runs)} × ${bom.outputProductName}',
                     style: const TextStyle(
                       fontSize: 13.5,

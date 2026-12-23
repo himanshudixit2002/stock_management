@@ -27,12 +27,12 @@ class AgingScreen extends StatelessWidget {
           title: const AppBarTitleRow(
             icon: Icons.hourglass_bottom_rounded,
             color: AppTheme.infoColor,
-            title: 'Ageing',
+            title: 'Late payments',
           ),
           bottom: const TabBar(
             tabs: [
-              Tab(text: 'Receivable'),
-              Tab(text: 'Payable'),
+              Tab(text: 'To collect'),
+              Tab(text: 'To pay'),
             ],
           ),
         ),
@@ -60,10 +60,10 @@ class _AgingTab extends StatelessWidget {
     if (rows.isEmpty) {
       return EmptyStateWidget(
         icon: Icons.check_circle_outline_rounded,
-        title: sales ? 'Nothing outstanding' : 'Nothing owed',
+        title: sales ? 'Nothing left to pay' : 'Nothing owed',
         subtitle: sales
-            ? 'Every customer invoice has been settled.'
-            : 'Every supplier bill has been settled.',
+            ? 'All customer invoices are paid.'
+            : 'All supplier bills are paid.',
       );
     }
 
@@ -80,7 +80,7 @@ class _AgingTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  sales ? 'Total receivable' : 'Total payable',
+                  sales ? 'Total to collect' : 'Total to pay',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 Text(
@@ -212,7 +212,7 @@ class _PartyTile extends StatelessWidget {
                 title: Text(inv.invoiceNumber),
                 subtitle: Text(
                   days > 0
-                      ? 'Due ${AppDates.day.format(inv.dueDate)} • $days day(s) overdue'
+                      ? 'Due ${AppDates.day.format(inv.dueDate)} • $days day(s) late'
                       : 'Due ${AppDates.day.format(inv.dueDate)}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),

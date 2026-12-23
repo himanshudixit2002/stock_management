@@ -81,38 +81,36 @@ class _NoPermissionScaffold extends StatelessWidget {
                   size: 88,
                 ),
                 const SizedBox(height: 24),
-              Text(
-                'No Permission',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textPri(context),
+                Text(
+                  'No Permission',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textPri(context),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'You do not have permission to access'
-                '${featureName != null ? ' $featureName' : ' this feature'}.\n'
-                'Contact your administrator to request access.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: AppTheme.textTer(context),
-                  height: 1.5,
+                const SizedBox(height: 8),
+                Text(
+                  'You are not allowed to open${featureName != null ? ' $featureName' : ' this feature'}.\nAsk your admin.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.textTer(context),
+                    height: 1.5,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
-              OutlinedButton.icon(
-                onPressed: () {
-                  final nav = Navigator.of(context);
-                  if (nav.canPop()) nav.maybePop();
-                },
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('Go Back'),
-              ),
-            ],
+                const SizedBox(height: 24),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final nav = Navigator.of(context);
+                    if (nav.canPop()) nav.maybePop();
+                  },
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Go Back'),
+                ),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );

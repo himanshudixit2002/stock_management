@@ -142,7 +142,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       return 'Choose the customer this document is for';
     }
     if (_isVendorDoc && _selectedVendorId == null) {
-      return 'Choose the vendor this document is for';
+      return 'Choose the supplier this document is for';
     }
     return null;
   }
@@ -431,7 +431,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     if (invoiceNumber == null) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      showErrorSnackBar(context, 'Could not generate invoice number');
+      showErrorSnackBar(context, 'Could not make invoice number');
       return;
     }
     if (!mounted) return;
@@ -609,7 +609,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     } else {
       showErrorSnackBar(
         context,
-        billing.errorMessage ?? 'Failed to create invoice',
+        billing.errorMessage ?? 'Could not create invoice',
       );
     }
   }
@@ -893,7 +893,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Vendor',
+            'Supplier',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -916,7 +916,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                     )
                     .toList(),
                 selectedValue: _selectedVendorId,
-                title: 'Select Vendor',
+                title: 'Select Supplier',
               );
               if (value != null) {
                 final v = vendors.firstWhere((v) => v.id == value);
@@ -942,7 +942,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   Expanded(
                     child: Text(
                       _selectedVendorName.isEmpty
-                          ? 'Select vendor'
+                          ? 'Select supplier'
                           : _selectedVendorName,
                       style: TextStyle(
                         fontSize: 14,
@@ -1074,8 +1074,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     };
     return Tooltip(
       message:
-          'The final number is assigned when you save. If someone else saves '
-          'first, yours takes the next one.',
+          'You get the final number when you save. If someone else saves '
+          'first, you get the next number.',
       child: Row(
         children: [
           Icon(Icons.tag_rounded, size: 16, color: AppTheme.textSec(context)),
@@ -1599,7 +1599,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
               value: _reverseCharge,
               onChanged: (v) => setState(() => _reverseCharge = v ?? false),
               title: const Text(
-                'Reverse Charge Applicable',
+                'Reverse charge applies',
                 style: TextStyle(fontSize: 12.5),
               ),
               controlAffinity: ListTileControlAffinity.leading,

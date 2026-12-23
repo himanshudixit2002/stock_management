@@ -45,11 +45,10 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
   Future<void> _issue(JobWorkOrderModel order) async {
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Send the components out?',
+      title: 'Send the parts out?',
       message:
-          '${order.issueQuantities.values.fold(0, (a, b) => a + b)} unit(s) '
-          'move from ${order.issueLocation} into the "At vendor" bucket. They '
-          'stay on your books and in your valuation the whole time.',
+          '${order.issueQuantities.values.fold(0, (a, b) => a + b)} unit(s) go from ${order.issueLocation} to "At vendor". They are still yours '
+          'and still count in your stock value.',
       confirmLabel: 'Issue',
       icon: Icons.outbox_rounded,
       iconColor: AppTheme.violetColor,
@@ -67,7 +66,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
     if (ok) {
       context.read<ProductProvider>().invalidateAnalytics();
       HapticFeedback.mediumImpact();
-      showSuccessSnackBar(context, 'Components issued to ${order.vendorName}.');
+      showSuccessSnackBar(context, 'Parts issued to ${order.vendorName}.');
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Could not issue.');
     }
@@ -98,8 +97,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Receiving consumes the components the vendor used, in '
-                'proportion to what came back.',
+                'When you receive goods, the parts used to make them are taken out.',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: AppTheme.textSec(sheetCtx),
@@ -120,9 +118,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
                 value: closeShort,
                 onChanged: (value) => setSheet(() => closeShort = value),
                 title: const Text('Close the job with this receipt'),
-                subtitle: const Text(
-                  'Use when the rest will never arrive',
-                ),
+                subtitle: const Text('Use when the rest will never arrive'),
               ),
               SizedBox(
                 width: double.infinity,
@@ -169,9 +165,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
       context,
       title: 'Close this job?',
       message: order.componentUnitsAtVendor > 0
-          ? '${order.componentUnitsAtVendor} component unit(s) still with the '
-                'vendor are returned to ${order.issueLocation}, so nothing is '
-                'left stranded in the vendor bucket.'
+          ? '${order.componentUnitsAtVendor} part(s) still with the supplier will come back to ${order.issueLocation}.'
           : 'The job is closed with what has already come back.',
       confirmLabel: 'Close job',
       icon: Icons.inventory_rounded,
@@ -224,7 +218,8 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
     }
 
     final user = context.watch<AuthProvider>().currentUser;
-    final canManage = user?.hasPermission(AppPermissions.manageJobWork) ?? false;
+    final canManage =
+        user?.hasPermission(AppPermissions.manageJobWork) ?? false;
     final canIssue = user?.hasPermission(AppPermissions.issueJobWork) ?? false;
     final canReceive =
         user?.hasPermission(AppPermissions.receiveJobWork) ?? false;
@@ -281,7 +276,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
                       child: _Stat(
                         label: 'At vendor',
                         value: '${order.componentUnitsAtVendor}',
-                        caption: 'component units',
+                        caption: 'parts',
                       ),
                     ),
                     Expanded(
@@ -299,8 +294,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '${order.issueLocation} → At vendor → ${order.receiveLocation}'
-                  '${order.expectedAt == null ? '' : ' · due ${order.expectedAt!.day}/${order.expectedAt!.month}/${order.expectedAt!.year}'}',
+                  '${order.issueLocation} → At vendor → ${order.receiveLocation}${order.expectedAt == null ? '' : ' · due ${order.expectedAt!.day}/${order.expectedAt!.month}/${order.expectedAt!.year}'}',
                   style: TextStyle(
                     fontSize: 12,
                     color: order.isOverdue
@@ -313,7 +307,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
           ),
           const SizedBox(height: 12),
           GlassSectionCard(
-            title: 'Components',
+            title: 'Parts',
             icon: Icons.outbox_rounded,
             child: Column(
               children: [
@@ -374,7 +368,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
           if (canIssue && order.canIssue)
             _ActionButton(
               icon: Icons.outbox_rounded,
-              label: 'Issue components to ${order.vendorName}',
+              label: 'Issue parts to ${order.vendorName}',
               color: AppTheme.violetColor,
               onPressed: busy ? null : () => _issue(order),
             ),
@@ -396,12 +390,9 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
             ),
           if (order.canIssue && !canIssue)
             Text(
-              'This job is ready to go out. Issuing it needs the Issue Job '
-              'Work permission.',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSec(context),
-              ),
+              'This job is ready to go. You need the Issue Job Work permission '
+              'to send it.',
+              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
             ),
         ],
       ),

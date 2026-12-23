@@ -89,8 +89,8 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
             ),
           const SettingsNote(
             text:
-                'Switch on what your business does. Switching something off '
-                'only hides it. Nothing is deleted.',
+                'Turn on what your business does. Turning something off only hides '
+                'it. Nothing is deleted.',
           ),
           if (canSee('features.modules', ctx))
             for (final group in NeedGroup.values)

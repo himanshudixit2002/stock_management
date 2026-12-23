@@ -45,7 +45,7 @@ class TransferOrderDetailScreen extends StatelessWidget {
     if (order == null) {
       return const NotFoundState(
         title: 'Transfer not found',
-        message: 'It may have been deleted, or belongs to another workspace.',
+        message: 'Someone may have deleted it, or it is from another business.',
       );
     }
 
@@ -113,7 +113,7 @@ class _Summary extends StatelessWidget {
               _Fact(label: 'Dispatched', value: '${order.totalDispatched}'),
               _Fact(label: 'Received', value: '${order.totalReceived}'),
               _Fact(
-                label: 'In transit',
+                label: 'On the way',
                 value: '${order.totalInTransit}',
                 accent: order.totalInTransit > 0 ? AppTheme.infoColor : null,
               ),
@@ -162,10 +162,7 @@ class _Summary extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               order.notes,
-              style: TextStyle(
-                fontSize: 13,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
           ],
         ],
@@ -263,10 +260,7 @@ class _Lines extends StatelessWidget {
           Text(
             'Received / dispatched of ordered. Stock sits in '
             '"${DatabaseService.inTransitLocation}" between the two.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: AppTheme.textSec(context),
-            ),
+            style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
           ),
         ],
       ),
@@ -322,11 +316,8 @@ class _Actions extends StatelessWidget {
     await showResponsiveBottomSheet<void>(
       context: context,
       maxHeightFactor: 0.9,
-      builder: (_) => _ReceiveSheet(
-        order: order,
-        userId: user.uid,
-        userName: user.name,
-      ),
+      builder: (_) =>
+          _ReceiveSheet(order: order, userId: user.uid, userName: user.name),
     );
   }
 
@@ -337,8 +328,7 @@ class _Actions extends StatelessWidget {
       context,
       title: 'Cancel this transfer?',
       message: order.totalInTransit > 0
-          ? '${order.totalInTransit} units in transit go back to '
-                '${order.fromLocation}.'
+          ? '${order.totalInTransit} units on the way go back to ${order.fromLocation}.'
           : 'The draft is marked cancelled. No stock moves.',
       confirmLabel: 'Cancel transfer',
     );
@@ -484,7 +474,7 @@ class _ReceiveSheetState extends State<_ReceiveSheet> {
                               ),
                             ),
                             Text(
-                              '${line.inTransitQuantity} in transit',
+                              '${line.inTransitQuantity} on the way',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: AppTheme.textSec(context),
@@ -523,8 +513,7 @@ class _ReceiveSheetState extends State<_ReceiveSheet> {
                 style: TextStyle(fontSize: 14),
               ),
               subtitle: Text(
-                'Anything not received stays out of stock and is reported as a '
-                'shortage, rather than sitting in transit forever.',
+                'Anything that did not come is shown as missing.',
                 style: TextStyle(
                   fontSize: 11.5,
                   color: AppTheme.textSec(context),

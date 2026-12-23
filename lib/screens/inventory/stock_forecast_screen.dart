@@ -165,13 +165,12 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewStockForecast,
-      featureName: 'Stock Forecast',
+      featureName: 'Future sales',
       child: Builder(builder: _buildContent),
     );
   }
 
   Widget _buildContent(BuildContext context) {
-
     final productProvider = context.watch<ProductProvider>();
     final products = productProvider.analyticsProducts;
     final isLoading = productProvider.isLoadingAnalytics;
@@ -197,7 +196,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
           title: const AppBarTitleRow(
             icon: Icons.trending_down_rounded,
             color: AppTheme.infoColor,
-            title: 'Stock Forecast',
+            title: 'Future sales',
           ),
         ),
         body: Center(
@@ -454,7 +453,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                                     : AppTheme.successColor,
                               ),
                               _ForecastStat(
-                                label: 'Stockout Date',
+                                label: 'Finishes on',
                                 value: forecast.projectedDate != null
                                     ? DateFormat(
                                         'MMM d',
@@ -472,13 +471,13 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Stock Level Forecast',
+                                'Future stock',
                                 style: Theme.of(context).textTheme.titleMedium
                                     ?.copyWith(fontWeight: FontWeight.w600),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Past 30 days + 30 day projection',
+                                'Last 30 days and next 30 days',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                               const SizedBox(height: 16),
@@ -624,7 +623,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                                   const SizedBox(width: 20),
                                   _LegendDot(
                                     color: AppTheme.dangerColor,
-                                    label: 'Projected',
+                                    label: 'Expected',
                                     dashed: true,
                                   ),
                                 ],
@@ -640,7 +639,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                             icon: Icons.analytics_outlined,
                             title: 'Select a Product',
                             subtitle:
-                                'Choose a product above to see its stock forecast.',
+                                'Choose a product above to see how long its stock will last.',
                           ),
                         ),
                       const SizedBox(height: 24),

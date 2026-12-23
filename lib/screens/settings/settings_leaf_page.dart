@@ -107,7 +107,7 @@ class _SettingsLeafPageState extends State<SettingsLeafPage>
       isEmpty: sections.isEmpty,
       emptyState: EmptyStateWidget(
         icon: Icons.lock_outline_rounded,
-        title: 'Nothing to configure',
+        title: 'Nothing to set up',
         subtitle: widget.emptyMessage,
       ),
       body: SettingsPageBody(children: sections),
@@ -133,7 +133,8 @@ class SettingsTeamScreen extends StatelessWidget {
       SettingsLeafGroup(
         title: 'Staff',
         subtitle:
-            'A role decides what someone can do. Overrides are for one person.',
+            'A role decides what someone can do. Special permissions are for '
+            'one person.',
         leafIds: ['team.users', 'team.roles', 'team.overrides'],
       ),
       SettingsLeafGroup(
@@ -168,7 +169,7 @@ class SettingsDataScreen extends StatelessWidget {
         title: 'Many products at once',
         leafIds: ['data.bulkStockIn', 'data.bulkEdit'],
       ),
-      SettingsLeafGroup(title: 'Workspace', leafIds: ['data.companySwitcher']),
+      SettingsLeafGroup(title: 'Business', leafIds: ['data.companySwitcher']),
     ],
   );
 }

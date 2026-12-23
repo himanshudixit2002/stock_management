@@ -125,8 +125,7 @@ class _PosCameraScanState extends State<PosCameraScan> {
           const SizedBox(height: 12),
           if (reply == null)
             Text(
-              'Point the camera at a barcode. Keep going until the basket is '
-              'done.',
+              'Show the barcode to the camera. Scan all the items.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13.5,
@@ -157,10 +156,9 @@ class _CameraTrouble extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Text(
           error.errorCode == MobileScannerErrorCode.permissionDenied
-              ? 'The camera is blocked. Allow it for this app in your '
-                    'settings, or type the code in the search box.'
-              : 'The camera could not start. Type the code in the search box '
-                    'instead.',
+              ? 'The camera is blocked. Allow it in your phone settings, or type '
+                    'the code in search.'
+              : 'The camera did not start. Type the code in search.',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 14,

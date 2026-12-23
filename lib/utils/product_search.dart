@@ -56,9 +56,11 @@ List<ProductModel> rankedProductsByBarcodeOrName(
   final trimmed = query.trim();
   if (trimmed.isEmpty) return const [];
   final exact = productsMatchingBarcodeOrName(products, trimmed);
-  final ranked = searchProductsRanked(products, trimmed, limit: limit)
-      .map((e) => e.product)
-      .toList();
+  final ranked = searchProductsRanked(
+    products,
+    trimmed,
+    limit: limit,
+  ).map((e) => e.product).toList();
   final merged = <ProductModel>[];
   final seen = <String>{};
   for (final p in [...exact, ...ranked]) {
@@ -395,7 +397,7 @@ Iterable<String> _alphanumericTokens(String lower) sync* {
         ..._alphanumericTokens(p.lastVendorName.toLowerCase()),
       ],
       _kFuzzyVendor,
-      'Vendor',
+      'Supplier',
     ),
   );
 
@@ -484,7 +486,7 @@ Iterable<String> _alphanumericTokens(String lower) sync* {
   final pref = p.preferredVendorName.toLowerCase();
   final last = p.lastVendorName.toLowerCase();
   if (pref.contains(token) || last.contains(token)) {
-    take(_kVendor, 'Vendor');
+    take(_kVendor, 'Supplier');
   }
 
   for (final loc in p.locationQuantities.keys) {

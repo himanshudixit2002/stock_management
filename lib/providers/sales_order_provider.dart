@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/sales_order_model.dart';
 import '../utils/error_helpers.dart';
 import '../services/database_service.dart';
-import '../services/unit_conversion_service.dart'
-    show UnitConversionException;
+import '../services/unit_conversion_service.dart' show UnitConversionException;
 
 class SalesOrderProvider extends ChangeNotifier {
   final DatabaseService _databaseService = DatabaseService();
@@ -89,13 +88,13 @@ class SalesOrderProvider extends ChangeNotifier {
               sourceId: id,
               userId: createdOrder.createdBy,
               userName: createdOrder.createdByName,
-              reason: 'SO reservation failed',
+              reason: 'Could not keep stock aside for the sales order',
             );
           } catch (_) {}
           try {
             await _databaseService.deleteSalesOrder(id);
           } catch (_) {}
-          throw Exception('Could not reserve stock: $holdSyncErr');
+          throw Exception('Could not keep the stock aside: $holdSyncErr');
         }
       }
       _isMutating = false;
@@ -104,7 +103,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to create sales order.',
+        fallback: 'Could not create sales order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -151,11 +150,11 @@ class SalesOrderProvider extends ChangeNotifier {
               sourceId: order.id,
               userId: order.createdBy,
               userName: order.createdByName,
-              reason: 'SO reservation failed',
+              reason: 'Could not keep stock aside for the sales order',
             );
           } catch (_) {}
         }
-        throw Exception('Could not reserve stock: $holdSyncErr');
+        throw Exception('Could not keep the stock aside: $holdSyncErr');
       }
       _isMutating = false;
       notifyListeners();
@@ -163,7 +162,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to update sales order.',
+        fallback: 'Could not update sales order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -176,7 +175,8 @@ class SalesOrderProvider extends ChangeNotifier {
     final order = getOrderById(id);
     if (order != null && order.invoiceId.isNotEmpty) {
       _errorMessage =
-          'Cannot delete an order with a linked invoice. Cancel the order instead.';
+          'This order has an invoice, so you cannot delete it. Cancel the '
+          'order instead.';
       notifyListeners();
       return false;
     }
@@ -191,7 +191,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to delete sales order.',
+        fallback: 'Could not delete sales order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -242,7 +242,9 @@ class SalesOrderProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      final shortId = order.id.length >= 6 ? order.id.substring(0, 6) : order.id;
+      final shortId = order.id.length >= 6
+          ? order.id.substring(0, 6)
+          : order.id;
       // addSalesOrder freezes cost onto the stored lines. Re-read so the
       // outbound ledger rows written below carry that snapshot even if the
       // caller still holds the pre-write model.
@@ -283,8 +285,7 @@ class SalesOrderProvider extends ChangeNotifier {
         try {
           for (final loc in heldByLocation.entries) {
             if (remainingQty <= 0) break;
-            final take =
-                loc.value < remainingQty ? loc.value : remainingQty;
+            final take = loc.value < remainingQty ? loc.value : remainingQty;
             final consumed = await db.consumeHeldStockForOutbound(
               productId: item.productId,
               productName: item.productName,
@@ -294,7 +295,7 @@ class SalesOrderProvider extends ChangeNotifier {
               userName: userName,
               sourceType: 'sales_order',
               sourceId: order.id,
-              reason: 'SO #$shortId hold consumed',
+              reason: 'SO #$shortId: kept-aside stock used',
               unitCostAtSale: item.unitCostAtSale,
               snapshotLiveCost: item.unitCostAtSale != null,
             );
@@ -324,10 +325,7 @@ class SalesOrderProvider extends ChangeNotifier {
             lines[index] = item.copyWith(
               dispatchedQuantity: item.dispatchedQuantity + done,
             );
-            working = working.copyWith(
-              items: lines,
-              updatedAt: DateTime.now(),
-            );
+            working = working.copyWith(items: lines, updatedAt: DateTime.now());
             await _databaseService.updateSalesOrder(working);
             anyDispatched = true;
           }
@@ -343,7 +341,8 @@ class SalesOrderProvider extends ChangeNotifier {
       }
 
       final fullyDispatched =
-          newItems.isNotEmpty && newItems.every((i) => i.remainingToDispatch <= 0);
+          newItems.isNotEmpty &&
+          newItems.every((i) => i.remainingToDispatch <= 0);
       final updated = order.copyWith(
         status: fullyDispatched ? SOStatus.dispatched : SOStatus.confirmed,
         items: newItems,
@@ -370,7 +369,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to dispatch sales order.',
+        fallback: 'Could not dispatch sales order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -400,8 +399,8 @@ class SalesOrderProvider extends ChangeNotifier {
           : await _databaseService.getInvoiceById(order.invoiceId);
       if (invoice != null && !invoice.isCancelled) {
         _errorMessage =
-            'Invoice ${invoice.invoiceNumber} was raised from this order. '
-            'Cancel that invoice first — it will return the stock.';
+            'Invoice ${invoice.invoiceNumber} was made from this order. Cancel that invoice first. '
+            'The stock will come back.';
         _isMutating = false;
         notifyListeners();
         return false;
@@ -484,7 +483,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to cancel sales order.',
+        fallback: 'Could not cancel sales order.',
       );
       _isMutating = false;
       notifyListeners();

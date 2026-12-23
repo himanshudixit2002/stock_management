@@ -115,7 +115,8 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
 
     final now = DateTime.now();
     final productsById = {
-      for (final p in context.read<ProductProvider>().analyticsProducts) p.id: p,
+      for (final p in context.read<ProductProvider>().analyticsProducts)
+        p.id: p,
     };
     final soItems = validItems
         .map(
@@ -156,9 +157,9 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
       // A confirmed order reserves (holds) stock, so refresh those products
       // immediately; drafts hold nothing.
       if (!asDraft) {
-        context
-            .read<ProductProvider>()
-            .refreshProductsByIds(soItems.map((e) => e.productId));
+        context.read<ProductProvider>().refreshProductsByIds(
+          soItems.map((e) => e.productId),
+        );
       }
       HapticFeedback.mediumImpact();
       showSuccessOverlay(
@@ -170,7 +171,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
       showErrorSnackBar(
         context,
         context.read<SalesOrderProvider>().errorMessage ??
-            'Failed to create order',
+            'Could not create order',
       );
     }
   }
@@ -210,7 +211,6 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final customers = context.watch<CustomerProvider>().activeCustomers;
     final currencyFormat = NumberFormat.currency(
       symbol: Money.symbolOf(context),
@@ -469,8 +469,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                                         child: TextFormField(
                                           controller: item.qtyController,
                                           decoration: InputDecoration(
-                                            labelText:
-                                                '${item.packUnit} Qty *',
+                                            labelText: '${item.packUnit} Qty *',
                                             isDense: true,
                                           ),
                                           keyboardType: TextInputType.number,
@@ -485,15 +484,15 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                                             }
                                             final packs =
                                                 int.tryParse(v ?? '') ?? 0;
-                                            final pieces = int.tryParse(
+                                            final pieces =
+                                                int.tryParse(
                                                   item.pieceController.text,
                                                 ) ??
                                                 0;
                                             final baseQty = toBaseQuantity(
                                               packs: packs,
                                               pieces: pieces,
-                                              unitsPerPack:
-                                                  item.unitsPerPack,
+                                              unitsPerPack: item.unitsPerPack,
                                             );
                                             if (baseQty <= 0) {
                                               return 'Required';

@@ -125,7 +125,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
       if (success) {
         showSuccessSnackBar(context, 'Draft saved');
       } else {
-        showErrorSnackBar(context, 'Failed to save draft');
+        showErrorSnackBar(context, 'Could not save draft');
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -140,9 +140,8 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
         context,
         title: 'Uncounted Items',
         message:
-            '$uncounted item${uncounted == 1 ? '' : 's'} haven\'t been counted yet. '
-            'They will be recorded as 0. Continue?',
-        confirmLabel: 'Submit Anyway',
+            '$uncounted item${uncounted == 1 ? '' : 's'} not counted yet. They will be saved as 0. Continue?',
+        confirmLabel: 'Save anyway',
         icon: Icons.warning_amber_rounded,
         iconColor: AppTheme.warningColor,
         confirmColor: AppTheme.primaryColor,
@@ -177,13 +176,13 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
       if (success) {
         showSuccessOverlay(
           context,
-          message: 'Stock take completed and adjustments recorded',
+          message: 'Stock count saved and numbers corrected',
         );
       } else {
         showErrorSnackBar(
           context,
           context.read<StockTakeProvider>().errorMessage ??
-              'Failed to complete stock take',
+              'Could not complete stock take',
         );
       }
     } finally {
@@ -258,7 +257,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
                               AppTheme.primaryColor,
                             ),
                             _summaryChip(
-                              'Variance',
+                              'Difference',
                               '$_totalVarianceItems',
                               _totalVarianceItems > 0
                                   ? AppTheme.dangerColor
@@ -283,7 +282,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
                               ),
                             )
                           : ShimmerButton(
-                              label: 'Submit & Finalize',
+                              label: 'Save and finish',
                               onPressed: _submit,
                             ),
                     ],
@@ -329,8 +328,9 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
                                 ? BoxDecoration(
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
-                                      color: AppTheme.primary(context)
-                                          .withValues(alpha: 0.55),
+                                      color: AppTheme.primary(
+                                        context,
+                                      ).withValues(alpha: 0.55),
                                       width: 1.5,
                                     ),
                                   )
@@ -545,7 +545,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                'Variance',
+                                                'Difference',
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   color: AppTheme.textSec(

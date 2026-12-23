@@ -232,7 +232,7 @@ class LandedCostModel {
   String get statusLabel => switch (status) {
     LandedCostStatus.draft => 'Draft',
     LandedCostStatus.applied => 'Applied',
-    LandedCostStatus.reversed => 'Reversed',
+    LandedCostStatus.reversed => 'Cancelled',
   };
 
   static LandedCostStatus statusFromString(String s) => switch (s) {
@@ -278,7 +278,9 @@ class LandedCostModel {
       shipmentDate: safeTimestamp(map['shipmentDate']),
       appliedBy: safeString(map['appliedBy']),
       appliedByName: safeString(map['appliedByName']),
-      appliedAt: map['appliedAt'] == null ? null : safeTimestamp(map['appliedAt']),
+      appliedAt: map['appliedAt'] == null
+          ? null
+          : safeTimestamp(map['appliedAt']),
       createdBy: safeString(map['createdBy']),
       createdByName: safeString(map['createdByName']),
       createdAt: safeTimestamp(map['createdAt']),

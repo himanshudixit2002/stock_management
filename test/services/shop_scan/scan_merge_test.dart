@@ -61,7 +61,70 @@ ProductModel product(
   updatedAt: DateTime(2026),
 );
 
+/// Real products as two photos might show them: name / brand / size / MRP.
+const _sameProduct = '''
+Monaco / Parle / 75 g / 10 | Parle Monaco / / 75 g / 10
+Good Day Cashew / Britannia / 75 g / | Britannia Good Day Cashew Cookies / Britannia / 75 g /
+Maggi Masala Noodles / Maggi / 70 g / 14 | Maggi 2-Minute Noodles Masala / Nestle / 70 g / 14
+Lay's Magic Masala / Lay's / 52 g / 20 | Lays India's Magic Masala / Lays / 52 g / 20
+Colgate Strong Teeth / Colgate / 100 g / | Colgate Strong Teeth Toothpaste / Colgate / 100 g /
+Tata Salt / Tata / 1 kg / 28 | Tata Namak / Tata / 1 kg / 28
+Surf Excel Easy Wash / Surf Excel / 1 kg / | Surf Excel Easy Wash Detergent Powder / HUL / 1 kg /
+Amul Butter / Amul / 100 g / 58 | Amul Pasteurised Butter / Amul / 100 g / 58
+Thums Up / Thums Up / 250 ml / | Thums Up / Coca-Cola / 250 ml /
+Fevicol MR / Pidilite / 50 g / | Fevicol MR / Fevicol / 50 g /
+Red Label Tea / Brooke Bond / 250 g / | Brooke Bond Red Label / Red Label / 250 g /
+Haldiram's Aloo Bhujia / Haldiram's / 200 g / | Haldirams Aloo Bhujiya / Haldiram / 200 g /
+Parachute Coconut Oil / Parachute / 100 ml / | Parachute Pure Coconut Oil / Marico / 100 ml /
+''';
+const _notTheSame = '''
+Good Day Cashew / Britannia / 75 g / 10 | Good Day Butter / Britannia / 75 g / 10
+Dove Soap / Dove / / | Dove Shampoo / Dove / /
+Vim Bar / Vim / / | Vim Liquid / Vim / /
+Dettol Soap / Dettol / / | Dettol Liquid Handwash / Dettol / /
+Colgate Strong Teeth / Colgate / 100 g / | Colgate MaxFresh / Colgate / 100 g /
+Surf Excel Bar / Surf Excel / / | Surf Excel Powder / Surf Excel / /
+Dairy Milk / Cadbury / / | Dairy Milk Silk / Cadbury / /
+Tata Salt / Tata / 1 kg / | Tata Tea Gold / Tata / 1 kg /
+Coca-Cola / Coca-Cola / 250 ml / | Coke Zero / Coca-Cola / 250 ml /
+Parle-G / Parle / / | Parle-G Gold / Parle / /
+Toor Dal / / / | Moong Dal / / /
+Basmati Rice / India Gate / 1 kg / | Basmati Rice / Daawat / 1 kg /
+Himalaya Neem Face Wash / Himalaya / 50 ml / | Himalaya Neem Face Pack / Himalaya / 50 ml /
+Classmate Notebook 120 pages / Classmate / / | Classmate Notebook 200 pages / Classmate / /
+Dolo 650 / / / | Dolo 500 / / /
+Everest Garam Masala / Everest / 100 g / | Everest Chaat Masala / Everest / 100 g /
+''';
+
+ShopScanItem _packet(String text) {
+  final [name, brand, size, mrp] = [
+    for (final part in text.split('/')) part.trim(),
+  ];
+  return seen(name, brand: brand, size: size, mrp: double.tryParse(mrp));
+}
+
 void main() {
+  for (final (table, isSame) in [(_sameProduct, true), (_notTheSame, false)]) {
+    group(isSame ? 'one product:' : 'two products:', () {
+      for (final line in table.trim().split('\n')) {
+        test(line, () {
+          final [a, b] = line.split('|');
+          expect(isSameProduct(_packet(a), _packet(b)), isSame);
+        });
+      }
+    });
+  }
+
+  test('a half read name joins the one it can be, when the price agrees', () {
+    final half = seen('Good Day', brand: 'Britannia', mrp: 10, clear: false);
+    final whole = seen('Good Day Cashew', brand: 'Britannia', mrp: 10);
+    expect(isSameProduct(half, whole), isTrue);
+    expect(
+      isSameProduct(seen('Good Day', brand: 'Britannia', clear: false), whole),
+      isFalse,
+    );
+  });
+
   group('sizes', () {
     test('the same amount written differently', () {
       for (final (a, b) in [

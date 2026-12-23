@@ -49,7 +49,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewVendorScorecard,
-      featureName: 'Vendor Scorecard',
+      featureName: 'Supplier report',
       child: Builder(builder: _buildContent),
     );
   }
@@ -68,7 +68,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
 
     return AppScreenScaffold(
       icon: Icons.grading_rounded,
-      title: 'Vendor Scorecard',
+      title: 'Supplier report',
       subtitle: '${card.ordersConsidered} orders in the window',
       iconColor: AppTheme.warningColor,
       isEmpty: card.scores.isEmpty,
@@ -76,9 +76,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
         icon: Icons.grading_rounded,
         title: 'No purchase history yet',
         subtitle:
-            'Every fact needed to grade a supplier is recorded when an order '
-            'is raised and received. Once a few orders have landed, they are '
-            'ranked here.',
+            'When you receive a few orders, your suppliers are ranked here.',
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -130,13 +128,9 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'A supplier is graded once ${VendorScorecardService.minimumOrdersToRate} '
-            'of their orders have been received. On-time delivery is worth the '
-            'most, then fill rate, then price stability.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: AppTheme.textSec(context),
-            ),
+            'A supplier is ranked after ${VendorScorecardService.minimumOrdersToRate} orders are received. Coming on '
+            'time counts most, then full quantity, then steady price.',
+            style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
           ),
           const SizedBox(height: 12),
           for (var i = 0; i < card.scores.length; i++)
@@ -204,7 +198,7 @@ class _ScoreCard extends StatelessWidget {
                     children: [
                       Text(
                         score.vendorName.isEmpty
-                            ? 'Unnamed vendor'
+                            ? 'Unnamed supplier'
                             : score.vendorName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -333,7 +327,9 @@ class _Metric extends StatelessWidget {
             caption!,
             style: TextStyle(
               fontSize: 11,
-              color: warn ? AppTheme.warning(context) : AppTheme.textSec(context),
+              color: warn
+                  ? AppTheme.warning(context)
+                  : AppTheme.textSec(context),
             ),
           ),
       ],

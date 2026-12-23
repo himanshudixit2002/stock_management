@@ -23,7 +23,8 @@ class WhatsAppShare {
   static final _nonDigits = RegExp(r'\D');
 
   static const String englishFooter =
-      'Sent via SmartShelfKart — Free Stock & Billing App: smartshelfkart.com/?ref=wa';
+      'Sent by SmartShelfKart, the free stock and billing app: '
+      'smartshelfkart.com/?ref=wa';
   static const String hinglishFooter =
       'SmartShelfKart se bheja gaya — Free Stock & Billing App: smartshelfkart.com/?ref=wa';
 
@@ -163,7 +164,7 @@ class WhatsAppShare {
         settings: bs,
       );
       if (upi.isNotEmpty) {
-        buf.writeln(hinglish ? 'UPI se pay karein: $upi' : 'Pay via UPI: $upi');
+        buf.writeln(hinglish ? 'UPI se pay karein: $upi' : 'Pay by UPI: $upi');
         buf.writeln('UPI ID: ${bs.upiId.trim()}');
       }
     }
@@ -239,9 +240,7 @@ class WhatsAppShare {
       buf
         ..writeln('Hi $name,')
         ..writeln(
-          'Friendly reminder from $business: ${invoice.typeLabel} '
-          '${invoice.invoiceNumber} has a pending balance of '
-          '$due (due ${_dateFmt.format(invoice.dueDate)}).',
+          'Hello from $business. ${invoice.typeLabel} ${invoice.invoiceNumber} has $due left to pay (due ${_dateFmt.format(invoice.dueDate)}).',
         );
     }
     final upi = UpiPaymentHelper.payloadForInvoice(
@@ -250,7 +249,7 @@ class WhatsAppShare {
     );
     if (upi.isNotEmpty) {
       buf.writeln(
-        hinglish ? 'UPI se $due pay karein: $upi' : 'Pay $due via UPI: $upi',
+        hinglish ? 'UPI se $due pay karein: $upi' : 'Pay $due by UPI: $upi',
       );
       buf.writeln('UPI ID: ${bs.upiId.trim()}');
     }
@@ -275,19 +274,18 @@ class WhatsAppShare {
     final due = Money.withSymbol(sym, totalDue);
     final buf = StringBuffer();
     if (hinglish) {
-      final overdueNote = overdueCount > 0 ? ' ($overdueCount overdue)' : '';
+      final overdueNote = overdueCount > 0 ? ' ($overdueCount late)' : '';
       buf
         ..writeln('Namaste $customerName,')
         ..writeln(
           '$business se reminder: aapka kul baaki $due hai$overdueNote.',
         );
     } else {
-      final overdueNote = overdueCount > 0 ? ' ($overdueCount overdue)' : '';
+      final overdueNote = overdueCount > 0 ? ' ($overdueCount late)' : '';
       buf
         ..writeln('Hi $customerName,')
         ..writeln(
-          'Friendly reminder from $business: your total outstanding balance is '
-          '$due$overdueNote.',
+          'Hello from $business. Your total left to pay is $due$overdueNote.',
         );
     }
     final upi = UpiPaymentHelper.payloadForCustomerDue(
@@ -297,7 +295,7 @@ class WhatsAppShare {
     );
     if (upi.isNotEmpty) {
       buf.writeln(
-        hinglish ? 'UPI se $due pay karein: $upi' : 'Pay $due via UPI: $upi',
+        hinglish ? 'UPI se $due pay karein: $upi' : 'Pay $due by UPI: $upi',
       );
       buf.writeln('UPI ID: ${bs.upiId.trim()}');
     }

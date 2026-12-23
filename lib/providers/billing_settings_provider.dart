@@ -138,7 +138,7 @@ class BillingSettingsProvider extends ChangeNotifier {
       _settings = previous;
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to update billing settings.',
+        fallback: 'Could not update billing settings.',
       );
       notifyListeners();
       return false;
@@ -172,7 +172,7 @@ class BillingSettingsProvider extends ChangeNotifier {
       _settings = previous;
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to update billing settings.',
+        fallback: 'Could not update billing settings.',
       );
       notifyListeners();
       return false;
@@ -197,7 +197,7 @@ class BillingSettingsProvider extends ChangeNotifier {
       _settings = previous;
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to save billing settings.',
+        fallback: 'Could not save billing settings.',
       );
       notifyListeners();
       return false;

@@ -66,8 +66,10 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
       // reason a quote can lapse at all: a quote with no date is a price
       // promised forever.
       _validUntil = DateTime.now().add(const Duration(days: 14));
-      _terms.text =
-          context.read<BillingSettingsProvider>().settings.invoiceFooter;
+      _terms.text = context
+          .read<BillingSettingsProvider>()
+          .settings
+          .invoiceFooter;
     }
   }
 
@@ -304,8 +306,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
                         ),
                         if (_validUntil != null)
                           IconButton(
-                            onPressed: () =>
-                                setState(() => _validUntil = null),
+                            onPressed: () => setState(() => _validUntil = null),
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
                       ],
@@ -418,8 +419,8 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Saving reserves nothing and moves no stock. A quote only becomes '
-              'an order when it is accepted and converted.',
+              'A quotation does not touch your stock. It becomes an order only '
+              'when the customer says yes and you convert it.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

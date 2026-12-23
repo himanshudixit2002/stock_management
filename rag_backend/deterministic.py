@@ -15,9 +15,10 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import conversation
+import naming
 import language
 import money
 import persona
@@ -207,15 +208,15 @@ def _snapshot_metrics(facts: InventoryFacts, *, can_view_invoices: bool = True) 
     s = facts.summary(include_invoices=can_view_invoices)
     metrics: List[Dict[str, Any]] = [
         {"label": "Retail value", "value": round(s["total_inventory_value"], 2), "format": "currency", "tone": "primary"},
-        {"label": "Cost basis", "value": round(s["total_cost_value"], 2), "format": "currency", "tone": "neutral"},
-        {"label": "Unrealised margin", "value": round(s["unrealized_margin"], 2), "format": "currency", "tone": "success" if s["unrealized_margin"] >= 0 else "danger"},
+        {"label": "What it cost you", "value": round(s["total_cost_value"], 2), "format": "currency", "tone": "neutral"},
+        {"label": "Profit if all is sold", "value": round(s["unrealized_margin"], 2), "format": "currency", "tone": "success" if s["unrealized_margin"] >= 0 else "danger"},
         {"label": "Needs reorder", "value": s["reorder_count"], "format": "count", "tone": "warning" if s["reorder_count"] > 0 else "success"},
     ]
     if facts.history_is_reliable:
         metrics.append({"label": "Dead stock cost", "value": round(s["dead_stock_value"], 2), "format": "currency", "tone": "warning" if s["dead_stock_count"] > 0 else "neutral"})
     if can_view_invoices and s.get("realized_margin_lines"):
-        metrics.append({"label": "Realized margin", "value": round(s.get("realized_margin", 0.0), 2), "format": "currency", "tone": "success" if s.get("realized_margin", 0.0) >= 0 else "danger"})
-    return _metrics_visual("Valuation & risk", metrics, subtitle=f"{s['total_products']} SKUs") or {}
+        metrics.append({"label": "Profit made so far", "value": round(s.get("realized_margin", 0.0), 2), "format": "currency", "tone": "success" if s.get("realized_margin", 0.0) >= 0 else "danger"})
+    return _metrics_visual("Your stock now", metrics, subtitle=f"{s['total_products']} products") or {}
 
 
 def wants_snapshot(question: str) -> bool:
@@ -290,7 +291,7 @@ def _priority_purchase(facts: InventoryFacts) -> str:
     if not candidates:
         candidates = sorted(facts.products, key=lambda p: p.days_of_supply)
     if not candidates:
-        return "There are no products in your inventory yet."
+        return "You have no products yet."
 
     p = candidates[0]
     qty = p.suggested_reorder_qty or max(10, p.min_threshold * 2 - p.available_qty)
@@ -305,10 +306,10 @@ def _priority_purchase(facts: InventoryFacts) -> str:
 
     rows = [
         f"| Stock | **{p.quantity}**"
-        + (f" ({p.available_qty} available, {p.held_quantity} held)" if p.held_quantity else "")
+        + (f" (can sell {p.available_qty}, {p.held_quantity} kept aside)" if p.held_quantity else "")
         + " |",
-        f"| Reorder point | {p.reorder_point} |",
-        f"| Days of cover | {_cover(p)} |",
+        f"| Buy again at | {p.reorder_point} |",
+        f"| Will last | {_cover(p)} |",
         f"| Supplier | {p.vendor_name or '-'}, {p.lead_time_days} days |",
     ]
     return (
@@ -554,14 +555,14 @@ def _dead_stock(facts: InventoryFacts, question: str = "") -> str:
 def _overstocked(facts: InventoryFacts) -> str:
     items = sorted(facts.overstocked, key=lambda p: -p.days_of_supply)
     if not items:
-        return "Nothing is overstocked. No product holds more than 90 days of cover."
+        return "You do not have too much of anything. Nothing will last more than 90 days."
     rows = [
         f"| **{p.name}** | **{p.quantity}** | {_cover(p)} | {_money(p.cost_value)} |"
         for p in items[:MAX_TABLE_ROWS]
     ]
     return (
         f"{_named(items)} {'holds' if len(items) == 1 else 'hold'} more than 90 days "
-        "of cover. Cut the next order.\n\n"
+        "of sales. Buy less next time.\n\n"
         + _table(["Product", "Stock", "Cover", "Cost tied up"], rows)
     )
 
@@ -607,10 +608,10 @@ def _valuation(facts: InventoryFacts, *, can_view_invoices: bool = True) -> str:
     s = facts.summary(include_invoices=can_view_invoices)
     rows = [
         f"| Retail value | **{_money(s['total_inventory_value'])}** |",
-        f"| Cost basis | **{_money(s['total_cost_value'])}** |",
-        f"| Unrealised margin | **{_money(s['unrealized_margin'])}** |",
+        f"| What it cost you | **{_money(s['total_cost_value'])}** |",
+        f"| Profit if all is sold | **{_money(s['unrealized_margin'])}** |",
         *(
-            [f"| Realized sales margin | **{_money(s.get('realized_margin', 0.0))}** |"]
+            [f"| Profit made so far | **{_money(s.get('realized_margin', 0.0))}** |"]
             if can_view_invoices
             else []
         ),
@@ -647,7 +648,7 @@ def _summary(facts: InventoryFacts) -> str:
         ),
         f"| Needs reorder | **{s['reorder_count']}** |",
         f"| Retail value | **{_money(s['total_inventory_value'])}** |",
-        f"| Cost basis | **{_money(s['total_cost_value'])}** |",
+        f"| What it cost you | **{_money(s['total_cost_value'])}** |",
     ]
     out, low = s["out_of_stock_count"], s["low_stock_count"]
     return (
@@ -668,7 +669,7 @@ def _summary(facts: InventoryFacts) -> str:
 
 def _all_products(facts: InventoryFacts) -> str:
     if not facts.products:
-        return "There are no products in your inventory yet."
+        return "You have no products yet."
     items = sorted(facts.products, key=lambda p: p.name.lower())
     shown = items[:25]
     rows = [
@@ -688,7 +689,7 @@ def _top_by_stock(facts: InventoryFacts, question: str) -> str:
     n = min(int(nums[0]), 25) if nums else 5
     items = sorted(facts.products, key=lambda p: -p.quantity)[:n]
     if not items:
-        return "There are no products in your inventory yet."
+        return "You have no products yet."
     rows = [
         f"| **{p.name}** | **{p.quantity}** | {p.category} | {_money(p.stock_value)} |"
         for p in items
@@ -743,14 +744,14 @@ def _product_detail(p: ProductFact, facts: InventoryFacts) -> str:
         stock += f" ({p.in_packs(p.quantity)})"
     rows = [f"| Stock | {stock} |", f"| Barcode | `{p.barcode}` |"]
     if p.held_quantity:
-        rows.append(f"| Available to sell | **{p.available_qty}** ({p.held_quantity} held) |")
-    rows.append(f"| Safety threshold | {p.min_threshold} |")
+        rows.append(f"| Can sell | **{p.available_qty}** ({p.held_quantity} kept aside) |")
+    rows.append(f"| Low stock limit | {p.min_threshold} |")
     if p.daily_burn_rate > 0:
-        rows.append(f"| Burn rate | {p.daily_burn_rate:.2f} units/day |")
-        rows.append(f"| Days of cover | **{_cover(p)}** |")
+        rows.append(f"| Sells in a day | {p.daily_burn_rate:.2f} |")
+        rows.append(f"| Will last | **{_cover(p)}** |")
         rows.append(f"| Sold ({facts.window_days}d) | {p.units_out_window} units |")
     else:
-        rows.append(f"| Movement | no sales in {facts.window_days} days |")
+        rows.append(f"| Sales | none in {facts.window_days} days |")
     rows.append(f"| Status | **{_health_label(_standing(p))}** |")
     if p.selling_price:
         rows.append(f"| Price | {_money(p.selling_price)} |")
@@ -758,20 +759,20 @@ def _product_detail(p: ProductFact, facts: InventoryFacts) -> str:
         rows.append(f"| Cost | {_money(p.cost_price)} |")
     if p.margin_anomaly:
         if p.cost_price == 0:
-            rows.append("| Margin | cost price is 0 — margin can't be computed |")
+            rows.append("| Profit | the cost price is 0, so I cannot tell |")
         else:
             rows.append(
-                f"| Margin | selling price {_money(p.selling_price)} is not above "
-                f"cost {_money(p.cost_price)} |"
+                f"| Profit | no profit: it sells for {_money(p.selling_price)} and "
+                f"costs {_money(p.cost_price)} |"
             )
     elif p.selling_price or p.cost_price:
         pct = (p.unit_margin / p.selling_price * 100) if p.selling_price else 0.0
-        rows.append(f"| Margin | **{_money(p.unit_margin)}** ({pct:.0f}%) |")
+        rows.append(f"| Profit on one | **{_money(p.unit_margin)}** ({pct:.0f}%) |")
     if p.location:
         rows.append(f"| Location | {p.location} |")
     if p.needs_reorder:
-        rows.append(f"| Reorder point | {p.reorder_point} units |")
-        rows.append(f"| Suggested order | **+{p.suggested_reorder_qty} units** |")
+        rows.append(f"| Buy again at | {p.reorder_point} units |")
+        rows.append(f"| Buy | **+{p.suggested_reorder_qty} units** |")
     if _hi():
         lead = (
             f"**{p.name}** khatam hai!"
@@ -831,23 +832,41 @@ def _growth_plan(facts: InventoryFacts, repeat: bool = False) -> str:
     s = facts.summary()
     risk = facts.needs_reorder
     dead = sorted(facts.dead_stock, key=lambda p: -p.cost_value)
-    top_risk = risk[0].name if risk else "your at-risk SKUs"
+    top_risk = risk[0].name if risk else "your low stock"
     top_dead = dead[0].name if dead else "your slowest movers"
-
-    second = (
-        f"| **2. Free trapped capital** | **{_money(s['dead_stock_value'])}** sits in "
-        f"**{s['dead_stock_count']}** non-moving SKUs — clear **{top_dead}** first | Direct cash recovery |"
-        if facts.history_is_reliable
-        else "| **2. Start recording stock movements** | Only a fraction of your SKUs have "
-             "movement history, so demand, dead stock and reorder points can't be computed | "
-             "Unlocks every other insight here |"
-    )
-
-    rows = [
-        f"| **1. Close the stockout gap** | Reorder your **{len(risk)}** below-reorder-point items, starting with **{top_risk}** | Protects revenue you are currently losing |",
-        second,
-        f"| **3. Right-size the overstock** | **{s['overstocked_count']}** SKUs hold 90+ days of cover; cut their next order | Lower holding cost |",
-    ]
+    hi = _hi()
+    todo: List[Tuple[str, str, str]] = []
+    if risk:
+        todo.append((
+            ("Khatam hone wala maal mangwaiye", f"**{len(risk)}** cheezein kam hain. Pehle **{top_risk}**", "Grahak khaali haath nahi jayega")
+            if hi else
+            ("Fill what is running out", f"Order **{len(risk)}** low products. Start with **{top_risk}**", "You lose sales when it is empty")
+        ))
+    if not facts.history_is_reliable:
+        todo.append((
+            ("Stock ka aana jaana likhiye", "Abhi bahut kam products ka hisaab likha hai", "Tab bata paungi kya bikta hai aur kya nahi")
+            if hi else
+            ("Write down stock in and out", "Only a few products have this now", "Then I can tell you what sells and what does not")
+        ))
+    elif dead:
+        todo.append((
+            ("Ruka hua maal nikaliye", f"**{_money(s['dead_stock_value'])}** ka maal **{s['dead_stock_count']}** products mein ruka hai. Pehle **{top_dead}**", "Paisa wapas haath mein")
+            if hi else
+            ("Clear what does not sell", f"**{_money(s['dead_stock_value'])}** is stuck in **{s['dead_stock_count']}** products. Start with **{top_dead}**", "You get your cash back")
+        ))
+    if s["overstocked_count"]:
+        todo.append((
+            ("Zyada pada maal kam mangwaiye", f"**{s['overstocked_count']}** products 90 din se zyada chalenge", "Paisa maal mein nahi atkega")
+            if hi else
+            ("Buy less of what you have a lot of", f"**{s['overstocked_count']}** products will last over 90 days", "Less cash stuck in stock")
+        ))
+    if not todo:
+        todo.append((
+            ("Best sellers bhare rakhiye", "Abhi sab theek hai", "Bikri rukegi nahi")
+            if hi else
+            ("Keep your best sellers full", "All looks good right now", "Sales do not stop")
+        ))
+    rows = [f"| **{n}. {what}** | {how} | {why} |" for n, (what, how, why) in enumerate(todo, start=1)]
     if repeat:
         # Asked twice means the list didn't land. Stop listing, start doing.
         offer = (
@@ -872,17 +891,17 @@ def _growth_plan(facts: InventoryFacts, repeat: bool = False) -> str:
                 if facts.history_is_reliable and dead
                 else "Phir jo zyada pada hai, uska order kam kijiye."
             )
-            if _hi()
+            if hi
             else "For growth, "
-            + (f"restock **{top_risk}** first. " if risk else "keep your best sellers in stock. ")
+            + (f"order **{top_risk}** first. " if risk else "keep your best sellers in stock. ")
             + (
-                f"Then clear **{top_dead}** to free cash."
+                f"Then sell off **{top_dead}** to get cash back."
                 if facts.history_is_reliable and dead
-                else "Then trim what you hold too much of."
+                else "Then buy less of what you have a lot of."
             )
         )
         + "\n\n"
-        + _table(["Priority", "What to do", "Why"], rows)
+        + _table(["Kya karein", "Kaise", "Kyun"] if hi else ["What to do", "How", "Why"], rows)
         + _no_history_note(facts)
     )
 
@@ -969,7 +988,7 @@ def _overdue_collections(facts: InventoryFacts, question: str = "") -> str:
                 "Invoices abhi load nahi ho paye. Thodi der mein phir poochho."
             )
         return (
-            "I couldn't load your invoices just now. Try again in a moment."
+            "I could not open your invoices now. Try again in a moment."
         )
 
     if not facts.has_receivables_data:
@@ -978,7 +997,7 @@ def _overdue_collections(facts: InventoryFacts, question: str = "") -> str:
                 "Abhi koi sales invoice nahi hai, isliye kisi ka baki nahi dikha sakti."
             )
         return (
-            "There are no sales invoices yet, so there is nothing overdue to show."
+            "You have no sales invoices yet, so nobody is late to pay."
         )
 
     parties = facts.overdue_parties()
@@ -989,8 +1008,8 @@ def _overdue_collections(facts: InventoryFacts, question: str = "") -> str:
                 + f" **{len(facts.invoices)}** invoices dekhe."
             )
         return (
-            f"Nobody is overdue today: none of the **{len(facts.invoices)}** invoices "
-            f"on file."
+            f"Nobody is late to pay today. I checked all **{len(facts.invoices)}** invoices "
+            f"I have."
         )
 
     total = facts.total_overdue()
@@ -1024,11 +1043,11 @@ def _overdue_collections(facts: InventoryFacts, question: str = "") -> str:
     elif len(parties) == 1:
         lead = (
             f"**{top.customer_name}** owes **{_money(total)}**, "
-            f"{top.oldest_days} days overdue.\n\n"
+            f"{top.oldest_days} days late.\n\n"
         )
     else:
         lead = (
-            f"**{len(parties)} customers** owe **{_money(total)}** in overdue payments. "
+            f"**{len(parties)} customers** owe **{_money(total)}** in late payments. "
             f"The most is **{top.customer_name}**: **{_money(top.overdue_amount)}**.\n\n"
         )
     return (
@@ -1302,16 +1321,19 @@ def answer(
     # Greetings, "how can you help me", thanks, complaints, "are you a bot" —
     # everything that is talking rather than querying. These used to fall
     # through to the model and land on the inventory metrics table.
-    chat = conversation.reply(question, facts, business_type, history)
+    asked = naming.hold(question, facts)
+    chat = conversation.reply(asked, facts, business_type, history)
     if chat is not None:
-        return DeterministicAnswer(chat.text, kind=chat.kind)
+        return DeterministicAnswer(naming.release(chat.text, facts), kind=chat.kind)
 
     found = _dispatch(
-        question, facts, company_id, business_type, history, memory,
+        asked, facts, company_id, business_type, history, memory,
         can_view_invoices=can_view_invoices,
     )
     if found is None:
         return None
+    if asked != question:
+        found.text = naming.release(found.text, facts)
 
     # "How do I grow, and what's trending?" is two questions. Answering the
     # half I can and ignoring the other half is what made the user ask three
@@ -1325,13 +1347,13 @@ def answer(
 def _invoice_permission_denied(question: str) -> DeterministicAnswer:
     if language.is_hinglish(question):
         return DeterministicAnswer(
-            "Aapko invoices, overdue payments, ya realized sales margin dekhne ki "
-            "permission nahi hai. Admin se **canViewInvoices** permission maango.",
+            "Aap invoices, late payments aur profit nahi dekh sakte. "
+            "Admin se **View Invoices** chalu karvaiye.",
             kind="prose",
         )
     return DeterministicAnswer(
-        "You don't have permission to view invoices, overdue receivables, or "
-        "realized sales margins. Ask an admin for the **canViewInvoices** permission.",
+        "You are not allowed to see invoices, late payments or "
+        "profit. Ask an admin to turn on **View Invoices** for you.",
         kind="prose",
     )
 
@@ -1541,7 +1563,7 @@ def _dispatch(
         )
         chart = (
             _bar_chart_visual(
-                "Projected runway (soonest first)",
+                "Days left (first to finish on top)",
                 [
                     {
                         "label": p.name,
@@ -1641,7 +1663,7 @@ def _dispatch(
         combined = _short_items(facts, q)
         chart = (
             _bar_chart_visual(
-                "Stock on hand vs threshold",
+                "Stock now and the low limit",
                 [
                     {
                         "label": p.name,
@@ -1673,16 +1695,16 @@ def _dispatch(
         s = facts.summary(include_invoices=can_view_invoices)
         metrics: List[Dict[str, Any]] = [
             {"label": "Retail value", "value": round(s["total_inventory_value"], 2), "format": "currency", "tone": "primary"},
-            {"label": "Cost basis", "value": round(s["total_cost_value"], 2), "format": "currency", "tone": "neutral"},
-            {"label": "Unrealised margin", "value": round(s["unrealized_margin"], 2), "format": "currency", "tone": "success" if s["unrealized_margin"] >= 0 else "danger"},
+            {"label": "What it cost you", "value": round(s["total_cost_value"], 2), "format": "currency", "tone": "neutral"},
+            {"label": "Profit if all is sold", "value": round(s["unrealized_margin"], 2), "format": "currency", "tone": "success" if s["unrealized_margin"] >= 0 else "danger"},
         ]
         if can_view_invoices:
-            metrics.append({"label": "Realized margin", "value": round(s.get("realized_margin", 0.0), 2), "format": "currency", "tone": "success" if s.get("realized_margin", 0.0) >= 0 else "danger"})
+            metrics.append({"label": "Profit made so far", "value": round(s.get("realized_margin", 0.0), 2), "format": "currency", "tone": "success" if s.get("realized_margin", 0.0) >= 0 else "danger"})
         if facts.history_is_reliable:
             metrics.append({"label": "Dead stock cost", "value": round(s["dead_stock_value"], 2), "format": "currency", "tone": "warning" if s["dead_stock_count"] > 0 else "neutral"})
         return DeterministicAnswer(
             _valuation(facts, can_view_invoices=can_view_invoices),
-            visual=_metrics_visual("Inventory valuation", metrics, subtitle=f"{s['total_products']} products"),
+            visual=_metrics_visual("What your stock is worth", metrics, subtitle=f"{s['total_products']} products"),
         )
 
     if _any(q, [
