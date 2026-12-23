@@ -1,8 +1,8 @@
 # Fast POS: gaps and plan
 
 Status: built, on branch `fast-pos-overhaul`.
-Base: `origin/main` at `fc0986b`. PR 30 has merged since, so this needs `main`
-merged in, and Flutter 3.41.9, before it can go up as a PR.
+Base: written on `fc0986b`, then brought up to `main` at `946806c` (Flutter
+3.41.9, Firebase core 4, and the Staff sale fix from PR 60).
 
 ## What it is for
 
