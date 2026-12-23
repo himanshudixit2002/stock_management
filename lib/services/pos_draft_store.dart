@@ -55,9 +55,9 @@ class PosDraftStore {
       final key = _billsKey(companyId, userId);
       final open = drafts.open;
       if ((open == null || open.isEmpty) && drafts.held.isEmpty) {
-        return prefs.remove(key);
+        return await prefs.remove(key);
       }
-      return prefs.setString(
+      return await prefs.setString(
         key,
         jsonEncode({
           if (open != null && open.isNotEmpty) 'open': open.toMap(),
