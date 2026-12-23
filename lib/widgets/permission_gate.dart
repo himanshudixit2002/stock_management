@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../config/routes.dart';
 import '../config/theme.dart';
 import '../providers/auth_provider.dart';
 import 'animations.dart';
@@ -61,12 +62,17 @@ class _NoPermissionScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Someone who logged out and pressed Back is not short of a permission, and
+    // has no admin to ask.
+    final signedOut = context.watch<AuthProvider>().currentUser == null;
+    final page = featureName ?? 'this page';
     return Scaffold(
-      appBar: AppBar(title: Text(featureName ?? 'Access Denied')),
+      appBar: AppBar(title: Text(featureName ?? 'Not allowed')),
       backgroundColor: AppTheme.bg(context),
       body: AnimatedGradientBackground(
         colors: [
-          AppTheme.danger(context).withValues(alpha: 0.08),
+          (signedOut ? AppTheme.primary(context) : AppTheme.danger(context))
+              .withValues(alpha: 0.08),
           AppTheme.bg(context),
         ],
         child: Center(
@@ -75,14 +81,16 @@ class _NoPermissionScaffold extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const AnimatedIconBadge(
-                  icon: Icons.lock_rounded,
-                  color: AppTheme.dangerColor,
+                AnimatedIconBadge(
+                  icon: signedOut ? Icons.login_rounded : Icons.lock_rounded,
+                  color: signedOut
+                      ? AppTheme.primary(context)
+                      : AppTheme.danger(context),
                   size: 88,
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  'No Permission',
+                  signedOut ? 'Please sign in' : 'No Permission',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
@@ -91,7 +99,9 @@ class _NoPermissionScaffold extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'You are not allowed to open${featureName != null ? ' $featureName' : ' this feature'}.\nAsk your admin.',
+                  signedOut
+                      ? 'Sign in to open $page.'
+                      : 'You are not allowed to open $page.\nAsk your admin.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,
@@ -100,14 +110,23 @@ class _NoPermissionScaffold extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final nav = Navigator.of(context);
-                    if (nav.canPop()) nav.maybePop();
-                  },
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  label: const Text('Go Back'),
-                ),
+                if (signedOut)
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context)
+                      ..popUntil((route) => route.isFirst)
+                      ..pushNamed(AppRoutes.login),
+                    icon: const Icon(Icons.login_rounded),
+                    label: const Text('Sign in'),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      final nav = Navigator.of(context);
+                      if (nav.canPop()) nav.maybePop();
+                    },
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: const Text('Go Back'),
+                  ),
               ],
             ),
           ),

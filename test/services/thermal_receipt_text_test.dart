@@ -135,6 +135,50 @@ void main() {
     expect(subtotal.contains('Subtotal'), isTrue);
   });
 
+  group('amounts of a lakh and above', () {
+    InvoiceModel big() => bill(
+      items: [
+        InvoiceItem(
+          productId: 'p-tv',
+          productName: 'Television',
+          quantity: 2,
+          unitPrice: 164190.6,
+        ),
+      ],
+      subtotal: 328381.2,
+      totalDiscount: 0,
+      totalTax: 0,
+      cgst: 0,
+      sgst: 0,
+      grandTotal: 328381.2,
+      amountPaid: 100000,
+    );
+
+    String lineOf(String text, String start) =>
+        text.split('\n').firstWhere((line) => line.startsWith(start));
+
+    test('are printed in lakhs on a rupee bill', () {
+      for (final columns in [32, 48]) {
+        final text = ThermalReceiptText.format(big(), bs, columns: columns);
+        expectColumnBounds(text, columns);
+        expect(text, contains('2 x 1,64,190.60'));
+        expect(lineOf(text, 'TOTAL'), endsWith(' 3,28,381.20'));
+        expect(lineOf(text, 'Paid'), endsWith(' 1,00,000.00'));
+        expect(lineOf(text, 'Due'), endsWith(' 2,28,381.20'));
+      }
+    });
+
+    test('are printed in thousands on a dollar bill', () {
+      final text = ThermalReceiptText.format(
+        big(),
+        bs.copyWith(currencySymbol: r'$'),
+      );
+      expectColumnBounds(text, 32);
+      expect(text, contains('2 x 164,190.60'));
+      expect(lineOf(text, 'TOTAL'), endsWith(' 328,381.20'));
+    });
+  });
+
   test('long product names wrap instead of overflowing 32 columns', () {
     final text = ThermalReceiptText.format(
       bill(

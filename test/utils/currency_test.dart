@@ -33,15 +33,55 @@ void main() {
       expect(Money.withSymbol('', 10), '${Money.fallbackSymbol}10.00');
     });
 
-    test('keeps the sign inside the amount for negatives', () {
-      expect(Money.withSymbol(r'$', -5), r'$-5.00');
+    test('puts the sign before the symbol for negatives', () {
+      expect(Money.withSymbol(r'$', -5), r'-$5.00');
+      expect(Money.withSymbol('₹', -328381.2), '-₹3,28,381.20');
+    });
+  });
+
+  group('grouping by currency', () {
+    test('rupees are grouped in lakhs and crores', () {
+      expect(Money.withSymbol('₹', 99999), '₹99,999.00');
+      expect(Money.withSymbol('₹', 100000), '₹1,00,000.00');
+      expect(Money.withSymbol('₹', 328381.2), '₹3,28,381.20');
+      expect(Money.withSymbol('₹', 12345678.9), '₹1,23,45,678.90');
+      expect(Money.withSymbol('₹', 177438, decimals: 0), '₹1,77,438');
+    });
+
+    test('other currencies are grouped in thousands', () {
+      expect(Money.withSymbol(r'$', 328381.2), r'$328,381.20');
+      expect(Money.withSymbol('€', 12345678.9), '€12,345,678.90');
+      expect(Money.withSymbol('AED', 177438, decimals: 0), 'AED177,438');
+    });
+
+    test('a rupee written in letters is still a rupee', () {
+      for (final symbol in ['Rs', 'Rs.', 'rs', 'INR', 'रु', 'रु.', 'रू']) {
+        expect(Money.withSymbol(symbol, 328381.2), '${symbol}3,28,381.20');
+      }
+    });
+
+    test('no symbol set means rupees, as everywhere else', () {
+      expect(Money.withSymbol('', 328381.2), '₹3,28,381.20');
     });
   });
 
   group('Money.number', () {
     test('formats without a symbol', () {
-      expect(Money.number(1234.5), '1,234.50');
-      expect(Money.number(0), '0.00');
+      expect(Money.number(1234.5, symbol: '₹'), '1,234.50');
+      expect(Money.number(0, symbol: '₹'), '0.00');
+    });
+
+    test('groups the way the currency beside it is grouped', () {
+      expect(Money.number(328381.2, symbol: '₹'), '3,28,381.20');
+      expect(Money.number(328381.2, symbol: r'$'), '328,381.20');
+    });
+  });
+
+  group('Money.short', () {
+    test('shows paise only when there are some', () {
+      expect(Money.short('₹', 125000), '₹1,25,000');
+      expect(Money.short('₹', 125000.5), '₹1,25,000.50');
+      expect(Money.short(r'$', 125000), r'$125,000');
     });
   });
 
@@ -57,7 +97,8 @@ void main() {
     });
 
     test('abbreviates negatives by magnitude, keeping the sign', () {
-      expect(Money.compactWithSymbol(r'$', -340000), r'$-3.4L');
+      expect(Money.compactWithSymbol(r'$', -340000), r'-$3.4L');
+      expect(Money.compactWithSymbol(r'$', -12), r'-$12.00');
     });
 
     test('boundaries land on the larger unit', () {

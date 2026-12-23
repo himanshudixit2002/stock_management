@@ -146,13 +146,16 @@ def _decorate(state: Any, inputs: Any) -> Any:
         state["generation"] = offers.add_to(state.get("generation") or "", offered[0])
         state["offer"] = offered[1]
     if facts is not None and state.get("generation"):
-        state["generation"] = persona.naturally(state["generation"], facts)
+        state["generation"] = persona.naturally(state["generation"])
     decorate_turn(state, facts, question, memory=memory)
     hinglish = language.is_hinglish(question)
+    aloud = state.get("generation") or ""
+    if facts is not None:
+        aloud = persona.in_short(aloud, facts)
     asked = [str(s.get("label") or "") for s in state.get("suggestions") or []] if state.get("choosing") else []
     state["speech"] = (
         voice_text.speech(replies.aloud(asked, hinglish), hinglish) if asked
-        else voice_text.speech(state.get("generation") or "", hinglish, state.get("sections"))
+        else voice_text.speech(aloud, hinglish, state.get("sections"))
     )
     # Whether the mic should open by itself once this has been said.
     state["expects_reply"] = bool(

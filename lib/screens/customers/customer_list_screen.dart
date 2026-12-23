@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
@@ -266,10 +265,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     final customerProvider = context.watch<CustomerProvider>();
     final allCustomers = customerProvider.customers;
     final filtered = _applyFiltersAndSort(allCustomers);
-    final currencyFormat = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 0,
-    );
+    final symbol = Money.symbolOf(context);
 
     return AppScreenScaffold(
       icon: Icons.people_rounded,
@@ -441,7 +437,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                                 child: _buildCustomerCard(
                                   context,
                                   customer,
-                                  currencyFormat,
+                                  symbol,
                                 ),
                               );
                             },
@@ -466,7 +462,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                                 child: _buildCustomerCard(
                                   context,
                                   customer,
-                                  currencyFormat,
+                                  symbol,
                                 ),
                               );
                             },
@@ -494,7 +490,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   Widget _buildCustomerCard(
     BuildContext context,
     CustomerModel customer,
-    NumberFormat currencyFormat,
+    String symbol,
   ) {
     return GlassCard(
       onTap: () {
@@ -603,7 +599,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  currencyFormat.format(customer.totalSpent),
+                  Money.withSymbol(symbol, customer.totalSpent, decimals: 0),
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,

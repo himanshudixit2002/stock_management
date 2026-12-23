@@ -876,7 +876,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             ),
           ),
           subtitle: _highlightedText(
-            '${invoice.partyName.isNotEmpty ? invoice.partyName : "—"} • ${dateFmt.format(invoice.invoiceDate)} • $symUse${Money.number(invoice.grandTotal)}',
+            '${invoice.partyName.isNotEmpty ? invoice.partyName : "—"} • ${dateFmt.format(invoice.invoiceDate)} • ${Money.withSymbol(symUse, invoice.grandTotal)}',
             _query,
             baseStyle: TextStyle(
               fontSize: 12,

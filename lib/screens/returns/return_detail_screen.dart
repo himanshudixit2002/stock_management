@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/return_model.dart';
@@ -152,9 +151,7 @@ class ReturnDetailScreen extends StatelessWidget {
                           _detailRow(
                             context,
                             'Refund Amount',
-                            NumberFormat.currency(
-                              symbol: Money.symbolOf(context),
-                            ).format(ret.refundAmount),
+                            Money.of(context, ret.refundAmount),
                           ),
                       ],
                     ),

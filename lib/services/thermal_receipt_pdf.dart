@@ -15,7 +15,6 @@ class ThermalReceiptPdf {
   ThermalReceiptPdf._();
 
   static final _dateTimeFmt = DateFormat('dd MMM yyyy, HH:mm');
-  static final _numFormat = NumberFormat('#,##0.00');
   static pw.Font? _font;
 
   static PdfPageFormat pageFormatFor(double widthMm) {
@@ -375,7 +374,7 @@ class ThermalReceiptPdf {
   }
 
   static String _fmt(double value, String symbol) =>
-      '$symbol${_numFormat.format(value)}';
+      Money.withSymbol(symbol, value);
 
   static String _taxIdLabel(BillingSettings bs) {
     final label = bs.taxLabel.trim();

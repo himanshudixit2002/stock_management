@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
 import '../../../providers/stock_provider.dart';
@@ -148,11 +147,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
       context.watch<StockProvider>(),
       context.watch<ProductProvider>(),
     );
-    final currency = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 0,
-      locale: 'en_IN',
-    );
+    final symbol = Money.symbolOf(context);
     final transactions = data.transactions;
     final pMap = data.pMap;
     final aiInsights = data.aiInsights;
@@ -218,7 +213,11 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                         child: _buildMetricCard(
                           context,
                           title: worth.label,
-                          value: currency.format(worth.amount),
+                          value: Money.withSymbol(
+                            symbol,
+                            worth.amount,
+                            decimals: 0,
+                          ),
                           icon: Icons.account_balance_wallet_rounded,
                           gradientColors: const [
                             Color(0xFF0F172A),
@@ -231,7 +230,11 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                         child: _buildMetricCard(
                           context,
                           title: 'Sales (about)',
-                          value: currency.format(totalRevenue),
+                          value: Money.withSymbol(
+                            symbol,
+                            totalRevenue,
+                            decimals: 0,
+                          ),
                           icon: Icons.trending_up_rounded,
                           gradientColors: AppTheme.primaryGrad(context).colors,
                         ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
@@ -87,10 +86,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
           (holdCountByOrder[hold.sourceId] ?? 0) + hold.remainingQuantity;
     }
     final filtered = _filteredOrders(allOrders);
-    final currencyFormat = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 2,
-    );
+    final symbol = Money.symbolOf(context);
     final dateFormat = AppDates.day;
 
     return AppScreenScaffold(
@@ -98,519 +94,472 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
       iconColor: AppTheme.indigoColor,
       title: 'Sales Orders',
       body: Column(
+        children: [
+          if (errorMessage != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                8,
+                Responsive.horizontalPadding(context),
+                0,
+              ),
+              child: ProviderErrorBanner(
+                message: errorMessage,
+                onDismiss: () =>
+                    context.read<SalesOrderProvider>().clearError(),
+                onRetry: () => context.read<SalesOrderProvider>().initialize(
+                  companyId: context
+                      .read<AuthProvider>()
+                      .currentUser!
+                      .companyId,
+                ),
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Responsive.horizontalPadding(context),
+              12,
+              Responsive.horizontalPadding(context),
+              0,
+            ),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search orders...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 42,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.symmetric(
+                horizontal: Responsive.horizontalPadding(context),
+              ),
               children: [
-                if (errorMessage != null)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      Responsive.horizontalPadding(context),
-                      8,
-                      Responsive.horizontalPadding(context),
-                      0,
-                    ),
-                    child: ProviderErrorBanner(
-                      message: errorMessage,
-                      onDismiss: () =>
-                          context.read<SalesOrderProvider>().clearError(),
-                      onRetry: () =>
-                          context.read<SalesOrderProvider>().initialize(
-                            companyId: context
-                                .read<AuthProvider>()
-                                .currentUser!
-                                .companyId,
-                          ),
-                    ),
-                  ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    Responsive.horizontalPadding(context),
-                    12,
-                    Responsive.horizontalPadding(context),
-                    0,
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search orders...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                    ),
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 42,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: Responsive.horizontalPadding(context),
-                    ),
-                    children: [
-                      _buildFilterChip('All', null),
-                      _buildFilterChip('Draft', SOStatus.draft),
-                      _buildFilterChip('Confirmed', SOStatus.confirmed),
-                      _buildFilterChip('Dispatched', SOStatus.dispatched),
-                      _buildFilterChip('Delivered', SOStatus.delivered),
-                      _buildFilterChip('Cancelled', SOStatus.cancelled),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: isLoading && allOrders.isEmpty
-                      ? const ShimmerLoading(layout: ShimmerLayout.listTile)
-                      : filtered.isEmpty
-                      ? EmptyStateWidget(
-                          icon: Icons.receipt_long_outlined,
-                          title: 'No Sales Orders',
-                          subtitle:
-                              _statusFilter != null || _searchQuery.isNotEmpty
-                              ? 'Try changing filters or search query.'
-                              : 'Create your first sales order to get started.',
-                          buttonText:
-                              allOrders.isEmpty &&
-                                  (user?.hasPermission(
-                                        AppPermissions.createSalesOrders,
-                                      ) ??
-                                      false)
-                              ? 'Create Order'
-                              : null,
-                          onButtonPressed:
-                              allOrders.isEmpty &&
-                                  (user?.hasPermission(
-                                        AppPermissions.createSalesOrders,
-                                      ) ??
-                                      false)
-                              ? () => Navigator.pushNamed(
-                                  context,
-                                  AppRoutes.createSalesOrder,
-                                )
-                              : null,
-                        )
-                      : RefreshIndicator(
-                          color: AppTheme.primaryColor,
-                          onRefresh: () async {
-                            final companyId = context
-                                .read<AuthProvider>()
-                                .currentUser!
-                                .companyId;
-                            context.read<SalesOrderProvider>().initialize(
-                              companyId: companyId,
-                            );
-                          },
-                          child: Responsive.listGridColumns(context) > 1
-                              ? GridView.builder(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: Responsive.horizontalPadding(
-                                      context,
-                                    ),
-                                    vertical: 4,
-                                  ),
-                                  gridDelegate:
-                                      SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount:
-                                            Responsive.listGridColumns(context),
-                                        crossAxisSpacing: 12,
-                                        mainAxisSpacing: 0,
-                                        mainAxisExtent: 120,
-                                      ),
-                                  itemCount: filtered.length,
-                                  itemBuilder: (context, index) {
-                                    final order = filtered[index];
-                                    final statusColor = _statusColor(
-                                      context,
-                                      order.status,
-                                    );
-                                    final heldQty =
-                                        holdCountByOrder[order.id] ?? 0;
-                                    return AnimatedListItem(
-                                      index: index,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 10,
-                                        ),
-                                        child: GlassCard(
-                                          onTap: () => Navigator.pushNamed(
-                                            context,
-                                            AppRoutes.salesOrderDetail,
-                                            arguments: order.id,
-                                          ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.all(16),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Container(
-                                                      width: 40,
-                                                      height: 40,
-                                                      decoration: BoxDecoration(
-                                                        color: statusColor
-                                                            .withValues(
-                                                              alpha: 0.12,
-                                                            ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              10,
-                                                            ),
-                                                      ),
-                                                      child: Icon(
-                                                        Icons
-                                                            .receipt_long_rounded,
-                                                        color: statusColor,
-                                                        size: 20,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 12),
-                                                    Expanded(
-                                                      child: Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: [
-                                                          Text(
-                                                            order
-                                                                    .customerName
-                                                                    .isNotEmpty
-                                                                ? order
-                                                                      .customerName
-                                                                : 'Walk-in Customer',
-                                                            style: TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                              fontSize: 15,
-                                                              color:
-                                                                  AppTheme.textPri(
-                                                                    context,
-                                                                  ),
-                                                            ),
-                                                          ),
-                                                          const SizedBox(
-                                                            height: 2,
-                                                          ),
-                                                          Text(
-                                                            'SO-${order.id.substring(0, 6).toUpperCase()}',
-                                                            style: TextStyle(
-                                                              fontSize: 12,
-                                                              color:
-                                                                  AppTheme.textSec(
-                                                                    context,
-                                                                  ),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                    Container(
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 10,
-                                                            vertical: 4,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: statusColor
-                                                            .withValues(
-                                                              alpha: 0.12,
-                                                            ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              8,
-                                                            ),
-                                                      ),
-                                                      child: Text(
-                                                        order.statusLabel,
-                                                        style: TextStyle(
-                                                          color: statusColor,
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    if (heldQty > 0) ...[
-                                                      const SizedBox(width: 6),
-                                                      Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 8,
-                                                              vertical: 4,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: AppTheme
-                                                              .warningColor
-                                                              .withValues(
-                                                                alpha: 0.12,
-                                                              ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                8,
-                                                              ),
-                                                        ),
-                                                        child: Text(
-                                                          'Hold $heldQty',
-                                                          style: const TextStyle(
-                                                            color: AppTheme
-                                                                .warningColor,
-                                                            fontSize: 12,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 12),
-                                                Row(
-                                                  children: [
-                                                    _infoChip(
-                                                      Icons
-                                                          .inventory_2_outlined,
-                                                      '${order.items.length} items',
-                                                    ),
-                                                    const SizedBox(width: 16),
-                                                    _infoChip(
-                                                      Icons
-                                                          .calendar_today_rounded,
-                                                      dateFormat.format(
-                                                        order.createdAt,
-                                                      ),
-                                                    ),
-                                                    const Spacer(),
-                                                    Text(
-                                                      currencyFormat.format(
-                                                        order.totalAmount,
-                                                      ),
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        fontSize: 15,
-                                                        color: AppTheme.textPri(
-                                                          context,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                )
-                              : ListView.builder(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: Responsive.horizontalPadding(
-                                      context,
-                                    ),
-                                    vertical: 4,
-                                  ),
-                                  itemCount: filtered.length,
-                                  itemBuilder: (context, index) {
-                                    final order = filtered[index];
-                                    final statusColor = _statusColor(
-                                      context,
-                                      order.status,
-                                    );
-                                    final heldQty =
-                                        holdCountByOrder[order.id] ?? 0;
-                                    return AnimatedListItem(
-                                      index: index,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 10,
-                                        ),
-                                        child: GlassCard(
-                                          onTap: () => Navigator.pushNamed(
-                                            context,
-                                            AppRoutes.salesOrderDetail,
-                                            arguments: order.id,
-                                          ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.all(16),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Container(
-                                                      width: 40,
-                                                      height: 40,
-                                                      decoration: BoxDecoration(
-                                                        color: statusColor
-                                                            .withValues(
-                                                              alpha: 0.12,
-                                                            ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              10,
-                                                            ),
-                                                      ),
-                                                      child: Icon(
-                                                        Icons
-                                                            .receipt_long_rounded,
-                                                        color: statusColor,
-                                                        size: 20,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 12),
-                                                    Expanded(
-                                                      child: Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: [
-                                                          Text(
-                                                            order
-                                                                    .customerName
-                                                                    .isNotEmpty
-                                                                ? order
-                                                                      .customerName
-                                                                : 'Walk-in Customer',
-                                                            style: TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                              fontSize: 15,
-                                                              color:
-                                                                  AppTheme.textPri(
-                                                                    context,
-                                                                  ),
-                                                            ),
-                                                          ),
-                                                          const SizedBox(
-                                                            height: 2,
-                                                          ),
-                                                          Text(
-                                                            'SO-${order.id.substring(0, 6).toUpperCase()}',
-                                                            style: TextStyle(
-                                                              fontSize: 12,
-                                                              color:
-                                                                  AppTheme.textSec(
-                                                                    context,
-                                                                  ),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                    Container(
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 10,
-                                                            vertical: 4,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: statusColor
-                                                            .withValues(
-                                                              alpha: 0.12,
-                                                            ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              8,
-                                                            ),
-                                                      ),
-                                                      child: Text(
-                                                        order.statusLabel,
-                                                        style: TextStyle(
-                                                          color: statusColor,
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    if (heldQty > 0) ...[
-                                                      const SizedBox(width: 6),
-                                                      Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 8,
-                                                              vertical: 4,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: AppTheme
-                                                              .warningColor
-                                                              .withValues(
-                                                                alpha: 0.12,
-                                                              ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                8,
-                                                              ),
-                                                        ),
-                                                        child: Text(
-                                                          'Hold $heldQty',
-                                                          style: const TextStyle(
-                                                            color: AppTheme
-                                                                .warningColor,
-                                                            fontSize: 12,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 12),
-                                                Row(
-                                                  children: [
-                                                    _infoChip(
-                                                      Icons
-                                                          .inventory_2_outlined,
-                                                      '${order.items.length} items',
-                                                    ),
-                                                    const SizedBox(width: 16),
-                                                    _infoChip(
-                                                      Icons
-                                                          .calendar_today_rounded,
-                                                      dateFormat.format(
-                                                        order.createdAt,
-                                                      ),
-                                                    ),
-                                                    const Spacer(),
-                                                    Text(
-                                                      currencyFormat.format(
-                                                        order.totalAmount,
-                                                      ),
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        fontSize: 15,
-                                                        color: AppTheme.textPri(
-                                                          context,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                        ),
-                ),
+                _buildFilterChip('All', null),
+                _buildFilterChip('Draft', SOStatus.draft),
+                _buildFilterChip('Confirmed', SOStatus.confirmed),
+                _buildFilterChip('Dispatched', SOStatus.dispatched),
+                _buildFilterChip('Delivered', SOStatus.delivered),
+                _buildFilterChip('Cancelled', SOStatus.cancelled),
               ],
             ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: isLoading && allOrders.isEmpty
+                ? const ShimmerLoading(layout: ShimmerLayout.listTile)
+                : filtered.isEmpty
+                ? EmptyStateWidget(
+                    icon: Icons.receipt_long_outlined,
+                    title: 'No Sales Orders',
+                    subtitle: _statusFilter != null || _searchQuery.isNotEmpty
+                        ? 'Try changing filters or search query.'
+                        : 'Create your first sales order to get started.',
+                    buttonText:
+                        allOrders.isEmpty &&
+                            (user?.hasPermission(
+                                  AppPermissions.createSalesOrders,
+                                ) ??
+                                false)
+                        ? 'Create Order'
+                        : null,
+                    onButtonPressed:
+                        allOrders.isEmpty &&
+                            (user?.hasPermission(
+                                  AppPermissions.createSalesOrders,
+                                ) ??
+                                false)
+                        ? () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.createSalesOrder,
+                          )
+                        : null,
+                  )
+                : RefreshIndicator(
+                    color: AppTheme.primaryColor,
+                    onRefresh: () async {
+                      final companyId = context
+                          .read<AuthProvider>()
+                          .currentUser!
+                          .companyId;
+                      context.read<SalesOrderProvider>().initialize(
+                        companyId: companyId,
+                      );
+                    },
+                    child: Responsive.listGridColumns(context) > 1
+                        ? GridView.builder(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: Responsive.horizontalPadding(context),
+                              vertical: 4,
+                            ),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: Responsive.listGridColumns(
+                                    context,
+                                  ),
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 0,
+                                  mainAxisExtent: 120,
+                                ),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final order = filtered[index];
+                              final statusColor = _statusColor(
+                                context,
+                                order.status,
+                              );
+                              final heldQty = holdCountByOrder[order.id] ?? 0;
+                              return AnimatedListItem(
+                                index: index,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: GlassCard(
+                                    onTap: () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.salesOrderDetail,
+                                      arguments: order.id,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                width: 40,
+                                                height: 40,
+                                                decoration: BoxDecoration(
+                                                  color: statusColor.withValues(
+                                                    alpha: 0.12,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Icon(
+                                                  Icons.receipt_long_rounded,
+                                                  color: statusColor,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      order
+                                                              .customerName
+                                                              .isNotEmpty
+                                                          ? order.customerName
+                                                          : 'Walk-in Customer',
+                                                      style: TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        fontSize: 15,
+                                                        color: AppTheme.textPri(
+                                                          context,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      'SO-${order.id.substring(0, 6).toUpperCase()}',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: AppTheme.textSec(
+                                                          context,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: statusColor.withValues(
+                                                    alpha: 0.12,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  order.statusLabel,
+                                                  style: TextStyle(
+                                                    color: statusColor,
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (heldQty > 0) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: AppTheme.warningColor
+                                                        .withValues(
+                                                          alpha: 0.12,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    'Hold $heldQty',
+                                                    style: const TextStyle(
+                                                      color:
+                                                          AppTheme.warningColor,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Row(
+                                            children: [
+                                              _infoChip(
+                                                Icons.inventory_2_outlined,
+                                                '${order.items.length} items',
+                                              ),
+                                              const SizedBox(width: 16),
+                                              _infoChip(
+                                                Icons.calendar_today_rounded,
+                                                dateFormat.format(
+                                                  order.createdAt,
+                                                ),
+                                              ),
+                                              const Spacer(),
+                                              Text(
+                                                Money.withSymbol(
+                                                  symbol,
+                                                  order.totalAmount,
+                                                ),
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 15,
+                                                  color: AppTheme.textPri(
+                                                    context,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                        : ListView.builder(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: Responsive.horizontalPadding(context),
+                              vertical: 4,
+                            ),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final order = filtered[index];
+                              final statusColor = _statusColor(
+                                context,
+                                order.status,
+                              );
+                              final heldQty = holdCountByOrder[order.id] ?? 0;
+                              return AnimatedListItem(
+                                index: index,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: GlassCard(
+                                    onTap: () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.salesOrderDetail,
+                                      arguments: order.id,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                width: 40,
+                                                height: 40,
+                                                decoration: BoxDecoration(
+                                                  color: statusColor.withValues(
+                                                    alpha: 0.12,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Icon(
+                                                  Icons.receipt_long_rounded,
+                                                  color: statusColor,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      order
+                                                              .customerName
+                                                              .isNotEmpty
+                                                          ? order.customerName
+                                                          : 'Walk-in Customer',
+                                                      style: TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        fontSize: 15,
+                                                        color: AppTheme.textPri(
+                                                          context,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      'SO-${order.id.substring(0, 6).toUpperCase()}',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: AppTheme.textSec(
+                                                          context,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: statusColor.withValues(
+                                                    alpha: 0.12,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  order.statusLabel,
+                                                  style: TextStyle(
+                                                    color: statusColor,
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (heldQty > 0) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: AppTheme.warningColor
+                                                        .withValues(
+                                                          alpha: 0.12,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    'Hold $heldQty',
+                                                    style: const TextStyle(
+                                                      color:
+                                                          AppTheme.warningColor,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Row(
+                                            children: [
+                                              _infoChip(
+                                                Icons.inventory_2_outlined,
+                                                '${order.items.length} items',
+                                              ),
+                                              const SizedBox(width: 16),
+                                              _infoChip(
+                                                Icons.calendar_today_rounded,
+                                                dateFormat.format(
+                                                  order.createdAt,
+                                                ),
+                                              ),
+                                              const Spacer(),
+                                              Text(
+                                                Money.withSymbol(
+                                                  symbol,
+                                                  order.totalAmount,
+                                                ),
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 15,
+                                                  color: AppTheme.textPri(
+                                                    context,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton:
           (user?.hasPermission(AppPermissions.createSalesOrders) ?? false)
           ? FloatingActionButton.extended(

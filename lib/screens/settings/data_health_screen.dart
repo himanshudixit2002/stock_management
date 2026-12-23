@@ -11,6 +11,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/sales_order_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/data_health_service.dart';
+import '../../utils/currency.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
@@ -90,6 +91,7 @@ class _Results extends StatelessWidget {
       holds: holds,
       invoices: invoices,
       salesOrders: orders,
+      symbol: Money.symbolOf(context),
     );
 
     final findings = [for (final c in checks) ...c.findings]

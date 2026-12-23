@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
+import '../utils/currency.dart';
 import '../utils/gst_helpers.dart';
 
 /// Column counts used by 2-inch (58mm) and 3-inch (80mm) thermal printers.
@@ -21,7 +22,6 @@ class ThermalReceiptText {
   ThermalReceiptText._();
 
   static final _dateFmt = DateFormat('dd/MM/yyyy HH:mm');
-  static final _moneyFmt = NumberFormat('0.00');
 
   static String format(
     InvoiceModel invoice,
@@ -30,6 +30,9 @@ class ThermalReceiptText {
   }) {
     final w = columns < 24 ? ThermalPaper.columns58mm : columns;
     final lines = <String>[];
+
+    String money(double value) =>
+        Money.number(value, symbol: bs.currencySymbol);
 
     void addCentered(String value) {
       for (final part in wrap(value, w)) {
@@ -88,7 +91,7 @@ class ThermalReceiptText {
           addLeft('  HSN: ${item.hsnCode.trim()}');
         }
         final qty = _qty(item.quantity);
-        final rate = _money(item.unitPrice);
+        final rate = money(item.unitPrice);
         final adjustments = <String>[
           if (item.discountPercent > 0) '-${_pct(item.discountPercent)}%',
           if (item.taxRate > 0)
@@ -103,51 +106,51 @@ class ThermalReceiptText {
                     (amount - item.lineSubtotal).abs() > 0.005)
             ? ' (${adjustments.join(', ')})'
             : '';
-        addPair('  $qty x $rate$note', _money(amount));
+        addPair('  $qty x $rate$note', money(amount));
       }
     }
 
     lines.add(rule(w));
-    addPair('Subtotal', _money(invoice.subtotal));
+    addPair('Subtotal', money(invoice.subtotal));
     if (invoice.totalDiscount > 0) {
-      addPair('Discount', '-${_money(invoice.totalDiscount)}');
+      addPair('Discount', '-${money(invoice.totalDiscount)}');
     }
     if (invoice.totalTax > 0) {
       final split = _taxSplit(invoice);
       if (split != null &&
           (split.cgst > 0 || split.sgst > 0 || split.igst > 0)) {
         if (split.isInterState) {
-          addPair('IGST', _money(split.igst));
+          addPair('IGST', money(split.igst));
         } else {
-          if (split.cgst > 0) addPair('CGST', _money(split.cgst));
-          if (split.sgst > 0) addPair('SGST', _money(split.sgst));
+          if (split.cgst > 0) addPair('CGST', money(split.cgst));
+          if (split.sgst > 0) addPair('SGST', money(split.sgst));
         }
       } else {
         addPair(
           bs.taxLabel.trim().isEmpty ? 'Tax' : bs.taxLabel,
-          _money(invoice.totalTax),
+          money(invoice.totalTax),
         );
       }
     }
     if (invoice.roundOff.abs() >= 0.005) {
       final sign = invoice.roundOff > 0 ? '+' : '-';
-      addPair('Round Off', '$sign${_money(invoice.roundOff.abs())}');
+      addPair('Round Off', '$sign${money(invoice.roundOff.abs())}');
     }
     lines.add(rule(w, ch: '='));
-    addPair('TOTAL', _money(invoice.grandTotal));
+    addPair('TOTAL', money(invoice.grandTotal));
 
     final payMode = paymentModeLabel(invoice);
     if (payMode.isNotEmpty) {
       addPair('Payment', payMode);
     }
     for (final (label, amount) in paymentDetails(invoice)) {
-      addPair(label, _money(amount));
+      addPair(label, money(amount));
     }
     if (bs.enablePaymentTracking) {
-      addPair('Paid', _money(invoice.amountPaid));
+      addPair('Paid', money(invoice.amountPaid));
       final due = invoice.outstanding;
       if (due > 0.01) {
-        addPair('Due', _money(due));
+        addPair('Due', money(due));
       }
     }
 
@@ -246,8 +249,6 @@ class ThermalReceiptText {
     }
     return out;
   }
-
-  static String _money(double value) => _moneyFmt.format(value);
 
   static String _qty(int quantity) => quantity.toString();
 

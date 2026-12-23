@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../config/theme.dart';
 import '../../../utils/currency.dart';
@@ -93,7 +94,7 @@ String _formatValue(
   final numText = compact
       ? Money.compactNumber(value)
       : (value % 1 == 0
-            ? Money.number(value, decimals: 0)
+            ? NumberFormat.decimalPattern().format(value)
             : value.toStringAsFixed(1));
   if (unit == '%') return '$numText%';
   if (unit.isEmpty) return numText;

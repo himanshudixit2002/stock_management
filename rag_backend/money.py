@@ -10,10 +10,18 @@ some forty calls deep and none of the callers in between care.
 
 from __future__ import annotations
 
+import re
 from contextvars import ContextVar
 
 # What the app falls back to when billing settings have not been filled in.
 DEFAULT_SYMBOL = "₹"
+
+# The other ways a rupee gets typed into the setting. Same list as the app's
+# lib/utils/currency.dart.
+_RUPEE_SPELLINGS = {"RS", "INR", "रु", "रू"}
+
+# Every place a comma goes in 1,23,45,678.90.
+_LAKHS = re.compile(r"(?<=\d)(?=(?:\d\d)*\d{3}\.)")
 
 _symbol: ContextVar[str] = ContextVar("currency_symbol", default="")
 
@@ -27,6 +35,13 @@ def symbol() -> str:
     return _symbol.get()
 
 
+def _is_rupee(shown: str) -> bool:
+    return not shown or DEFAULT_SYMBOL in shown or shown.upper().replace(".", "") in _RUPEE_SPELLINGS
+
+
 def money(value: float) -> str:
-    sign = "-" if value < 0 else ""
-    return f"{sign}{_symbol.get()}{abs(value):,.2f}"
+    """₹3,28,381.20 for rupees, $328,381.20 for anything else, as on the app's cards."""
+    shown = _symbol.get()
+    size = abs(value)
+    figure = _LAKHS.sub(",", f"{size:.2f}") if _is_rupee(shown) else f"{size:,.2f}"
+    return f"{'-' if value < 0 else ''}{shown}{figure}"

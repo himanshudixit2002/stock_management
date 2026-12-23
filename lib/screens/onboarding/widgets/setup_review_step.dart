@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../config/business_needs.dart';
 import '../../../config/theme.dart';
 import '../../../models/workspace_setup_plan.dart';
+import '../../../utils/currency.dart';
 import '../../../utils/gst_helpers.dart';
 import '../../../widgets/glass_panel.dart';
 
@@ -301,8 +302,10 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
           title: item.name,
           subtitle: [
             if (item.quantity case final q?) '$q ${item.unit}'.trim(),
-            if (item.price case final p?) 'sells at ₹${_plain(p)}',
-            if (item.cost case final c?) 'costs ₹${_plain(c)}',
+            if (item.price case final p?)
+              'sells at ${Money.short(Money.fallbackSymbol, p)}',
+            if (item.cost case final c?)
+              'costs ${Money.short(Money.fallbackSymbol, c)}',
           ].join(' · '),
           onRemove: () => widget.onChanged(
             _plan.copyWith(

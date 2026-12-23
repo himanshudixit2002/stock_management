@@ -311,6 +311,8 @@ void main() {
     expect(w.money(125000), '₹1,25,000');
     expect(w.money(12500000.5), '₹1,25,00,000.50');
     expect(w.money(999), '₹999');
+    const dollars = ShopScanWords(ScanLanguage.english, symbol: r'$');
+    expect(dollars.money(125000), r'$125,000');
   });
 
   testWidgets('one spoken answer fills in both', (tester) async {

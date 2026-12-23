@@ -33,8 +33,6 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
   DateTime _endDate = DateTime.now();
   bool _isGenerating = false;
 
-  static final _numFmt = NumberFormat('#,##0.00');
-
   List<InvoiceModel> _getFilteredInvoices(BillingProvider billing) {
     if (_selectedVendorId == null) return [];
     return billing
@@ -217,19 +215,19 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                     children: [
                       _MiniStat(
                         label: 'Billed',
-                        value: '$sym${_numFmt.format(totalBilled)}',
+                        value: Money.withSymbol(sym, totalBilled),
                         color: AppTheme.primaryColor,
                       ),
                       const SizedBox(width: 8),
                       _MiniStat(
                         label: 'Paid',
-                        value: '$sym${_numFmt.format(totalPaid)}',
+                        value: Money.withSymbol(sym, totalPaid),
                         color: AppTheme.successColor,
                       ),
                       const SizedBox(width: 8),
                       _MiniStat(
                         label: 'Left to pay',
-                        value: '$sym${_numFmt.format(outstanding)}',
+                        value: Money.withSymbol(sym, outstanding),
                         color: AppTheme.dangerColor,
                       ),
                     ],
@@ -384,7 +382,6 @@ class _BillRow extends StatelessWidget {
   const _BillRow({required this.invoice, required this.sym});
 
   static final _dateFmt = DateFormat('dd MMM yyyy');
-  static final _numFmt = NumberFormat('#,##0.00');
 
   @override
   Widget build(BuildContext context) {
@@ -431,7 +428,7 @@ class _BillRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        '$sym${_numFmt.format(invoice.grandTotal)}',
+                        Money.withSymbol(sym, invoice.grandTotal),
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
@@ -439,7 +436,7 @@ class _BillRow extends StatelessWidget {
                       ),
                       Text(
                         invoice.amountDue > 0
-                            ? 'Due: $sym${_numFmt.format(invoice.amountDue)}'
+                            ? 'Due: ${Money.withSymbol(sym, invoice.amountDue)}'
                             : 'Paid',
                         style: TextStyle(
                           fontSize: 12,

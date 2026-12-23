@@ -170,6 +170,21 @@ void main() {
       },
     );
 
+    test('a bill of a lakh and above is grouped for its currency', () {
+      final bill = _invoice(grandTotal: 328381.2);
+      final rupees = WhatsAppShare.buildInvoiceMessage(bill, bs);
+      expect(rupees, contains('Total: ₹3,28,381.20'));
+      expect(rupees, contains('Amount Due: ₹3,28,381.20'));
+      // The payment link is read by a bank app, so it keeps a plain number.
+      expect(rupees, contains('am=328381.20'));
+
+      final dollars = WhatsAppShare.buildInvoiceMessage(
+        bill,
+        bs.copyWith(currencySymbol: r'$'),
+      );
+      expect(dollars, contains(r'Total: $328,381.20'));
+    });
+
     test('credit note message omits Amount Due and Due Date', () {
       final now = DateTime(2026, 4, 1);
       final cn = InvoiceModel(

@@ -34,7 +34,6 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   String _searchQuery = '';
   final _searchController = TextEditingController();
   final _dateFormat = DateFormat('dd MMM yyyy');
-  final _numFormat = NumberFormat('#,##0.00');
 
   Color _statusColor(BuildContext context, InvoiceStatus status) {
     final outline = Theme.of(context).colorScheme.outline;
@@ -268,7 +267,6 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
               invoice: invoices[index],
               symbol: sym,
               dateFormat: _dateFormat,
-              numFormat: _numFormat,
               statusColor: _statusColor(context, invoices[index].status),
             ),
           );
@@ -287,7 +285,6 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
             invoice: invoices[index],
             symbol: sym,
             dateFormat: _dateFormat,
-            numFormat: _numFormat,
             statusColor: _statusColor(context, invoices[index].status),
           ),
         );
@@ -383,19 +380,19 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
         children: [
           _StatChip(
             label: 'Invoiced',
-            value: '$sym${_numFormat.format(invoiced)}',
+            value: Money.withSymbol(sym, invoiced),
             color: AppTheme.primary(context),
           ),
           const SizedBox(width: 8),
           _StatChip(
             label: 'Received',
-            value: '$sym${_numFormat.format(received)}',
+            value: Money.withSymbol(sym, received),
             color: AppTheme.success(context),
           ),
           const SizedBox(width: 8),
           _StatChip(
             label: 'Left to pay',
-            value: '$sym${_numFormat.format(outstanding)}',
+            value: Money.withSymbol(sym, outstanding),
             color: AppTheme.danger(context),
           ),
         ],
@@ -565,14 +562,12 @@ class _InvoiceCard extends StatelessWidget {
   final InvoiceModel invoice;
   final String symbol;
   final DateFormat dateFormat;
-  final NumberFormat numFormat;
   final Color statusColor;
 
   const _InvoiceCard({
     required this.invoice,
     required this.symbol,
     required this.dateFormat,
-    required this.numFormat,
     required this.statusColor,
   });
 
@@ -636,7 +631,7 @@ class _InvoiceCard extends StatelessWidget {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              '$symbol${numFormat.format(invoice.grandTotal)}',
+                              Money.withSymbol(symbol, invoice.grandTotal),
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
@@ -665,7 +660,7 @@ class _InvoiceCard extends StatelessWidget {
                             if (invoice.amountDue > 0) ...[
                               const SizedBox(width: 8),
                               Text(
-                                'Due $symbol${numFormat.format(invoice.amountDue)}',
+                                'Due ${Money.withSymbol(symbol, invoice.amountDue)}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: AppTheme.danger(context),
