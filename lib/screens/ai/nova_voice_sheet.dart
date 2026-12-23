@@ -1336,7 +1336,7 @@ class _ModeTogglePill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             _Choice(
-              label: 'Ask AI',
+              label: 'Ask',
               selected: !quickCmd,
               color: accent,
               selectedText: Theme.of(context).colorScheme.onPrimary,
@@ -1344,7 +1344,7 @@ class _ModeTogglePill extends StatelessWidget {
             ),
             const SizedBox(width: 2),
             _Choice(
-              label: 'Quick Cmd',
+              label: 'Do it',
               selected: quickCmd,
               color: warning,
               selectedText: AppTheme.onWarning(context),

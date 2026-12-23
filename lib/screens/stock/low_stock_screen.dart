@@ -36,7 +36,7 @@ class LowStockScreen extends StatelessWidget {
 
     return AppScreenScaffold(
       icon: Icons.warning_amber_rounded,
-      iconColor: AppTheme.warningColor,
+      iconColor: AppTheme.warning(context),
       title: 'Low Stock Alerts',
       isLoading: productProvider.isLoadingAnalytics,
       actions: lowStock.isEmpty
@@ -66,19 +66,19 @@ class LowStockScreen extends StatelessWidget {
                     children: [
                       _SummaryChip(
                         label: '$outOfStock Out of Stock',
-                        color: AppTheme.dangerColor,
+                        color: AppTheme.danger(context),
                       ),
                       const SizedBox(width: 8),
                       _SummaryChip(
                         label: '$critical Low Stock',
-                        color: AppTheme.warningColor,
+                        color: AppTheme.warning(context),
                       ),
                     ],
                   ),
                 ),
                 Expanded(
                   child: RefreshIndicator(
-                    color: AppTheme.primaryColor,
+                    color: AppTheme.primary(context),
                     onRefresh: () => productProvider.loadAnalytics(),
                     child: ListView.builder(
                       padding: EdgeInsets.symmetric(
@@ -134,8 +134,8 @@ class _LowStockTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = product.isOutOfStock
-        ? AppTheme.dangerColor
-        : AppTheme.warningColor;
+        ? AppTheme.danger(context)
+        : AppTheme.warning(context);
     final ratio = product.lowStockThreshold > 0
         ? (product.quantity / product.lowStockThreshold).clamp(0.0, 1.0)
         : 0.0;
@@ -185,7 +185,7 @@ class _LowStockTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          '${product.formatQuantity(product.quantity)} / ${product.formatQuantity(product.lowStockThreshold)}',
+                          '${product.formatQuantity(product.quantity)} left · limit ${product.lowStockThreshold}',
                           style: TextStyle(
                             color: color,
                             fontWeight: FontWeight.w600,
@@ -251,7 +251,7 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.primaryColor.withValues(alpha: 0.1),
+      color: AppTheme.primary(context).withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
@@ -261,12 +261,12 @@ class _ActionButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: AppTheme.primaryColor),
+              Icon(icon, size: 16, color: AppTheme.primary(context)),
               const SizedBox(width: 4),
               Text(
                 label,
-                style: const TextStyle(
-                  color: AppTheme.primaryColor,
+                style: TextStyle(
+                  color: AppTheme.primary(context),
                   fontWeight: FontWeight.w600,
                   fontSize: 12,
                 ),

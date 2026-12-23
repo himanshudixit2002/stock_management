@@ -1,5 +1,6 @@
 import 'dart:math';
 import '../models/stock_transaction_model.dart';
+import 'report_period.dart';
 import '../models/product_model.dart';
 
 /// Represents a period-over-period comparison result for a specific metric.
@@ -202,17 +203,31 @@ class ReportAnalyticsService {
 
   /// Generates AI Natural Language Insights from transaction trends.
   List<String> generateAiExecutiveInsights({
-    required List<StockTransactionModel> currentTx,
+    required ReportPeriod period,
     required List<ProductModel> products,
-    required Map<String, MetricDelta> deltas,
+    required Map<String, ProductModel> productMap,
   }) {
     final insights = <String>[];
+    final before = period.before;
+    final deltas = computePeriodOverPeriodDeltas(
+      currentTx: period.current,
+      previousTx: before ?? const [],
+      productMap: productMap,
+    );
 
     final outValDelta = deltas['stockOutValue'];
-    if (outValDelta != null) {
-      if (outValDelta.percentChange > 10) {
+    if (before != null && outValDelta != null) {
+      if (outValDelta.previous <= 0) {
+        // Any sale at all is "100% more" than none.
         insights.add(
-          'Sales volume grew strongly by ${outValDelta.percentChange.toStringAsFixed(1)}% compared to the prior period.',
+          outValDelta.current > 0
+              ? 'You have started selling. Growth shows here once there are '
+                    'older days to compare with.'
+              : 'No sales in these days yet.',
+        );
+      } else if (outValDelta.percentChange > 10) {
+        insights.add(
+          'Sales went up by ${outValDelta.percentChange.toStringAsFixed(1)}% compared to before.',
         );
       } else if (outValDelta.percentChange < -10) {
         insights.add(
@@ -221,6 +236,10 @@ class ReportAnalyticsService {
       } else {
         insights.add('Sales are almost the same as before.');
       }
+    } else if (period.isAllTime) {
+      insights.add(
+        'Choose "Last 7 Days" at the top to see if sales went up or down.',
+      );
     }
 
     final lowStockCount = products
@@ -230,7 +249,8 @@ class ReportAnalyticsService {
 
     if (outCount > 0 || lowStockCount > 0) {
       insights.add(
-        '$outCount products are finished, and $lowStockCount are low.',
+        '$outCount ${outCount == 1 ? 'product is' : 'products are'} finished, '
+        'and $lowStockCount ${lowStockCount == 1 ? 'is' : 'are'} low.',
       );
     } else {
       insights.add('All your products have enough stock.');
@@ -238,13 +258,13 @@ class ReportAnalyticsService {
 
     final dmgDelta = deltas['damageQty'];
     if (dmgDelta != null && dmgDelta.current > 0) {
-      if (dmgDelta.percentChange > 20) {
+      if (dmgDelta.previous > 0 && dmgDelta.percentChange > 20) {
         insights.add(
           'Damaged stock went up by ${dmgDelta.percentChange.toStringAsFixed(1)}%. Check how items are handled.',
         );
       } else {
         insights.add(
-          'Damaged stock accounts for ${dmgDelta.current.toInt()} units in the current window.',
+          '${dmgDelta.current.toInt()} units were damaged in these days.',
         );
       }
     }
@@ -257,6 +277,7 @@ class ReportAnalyticsService {
     required List<StockTransactionModel> transactions,
     required List<ProductModel> products,
     required int periodDays,
+    DateTime? now,
   }) {
     final alerts = <AnomalyAlert>[];
 
@@ -286,7 +307,7 @@ class ReportAnalyticsService {
           id: 'critical_stockout',
           title: 'About to finish',
           description:
-              '$criticalSupplyCount fast-selling items will finish in less than 5 days.',
+              '$criticalSupplyCount fast-selling ${criticalSupplyCount == 1 ? 'item' : 'items'} will finish in less than 5 days.',
           severity: AnomalySeverity.danger,
           actionLabel: 'See future sales',
         ),
@@ -307,17 +328,23 @@ class ReportAnalyticsService {
           id: 'high_damage_rate',
           title: 'Too much damage',
           description:
-              '$pct% of the stock that went out in these days was damaged.',
+              'In the last $periodDays days, $pct% of the stock that went out was damaged.',
           severity: AnomalySeverity.warning,
           actionLabel: 'See damage',
         ),
       );
     }
 
+    // Something put on the shelf this morning has not failed to sell yet.
+    final since = (now ?? DateTime.now()).subtract(Duration(days: periodDays));
+    final longEnough = periodDays >= ReportPeriod.shortestPace;
     int deadStockCount = 0;
     for (final p in products) {
       final moved = outMap[p.id] ?? 0;
-      if (moved == 0 && p.quantity > 20) {
+      if (longEnough &&
+          moved == 0 &&
+          p.quantity > 20 &&
+          p.createdAt.isBefore(since)) {
         deadStockCount++;
       }
     }
@@ -328,9 +355,9 @@ class ReportAnalyticsService {
           id: 'dead_stock_accumulation',
           title: 'Stock that is not selling',
           description:
-              '$deadStockCount products have more than 20 units and no sales in $periodDays days.',
+              '$deadStockCount ${deadStockCount == 1 ? 'product has' : 'products have'} more than 20 units and no sales in $periodDays days.',
           severity: AnomalySeverity.info,
-          actionLabel: 'Review Matrix',
+          actionLabel: 'See them',
         ),
       );
     }
@@ -343,7 +370,9 @@ class ReportAnalyticsService {
     required List<StockTransactionModel> transactions,
     required List<ProductModel> products,
     required int periodDays,
+    DateTime? now,
   }) {
+    final since = (now ?? DateTime.now()).subtract(Duration(days: periodDays));
     final outMap = <String, int>{};
     final inMap = <String, int>{};
 
@@ -374,8 +403,10 @@ class ReportAnalyticsService {
       HealthQuadrant quadrant;
       if (product.quantity <= 0 || daysOfSupply < 14) {
         quadrant = HealthQuadrant.atRisk;
-      } else if (movedOut == 0 && product.quantity > 0) {
+      } else if (movedOut == 0 && product.createdAt.isBefore(since)) {
         quadrant = HealthQuadrant.deadStock;
+      } else if (movedOut == 0) {
+        quadrant = HealthQuadrant.optimal; // too new to say
       } else if (daysOfSupply > 90 && product.quantity > 15) {
         quadrant = HealthQuadrant.overstocked;
       } else {

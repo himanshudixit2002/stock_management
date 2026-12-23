@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
 import '../../../services/workspace_setup_applier.dart';
-import '../../../widgets/app_list_row.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../ai/widgets/nova_orb.dart';
+import '../../products/widgets/add_products_ways.dart';
 
 /// How far one [SetupStep] has got.
 enum SetupStepState { waiting, running, done, failed }
@@ -188,39 +188,12 @@ class SetupDoneStep extends StatelessWidget {
         ),
         if (adding) ...[
           const SizedBox(height: AppTheme.spacingLG),
-          if (onFilmShop case final filmShop?)
-            AppListRow(
-              icon: Icons.videocam_rounded,
-              title: 'Add products by video',
-              subtitle: 'Fastest. Show your shelves and say the prices',
-              highlighted: true,
-              onTap: filmShop,
-            ),
-          if (onScanBill case final scanBill?)
-            AppListRow(
-              icon: Icons.document_scanner_rounded,
-              title: 'Photo of a supplier bill',
-              subtitle: 'I read the bill and add everything on it',
-              onTap: scanBill,
-            ),
-          AppListRow(
-            icon: Icons.upload_file_rounded,
-            title: 'Excel file',
-            subtitle: 'Bring a list from Tally, Vyapar or Excel',
-            onTap: onImport,
-          ),
-          if (onScanBarcode case final scanBarcode?)
-            AppListRow(
-              icon: Icons.qr_code_scanner_rounded,
-              title: 'Scan a barcode',
-              subtitle: 'Add products one by one with the camera',
-              onTap: scanBarcode,
-            ),
-          AppListRow(
-            icon: Icons.edit_rounded,
-            title: 'Type it in',
-            subtitle: 'Name, price and stock',
-            onTap: onType,
+          AddProductsWays(
+            onVideo: onFilmShop,
+            onBill: onScanBill,
+            onExcel: onImport,
+            onScanBarcode: onScanBarcode,
+            onType: onType,
           ),
         ],
       ],

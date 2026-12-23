@@ -160,7 +160,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (_voice.isListening) return 'Listening…';
     if (_isGenerating) return 'Checking live stock…';
     if (_voice.isSpeaking) return 'Speaking aloud…';
-    return width < 400 ? 'Nova co-pilot' : 'Nova · Live stock co-pilot';
+    return width < 400
+        ? 'Your shop helper'
+        : 'Your shop helper. She sees your live stock';
   }
 
   @override
@@ -1171,7 +1173,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Ask AI',
+                    'Nova',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -1208,7 +1210,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               onSelected: (v) async {
                 if (v == 'copy') {
                   final dump = _messages
-                      .map((m) => '${m.isUser ? 'You' : 'Ask AI'}: ${m.text}')
+                      .map((m) => '${m.isUser ? 'You' : 'Nova'}: ${m.text}')
                       .join('\n\n');
                   await Clipboard.setData(ClipboardData(text: dump));
                   _announce('Conversation copied.');
@@ -1227,7 +1229,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           else if (_messages.isNotEmpty) ...[
             ChatCopyButton(
               text: _messages
-                  .map((m) => '${m.isUser ? 'You' : 'Ask AI'}: ${m.text}')
+                  .map((m) => '${m.isUser ? 'You' : 'Nova'}: ${m.text}')
                   .join('\n\n'),
             ),
             IconButton(

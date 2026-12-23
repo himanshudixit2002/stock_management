@@ -33,25 +33,24 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
   // already-computed forecasts.
   List<StockTransactionModel>? _memoTx;
   List<ProductModel>? _memoProducts;
-  int? _memoPeriodDays;
   List<ProductHealthForecast>? _memoForecasts;
   Map<HealthQuadrant, int> _memoCounts = const {};
 
   List<ProductHealthForecast> _forecastsFor(
-    List<StockTransactionModel> transactions,
+    StockProvider stockProvider,
     List<ProductModel> products,
-    int periodDays,
   ) {
+    final transactions = stockProvider.recentTransactions;
     if (_memoForecasts != null &&
         identical(_memoTx, transactions) &&
-        identical(_memoProducts, products) &&
-        _memoPeriodDays == periodDays) {
+        identical(_memoProducts, products)) {
       return _memoForecasts!;
     }
+    final period = stockProvider.reportPeriod;
     final forecasts = ReportAnalyticsService().computeInventoryHealthForecasts(
-      transactions: transactions,
+      transactions: period.pace,
       products: products,
-      periodDays: periodDays,
+      periodDays: period.paceDays,
     );
     final counts = <HealthQuadrant, int>{};
     for (final f in forecasts) {
@@ -59,7 +58,6 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
     }
     _memoTx = transactions;
     _memoProducts = products;
-    _memoPeriodDays = periodDays;
     _memoCounts = counts;
     return _memoForecasts = forecasts;
   }
@@ -69,20 +67,9 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
     final stockProvider = context.watch<StockProvider>();
     final productProvider = context.watch<ProductProvider>();
 
-    final transactions = stockProvider.recentTransactions;
     final products = productProvider.analyticsProducts;
 
-    final range =
-        stockProvider.filterStartDate != null &&
-            stockProvider.filterEndDate != null
-        ? stockProvider.filterEndDate!
-              .difference(stockProvider.filterStartDate!)
-              .inDays
-              .abs()
-        : 30;
-    final periodDays = range > 0 ? range : 30;
-
-    final forecasts = _forecastsFor(transactions, products, periodDays);
+    final forecasts = _forecastsFor(stockProvider, products);
 
     final atRiskCount = _memoCounts[HealthQuadrant.atRisk] ?? 0;
     final deadStockCount = _memoCounts[HealthQuadrant.deadStock] ?? 0;

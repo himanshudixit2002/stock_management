@@ -99,30 +99,33 @@ class _ScanReadingStepState extends State<ScanReadingStep> {
           liveRegion: true,
           child: Column(
             children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween(end: found.toDouble()),
-                duration: reduceMotion(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 500),
-                builder: (_, value, _) => Text(
-                  '${value.round()}',
-                  style: TextStyle(
-                    fontSize: 54,
-                    height: 1.05,
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: AppTheme.tabular,
-                    color: AppTheme.primaryText(context),
+              // A nought here looked like an answer before there was one.
+              if (found > 0 || !reading)
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: found.toDouble()),
+                  duration: reduceMotion(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 500),
+                  builder: (_, value, _) => Text(
+                    '${value.round()}',
+                    style: TextStyle(
+                      fontSize: 54,
+                      height: 1.05,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: AppTheme.tabular,
+                      color: AppTheme.primaryText(context),
+                    ),
                   ),
                 ),
-              ),
-              Text(
-                w.foundSoFar(found),
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textSec(context),
+              if (found > 0 || !reading)
+                Text(
+                  w.foundSoFar(found),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textSec(context),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -168,16 +171,20 @@ class _ScanReadingStepState extends State<ScanReadingStep> {
           _names(context, scan.items),
         ],
         const SizedBox(height: 18),
-        SizedBox(
-          height: 58,
-          child: FilledButton(
-            onPressed: scan.waiting.isEmpty ? null : widget.onCheck,
-            child: Text(
-              w.check(scan.waiting.length),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        if (found > 0 || !reading)
+          SizedBox(
+            height: 58,
+            child: FilledButton(
+              onPressed: scan.waiting.isEmpty ? null : widget.onCheck,
+              child: Text(
+                w.check(scan.waiting.length),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 6),
         TextButton.icon(
           onPressed: scan.isPreparing ? null : widget.onAddMore,

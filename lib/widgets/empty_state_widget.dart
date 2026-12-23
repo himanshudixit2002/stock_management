@@ -145,54 +145,65 @@ class EmptyStateWidget extends StatelessWidget {
     this.lottieAsset,
   });
 
+  /// A plus promises something new, so "Check now" and "Try again" get their own.
+  IconData? get _buttonIcon {
+    final said = buttonText!.toLowerCase();
+    if (RegExp(r'^(?:add|new|create|make|invite|start)\b').hasMatch(said)) {
+      return Icons.add_rounded;
+    }
+    return RegExp(r'^(?:try|retry|check|refresh|reload)\b').hasMatch(said)
+        ? Icons.refresh_rounded
+        : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final content = Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingXXL),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ScaleFadeIn(child: _buildVisual(context)),
-            const SizedBox(height: 16),
-            FadeSlideIn(
-              delay: const Duration(milliseconds: 120),
+      padding: const EdgeInsets.all(AppTheme.spacingXXL),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ScaleFadeIn(child: _buildVisual(context)),
+          const SizedBox(height: 16),
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 120),
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                color: AppTheme.textPri(context),
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
               child: Text(
-                title,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: AppTheme.textPri(context),
-                  fontWeight: FontWeight.w600,
+                subtitle!,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppTheme.textSec(context),
                 ),
                 textAlign: TextAlign.center,
               ),
             ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: Text(
-                  subtitle!,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppTheme.textSec(context),
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-            if (buttonText != null && onButtonPressed != null) ...[
-              const SizedBox(height: 20),
-              FadeSlideIn(
-                delay: const Duration(milliseconds: 240),
-                child: ShimmerButton(
-                  label: buttonText!,
-                  onPressed: onButtonPressed,
-                  icon: Icons.add_rounded,
-                  fullWidth: false,
-                ),
-              ),
-            ],
           ],
-        ),
-      );
+          if (buttonText != null && onButtonPressed != null) ...[
+            const SizedBox(height: 20),
+            FadeSlideIn(
+              delay: const Duration(milliseconds: 240),
+              child: ShimmerButton(
+                label: buttonText!,
+                onPressed: onButtonPressed,
+                icon: _buttonIcon,
+                fullWidth: false,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
 
     // Centred when there is room, scrollable when there is not. A fixed
     // column of about 300 px overflowed short boxes: landscape phones, the

@@ -28,6 +28,11 @@ class StockBadge extends StatelessWidget {
       threshold: product.lowStockThreshold,
     );
     final borderAlpha = product.needsReorder ? 0.50 : 0.30;
+    // Two numbers only where they differ: some of it is kept aside.
+    final total = product.formatQuantity(product.quantity);
+    final amount = product.availableQuantity == product.quantity
+        ? total
+        : '${product.formatQuantity(product.availableQuantity)} of $total';
 
     final content = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -49,9 +54,7 @@ class StockBadge extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Text(
-            showQuantity
-                ? '${product.formatQuantity(product.availableQuantity)}/${product.formatQuantity(product.quantity)}'
-                : label,
+            showQuantity ? amount : label,
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -64,8 +67,7 @@ class StockBadge extends StatelessWidget {
     );
 
     return Semantics(
-      label:
-          '$label: ${product.formatQuantity(product.availableQuantity)} available of ${product.formatQuantity(product.quantity)}',
+      label: '$label: $amount',
       child: ExcludeSemantics(child: content),
     );
   }

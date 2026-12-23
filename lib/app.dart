@@ -776,16 +776,23 @@ class _AuthWrapperState extends State<AuthWrapper>
       // The scan reads whatever the providers above have streamed in, so it
       // waits for them rather than racing them. Scanning early would look at
       // empty lists and conclude, wrongly, that nothing is wrong.
-      if (!kIsWeb) _scheduleFirstScan();
+      _scheduleFirstScan();
     });
   }
 
   /// Runs the first alert scan once the data streams have had a chance to
   /// deliver. Cancelled if the widget goes away first.
-  void _scheduleFirstScan() {
+  void _scheduleFirstScan({int waits = 0}) {
     _firstScanTimer?.cancel();
     _firstScanTimer = Timer(const Duration(seconds: 12), () {
       if (!mounted) return;
+      // Still loading on a slow line: look again later, or an empty list is
+      // taken for "all is well" for the next six hours. Not for ever, though:
+      // late invoices are worth telling even if the products never come.
+      if (waits < 4 && !context.read<ProductProvider>().isAnalyticsLoaded) {
+        _scheduleFirstScan(waits: waits + 1);
+        return;
+      }
       _runAlertScan();
     });
   }

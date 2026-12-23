@@ -30,12 +30,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        '${product.formatQuantity(product.availableQuantity)}/${product.formatQuantity(product.quantity)}',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text(product.formatQuantity(product.quantity)), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 

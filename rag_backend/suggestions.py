@@ -202,11 +202,11 @@ def follow_ups(
         add(
             "Show updated stock",
             "Give me a stock snapshot",
-            "Updated stock dikhao",
+            "Naya stock dikhao",
             "stock snapshot do",
         )
         add(
-            "Record another movement",
+            "What should I order?",
             "What should I reorder, and how much?",
             "Aur kya order karun?",
             "kya order karna hai",
@@ -214,7 +214,7 @@ def follow_ups(
         add(
             "What's running low?",
             "Which products are running low on stock?",
-            "Kya low stock hai?",
+            "Kya kam hai?",
             "low stock dikhao",
         )
         return chips[:MAX_CHIPS]
@@ -233,9 +233,9 @@ def follow_ups(
             "expiry wale items dikhao",
         )
         add(
-            "Restock everything low",
+            "Fill up what is low",
             "Restock all low stock items back to their minimum",
-            "Low stock restock karo",
+            "Jo kam hai woh mangwao",
             "restock all low stock items back to their minimum",
         )
         add(
@@ -256,17 +256,17 @@ def follow_ups(
         add(
             "What's running low?",
             "Which products are running low on stock?",
-            "Low stock dikhao",
+            "Kya kam hai?",
             "low stock dikhao",
         )
         add(
-            "What sells fastest?",
+            "What sells the most?",
             "Which products are my best sellers?",
-            "Sabse tez kya bik raha hai?",
+            "Kya zyada bikta hai?",
             "best sellers dikhao",
         )
         add(
-            "What's sitting unsold?",
+            "What is not selling?",
             "Which products are not selling?",
             "Kya nahi bik raha?",
             "dead stock dikhao",
@@ -281,21 +281,21 @@ def follow_ups(
         ),
     ):
         add(
-            "Top movers",
+            "What sells the most?",
             "Which products are my best sellers?",
-            "Top movers dikhao",
+            "Kya zyada bikta hai?",
             "best sellers dikhao",
         )
         add(
-            "Slow movers",
+            "What is not selling?",
             "Which products are not selling?",
-            "Slow movers dikhao",
+            "Kya nahi bik raha?",
             "dead stock dikhao",
         )
         add(
             "What should I order next?",
             "What should I order next?",
-            "Agla order kya ho?",
+            "Kya mangwana hai?",
             "kya order karna hai",
         )
         return chips[:MAX_CHIPS]
@@ -310,7 +310,7 @@ def follow_ups(
         add(
             "What's running low?",
             "Which products are running low on stock?",
-            "Low stock dikhao",
+            "Kya kam hai?",
             "low stock dikhao",
         )
         add(
@@ -320,51 +320,51 @@ def follow_ups(
             "Agle 30 din mein kaunsa stock expire ho raha hai?",
         )
         add(
-            "Dead stock",
+            "What is not selling?",
             "What stock hasn't sold in 60 days?",
-            "Dead stock dikhao",
+            "Kya nahi bik raha?",
             "Kaunsa stock 60 din se nahi bika?",
         )
         return chips[:MAX_CHIPS]
 
     if _about(question, ("low-margin", "low margin", "margin killer", "kam margin")):
         add(
-            "Dead stock",
+            "What is not selling?",
             "What stock hasn't sold in 60 days?",
-            "Dead stock dikhao",
+            "Kya nahi bik raha?",
             "dead stock dikhao",
         )
         add(
             "What's running low?",
             "Which products are running low on stock?",
-            "Low stock dikhao",
+            "Kya kam hai?",
             "low stock dikhao",
         )
         add(
-            "Stock snapshot",
+            "My shop in short",
             "Give me a stock snapshot",
-            "Stock snapshot do",
+            "Dukaan ka haal",
             "stock snapshot do",
         )
         return chips[:MAX_CHIPS]
 
     if _about(question, ("dead stock", "hasn't sold", "nahi bika", "not selling")):
         add(
-            "Low-margin items",
+            "Where do I earn less?",
             "Show low-margin items",
-            "Low-margin items batao",
+            "Kis mein kam kamai hai?",
             "Low-margin items batao",
         )
         add(
             "What's running low?",
             "Which products are running low on stock?",
-            "Low stock dikhao",
+            "Kya kam hai?",
             "low stock dikhao",
         )
         add(
-            "Overdue collections",
+            "Who is late to pay?",
             "Which customers have overdue payments today?",
-            "Payment due dikhao",
+            "Kisse paise lene hain?",
             "Aaj kis customer ka payment due hai?",
         )
         return chips[:MAX_CHIPS]
@@ -373,7 +373,7 @@ def follow_ups(
         add(
             "What's running low?",
             "Which products are running low on stock?",
-            "Low stock dikhao",
+            "Kya kam hai?",
             "low stock dikhao",
         )
         add(
@@ -383,9 +383,9 @@ def follow_ups(
             "which product will run out first",
         )
         add(
-            "Stock snapshot",
+            "My shop in short",
             "Give me a stock snapshot",
-            "Stock snapshot do",
+            "Dukaan ka haal",
             "stock snapshot do",
         )
         return chips[:MAX_CHIPS]
@@ -394,7 +394,7 @@ def follow_ups(
         add(
             "What's running low?",
             "Which products are running low on stock?",
-            "Low stock dikhao",
+            "Kya kam hai?",
             "low stock dikhao",
         )
         add(
@@ -404,9 +404,9 @@ def follow_ups(
             "kya order karna hai",
         )
         add(
-            "How is my inventory set up?",
+            "How is my stock set up?",
             "How is my inventory configured?",
-            "Setup kaisa hai?",
+            "Stock kaise rakha hai?",
             "how is my inventory configured?",
         )
         return chips[:MAX_CHIPS]
@@ -415,7 +415,7 @@ def follow_ups(
     add(
         "What's running low?",
         "Which products are running low on stock?",
-        "Low stock dikhao",
+        "Kya kam hai?",
         "low stock dikhao",
     )
     add(
@@ -425,9 +425,9 @@ def follow_ups(
         "kya order karna hai",
     )
     add(
-        "Stock snapshot",
+        "My shop in short",
         "Give me a stock snapshot",
-        "Stock snapshot do",
+        "Dukaan ka haal",
         "stock snapshot do",
     )
     if facts is not None and facts.summary().get("reorder_count"):

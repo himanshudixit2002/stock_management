@@ -84,9 +84,9 @@ void main() {
       expect(find.text('Namaste ji!'), findsOneWidget);
       expect(find.text(chatSuggestions.first.title), findsOneWidget);
       expect(find.text('Kya khatam ho raha hai?'), findsOneWidget);
-      expect(find.text('Who still owes me?'), findsOneWidget);
-      expect(find.text('What will expire in 30 days?'), findsOneWidget);
-      expect(find.text("What hasn't sold in 60 days?"), findsOneWidget);
+      expect(find.text('Who owes me money?'), findsOneWidget);
+      expect(find.text('What will expire soon?'), findsOneWidget);
+      expect(find.text('What is not selling?'), findsOneWidget);
       expect(find.textContaining('Hinglish'), findsOneWidget);
     });
 

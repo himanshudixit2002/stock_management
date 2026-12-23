@@ -58,6 +58,14 @@ class HomeActionsRegistry {
       permissionKey: AppPermissions.stockIn,
     ),
     HomeAction(
+      id: 'shopScan',
+      label: 'Add by video',
+      icon: Icons.videocam_rounded,
+      gradient: AppTheme.indigoGradient,
+      route: AppRoutes.shopScan,
+      permissionKey: AppPermissions.addProducts,
+    ),
+    HomeAction(
       id: 'stockOut',
       label: 'Stock Out',
       icon: Icons.remove_circle_rounded,
@@ -147,7 +155,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'batchTracking',
-      label: 'Batch Tracking',
+      label: 'Batches and expiry',
       icon: Icons.layers,
       gradient: AppTheme.warningGradient,
       route: AppRoutes.batches,

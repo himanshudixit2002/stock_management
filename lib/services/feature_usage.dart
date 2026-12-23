@@ -32,6 +32,9 @@ class FeatureUsage {
   /// is working are worse than tiles in a slightly older order.
   List<String> get mostUsed => _mostUsed;
 
+  /// Whether [featureId] has ever been opened here, today included.
+  bool hasOpened(String featureId) => (_counts[featureId] ?? 0) > 0;
+
   static String _key(String companyId) => 'featureUsage_v1_$companyId';
 
   Future<void> load(String companyId) async {

@@ -24,6 +24,7 @@ import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'getting_started_card.dart';
 import 'home_sections.dart';
 import 'setup_invite_card.dart';
+import 'whats_new_card.dart';
 
 /// The Home tab body, built from [HomeSection]s the user can switch on and off
 /// in Home customization.
@@ -90,6 +91,7 @@ class HomeTab extends StatelessWidget {
           ),
           false,
         ),
+      (const WhatsNewCard(topGap: gap), true),
       if (layout.isSectionVisible(HomeSection.stats))
         (const QuickStats(), false),
       // The checklist is an admin's setup list.

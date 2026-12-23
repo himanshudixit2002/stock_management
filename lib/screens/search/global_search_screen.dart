@@ -471,11 +471,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     if (!_hasFilteredResults()) {
       return EmptyStateWidget(
         icon: Icons.search_off_rounded,
-        title: 'No Results',
+        title: 'Nothing found',
         subtitle: access.products
-            ? 'Nothing found for "$_query". Try other words, or: stock:out, '
-                  'stock:low, cat:name, company:name, loc:name, supplier:name.'
-            : 'No matches for "$_query". Try other words.',
+            ? 'Nothing found for "$_query". Try other words, or a part of the '
+                  'name. You can also type stock:low or stock:out.'
+            : 'Nothing found for "$_query". Try other words.',
       );
     }
 

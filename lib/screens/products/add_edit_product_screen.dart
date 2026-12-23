@@ -15,8 +15,10 @@ import '../../providers/billing_settings_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/app_list_row.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/success_overlay.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../utils/dialogs.dart';
@@ -664,6 +666,22 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (!isEditing &&
+                              FeatureVisibility.watch(
+                                context,
+                              ).allowsId('shopScan')) ...[
+                            AppListRow(
+                              icon: Icons.videocam_rounded,
+                              title: 'Many products?',
+                              subtitle: 'Add them by video. It is faster',
+                              highlighted: true,
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                AppRoutes.shopScan,
+                              ),
+                            ),
+                            const SizedBox(height: AppTheme.spacingLG),
+                          ],
                           GlassSectionCard(
                             title: 'Basic Info',
                             icon: Icons.inventory_2_rounded,
