@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../models/invoice_model.dart';
 import '../models/return_model.dart';
+import '../utils/credit_note_builder.dart';
 import '../utils/error_helpers.dart';
 import '../utils/order_return_sync.dart';
 import '../services/database_service.dart';
 import '../services/unit_conversion_service.dart' show UnitConversionException;
 
 class ReturnProvider extends ChangeNotifier {
-  final DatabaseService _databaseService = DatabaseService();
+  ReturnProvider({DatabaseService? databaseService})
+    : _databaseService = databaseService ?? DatabaseService();
+
+  final DatabaseService _databaseService;
 
   List<ReturnModel> _returns = [];
   bool _isLoading = false;
@@ -301,8 +304,8 @@ class ReturnProvider extends ChangeNotifier {
   /// Credits the source invoice for what came back, returning the amount.
   ///
   /// Prices the returned lines from the invoice itself, so the customer is
-  /// credited what they were actually charged — including any per-line
-  /// discount — rather than today's list price.
+  /// credited what they were actually charged — with its tax and its line and
+  /// bill discounts — rather than today's list price.
   ///
   /// Deliberately routed through `issueCreditNote`, the same path the Credit
   /// Note screen uses: it validates inside a transaction that the credit does
@@ -326,52 +329,14 @@ class ReturnProvider extends ChangeNotifier {
       final invoice = await db.getInvoiceById(invoiceId);
       if (invoice == null || invoice.isCancelled || invoice.isDraft) return 0;
 
-      final taxableByProduct = <String, double>{};
-      final qtyByProduct = <String, int>{};
-      final costSumByProduct = <String, double>{};
-      final costQtyByProduct = <String, int>{};
-      for (final line in invoice.items) {
-        if (line.quantity <= 0) continue;
-        // Accumulate across duplicate-SKU rows so weighted averages preserve
-        // mixed prices/costs instead of overwriting earlier lines.
-        taxableByProduct[line.productId] =
-            (taxableByProduct[line.productId] ?? 0) + line.lineTaxable;
-        qtyByProduct[line.productId] =
-            (qtyByProduct[line.productId] ?? 0) + line.quantity;
-        final unitCost = line.unitCostAtSale;
-        if (unitCost != null) {
-          costSumByProduct[line.productId] =
-              (costSumByProduct[line.productId] ?? 0) +
-              unitCost * line.quantity;
-          costQtyByProduct[line.productId] =
-              (costQtyByProduct[line.productId] ?? 0) + line.quantity;
-        }
-      }
-
-      var amount = 0.0;
-      var creditItems = <InvoiceItem>[];
+      final quantities = <String, int>{};
       for (final item in returnModel.items) {
-        final totalQty = qtyByProduct[item.productId];
-        final totalTaxable = taxableByProduct[item.productId];
-        if (totalQty == null || totalQty <= 0 || totalTaxable == null) continue;
-        final unit = totalTaxable / totalQty;
-        if (unit <= 0) continue;
-        final costQty = costQtyByProduct[item.productId] ?? 0;
-        final avgCost = costQty > 0
-            ? (costSumByProduct[item.productId]! / costQty)
-            : null;
-        amount += unit * item.quantity;
-        creditItems.add(
-          InvoiceItem(
-            productId: item.productId,
-            productName: item.productName,
-            quantity: item.quantity,
-            unitPrice: unit,
-            unitCostAtSale: avgCost,
-          ),
-        );
+        if (item.quantity <= 0) continue;
+        quantities[item.productId] =
+            (quantities[item.productId] ?? 0) + item.quantity;
       }
-      amount = (amount * 100).roundToDouble() / 100;
+      final returned = billedLinesFor(invoice, quantities);
+      var amount = billedFor(invoice, returned);
       if (amount <= 0) return 0;
 
       // Never credit more than is still outstanding on the invoice.
@@ -379,37 +344,21 @@ class ReturnProvider extends ChangeNotifier {
           invoice.grandTotal - invoice.amountPaid - invoice.creditedAmount;
       if (creditable <= 0.01) return 0;
       if (amount > creditable) {
-        final scale = creditable / amount;
         amount = (creditable * 100).roundToDouble() / 100;
-        creditItems = [
-          for (final ci in creditItems)
-            ci.copyWith(unitPrice: ci.unitPrice * scale),
-        ];
       }
 
       final number = await db.getNextCreditNoteNumber('CN');
       await db.issueCreditNote(
         sourceInvoiceId: invoice.id,
-        creditNote: InvoiceModel(
-          id: '',
-          invoiceType: InvoiceType.creditNote,
-          invoiceNumber: number,
-          customerId: invoice.customerId,
-          customerName: invoice.customerName,
-          customerPhone: invoice.customerPhone,
-          customerAddress: invoice.customerAddress,
-          status: InvoiceStatus.sent,
-          items: creditItems,
-          subtotal: amount,
-          grandTotal: amount,
-          amountDue: 0,
-          notes: 'Return #${returnModel.id.substring(0, 6)}',
-          invoiceDate: now,
-          dueDate: now,
-          createdBy: userId,
-          createdByName: userName,
-          createdAt: now,
-          updatedAt: now,
+        creditNote: buildCreditNote(
+          source: invoice,
+          amount: amount,
+          returned: returned,
+          number: number,
+          reason: 'Return #${returnModel.id.substring(0, 6)}',
+          userId: userId,
+          userName: userName,
+          now: now,
         ),
       );
       return amount;
