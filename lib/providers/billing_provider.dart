@@ -17,12 +17,18 @@ class BillingProvider extends ChangeNotifier {
   List<InvoiceModel> _invoices = [];
   bool _isLoading = false;
   String? _errorMessage;
+  String? _saveWarning;
   StreamSubscription? _invoicesSubscription;
   bool _checkingOverdue = false;
 
   List<InvoiceModel> get invoices => _invoices;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  /// Something the last [addInvoice] could not do although it did save, or
+  /// null. Kept apart from [errorMessage], which the invoice list, the ledger
+  /// and the reports show as a failure until something clears it.
+  String? get saveWarning => _saveWarning;
 
   List<InvoiceModel> get salesInvoices =>
       _invoices.where((i) => i.invoiceType == InvoiceType.sales).toList();
@@ -275,6 +281,7 @@ class BillingProvider extends ChangeNotifier {
     bool autoCreateStandalonePurchaseOrder = false,
   }) async {
     _errorMessage = null;
+    _saveWarning = null;
     final operationLocation = defaultLocation.trim().isEmpty
         ? 'Main'
         : defaultLocation.trim();
@@ -599,7 +606,7 @@ class BillingProvider extends ChangeNotifier {
     try {
       await create();
     } catch (error) {
-      _errorMessage =
+      _saveWarning =
           'Saved, but the linked $kind was not created. '
           '${friendlyError(error, fallback: 'Create it by hand if you need it.')}';
     }
