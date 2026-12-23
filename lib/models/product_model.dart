@@ -48,6 +48,10 @@ class ProductModel {
   /// GST HSN/SAC classification code (4, 6, or 8 digits for Indian GST).
   final String hsnCode;
 
+  /// GST rate of this product in percent. Null means "use the workspace's
+  /// default rate", which is what every product did before this field.
+  final double? taxRate;
+
   /// Optional parent item-group id linking product variants (e.g. Size x Color).
   final String itemGroupId;
 
@@ -98,6 +102,7 @@ class ProductModel {
     this.vendorPrices = const {},
     this.barcode = '',
     this.hsnCode = '',
+    this.taxRate,
     this.itemGroupId = '',
     this.variantAttributes = const {},
     this.customConversion = false,
@@ -111,10 +116,11 @@ class ProductModel {
 
   int get availableQuantity =>
       quantity - heldQuantity < 0 ? 0 : quantity - heldQuantity;
-      
+
   bool get isOutOfStock => availableQuantity <= 0;
   bool get isLowStock => quantity > 0 && needsReorder;
-  bool get isLowAvailable => availableQuantity > 0 && availableQuantity <= lowStockThreshold;
+  bool get isLowAvailable =>
+      availableQuantity > 0 && availableQuantity <= lowStockThreshold;
   bool get isInStock => availableQuantity > 0;
   bool get needsReorder => availableQuantity <= lowStockThreshold;
   bool get hasPackUnit => unitsPerPack > 1;
@@ -143,6 +149,7 @@ class ProductModel {
     final cap = onHand < availableQuantity ? onHand : availableQuantity;
     return cap < 0 ? 0 : cap;
   }
+
   String formatQuantity(int baseQuantity) => formatQuantityWithUnits(
     baseQuantity: baseQuantity,
     baseUnit: baseUnit,
@@ -201,10 +208,7 @@ class ProductModel {
       quantity: rawQty < 0 ? 0 : rawQty,
       heldQuantity: rawHeldQty < 0 ? 0 : rawHeldQty,
       unit: safeString(map['unit'], 'pcs'),
-      baseUnit: safeString(
-        map['baseUnit'],
-        safeString(map['unit'], 'pcs'),
-      ),
+      baseUnit: safeString(map['baseUnit'], safeString(map['unit'], 'pcs')),
       packUnit: safeString(map['packUnit'], 'box'),
       unitsPerPack: normalizeUnitsPerPack(safeInt(map['unitsPerPack'], 1)),
       locationQuantities: locQty,
@@ -226,6 +230,7 @@ class ProductModel {
       vendorPrices: vPrices,
       barcode: safeString(map['barcode']),
       hsnCode: safeString(map['hsnCode']),
+      taxRate: _taxRateFrom(map['taxRate']),
       itemGroupId: safeString(map['itemGroupId']),
       variantAttributes: map['variantAttributes'] is Map
           ? (map['variantAttributes'] as Map).map(
@@ -271,6 +276,7 @@ class ProductModel {
       'vendorPrices': vendorPrices,
       'barcode': barcode,
       'hsnCode': hsnCode,
+      'taxRate': taxRate,
       'itemGroupId': itemGroupId,
       'variantAttributes': variantAttributes,
       'customConversion': customConversion,
@@ -346,6 +352,7 @@ class ProductModel {
     Map<String, double>? vendorPrices,
     String? barcode,
     String? hsnCode,
+    double? taxRate,
     String? itemGroupId,
     Map<String, String>? variantAttributes,
     bool? customConversion,
@@ -384,10 +391,16 @@ class ProductModel {
       vendorPrices: vendorPrices ?? this.vendorPrices,
       barcode: barcode ?? this.barcode,
       hsnCode: hsnCode ?? this.hsnCode,
+      taxRate: taxRate ?? this.taxRate,
       itemGroupId: itemGroupId ?? this.itemGroupId,
       variantAttributes: variantAttributes ?? this.variantAttributes,
       customConversion: customConversion ?? this.customConversion,
       unitsConvertedAt: unitsConvertedAt ?? this.unitsConvertedAt,
     );
   }
+}
+
+double? _taxRateFrom(dynamic raw) {
+  final rate = safeNullableDouble(raw);
+  return rate == null || rate < 0 || rate > 100 ? null : rate;
 }

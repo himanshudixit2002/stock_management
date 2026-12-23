@@ -59,64 +59,64 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.contentMaxWidth(context),
-          ),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              40,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: Responsive.contentMaxWidth(context),
             ),
-            children: [
-              // The report used to render zeros while invoices were still
-              // loading, or had failed to, which read as a real result.
-              if (billing.errorMessage != null) ...[
-                ProviderErrorBanner(message: billing.errorMessage!),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                12,
+                Responsive.horizontalPadding(context),
+                40,
+              ),
+              children: [
+                // The report used to render zeros while invoices were still
+                // loading, or had failed to, which read as a real result.
+                if (billing.errorMessage != null) ...[
+                  ProviderErrorBanner(message: billing.errorMessage!),
+                  const SizedBox(height: 12),
+                ],
+                _buildTypeToggle(context),
                 const SizedBox(height: 12),
+                if (billing.isLoading && billing.invoices.isEmpty)
+                  const ShimmerLoading(itemCount: 4)
+                else ...[
+                  FadeSlideIn(
+                    index: 0,
+                    child: _buildRevenueSection(
+                      context,
+                      billing,
+                      sym,
+                      startOfDay,
+                      startOfWeek,
+                      startOfMonth,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FadeSlideIn(
+                    index: 1,
+                    child: _buildAgingReport(context, invoices, sym),
+                  ),
+                  const SizedBox(height: 16),
+                  FadeSlideIn(
+                    index: 2,
+                    child: _buildPaymentMethodBreakdown(context, invoices, sym),
+                  ),
+                  const SizedBox(height: 16),
+                  FadeSlideIn(
+                    index: 3,
+                    child: _buildTaxCollected(context, invoices, bs, sym),
+                  ),
+                  const SizedBox(height: 16),
+                  FadeSlideIn(
+                    index: 4,
+                    child: _buildTopParties(context, invoices, sym),
+                  ),
+                ],
               ],
-              _buildTypeToggle(context),
-              const SizedBox(height: 12),
-              if (billing.isLoading && billing.invoices.isEmpty)
-                const ShimmerLoading(itemCount: 4)
-              else ...[
-              FadeSlideIn(
-                index: 0,
-                child: _buildRevenueSection(
-                  context,
-                  billing,
-                  sym,
-                  startOfDay,
-                  startOfWeek,
-                  startOfMonth,
-                ),
-              ),
-              const SizedBox(height: 16),
-              FadeSlideIn(
-                index: 1,
-                child: _buildAgingReport(context, invoices, sym),
-              ),
-              const SizedBox(height: 16),
-              FadeSlideIn(
-                index: 2,
-                child: _buildPaymentMethodBreakdown(context, invoices, sym),
-              ),
-              const SizedBox(height: 16),
-              FadeSlideIn(
-                index: 3,
-                child: _buildTaxCollected(context, invoices, bs, sym),
-              ),
-              const SizedBox(height: 16),
-              FadeSlideIn(
-                index: 4,
-                child: _buildTopParties(context, invoices, sym),
-              ),
-              ],
-            ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -451,7 +451,9 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
     final methodTotals = <String, double>{};
     for (final inv in invoices) {
       for (final p in inv.payments) {
-        methodTotals[p.method] = (methodTotals[p.method] ?? 0) + p.amount;
+        // A credit note's payments are refunds: money that went back out.
+        final amount = inv.isCreditNote ? -p.amount : p.amount;
+        methodTotals[p.method] = (methodTotals[p.method] ?? 0) + amount;
       }
     }
     final sorted = methodTotals.entries.toList()

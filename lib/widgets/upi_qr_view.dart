@@ -74,7 +74,10 @@ class _UpiQrPainter extends CustomPainter {
     if (modules <= 0) return;
 
     final cell = size.shortestSide / modules;
-    final dark = Paint()..color = const Color(0xFF111827);
+    // Smoothed edges left a pale seam between neighbouring squares.
+    final dark = Paint()
+      ..color = const Color(0xFF111827)
+      ..isAntiAlias = false;
     final light = Paint()..color = Colors.white;
     canvas.drawRect(Offset.zero & size, light);
 

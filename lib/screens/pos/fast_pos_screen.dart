@@ -1,731 +1,707 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_map.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/customer_model.dart';
+import '../../models/invoice_model.dart';
+import '../../models/pos_cart.dart';
 import '../../models/product_model.dart';
-import '../../providers/price_list_provider.dart';
-import '../../providers/register_session_provider.dart';
+import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/favorites_provider.dart';
+import '../../providers/pos_sync_provider.dart';
+import '../../providers/price_list_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/register_session_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/billing_pdf_service.dart';
+import '../../services/counter_sale_service.dart';
 import '../../services/credit_control_service.dart';
-import '../../utils/dialogs.dart';
-import '../../utils/fast_pos_checkout.dart';
-import '../../utils/invoice_print_format.dart';
-import '../../utils/product_search.dart';
-import '../../widgets/empty_state_widget.dart';
-import '../../widgets/pack_quantity_field.dart';
-import '../../utils/responsive.dart';
-import '../../widgets/animated_list_item.dart';
-import '../../widgets/animations.dart';
-import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
-import '../../widgets/permission_gate.dart';
-import '../../widgets/product_card.dart';
-import '../../widgets/searchable_picker.dart'
-    show PickerItem, showSearchablePicker;
-import '../../widgets/shimmer_loading.dart';
-import '../../widgets/success_overlay.dart';
+import '../../services/pos_draft_store.dart';
+import '../../services/thermal_receipt_pdf.dart';
 import '../../utils/currency.dart';
+import '../../utils/invoice_print_format.dart';
+import '../../utils/linked_order_policy.dart';
+import '../../utils/pos_invoice_builder.dart';
+import '../../utils/whatsapp_share_ui.dart';
+import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/permission_gate.dart';
+import 'pos_catalog.dart';
+import 'pos_controller.dart';
+import 'pos_sounds.dart';
+import 'widgets/bill_panel.dart';
+import 'widgets/bill_sheets.dart';
+import 'widgets/camera_scan_sheet.dart';
+import 'widgets/customer_sheet.dart';
+import 'widgets/line_editor.dart';
+import 'widgets/payment_sheet.dart';
+import 'widgets/pos_help.dart';
+import 'widgets/pos_ui.dart';
+import 'widgets/product_panel.dart';
+import 'widgets/recent_bills_sheet.dart';
+import 'widgets/refund_sheet.dart';
+import 'widgets/sale_done_view.dart';
+import 'widgets/shift_sheet.dart';
 
-class FastPosScreen extends StatefulWidget {
+/// The counter: ring items up, take the money, start the next customer.
+class FastPosScreen extends StatelessWidget {
   const FastPosScreen({super.key});
 
   @override
-  State<FastPosScreen> createState() => _FastPosScreenState();
+  Widget build(BuildContext context) => const PermissionGate(
+    permission: AppPermissions.useFastPos,
+    featureName: 'Fast POS',
+    child: PermissionGate(
+      permission: AppPermissions.createInvoices,
+      featureName: 'Fast POS',
+      child: _Counter(),
+    ),
+  );
 }
 
-class _FastPosScreenState extends State<FastPosScreen> {
-  final _scrollCtrl = ScrollController();
-  final Map<String, _CartLine> _cart = {};
-  final NumberFormat _numFmt = NumberFormat('#,##0.00');
+class _Counter extends StatefulWidget {
+  const _Counter();
 
-  CustomerModel? _selectedCustomer;
-  FastCheckoutMode _checkoutMode = FastCheckoutMode.paidNow;
-  String _paymentMethod = 'cash';
-  bool _printReceipt = false;
+  @override
+  State<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends State<_Counter> {
+  static const _store = PosDraftStore();
+
+  /// Any of these lets the database rules accept the stock side of a sale.
+  static const _stockRights = [
+    AppPermissions.stockOut,
+    AppPermissions.stockIn,
+    AppPermissions.damage,
+    AppPermissions.transfer,
+    AppPermissions.adjustStock,
+    AppPermissions.bulkStockIn,
+    AppPermissions.holdStock,
+    AppPermissions.releaseStock,
+    AppPermissions.confirmSalesOrders,
+    AppPermissions.dispatchSalesOrders,
+    AppPermissions.cancelSalesOrders,
+  ];
+
+  late final PosController _pos;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  final _sounds = PosSounds();
+
+  /// Messages while the bill is open as a sheet, which covers the usual ones.
+  final _sheetMessages = GlobalKey<ScaffoldMessengerState>();
+
+  PosCatalog _catalog = PosCatalog(products: const []);
+  Object? _catalogOf;
+  Map<String, int> _billsPerProduct = const {};
+
+  String? _section;
+  String _selected = '';
+  bool _autoPrint = false;
   InvoicePrintFormat _printFormat = InvoicePrintFormat.thermal80;
-  bool _isResolvingAdd = false;
+
+  Timer? _typing;
+  DateTime _typedSince = DateTime.now();
+  bool _replaceOnType = false;
+  Timer? _refresh;
+  bool _caughtUp = false;
+
+  UserModel get _user => context.read<AuthProvider>().currentUser!;
+  String get _symbol => Money.symbolOf(context, listen: false);
+  bool get _compact => MediaQuery.sizeOf(context).width < PosLayout.twoPane;
+
+  /// Key names are only worth showing to someone who has the keys.
+  bool get _hasKeyboard =>
+      !_compact &&
+      // The browser on a tablet reports the tablet's system here.
+      const {
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      }.contains(defaultTargetPlatform);
+
+  bool get _hasCamera =>
+      !kIsWeb &&
+      const {
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }.contains(defaultTargetPlatform);
 
   @override
   void initState() {
     super.initState();
-    InvoicePrintPrefs.loadFastPosFormat().then((format) {
-      if (!mounted) return;
-      setState(() => _printFormat = format);
-    });
+    final user = context.read<AuthProvider>().currentUser!;
+    final companyId = context.read<SettingsProvider>().companyId;
+    final settings = context.read<BillingSettingsProvider>();
+    final workspace = context.read<SettingsProvider>();
+    final prices = context.read<PriceListProvider>();
+    _pos = PosController(
+      companyId: companyId,
+      userId: user.uid,
+      isAdmin: user.isAdmin,
+      newId: () => CounterSaleService(companyId: companyId).newId(),
+      settings: () => settings.settings,
+      productById: (id) => _catalog.byId(id),
+      priceFor: (product, customerId, quantity) => prices
+          .priceFor(
+            product: product,
+            customerId: customerId,
+            quantity: quantity,
+          )
+          .unitPrice,
+      locations: () => workspace.locations,
+    );
+    unawaited(_pos.restore());
+    HardwareKeyboard.instance.addHandler(_onKey);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ProductProvider>().loadAnalytics();
-      // The till needs to know which shift it is ringing into, so every sale
-      // can be stamped with it and counted at the close.
-      final companyId = context.read<SettingsProvider>().companyId;
+      final products = context.read<ProductProvider>();
+      unawaited(products.loadAnalytics());
+      // Other counters sell too. The save checks real stock, so this only
+      // keeps the figures on the tiles from drifting too far.
+      _refresh = Timer.periodic(
+        const Duration(minutes: 5),
+        (_) => products.loadAnalytics(),
+      );
       if (companyId.isNotEmpty) {
         context.read<RegisterSessionProvider>().initialize(
           companyId: companyId,
         );
       }
+      if (_hasKeyboard) _searchFocus.requestFocus();
+    });
+    unawaited(_loadPrintChoice());
+    // Fetched now, while there is a connection, so a receipt can still be
+    // printed in the browser after it drops.
+    unawaited(ThermalReceiptPdf.loadFont().then((_) {}, onError: (_) {}));
+  }
+
+  Future<void> _loadPrintChoice() async {
+    final auto = await _store.loadAutoPrint();
+    final format = await InvoicePrintPrefs.loadFastPosFormat();
+    if (!mounted) return;
+    setState(() {
+      _autoPrint = auto;
+      _printFormat = format;
     });
   }
 
   @override
   void dispose() {
-    _scrollCtrl.dispose();
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _typing?.cancel();
+    _refresh?.cancel();
+    _sounds.dispose();
+    _search.dispose();
+    _searchFocus.dispose();
+    _pos.dispose();
     super.dispose();
   }
 
-  List<_CartLine> get _cartLines => _cart.values.toList();
+  // --- Catalogue -----------------------------------------------------------
 
-  int get _cartItemCount =>
-      _cartLines.fold(0, (sum, line) => sum + line.quantity);
-
-  String _key(String productId, String location) => '$productId|$location';
-
-  String get _currencySymbol => Money.symbolOf(context, listen: false);
-
-  /// Locations that currently hold available stock for [product], best first.
-  /// Falls back to the default location when the product has no per-location
-  /// data but still reports availability (legacy / unlocated stock).
-  List<String> _locationsWithStock(ProductModel product) {
-    final configured = context.read<SettingsProvider>().locations;
-    final all = <String>{...configured, ...product.locationQuantities.keys};
-    final locs =
-        all
-            .where(
-              (l) => l.trim().isNotEmpty && product.availableAtLocation(l) > 0,
-            )
-            .toList()
-          ..sort(
-            (a, b) => product
-                .availableAtLocation(b)
-                .compareTo(product.availableAtLocation(a)),
-          );
-    if (locs.isEmpty && product.availableQuantity > 0) {
-      return [configured.isNotEmpty ? configured.first : 'Main'];
-    }
-    return locs;
-  }
-
-  Future<List<ProductModel>> _ensureProductCatalogReady({
-    bool showFeedback = true,
-  }) async {
-    final productProvider = context.read<ProductProvider>();
-    var products = productProvider.analyticsProducts;
-    if (products.isNotEmpty) return products;
-
-    try {
-      await productProvider.loadAnalytics();
-      products = productProvider.analyticsProducts;
-    } catch (_) {}
-
-    if (products.isEmpty && mounted && showFeedback) {
-      final msg = productProvider.errorMessage;
-      showInfoSnackBar(
-        context,
-        msg == null || msg.isEmpty
-            ? 'Products are still syncing. Please try again in a moment.'
-            : msg,
+  void _updateCatalog(BuildContext context) {
+    final products = context.watch<ProductProvider>().analyticsProducts;
+    final favourites = context.watch<FavoritesProvider>().ids;
+    final invoices = context.select<BillingProvider, List<InvoiceModel>>(
+      (b) => b.invoices,
+    );
+    // Counted once per visit. Counting again after each sale would move the
+    // tiles around under the cashier's finger.
+    if (_billsPerProduct.isEmpty && invoices.isNotEmpty) {
+      _billsPerProduct = PosCatalog.billsPerProduct(
+        invoices,
+        now: DateTime.now(),
       );
     }
-    return products;
-  }
-
-  Future<void> _resolveQueryAndAdd(
-    String rawQuery, {
-    bool preferBarcode = false,
-  }) async {
-    if (_isResolvingAdd) return;
-    setState(() => _isResolvingAdd = true);
-    try {
-      final query = rawQuery.trim();
-      if (query.isEmpty) {
-        await _pickProduct();
-        return;
-      }
-      final products = await _ensureProductCatalogReady();
-      if (!mounted || products.isEmpty) return;
-
-      final candidates = rankedProductsByBarcodeOrName(
-        products,
-        query,
-        limit: 50,
-      );
-      if (candidates.isEmpty) {
-        showInfoSnackBar(context, 'No product found for "$query"');
-        return;
-      }
-
-      final barcodeMatches = candidates
-          .where((p) => productMatchesBarcodeScan(p, query))
-          .toList();
-      if (barcodeMatches.length == 1) {
-        await _addProduct(barcodeMatches.first);
-        return;
-      }
-
-      final exactNameMatches = candidates
-          .where((p) => p.name.toLowerCase() == query.toLowerCase())
-          .toList();
-      if (exactNameMatches.length == 1) {
-        await _addProduct(exactNameMatches.first);
-        return;
-      }
-
-      if (!preferBarcode && candidates.length == 1) {
-        await _addProduct(candidates.first);
-        return;
-      }
-
-      final top = candidates.take(20).toList();
-      final selected = await showSearchablePicker(
-        context: context,
-        title: 'Pick product',
-        items: top
-            .map(
-              (p) => PickerItem(
-                value: p.id,
-                label: p.name,
-                subtitle: p.barcode.isEmpty
-                    ? 'Stock ${p.formatQuantity(p.availableQuantity)}'
-                    : '${p.barcode} • Stock '
-                          '${p.formatQuantity(p.availableQuantity)}',
-              ),
-            )
-            .toList(),
-      );
-      if (!mounted || selected == null) return;
-      await _addProduct(top.firstWhere((p) => p.id == selected));
-    } finally {
-      if (mounted) {
-        setState(() => _isResolvingAdd = false);
-      }
+    final key = (products, _billsPerProduct, favourites.join('|'));
+    if (key == _catalogOf) return;
+    _catalogOf = key;
+    _catalog = PosCatalog(
+      products: products,
+      favourites: favourites,
+      billsByProduct: _billsPerProduct,
+    );
+    // A bill brought back from last time was priced then.
+    if (!_caughtUp && products.isNotEmpty && _pos.restored) {
+      _caughtUp = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final notes = _pos.catchUp();
+        if (notes.isNotEmpty) _say(notes.take(3).join('\n'));
+      });
     }
   }
 
-  Future<void> _pickProduct() async {
-    final products = await _ensureProductCatalogReady();
-    if (!mounted || products.isEmpty) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      constraints: Responsive.sheetConstraints(context),
-      builder: (_) => _ProductPickerSheet(
-        products: products,
-        symbol: _currencySymbol,
-        numFmt: _numFmt,
-        locationsWithStock: _locationsWithStock,
-        onAddAtLocation: _tryAddAtLocation,
+  // --- Messages ------------------------------------------------------------
+
+  void _say(String message, {String? action, VoidCallback? onAction}) {
+    final messenger =
+        _sheetMessages.currentState ?? ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    final wide = !_compact;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: Duration(milliseconds: action == null ? 2600 : 5000),
+        width: wide ? 420 : null,
+        // Clear of the bill bar, which is the next thing to be tapped.
+        margin: wide ? null : const EdgeInsets.fromLTRB(12, 0, 12, 84),
+        action: action == null
+            ? null
+            : SnackBarAction(label: action, onPressed: onAction!),
       ),
     );
   }
 
-  Future<void> _scanAndAdd() async {
-    final code = await Navigator.pushNamed(
-      context,
-      AppRoutes.barcodeScanner,
-      arguments: const BarcodeScannerArgs(captureOnly: true),
-    );
-    if (!mounted || code is! String || code.trim().isEmpty) return;
-    await _resolveQueryAndAdd(code.trim(), preferBarcode: true);
-  }
+  void _offerUndo(String what) =>
+      _say(what, action: 'Undo', onAction: _pos.undo);
 
-  /// Attempts to add one unit of [product] at [location]. Returns an error
-  /// message when it cannot, or null on success.
-  String? _tryAddAtLocation(ProductModel product, String location) {
-    final key = _key(product.id, location);
-    final existing = _cart[key];
-    final available = product.availableAtLocation(location);
-    final nextQty = (existing?.quantity ?? 0) + 1;
-    if (available <= 0) {
-      return '${product.name} is out of stock at $location.';
-    }
-    if (nextQty > available) {
-      return 'Only ${product.formatQuantity(available)} available at '
-          '$location.';
-    }
-    // A line's price comes from the customer's price list when they are on
-    // one. Existing lines keep the price they were added at until the cart is
-    // repriced, so a quantity bump cannot silently move the price under the
-    // operator mid-sale.
-    final unitPrice = _priceFor(product, 1);
-    setState(() {
-      if (existing != null) {
-        _cart[key] = existing.copyWith(quantity: existing.quantity + 1);
-      } else {
-        _cart[key] = _CartLine(
-          product: product,
-          quantity: 1,
-          unitPrice: unitPrice,
-          location: location,
-        );
-      }
-    });
-    HapticFeedback.selectionClick();
-    return null;
-  }
+  // --- Ringing up ----------------------------------------------------------
 
-  Future<void> _addProduct(ProductModel product, {String? location}) async {
-    var loc = location;
-    if (loc == null) {
-      final locs = _locationsWithStock(product);
-      if (locs.isEmpty) {
-        showInfoSnackBar(context, '${product.name} is out of available stock.');
-        return;
-      }
-      if (locs.length == 1) {
-        loc = locs.first;
-      } else {
-        loc = await _chooseLocation(product);
-        if (!mounted || loc == null) return;
-      }
-    }
-    final err = _tryAddAtLocation(product, loc);
-    if (err != null && mounted) {
-      showInfoSnackBar(context, err);
-    }
-  }
-
-  Future<String?> _chooseLocation(
+  Future<PosScanReply> _add(
     ProductModel product, {
-    String? current,
+    int quantity = 1,
+    String? from,
+    bool quiet = false,
   }) async {
-    final locs = _locationsWithStock(product);
-    if (locs.isEmpty) {
-      showInfoSnackBar(context, '${product.name} is out of available stock.');
-      return null;
-    }
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AppTheme.surface(context),
-      constraints: Responsive.sheetConstraints(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 48,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppTheme.dividerStrongC(context),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-                child: Row(
-                  children: [
-                    const Icon(Icons.warehouse_rounded, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Select location • ${product.name}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: locs.length,
-                  itemBuilder: (_, i) {
-                    final loc = locs[i];
-                    final isCurrent = loc == current;
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: AppTheme.primaryColor.withValues(
-                          alpha: 0.12,
-                        ),
-                        child: Text(
-                          '${product.availableAtLocation(loc)}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      title: Text(loc),
-                      subtitle: Text(
-                        '${product.formatQuantity(product.availableAtLocation(loc))} available',
-                      ),
-                      trailing: isCurrent
-                          ? const Icon(Icons.check_circle_rounded)
-                          : null,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        Navigator.pop(ctx, loc);
-                      },
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _changeQty(_CartLine line, int delta) {
-    final next = line.quantity + delta;
-    final available = line.product.availableAtLocation(line.location);
-    if (next > available) {
-      showInfoSnackBar(
-        context,
-        'Only ${line.product.formatQuantity(available)} available at '
-        '${line.location}.',
-      );
-      return;
-    }
-    HapticFeedback.selectionClick();
-    setState(() {
-      final key = _key(line.product.id, line.location);
-      if (next <= 0) {
-        _cart.remove(key);
-      } else {
-        _cart[key] = line.copyWith(quantity: next);
-      }
-    });
-  }
-
-  void _setUnitPrice(_CartLine line, String value, {bool notify = false}) {
-    final parsed = double.tryParse(value);
-    if (parsed == null || parsed < 0) {
-      if (notify) {
-        showInfoSnackBar(context, 'Enter a valid price');
-      }
-      return;
-    }
-    setState(() {
-      _cart[_key(line.product.id, line.location)] = line.copyWith(
-        unitPrice: parsed,
-      );
-    });
-  }
-
-  Future<void> _changeLineLocation(_CartLine line) async {
-    final newLoc = await _chooseLocation(line.product, current: line.location);
-    if (!mounted || newLoc == null || newLoc == line.location) return;
-    final available = line.product.availableAtLocation(newLoc);
-    if (available <= 0) {
-      showInfoSnackBar(context, 'No stock at $newLoc.');
-      return;
-    }
-    final oldKey = _key(line.product.id, line.location);
-    final newKey = _key(line.product.id, newLoc);
-    final existing = _cart[newKey];
-    final combined = (existing?.quantity ?? 0) + line.quantity;
-    final capped = combined > available ? available : combined;
-    setState(() {
-      _cart.remove(oldKey);
-      _cart[newKey] = (existing ?? line).copyWith(
-        quantity: capped,
-        location: newLoc,
-      );
-    });
-    if (capped < combined && mounted) {
-      showInfoSnackBar(context, 'Capped to $available available at $newLoc.');
-    }
-  }
-
-  Future<void> _openQtyEditor(_CartLine line) async {
-    final controller = TextEditingController(text: '${line.quantity}');
-    final qty = await showDialog<int>(
-      context: context,
-      builder: (context) {
-        final maxQty = line.product.availableAtLocation(line.location);
-        return AlertDialog(
-          title: Text('Set quantity • ${line.product.name}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Available at ${line.location}: '
-                '${line.product.formatQuantity(maxQty)}',
-              ),
-              const SizedBox(height: 10),
-              PackQuantityField(
-                controller: controller,
-                unitsPerPack: line.product.unitsPerPack,
-                packUnit: line.product.packUnit,
-                baseUnit: line.product.baseUnit,
-                hint: '0 to remove',
-                autofocus: true,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, 0),
-              child: const Text('Remove'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final parsed = int.tryParse(controller.text.trim());
-                if (parsed == null || parsed < 0) {
-                  showInfoSnackBar(context, 'Enter a valid quantity');
-                  return;
-                }
-                if (parsed > maxQty) {
-                  showInfoSnackBar(
-                    context,
-                    'Only ${line.product.formatQuantity(maxQty)} available.',
-                  );
-                  return;
-                }
-                Navigator.pop(context, parsed);
-              },
-              child: const Text('Apply'),
-            ),
-          ],
-        );
-      },
-    );
-    if (!mounted || qty == null) return;
-    setState(() {
-      final key = _key(line.product.id, line.location);
-      if (qty <= 0) {
-        _cart.remove(key);
-      } else {
-        _cart[key] = line.copyWith(quantity: qty);
-      }
-    });
-  }
-
-  Future<void> _openPriceEditor(_CartLine line) async {
-    final controller = TextEditingController(
-      text: line.unitPrice.toStringAsFixed(2),
-    );
-    final value = await showDialog<double>(
-      context: context,
-      builder: (dialogCtx) {
-        void apply() {
-          final parsed = double.tryParse(controller.text.trim());
-          if (parsed == null || parsed < 0) {
-            showInfoSnackBar(dialogCtx, 'Enter a valid price');
-            return;
-          }
-          Navigator.pop(dialogCtx, parsed);
-        }
-
-        return AlertDialog(
-          scrollable: true,
-          constraints: const BoxConstraints(maxWidth: 440),
-          title: Text('Set price • ${line.product.name}'),
-          content: TextField(
-            controller: controller,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            textInputAction: TextInputAction.done,
-            scrollPadding: const EdgeInsets.only(bottom: 100),
-            autofocus: true,
-            onSubmitted: (_) => apply(),
-            decoration: const InputDecoration(
-              labelText: 'Unit Price',
-              hintText: 'Enter amount',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(onPressed: apply, child: const Text('Apply')),
-          ],
-        );
-      },
-    );
-    if (!mounted || value == null) return;
-    _setUnitPrice(line, value.toStringAsFixed(2), notify: true);
-  }
-
-  Future<void> _pickCustomer() async {
-    final customers = context.read<CustomerProvider>().activeCustomers;
-    final selected = await showSearchablePicker(
-      context: context,
-      title: 'Customer (optional)',
-      selectedValue: _selectedCustomer?.id,
-      items: customers
-          .map(
-            (c) => PickerItem(
-              value: c.id,
-              label: c.name,
-              subtitle: c.phone.isEmpty ? null : c.phone,
-            ),
-          )
-          .toList(),
-    );
-    if (!mounted) return;
-    if (selected == null) return;
-    setState(() {
-      _selectedCustomer = customers.firstWhere((c) => c.id == selected);
-      // Choosing the customer after items are scanned is the normal order of
-      // events at a counter, so the cart is repriced rather than left on
-      // whatever prices the first scan happened to pick up.
-      _repriceCart();
-    });
-  }
-
-  /// The unit price [product] carries for the selected customer.
-  double _priceFor(ProductModel product, int quantity) {
-    return context
-        .read<PriceListProvider>()
-        .priceFor(
-          product: product,
-          customerId: _selectedCustomer?.id ?? '',
-          quantity: quantity,
-        )
-        .unitPrice;
-  }
-
-  /// Re-applies price-list pricing to every line already in the cart.
-  ///
-  /// Call inside a [setState]: it mutates [_cart] in place.
-  void _repriceCart() {
-    for (final entry in _cart.entries.toList()) {
-      final line = entry.value;
-      _cart[entry.key] = line.copyWith(
-        unitPrice: _priceFor(line.product, line.quantity),
-      );
-    }
-  }
-
-  Future<bool> _revalidateCartStock() async {
-    final productProvider = context.read<ProductProvider>();
-    try {
-      productProvider.invalidateAnalytics();
-      await productProvider.loadAnalytics();
-    } catch (_) {
-      if (mounted) {
-        showErrorSnackBar(
+    final result = _pos.add(product, quantity: quantity, from: from);
+    switch (result) {
+      case PosNotAdded(:final reason):
+        _sounds.rejected();
+        if (!quiet) _say(reason);
+        return PosScanReply(reason, added: false);
+      case PosNeedsLocation(:final options):
+        final place = await showPosPanel<String>(
           context,
-          'Could not refresh latest stock. Please try again.',
+          builder: (_) => PosPlaceSheet(
+            title: 'Take ${product.name} from',
+            places: options,
+            describe: (place) => describePlace(_pos, product, place),
+          ),
         );
-      }
-      return false;
+        if (!mounted || place == null) {
+          return const PosScanReply('Not added.', added: false);
+        }
+        return _add(product, quantity: quantity, from: place, quiet: quiet);
+      case PosAdded(:final line, :final notice):
+        _sounds.scanned();
+        _selected = '';
+        if (notice.isNotEmpty && !quiet) _say(notice);
+        if (line.unitPrice <= 0 && !quiet) {
+          _say('${product.name} has no price yet. Enter one.');
+          unawaited(_editLine(line));
+        }
+        return PosScanReply(
+          notice.isEmpty ? '${product.name}, ${line.quantityLabel}' : notice,
+          added: true,
+        );
     }
-    if (!mounted) return false;
-    final latestById = {
-      for (final p in productProvider.analyticsProducts) p.id: p,
-    };
-    final issues = <String>[];
-    final refreshed = <String, _CartLine>{};
-    for (final line in _cartLines) {
-      final latest = latestById[line.product.id];
-      if (latest == null) {
-        issues.add('${line.product.name} is no longer available.');
-        continue;
-      }
-      final availableAtLocation = latest.availableAtLocation(line.location);
-      if (availableAtLocation < line.quantity) {
-        issues.add(
-          '${latest.name}: need ${line.quantity}, ${line.location} has $availableAtLocation.',
-        );
-      }
-      refreshed[_key(latest.id, line.location)] = line.copyWith(
-        product: latest,
+  }
+
+  /// Enter in the search box, or the end of a scan.
+  Future<void> _submit(String raw) async {
+    _typing?.cancel();
+    final query = PosQuery.parse(raw);
+    if (query.text.isEmpty) return;
+    if (_catalog.products.isEmpty) {
+      _say('Products are still loading. Try again in a moment.');
+      return;
+    }
+    final coded = _catalog.withCode(query.text);
+    if (coded.length > 1) {
+      _sounds.rejected();
+      _say('${coded.length} products share this code. Tap the right one.');
+      _expectNext();
+      return;
+    }
+    final product =
+        coded.firstOrNull ??
+        (query.looksLikeCode ? null : _catalog.search(query.text).firstOrNull);
+    if (product == null) {
+      _sounds.rejected();
+      _expectNext();
+      return;
+    }
+    _search.clear();
+    if (_hasKeyboard) _searchFocus.requestFocus();
+    await _add(product, quantity: query.quantity);
+  }
+
+  /// Leaves the text up to be read, and lets the next scan replace it.
+  void _expectNext() {
+    _replaceOnType = true;
+    _search.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _search.text.length,
+    );
+  }
+
+  Future<PosScanReply> _scanned(String code) async {
+    final matches = _catalog.withCode(code);
+    if (matches.isEmpty) {
+      _sounds.rejected();
+      return PosScanReply('No product has the code $code.', added: false);
+    }
+    if (matches.length > 1) {
+      _sounds.rejected();
+      return PosScanReply(
+        '${matches.length} products share the code $code. Add it from the '
+        'list.',
+        added: false,
       );
     }
-    setState(() {
-      _cart
-        ..clear()
-        ..addAll(refreshed);
-    });
-    if (issues.isNotEmpty) {
-      showErrorSnackBar(
-        context,
-        'Stock changed. Please update cart.\n${issues.take(3).join('\n')}',
-      );
+    return _add(matches.single, quiet: true);
+  }
+
+  // --- Keyboard and scanner ------------------------------------------------
+
+  bool get _typingInField =>
+      FocusManager.instance.primaryFocus?.context?.widget is EditableText;
+
+  /// Works on key events, not focus, because a scanner types wherever it
+  /// likes: over a tile, over the bill, with nothing focused at all.
+  bool _onKey(KeyEvent event) {
+    if (!mounted || event is KeyUpEvent) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    final key = event.logicalKey;
+    final board = HardwareKeyboard.instance;
+    if (event is KeyDownEvent) {
+      if (key == LogicalKeyboardKey.f2) {
+        _searchFocus.requestFocus();
+        return true;
+      }
+      if (key == LogicalKeyboardKey.f4) {
+        unawaited(_chooseCustomer());
+        return true;
+      }
+      if (key == LogicalKeyboardKey.f8) {
+        unawaited(board.isShiftPressed ? _showHeld() : _hold());
+        return true;
+      }
+      if (key == LogicalKeyboardKey.f9 ||
+          (key == LogicalKeyboardKey.enter && board.isControlPressed)) {
+        unawaited(_pay());
+        return true;
+      }
+      if (key == LogicalKeyboardKey.escape && _search.text.isNotEmpty) {
+        _search.clear();
+        return true;
+      }
+    }
+    if (board.isControlPressed || board.isMetaPressed || board.isAltPressed) {
       return false;
+    }
+
+    final empty = _search.text.isEmpty;
+    if (empty && _pos.cart.isNotEmpty) {
+      if (key == LogicalKeyboardKey.arrowDown) return _select(1);
+      if (key == LogicalKeyboardKey.arrowUp) return _select(-1);
+      if (event.character == '+') return _nudge(1);
+      if (event.character == '-') return _nudge(-1);
+      if (key == LogicalKeyboardKey.delete && event is KeyDownEvent) {
+        final line = _selectedLine;
+        if (line == null) return false;
+        _pos.removeLine(line.id);
+        _offerUndo('${line.name} removed');
+        return true;
+      }
+    }
+
+    if (_typingInField) {
+      // The field is taking the keys itself, selection and all.
+      _replaceOnType = false;
+      return false;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (empty) return false;
+      unawaited(_submit(_search.text));
+      return true;
+    }
+    if (key == LogicalKeyboardKey.backspace && !empty) {
+      _setSearch(_search.text.substring(0, _search.text.length - 1));
+      return true;
+    }
+    final character = event.character;
+    if (character == null || !_printable.hasMatch(character)) return false;
+    // Space presses a focused button until there is something to add it to.
+    if (character == ' ' && empty) return false;
+    _type(character);
+    return true;
+  }
+
+  static final _printable = RegExp(r'^[^\x00-\x1F\x7F]$');
+
+  void _type(String character) {
+    if (_replaceOnType || _search.text.isEmpty) {
+      _replaceOnType = false;
+      _typedSince = DateTime.now();
+      _setSearch(character);
+    } else {
+      _setSearch(_search.text + character);
+    }
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 180), _typingPaused);
+  }
+
+  void _setSearch(String text) => _search.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+
+  void _typingPaused() {
+    if (!mounted) return;
+    final text = _search.text;
+    // Some scanners are set up without an Enter at the end. Nobody types a
+    // whole barcode this fast, so take it as one.
+    final perKey =
+        DateTime.now().difference(_typedSince).inMilliseconds /
+        (text.isEmpty ? 1 : text.length);
+    if (PosQuery(text).looksLikeCode &&
+        perKey < 60 &&
+        _catalog.withCode(text).length == 1) {
+      unawaited(_submit(text));
+      return;
+    }
+    // Not on a phone, where focus would bring up the on-screen keyboard.
+    if (_hasKeyboard && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      _searchFocus.requestFocus();
+      _setSearch(text);
+    }
+  }
+
+  PosLine? get _selectedLine =>
+      _pos.cart.lineById(_selected) ??
+      _pos.cart.lineById(_pos.lastTouched) ??
+      _pos.cart.lines.lastOrNull;
+
+  bool _select(int step) {
+    final lines = _pos.cart.lines;
+    final at = lines.indexWhere((l) => l.id == _selectedLine?.id);
+    final next = _selected.isEmpty
+        ? at
+        : (at + step).clamp(0, lines.length - 1);
+    setState(() => _selected = lines[next].id);
+    return true;
+  }
+
+  bool _nudge(int by) {
+    final line = _selectedLine;
+    if (line == null) return false;
+    if (line.quantity + by <= 0) {
+      _pos.removeLine(line.id);
+      _offerUndo('${line.name} removed');
+    } else {
+      _changeQuantity(line, by);
     }
     return true;
   }
 
-  /// Runs the full checkout. Returns the invoice number on success, else null.
-  Future<String?> _completeSale() async {
-    if (_cart.isEmpty) {
-      showInfoSnackBar(context, 'Add at least one item');
-      return null;
+  void _changeQuantity(PosLine line, int by) {
+    final refused = _pos.changeQuantity(line.id, by);
+    if (refused != null) {
+      _sounds.rejected();
+      _say(refused);
     }
+  }
+
+  // --- Panels --------------------------------------------------------------
+
+  Future<void> _editLine(PosLine line) => showPosPanel<void>(
+    context,
+    builder: (_) => PosLineEditor(
+      pos: _pos,
+      lineId: line.id,
+      symbol: _symbol,
+      showCost: _user.isAdmin,
+      onRemoved: _offerUndo,
+    ),
+  );
+
+  Future<void> _customItem() async {
+    final typed = PosQuery.parse(_search.text);
+    final added = await showPosPanel<bool>(
+      context,
+      builder: (_) => PosOtherItemSheet(
+        pos: _pos,
+        symbol: _symbol,
+        initialName: typed.looksLikeCode ? '' : typed.text,
+      ),
+    );
+    if (mounted && (added ?? false)) _search.clear();
+  }
+
+  Future<void> _chooseCustomer() async {
+    final customers = context.read<CustomerProvider>();
+    final billing = context.read<BillingProvider>();
+    final sync = context.read<PosSyncProvider>();
+    final user = _user;
+    final chosen = await showPosPanel<Object>(
+      context,
+      builder: (_) => PosCustomerSheet(
+        customers: customers,
+        symbol: _symbol,
+        selectedId: _pos.cart.customerId,
+        duesOf: (id) =>
+            billing.customerOutstanding(id) + sync.waitingDuesOf(id),
+        canAdd: user.hasPermission(AppPermissions.addCustomers),
+        online: sync.isOnline,
+        createdBy: user.uid,
+        createdByName: user.name,
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    _pos.setCustomer(chosen is CustomerModel ? chosen : null);
+  }
+
+  Future<void> _chooseLocation() async {
+    final places = context.read<SettingsProvider>().locations;
+    final place = await showPosPanel<String>(
+      context,
+      builder: (_) => PosPlaceSheet(
+        title: 'This counter sells from',
+        places: places,
+        selected: _pos.location,
+      ),
+    );
+    if (place != null) _pos.setLocation(place);
+  }
+
+  Future<void> _discount() => showPosPanel<void>(
+    context,
+    builder: (_) => PosBillDiscountSheet(pos: _pos, symbol: _symbol),
+  );
+
+  Future<void> _note() =>
+      showPosPanel<void>(context, builder: (_) => PosNoteSheet(pos: _pos));
+
+  Future<void> _hold() async {
+    if (_pos.cart.isEmpty) return;
+    final label = await showPosPanel<String>(
+      context,
+      builder: (_) =>
+          PosHoldSheet(suggestion: PosHeldBillsSheet.nameOf(_pos.cart)),
+    );
+    if (!mounted || label == null) return;
+    final name = label.trim().isEmpty
+        ? PosHeldBillsSheet.nameOf(_pos.cart)
+        : label.trim();
+    _pos.hold(label: label);
+    _say('$name is on hold');
+  }
+
+  Future<void> _showHeld() async {
+    if (_pos.held.isEmpty) return;
+    final id = await showPosPanel<String>(
+      context,
+      builder: (_) => PosHeldBillsSheet(
+        pos: _pos,
+        symbol: _symbol,
+        settings: context.read<BillingSettingsProvider>().settings,
+      ),
+    );
+    if (!mounted || id == null) return;
+    final notes = _pos.resume(id);
+    if (notes.isNotEmpty) _say(notes.take(3).join('\n'));
+  }
+
+  Future<void> _scanWithCamera() => showPosPanel<void>(
+    context,
+    builder: (_) => PosCameraScan(
+      onCode: _scanned,
+      summary: () {
+        final count = _pos.cart.unitCount;
+        return '$count ${count == 1 ? 'item' : 'items'}';
+      },
+    ),
+  );
+
+  Future<void> _newProduct(String typed) async {
+    final code = PosQuery.parse(typed);
+    await Navigator.pushNamed(
+      context,
+      AppRoutes.addProduct,
+      arguments: code.looksLikeCode ? code.text : null,
+    );
+    if (!mounted) return;
+    unawaited(context.read<ProductProvider>().loadAnalytics(force: true));
+  }
+
+  Future<void> _showBill() async {
+    await showPosPanel<void>(
+      context,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.92,
+        child: ScaffoldMessenger(
+          key: _sheetMessages,
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            resizeToAvoidBottomInset: false,
+            body: _bill(
+              inSheet: true,
+              onPay: () {
+                Navigator.pop(sheetContext);
+                unawaited(_pay());
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --- Money ---------------------------------------------------------------
+
+  CustomerModel? get _customer =>
+      context.read<CustomerProvider>().getCustomerById(_pos.cart.customerId);
+
+  double _duesOf(String customerId) => customerId.isEmpty
+      ? 0
+      : context.read<BillingProvider>().customerOutstanding(customerId) +
+            context.read<PosSyncProvider>().waitingDuesOf(customerId);
+
+  CreditExposure? _creditFor(double due) {
+    final customer = _customer;
+    if (customer == null) return null;
+    return CreditControlService.exposureAfterSale(
+      customer: customer,
+      invoices: context.read<BillingProvider>().invoices,
+      amount: due + context.read<PosSyncProvider>().waitingDuesOf(customer.id),
+    );
+  }
+
+  Future<PosSaleOutcome> _sell(List<PosTender> tenders) async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) {
-      showErrorSnackBar(context, 'Session expired. Please login again.');
-      return null;
-    }
-    // A credit sale is a debt, and a debt needs someone to owe it. Without a
-    // customer the invoice was saved with customerId '' — the stock left, the
-    // amount counted towards receivables, and it appeared on nobody's
-    // statement, so there was no one to chase.
-    if (_checkoutMode == FastCheckoutMode.credit && _selectedCustomer == null) {
-      showErrorSnackBar(
-        context,
-        'Choose a customer for a credit sale, or take payment now.',
+      throw const CounterSaleException(
+        'You have been signed out. Sign in again to finish this sale.',
       );
-      return null;
     }
-
-    final billing = context.read<BillingProvider>();
-    final bs = context.read<BillingSettingsProvider>().settings;
-    final defaultLocation =
-        context.read<SettingsProvider>().locations.firstOrNull ?? 'Main';
-
-    final cartIsValid = await _revalidateCartStock();
-    if (!mounted) return null;
-    if (!cartIsValid) return null;
-    final now = DateTime.now();
-
-    final invoiceNumber = await billing.getNextInvoiceNumber(bs.invoicePrefix);
-    if (!mounted) return null;
-    if (invoiceNumber == null) {
-      showErrorSnackBar(context, 'Could not generate invoice number');
-      return null;
-    }
-
-    final payload = buildFastPosInvoice(
-      cartEntries: _cartLines
-          .map(
-            (line) => FastPosCartEntry(
-              product: line.product,
-              quantity: line.quantity,
-              unitPrice: line.unitPrice,
-              location: line.location,
-            ),
-          )
-          .toList(),
-      billingSettings: bs,
-      invoiceNumber: invoiceNumber,
-      now: now,
+    final settings = context.read<BillingSettingsProvider>().settings;
+    final products = context.read<ProductProvider>();
+    final cart = _pos.cart;
+    final invoice = buildCounterInvoice(
+      cart: cart,
+      settings: settings,
+      now: DateTime.now(),
       userId: user.uid,
       userName: user.name,
-      customer: _selectedCustomer,
-      mode: _checkoutMode,
-      paymentMethod: _paymentMethod,
+      tenders: tenders,
+      customer: _customer,
       registerSessionId:
           context
               .read<RegisterSessionProvider>()
@@ -733,1681 +709,587 @@ class _FastPosScreenState extends State<FastPosScreen> {
               ?.id ??
           '',
     );
-    if (payload.totals.grandTotal <= 0) {
-      showInfoSnackBar(context, 'Total must be greater than 0');
-      return null;
-    }
-
-    // Credit is granted at a counter more often than anywhere else, which is
-    // why the limit is checked here and not only on the dashboard that reports
-    // it afterwards. Checked against the finished total, so the figure tested
-    // is the one the customer will owe.
-    final customer = _selectedCustomer;
-    if (_checkoutMode == FastCheckoutMode.credit && customer != null) {
-      final exposure = CreditControlService.exposureAfterSale(
-        customer: customer,
-        invoices: billing.invoices,
-        amount: payload.totals.grandTotal,
-      );
-      if (exposure.isBlocked) {
-        showErrorSnackBar(
-          context,
-          '${customer.name}: ${exposure.reason} Take payment now, or clear the '
-          'balance first.',
-        );
-        return null;
-      }
-      if (exposure.verdict == CreditVerdict.warning &&
-          exposure.reason.isNotEmpty) {
-        showInfoSnackBar(context, '${customer.name}: ${exposure.reason}');
-      }
-    }
-
-    final id = await billing.addInvoice(
-      payload.invoice,
-      userId: user.uid,
-      userName: user.name,
-      defaultLocation: defaultLocation,
-      autoCreateStandaloneSalesOrder: bs.autoCreateSalesOrderForStandaloneSales,
-    );
-    if (!mounted) return null;
-    if (id == null) {
-      showErrorSnackBar(
-        context,
-        billing.errorMessage ?? 'Failed to complete checkout',
-      );
-      return null;
-    }
-
-    final syncWarning = billing.errorMessage;
-    if (syncWarning != null && syncWarning.isNotEmpty) {
-      showInfoSnackBar(context, syncWarning);
-    }
-
-    final productProvider = context.read<ProductProvider>();
-    productProvider.invalidateAnalytics();
+    final PosSaleOutcome outcome;
     try {
-      await productProvider.loadAnalytics();
-    } catch (_) {}
-
-    if (_printReceipt) {
-      try {
-        final toPrint = payload.invoice.copyWith(id: id);
-        await InvoicePrintPrefs.saveFastPosFormat(_printFormat);
-        await BillingPdfService().printByFormat(toPrint, bs, _printFormat);
-      } catch (_) {
-        if (mounted) {
-          showInfoSnackBar(context, 'Sale saved, but receipt print failed');
-        }
-      }
+      outcome = await context.read<PosSyncProvider>().sell(
+        invoice: invoice,
+        invoicePrefix: settings.invoicePrefix,
+        defaultLocation: _pos.defaultLocation,
+        createSalesOrder: linkedOrdersFor(user, settings).sales,
+        allowShortStock: settings.allowSaleBeyondStock,
+        onStock: products.applyStock,
+        stockNow: {
+          for (final line in cart.lines)
+            if (_catalog.byId(line.productId) case final product?)
+              product.id: {
+                'quantity': product.quantity,
+                'locationQuantities': product.locationQuantities,
+                'heldLocationQuantities': product.heldLocationQuantities,
+              },
+        },
+      );
+    } on StockShortException {
+      unawaited(products.loadAnalytics(force: true));
+      rethrow;
     }
-
-    setState(() {
-      _cart.clear();
-      _selectedCustomer = null;
-      _checkoutMode = FastCheckoutMode.paidNow;
-      _paymentMethod = 'cash';
-    });
-    return invoiceNumber;
+    if (outcome.alreadySaved &&
+        (outcome.invoice.grandTotal - invoice.grandTotal).abs() > 0.01) {
+      // The same open bill was finished in another window, then changed here.
+      _pos.renumber();
+      throw CounterSaleException(
+        'This bill was already saved as ${outcome.invoice.invoiceNumber} for '
+        '${fullMoney(Money.symbolOrFallback(settings.currencySymbol), outcome.invoice.grandTotal)}. '
+        'What is on screen is now a separate bill. Check it before you finish.',
+      );
+    }
+    return outcome;
   }
 
-  Future<void> _openCheckoutSheet() async {
-    if (_cart.isEmpty) {
-      showInfoSnackBar(context, 'Add at least one item');
+  Future<void> _pay() async {
+    if (_pos.cart.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final settings = context.read<BillingSettingsProvider>().settings;
+    final paid = await showPosPanel<PosPaid>(
+      context,
+      maxWidth: 520,
+      builder: (_) => PosPaymentSheet(
+        pos: _pos,
+        symbol: _symbol,
+        settings: settings,
+        onSell: _sell,
+        onChooseCustomer: _chooseCustomer,
+        creditFor: _creditFor,
+        autoPrint: _autoPrint,
+        printFormat: _printFormat,
+        keyHints: _hasKeyboard,
+        onPrintChanged: (auto, format) {
+          _autoPrint = auto;
+          _printFormat = format;
+          unawaited(_store.saveAutoPrint(auto));
+          unawaited(InvoicePrintPrefs.saveFastPosFormat(format));
+        },
+        onSetUpUpi: _user.hasPermission(AppPermissions.manageCompanySettings)
+            ? () => Navigator.pushNamed(context, AppRoutes.billingSettings)
+            : null,
+      ),
+    );
+    if (!mounted || paid == null) return;
+    // The next bill is ready before the last one's screen closes.
+    _pos.startNext();
+    _search.clear();
+    setState(() => _selected = '');
+    unawaited(HapticFeedback.mediumImpact());
+    await showPosPanel<void>(
+      context,
+      builder: (_) => PosSaleDone(
+        paid: paid,
+        symbol: _symbol,
+        settings: settings,
+        printNow: _autoPrint,
+        format: _printFormat,
+        keyHints: _hasKeyboard,
+        onKeyThrough: _type,
+      ),
+    );
+    if (mounted && _hasKeyboard && _search.text.isEmpty) {
+      _searchFocus.requestFocus();
+    }
+  }
+
+  // --- Bills already made --------------------------------------------------
+
+  Future<void> _showRecent() => showPosPanel<void>(
+    context,
+    maxWidth: 560,
+    builder: (sheetContext) => PosRecentBills(
+      billing: context.read<BillingProvider>(),
+      sync: context.read<PosSyncProvider>(),
+      symbol: _symbol,
+      canRefund: _user.hasPermission(AppPermissions.processReturns),
+      onAction: (action, invoice) {
+        final settings = context.read<BillingSettingsProvider>().settings;
+        switch (action) {
+          case PosBillAction.open:
+            Navigator.pushNamed(
+              context,
+              AppRoutes.invoiceDetail,
+              arguments: invoice.id,
+            );
+          case PosBillAction.print:
+            unawaited(
+              BillingPdfService()
+                  .printByFormat(invoice, settings, _printFormat)
+                  .catchError((_) => _say('The receipt did not print.')),
+            );
+          case PosBillAction.whatsApp:
+            unawaited(
+              shareInvoiceOnWhatsApp(sheetContext, invoice, settings: settings),
+            );
+          case PosBillAction.refund:
+            Navigator.pop(sheetContext);
+            unawaited(_refund(invoice));
+        }
+      },
+    ),
+  );
+
+  Future<void> _refund(InvoiceModel invoice) async {
+    final sync = context.read<PosSyncProvider>();
+    if (!sync.isOnline) {
+      _say('Refunds need a connection. Try again when you are back online.');
       return;
     }
-    final invoiceNumber = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      constraints: Responsive.sheetConstraints(context),
-      builder: (sheetCtx) {
-        var saving = false;
-        return StatefulBuilder(
-          builder: (sheetCtx, setSheet) {
-            final bs = context.read<BillingSettingsProvider>().settings;
-            final symbol = _currencySymbol;
-            final payload = buildFastPosInvoice(
-              cartEntries: _cartLines
-                  .map(
-                    (line) => FastPosCartEntry(
-                      product: line.product,
-                      quantity: line.quantity,
-                      unitPrice: line.unitPrice,
-                      location: line.location,
-                    ),
-                  )
-                  .toList(),
-              billingSettings: bs,
-              invoiceNumber: 'PREVIEW',
-              now: DateTime.now(),
-              userId: '',
-              userName: '',
-              customer: _selectedCustomer,
-              mode: _checkoutMode,
-              paymentMethod: _paymentMethod,
-            );
-            return Container(
-              decoration: BoxDecoration(
-                color: AppTheme.surface(context),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(20),
+    final billing = context.read<BillingProvider>();
+    final products = context.read<ProductProvider>();
+    final user = _user;
+    final service = CounterSaleService(companyId: _pos.companyId);
+    // One id for this refund however many times the button is pressed.
+    final refundId = service.newId();
+    final shift = context.read<RegisterSessionProvider>().openSessionForUser(
+      user.uid,
+    );
+    final note = await showPosPanel<InvoiceModel>(
+      context,
+      builder: (_) => PosRefundSheet(
+        invoice: invoice,
+        creditNotes: billing.creditNotesForInvoice(invoice.id),
+        symbol: _symbol,
+        onRefund:
+            ({
+              required quote,
+              required method,
+              required restock,
+              required reason,
+            }) => service
+                .refund(
+                  source: invoice,
+                  quote: quote,
+                  refundId: refundId,
+                  method: method,
+                  restock: restock,
+                  reason: reason,
+                  defaultLocation: _pos.defaultLocation,
+                  userId: user.uid,
+                  userName: user.name,
+                  registerSessionId: shift?.id ?? '',
+                  updateOrder: user.hasAnyPermission(const [
+                    AppPermissions.editSalesOrders,
+                    AppPermissions.dispatchSalesOrders,
+                    AppPermissions.cancelSalesOrders,
+                  ]),
+                )
+                .timeout(
+                  const Duration(seconds: 20),
+                  onTimeout: () => throw const CounterSaleException(
+                    'The connection is slow and the refund is not confirmed '
+                    'yet. Press Refund again to check. It will only happen '
+                    'once.',
+                  ),
+                ),
+      ),
+    );
+    if (!mounted || note == null) return;
+    unawaited(products.loadAnalytics(force: true));
+    _say(
+      note.amountPaid > 0
+          ? 'Give back ${fullMoney(_symbol, note.amountPaid)}. Credit note '
+                '${note.invoiceNumber} is saved.'
+          : 'Credit note ${note.invoiceNumber} is saved.',
+    );
+  }
+
+  Future<void> _shift() => showPosPanel<void>(
+    context,
+    builder: (_) => PosShiftSheet(symbol: _symbol),
+  );
+
+  // --- Drawing -------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    _updateCatalog(context);
+    // Watched here, once: the parts below are built inside layout callbacks,
+    // where a provider can be read but not listened to.
+    context.watch<PriceListProvider>();
+    context.watch<BillingSettingsProvider>();
+    context.watch<SettingsProvider>();
+    final user = context.watch<AuthProvider>().currentUser;
+    if (user == null) return const Scaffold();
+    return PosCalmHints(
+      child: Scaffold(
+        backgroundColor: AppTheme.bg(context),
+        appBar: _appBar(context, user),
+        body: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              if (!user.hasAnyPermission(_stockRights))
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: PosNotice(
+                    'Your role cannot take stock out, so sales cannot be saved. '
+                    'Ask an admin to turn on Stock Out for you.',
+                    tone: PosTone.danger,
+                  ),
+                ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) =>
+                      constraints.maxWidth < PosLayout.twoPane
+                      ? _narrow(context)
+                      : _wide(context, constraints.maxWidth),
                 ),
               ),
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _appBar(BuildContext context, UserModel user) {
+    final sync = context.watch<PosSyncProvider>();
+    final shiftsOn =
+        user.hasPermission(AppPermissions.viewRegisterSessions) &&
+        switch (FeatureMap.getById('registerSessions')) {
+          null => false,
+          final entry => FeatureVisibility.watch(context).allows(entry),
+        };
+    final shift = context.watch<RegisterSessionProvider>().openSessionForUser(
+      user.uid,
+    );
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      title: const AppBarTitleRow(
+        icon: Icons.point_of_sale_rounded,
+        color: AppTheme.primaryColor,
+        title: 'Fast POS',
+      ),
+      actions: [
+        if (sync.waiting.isNotEmpty)
+          TextButton.icon(
+            key: const Key('pos-waiting'),
+            style: TextButton.styleFrom(
+              foregroundColor: sync.attentionCount > 0
+                  ? AppTheme.danger(context)
+                  : AppTheme.warning(context),
+            ),
+            onPressed: _showRecent,
+            icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+            label: Text('${sync.waiting.length} to send'),
+          )
+        else if (!sync.isOnline)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Semantics(
+              label: 'Offline. You can keep selling.',
+              excludeSemantics: true,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cloud_off_rounded,
+                    size: 18,
+                    color: AppTheme.warning(context),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Offline',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.warning(context),
+                    ),
+                  ),
+                ],
               ),
-              child: SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
+            ),
+          ),
+        if (shiftsOn)
+          IconButton(
+            key: const Key('pos-shift'),
+            tooltip: shift == null
+                ? 'No shift open. Open one'
+                : 'Shift open on ${shift.registerName}',
+            onPressed: shift == null
+                ? _shift
+                : () => Navigator.pushNamed(
+                    context,
+                    AppRoutes.registerSessionDetail,
+                    arguments: shift.id,
+                  ),
+            icon: Icon(
+              shift == null ? Icons.lock_open_rounded : Icons.savings_rounded,
+              color: shift == null ? null : AppTheme.success(context),
+            ),
+          ),
+        IconButton(
+          key: const Key('pos-recent'),
+          tooltip: 'Recent bills',
+          onPressed: _showRecent,
+          icon: const Icon(Icons.history_rounded),
+        ),
+        if (_hasKeyboard)
+          IconButton(
+            tooltip: 'Keyboard shortcuts',
+            onPressed: () =>
+                showPosPanel<void>(context, builder: (_) => const PosHelp()),
+            icon: const Icon(Icons.keyboard_outlined),
+          ),
+        const SizedBox(width: 6),
+      ],
+    );
+  }
+
+  Widget _products({required bool compact, required bool rail}) {
+    final user = _user;
+    return PosProductPanel(
+      pos: _pos,
+      catalog: _catalog,
+      symbol: _symbol,
+      search: _search,
+      searchFocus: _searchFocus,
+      section:
+          _section ??
+          (_catalog.hasBestSellers ? PosSection.best : PosSection.all),
+      loading: context.read<ProductProvider>().isLoadingAnalytics,
+      compact: compact,
+      showRail: rail,
+      keyHint: _hasKeyboard,
+      onSection: (id) => setState(() => _section = id),
+      onSubmitSearch: _submit,
+      onAdd: _add,
+      onCustomItem: _customItem,
+      onReload: () =>
+          context.read<ProductProvider>().loadAnalytics(force: true),
+      onScan: _hasCamera ? _scanWithCamera : null,
+      onLocation: context.read<SettingsProvider>().locations.length > 1
+          ? _chooseLocation
+          : null,
+      onNewProduct: user.hasPermission(AppPermissions.addProducts)
+          ? _newProduct
+          : null,
+    );
+  }
+
+  Widget _bill({bool inSheet = false, VoidCallback? onPay}) {
+    // Watched so dues and queued bills stay current while the bill is open.
+    return Consumer2<BillingProvider, PosSyncProvider>(
+      builder: (context, _, _, _) => ListenableBuilder(
+        listenable: _pos,
+        builder: (context, _) => PosBillPanel(
+          pos: _pos,
+          symbol: _symbol,
+          dues: _duesOf(_pos.cart.customerId),
+          selectedLine: _selected,
+          showLocations: context.read<SettingsProvider>().locations.length > 1,
+          keyHints: _hasKeyboard,
+          inSheet: inSheet,
+          onPay: onPay ?? _pay,
+          onHold: _hold,
+          onShowHeld: _showHeld,
+          onCustomer: _chooseCustomer,
+          onEditLine: _editLine,
+          onDiscount: _discount,
+          onNote: _note,
+          onQuantity: _changeQuantity,
+          onRemoved: _offerUndo,
+        ),
+      ),
+    );
+  }
+
+  Widget _wide(BuildContext context, double width) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: _products(compact: false, rail: width >= PosLayout.withRail),
+        ),
+        const SizedBox(width: 16),
+        SizedBox(
+          width: (width * 0.36).clamp(300, 420),
+          child: Material(
+            color: AppTheme.card(context),
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+              side: BorderSide(color: AppTheme.dividerC(context)),
+            ),
+            child: _bill(),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _narrow(BuildContext context) => Column(
+    children: [
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 0),
+          child: _products(compact: true, rail: false),
+        ),
+      ),
+      ListenableBuilder(
+        listenable: _pos,
+        builder: (context, _) => _BillBar(
+          pos: _pos,
+          symbol: _symbol,
+          onOpen: _showBill,
+          onPay: _pay,
+          onHeld: _showHeld,
+          onScan: _hasCamera ? _scanWithCamera : null,
+        ),
+      ),
+    ],
+  );
+}
+
+/// The bill on a phone, under the thumb: scan, look, pay.
+class _BillBar extends StatelessWidget {
+  const _BillBar({
+    required this.pos,
+    required this.symbol,
+    required this.onOpen,
+    required this.onPay,
+    required this.onHeld,
+    required this.onScan,
+  });
+
+  final PosController pos;
+  final String symbol;
+  final VoidCallback onOpen;
+  final VoidCallback onPay;
+  final VoidCallback onHeld;
+  final VoidCallback? onScan;
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = pos.cart;
+    final count = cart.unitCount;
+    final total = cart.totals(pos.settings()).grandTotal;
+    if (cart.isEmpty && onScan == null && pos.held.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      decoration: BoxDecoration(
+        color: AppTheme.card(context),
+        border: Border(top: BorderSide(color: AppTheme.dividerC(context))),
+      ),
+      child: Row(
+        children: [
+          if (onScan != null && cart.isEmpty)
+            Expanded(
+              child: FilledButton.icon(
+                key: const Key('pos-scan'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
+                onPressed: onScan,
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                label: const Text('Scan items'),
+              ),
+            )
+          else if (onScan != null)
+            IconButton.outlined(
+              key: const Key('pos-scan'),
+              tooltip: 'Scan items',
+              style: IconButton.styleFrom(
+                minimumSize: const Size(56, 56),
+                side: BorderSide(color: AppTheme.dividerStrongC(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                ),
+              ),
+              onPressed: onScan,
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+            ),
+          if (cart.isEmpty && pos.held.isNotEmpty) ...[
+            if (onScan != null) const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('pos-held'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
+                onPressed: onHeld,
+                icon: const Icon(Icons.receipt_long_rounded),
+                label: Text('${pos.held.length} on hold'),
+              ),
+            ),
+          ],
+          if (cart.isNotEmpty) ...[
+            if (onScan != null) const SizedBox(width: 10),
+            Expanded(
+              child: Semantics(
+                button: true,
+                label:
+                    'See the bill, $count ${count == 1 ? 'item' : 'items'}, '
+                    '${fullMoney(symbol, total)}',
+                excludeSemantics: true,
+                onTap: onOpen,
+                child: InkWell(
+                  key: const Key('pos-open-bill'),
+                  onTap: onOpen,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Center(
-                          child: Container(
-                            width: 48,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: AppTheme.dividerStrongC(context),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            const Icon(Icons.point_of_sale_rounded),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Checkout',
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const Spacer(),
-                            Text('$_cartItemCount items'),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        _CheckoutRow(
-                          label: 'Subtotal',
-                          value:
-                              '$symbol${_numFmt.format(payload.totals.subtotal)}',
-                        ),
-                        if (payload.totals.totalTax > 0)
-                          _CheckoutRow(
-                            label: bs.taxLabel,
-                            value:
-                                '$symbol${_numFmt.format(payload.totals.totalTax)}',
-                          ),
-                        const Divider(height: 18),
-                        _CheckoutRow(
-                          label: 'Grand Total',
-                          value:
-                              '$symbol${_numFmt.format(payload.totals.grandTotal)}',
-                          bold: true,
-                        ),
-                        const SizedBox(height: 14),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            ChoiceChip(
-                              label: const Text('Paid Now'),
-                              selected:
-                                  _checkoutMode == FastCheckoutMode.paidNow,
-                              onSelected: (_) {
-                                _checkoutMode = FastCheckoutMode.paidNow;
-                                setSheet(() {});
-                              },
-                            ),
-                            ChoiceChip(
-                              label: const Text('Credit'),
-                              selected:
-                                  _checkoutMode == FastCheckoutMode.credit,
-                              onSelected: (_) {
-                                _checkoutMode = FastCheckoutMode.credit;
-                                setSheet(() {});
-                              },
-                            ),
-                          ],
-                        ),
-                        if (_checkoutMode == FastCheckoutMode.paidNow) ...[
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              for (final m in const [
-                                ['cash', 'Cash'],
-                                ['upi', 'UPI'],
-                                ['card', 'Card'],
-                                ['bank', 'Bank'],
-                              ])
-                                ChoiceChip(
-                                  label: Text(m[1]),
-                                  selected: _paymentMethod == m[0],
-                                  onSelected: (_) {
-                                    _paymentMethod = m[0];
-                                    setSheet(() {});
-                                  },
-                                ),
-                            ],
-                          ),
-                        ],
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Print receipt'),
-                          value: _printReceipt,
-                          onChanged: (value) {
-                            _printReceipt = value ?? false;
-                            setSheet(() {});
-                          },
-                          controlAffinity: ListTileControlAffinity.leading,
-                        ),
-                        if (_printReceipt) ...[
-                          const SizedBox(height: 4),
-                          Wrap(
-                            key: const Key('fast-pos-print-formats'),
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final format in InvoicePrintFormat.values)
-                                ChoiceChip(
-                                  key: Key(
-                                    'fast-pos-print-${format.storageValue}',
-                                  ),
-                                  label: Text(format.label),
-                                  selected: _printFormat == format,
-                                  onSelected: (_) {
-                                    _printFormat = format;
-                                    setSheet(() {});
-                                    setState(() {});
-                                  },
-                                ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 6),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: saving
-                                ? null
-                                : () async {
-                                    final navigator = Navigator.of(sheetCtx);
-                                    setSheet(() => saving = true);
-                                    final inv = await _completeSale();
-                                    if (!mounted) return;
-                                    if (inv != null) {
-                                      navigator.pop(inv);
-                                    } else {
-                                      setSheet(() => saving = false);
-                                    }
-                                  },
-                            icon: saving
-                                ? const SizedBox(
-                                    height: 18,
-                                    width: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.check_circle_rounded),
-                            label: Text(
-                              saving
-                                  ? 'Processing...'
-                                  : 'Complete Sale  •  $symbol${_numFmt.format(payload.totals.grandTotal)}',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-    if (!mounted || invoiceNumber == null) return;
-    await showSuccessOverlay(
-      context,
-      message: 'Sale saved: $invoiceNumber',
-      popAfter: false,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PermissionGate(
-      permission: AppPermissions.useFastPos,
-      featureName: 'Fast POS',
-      child: PermissionGate(
-        permission: AppPermissions.createInvoices,
-        featureName: 'Fast POS',
-        child: Builder(builder: _buildContent),
-      ),
-    );
-  }
-
-  Widget _buildContent(BuildContext context) {
-    final bs = context.watch<BillingSettingsProvider>().settings;
-    final billing = context.watch<BillingProvider>();
-    final productProvider = context.watch<ProductProvider>();
-    final products = productProvider.analyticsProducts;
-    final favorites = context.watch<FavoritesProvider>().ids;
-    final symbol = Money.symbolOrFallback(bs.currencySymbol);
-    final favoriteProducts = products
-        .where((p) => favorites.contains(p.id))
-        .take(10)
-        .toList();
-
-    final payload = buildFastPosInvoice(
-      cartEntries: _cartLines
-          .map(
-            (line) => FastPosCartEntry(
-              product: line.product,
-              quantity: line.quantity,
-              unitPrice: line.unitPrice,
-              location: line.location,
-            ),
-          )
-          .toList(),
-      billingSettings: bs,
-      invoiceNumber: 'PREVIEW',
-      now: DateTime.now(),
-      userId: '',
-      userName: '',
-      customer: _selectedCustomer,
-      mode: _checkoutMode,
-      paymentMethod: _paymentMethod,
-    );
-
-    final customerDue = _selectedCustomer == null
-        ? 0.0
-        : billing.customerOutstanding(_selectedCustomer!.id);
-    final isWide = Responsive.isWide(context);
-    final isMobile = Responsive.isMobile(context);
-    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final productsLoading =
-        productProvider.isLoadingAnalytics && products.isEmpty;
-
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: const AppBarTitleRow(
-          icon: Icons.point_of_sale_rounded,
-          color: AppTheme.primaryColor,
-          title: 'Fast POS',
-        ),
-        // The search card is on screen in both layouts, and on phones so is
-        // a Scan button; repeating both here gave two of each control.
-        actions: [
-          if (isWide)
-            IconButton(
-              tooltip: 'Scan barcode',
-              onPressed: _scanAndAdd,
-              icon: const Icon(Icons.qr_code_scanner_rounded),
-            ),
-        ],
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: SafeArea(
-          top: false,
-          child: isWide
-              ? _buildWideLayout(
-                  context,
-                  products: products,
-                  favoriteProducts: favoriteProducts,
-                  productsLoading: productsLoading,
-                  symbol: symbol,
-                  customerDue: customerDue,
-                  subtotal: payload.totals.subtotal,
-                  totalTax: payload.totals.totalTax,
-                  taxLabel: bs.taxLabel,
-                  grandTotal: payload.totals.grandTotal,
-                )
-              : _buildMobileLayout(
-                  context,
-                  products: products,
-                  favoriteProducts: favoriteProducts,
-                  productProvider: productProvider,
-                  productsLoading: productsLoading,
-                  symbol: symbol,
-                  customerDue: customerDue,
-                  grandTotal: payload.totals.grandTotal,
-                  isMobile: isMobile,
-                  isKeyboardOpen: isKeyboardOpen,
-                ),
-        ),
-      ),
-    );
-  }
-
-  Widget _customerButton(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: _pickCustomer,
-      icon: const Icon(Icons.person_outline_rounded),
-      label: Text(
-        _selectedCustomer == null ? 'Walk-in' : _selectedCustomer!.name,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-  }
-
-  Widget _quickPicks(
-    BuildContext context,
-    List<ProductModel> favoriteProducts,
-  ) {
-    // No horizontal padding of its own: the layouts around it already pad,
-    // and doubling it set the strip 12 px in from the search card above.
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.dividerC(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Quick picks',
-            style: Theme.of(
-              context,
-            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            // Follows the text size; a fixed 40 px clipped the chips at 1.4x.
-            height: MediaQuery.textScalerOf(context).scale(14) * 1.3 + 22,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              itemBuilder: (context, index) {
-                final product = favoriteProducts[index];
-                return ActionChip(
-                  avatar: const Icon(Icons.favorite_rounded, size: 16),
-                  label: Text(product.name),
-                  onPressed: () => _addProduct(product),
-                );
-              },
-              separatorBuilder: (_, idx) => const SizedBox(width: 8),
-              itemCount: favoriteProducts.length,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _productGrid(
-    BuildContext context, {
-    required List<ProductModel> products,
-    required bool productsLoading,
-  }) {
-    if (productsLoading) {
-      return const ShimmerLoading(itemCount: 8, layout: ShimmerLayout.card);
-    }
-    if (products.isEmpty) {
-      return EmptyStateWidget(
-        icon: Icons.inventory_2_outlined,
-        title: 'No products to sell',
-        subtitle: 'Products are still syncing. Refresh to try again.',
-        buttonText: 'Refresh',
-        onButtonPressed: () => context.read<ProductProvider>().loadAnalytics(),
-      );
-    }
-    return GridView.builder(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 12),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 300,
-        mainAxisExtent: 86,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-      ),
-      itemCount: products.length,
-      itemBuilder: (context, index) {
-        final product = products[index];
-        final card = ProductCard(
-          product: product,
-          useGridPadding: true,
-          // A tap adds to the cart here; a swipe must not open Stock Out.
-          stockShortcuts: false,
-          onTap: () => _addProduct(product),
-        );
-        // No staggered entrance fade in Fast POS: a counter screen must show
-        // every product immediately without blank mid-fade slots.
-        return card;
-      },
-    );
-  }
-
-  Widget _cartListView(
-    BuildContext context, {
-    required String symbol,
-    required bool compact,
-  }) {
-    return ListView.builder(
-      controller: _scrollCtrl,
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      itemCount: _cartLines.length,
-      itemBuilder: (context, index) {
-        final line = _cartLines[index];
-        return AnimatedListItem(
-          key: ValueKey(_key(line.product.id, line.location)),
-          index: index,
-          child: _CartItemCard(
-            line: line,
-            symbol: symbol,
-            numFmt: _numFmt,
-            isMobile: compact,
-            onDecrement: () => _changeQty(line, -1),
-            onIncrement: () => _changeQty(line, 1),
-            onAddPack: line.product.hasPackUnit
-                ? () => _changeQty(line, line.product.unitsPerPack)
-                : null,
-            onEditQty: () => _openQtyEditor(line),
-            onEditPrice: () => _openPriceEditor(line),
-            onChangeLocation: () => _changeLineLocation(line),
-            onCommitPrice: (value) => _setUnitPrice(line, value, notify: true),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _emptyCart(BuildContext context) {
-    return const EmptyStateWidget(
-      icon: Icons.point_of_sale_rounded,
-      title: 'Cart is empty',
-      subtitle: 'Scan barcode or add products to start a fast sale.',
-    );
-  }
-
-  Widget _totalsBlock(
-    BuildContext context, {
-    required String symbol,
-    required double subtotal,
-    required double totalTax,
-    required String taxLabel,
-    required double grandTotal,
-  }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _CheckoutRow(
-          label: 'Subtotal',
-          value: '$symbol${_numFmt.format(subtotal)}',
-        ),
-        if (totalTax > 0)
-          _CheckoutRow(
-            label: taxLabel,
-            value: '$symbol${_numFmt.format(totalTax)}',
-          ),
-        const Divider(height: 16),
-        _CheckoutRow(
-          label: 'Grand Total',
-          value: '$symbol${_numFmt.format(grandTotal)}',
-          bold: true,
-          countValue: grandTotal,
-          countFormatter: (v) => '$symbol${_numFmt.format(v)}',
-        ),
-      ],
-    );
-  }
-
-  /// Which till shift this sale will be stamped with, if any.
-  ///
-  /// Shown rather than enforced: a workspace that has never opened a shift
-  /// should still be able to sell, and an unstamped sale simply does not appear
-  /// on anybody's cash-up.
-  Widget _shiftStrip(BuildContext context) {
-    final user = context.watch<AuthProvider>().currentUser;
-    if (user == null) return const SizedBox.shrink();
-    if (!user.hasPermission(AppPermissions.viewRegisterSessions)) {
-      return const SizedBox.shrink();
-    }
-    final session = context.watch<RegisterSessionProvider>().openSessionForUser(
-      user.uid,
-    );
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: InkWell(
-        onTap: () => Navigator.of(context).pushNamed(
-          session == null
-              ? AppRoutes.registerSessions
-              : AppRoutes.registerSessionDetail,
-          arguments: session?.id,
-        ),
-        borderRadius: BorderRadius.circular(8),
-        child: Row(
-          children: [
-            Icon(
-              session == null
-                  ? Icons.lock_outline_rounded
-                  : Icons.savings_rounded,
-              size: 14,
-              color: session == null
-                  ? AppTheme.textSec(context)
-                  : AppTheme.success(context),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                session == null
-                    ? 'No shift open — this sale will not be on a cash-up'
-                    : 'Shift: ${session.registerName}',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: session == null
-                      ? AppTheme.textSec(context)
-                      : AppTheme.success(context),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _checkoutButton(
-    BuildContext context, {
-    required String symbol,
-    required double grandTotal,
-  }) {
-    final enabled = _cart.isNotEmpty;
-    return ShimmerButton(
-      label: enabled
-          ? 'Checkout  •  $symbol${_numFmt.format(grandTotal)}'
-          : 'Checkout',
-      onPressed: enabled ? _openCheckoutSheet : null,
-      icon: Icons.point_of_sale_rounded,
-    );
-  }
-
-  Widget _buildWideLayout(
-    BuildContext context, {
-    required List<ProductModel> products,
-    required List<ProductModel> favoriteProducts,
-    required bool productsLoading,
-    required String symbol,
-    required double customerDue,
-    required double subtotal,
-    required double totalTax,
-    required String taxLabel,
-    required double grandTotal,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            flex: 3,
-            child: Column(
-              children: [
-                _SearchEntryCard(
-                  busy: _isResolvingAdd,
-                  enabled: !productsLoading,
-                  onTap: _pickProduct,
-                ),
-                if (favoriteProducts.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  _quickPicks(context, favoriteProducts),
-                ],
-                const SizedBox(height: 10),
-                Expanded(
-                  child: _productGrid(
-                    context,
-                    products: products,
-                    productsLoading: productsLoading,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 360,
-            child: GlassPanel(
-              borderRadius: 20,
-              padding: const EdgeInsets.all(14),
-              useContentVariant: true,
-              // On a short window the fixed parts of the panel left the cart
-              // list no height at all and the totals overflowed, so below
-              // that the whole panel scrolls around a fixed-height list.
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final tight = constraints.maxHeight < 560;
-                  final cartArea = _cart.isEmpty
-                      ? _emptyCart(context)
-                      : _cartListView(context, symbol: symbol, compact: true);
-                  final panel = Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.shopping_cart_rounded, size: 20),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Cart',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '$_cartItemCount item${_cartItemCount == 1 ? '' : 's'}',
-                            style: TextStyle(color: AppTheme.textSec(context)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      _customerButton(context),
-                      _shiftStrip(context),
-                      if (_selectedCustomer != null && customerDue > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'Outstanding: $symbol${_numFmt.format(customerDue)}',
-                              style: TextStyle(
-                                color: AppTheme.warning(context),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      const Divider(height: 20),
-                      if (tight)
-                        SizedBox(height: 240, child: cartArea)
-                      else
-                        Expanded(child: cartArea),
-                      const Divider(height: 20),
-                      _totalsBlock(
-                        context,
-                        symbol: symbol,
-                        subtotal: subtotal,
-                        totalTax: totalTax,
-                        taxLabel: taxLabel,
-                        grandTotal: grandTotal,
-                      ),
-                      const SizedBox(height: 12),
-                      _checkoutButton(
-                        context,
-                        symbol: symbol,
-                        grandTotal: grandTotal,
-                      ),
-                    ],
-                  );
-                  return tight ? SingleChildScrollView(child: panel) : panel;
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMobileLayout(
-    BuildContext context, {
-    required List<ProductModel> products,
-    required List<ProductModel> favoriteProducts,
-    required ProductProvider productProvider,
-    required bool productsLoading,
-    required String symbol,
-    required double customerDue,
-    required double grandTotal,
-    required bool isMobile,
-    required bool isKeyboardOpen,
-  }) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-          child: Column(
-            children: [
-              _SearchEntryCard(
-                busy: _isResolvingAdd,
-                enabled: !productsLoading,
-                onTap: _pickProduct,
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(child: _customerButton(context)),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: _scanAndAdd,
-                    // Same height as the customer button beside it (52 vs 48).
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 52),
-                    ),
-                    icon: const Icon(Icons.qr_code_scanner_rounded),
-                    label: Text(isMobile ? 'Scan' : 'Scan Barcode'),
-                  ),
-                ],
-              ),
-              if (productsLoading)
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('Syncing products...'),
-                  ),
-                ),
-              if (!productProvider.isLoadingAnalytics && products.isEmpty)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(
-                      children: [
-                        const Expanded(
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
                           child: Text(
-                            'No products loaded yet. Refresh product sync.',
+                            fullMoney(symbol, total),
+                            style: posFigures.copyWith(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPri(context),
+                            ),
                           ),
                         ),
-                        TextButton(
-                          onPressed: () {
-                            context.read<ProductProvider>().loadAnalytics();
-                          },
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              if (_selectedCustomer != null && customerDue > 0)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Outstanding: $symbol${_numFmt.format(customerDue)}',
-                      style: TextStyle(
-                        color: AppTheme.warning(context),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (favoriteProducts.isNotEmpty && !(isMobile && isKeyboardOpen))
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: _quickPicks(context, favoriteProducts),
-          ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: _cart.isEmpty
-              ? _emptyCart(context)
-              : _cartListView(context, symbol: symbol, compact: isMobile),
-        ),
-        if (_cart.isNotEmpty)
-          _CartBar(
-            symbol: symbol,
-            itemCount: _cartItemCount,
-            grandTotal: grandTotal,
-            numFmt: _numFmt,
-            onCheckout: _openCheckoutSheet,
-          ),
-      ],
-    );
-  }
-}
-
-class _SearchEntryCard extends StatelessWidget {
-  final bool busy;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  const _SearchEntryCard({
-    required this.busy,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(28),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          color: AppTheme.surface(context),
-          border: Border.all(color: AppTheme.dividerC(context)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.search_rounded, size: 24),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Search products',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    'Tap to search by name or barcode',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (busy)
-              const SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              Container(
-                height: 34,
-                width: 34,
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.arrow_forward_rounded),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CartBar extends StatelessWidget {
-  final String symbol;
-  final int itemCount;
-  final double grandTotal;
-  final NumberFormat numFmt;
-  final VoidCallback onCheckout;
-
-  const _CartBar({
-    required this.symbol,
-    required this.itemCount,
-    required this.grandTotal,
-    required this.numFmt,
-    required this.onCheckout,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.surface(context),
-      elevation: 12,
-      child: InkWell(
-        onTap: onCheckout,
-        child: SafeArea(
-          top: false,
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: AppTheme.dividerC(context)),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.shopping_cart_rounded, size: 22),
-                ),
-                const SizedBox(width: 12),
-                // Expanded, so a large total scales down instead of pushing
-                // the Checkout button off the bar.
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$itemCount item${itemCount == 1 ? '' : 's'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: CountUpText(
-                          grandTotal,
-                          formatter: (v) => '$symbol${numFmt.format(v)}',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textPri(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                FilledButton.icon(
-                  onPressed: onCheckout,
-                  icon: const Icon(Icons.point_of_sale_rounded),
-                  label: const Text('Checkout'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CartItemCard extends StatelessWidget {
-  final _CartLine line;
-  final String symbol;
-  final NumberFormat numFmt;
-  final bool isMobile;
-  final VoidCallback onDecrement;
-  final VoidCallback onIncrement;
-
-  /// A whole pack at once, for products sold by the box. Null without one.
-  final VoidCallback? onAddPack;
-  final VoidCallback onEditQty;
-  final VoidCallback onEditPrice;
-  final VoidCallback onChangeLocation;
-  final ValueChanged<String> onCommitPrice;
-
-  const _CartItemCard({
-    required this.line,
-    required this.symbol,
-    required this.numFmt,
-    required this.isMobile,
-    required this.onDecrement,
-    required this.onIncrement,
-    this.onAddPack,
-    required this.onEditQty,
-    required this.onEditPrice,
-    required this.onChangeLocation,
-    required this.onCommitPrice,
-  });
-
-  Widget _locationChip(BuildContext context) {
-    final available = line.product.availableAtLocation(line.location);
-    return InkWell(
-      onTap: onChangeLocation,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: AppTheme.primaryColor.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.warehouse_rounded, size: 14),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                '${line.location.isEmpty ? 'Default' : line.location} • '
-                '${line.product.formatQuantity(available)}',
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: 3),
-            const Icon(Icons.expand_more_rounded, size: 16),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _qtyControls(BuildContext context, {double minWidth = 56}) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton.filledTonal(
-          onPressed: onDecrement,
-          icon: const Icon(Icons.remove_rounded),
-        ),
-        InkWell(
-          onTap: onEditQty,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            constraints: BoxConstraints(minWidth: minWidth, minHeight: 44),
-            alignment: Alignment.center,
-            margin: const EdgeInsets.symmetric(horizontal: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.dividerC(context)),
-            ),
-            child: Text(
-              line.product.hasPackUnit
-                  ? line.product.formatQuantity(line.quantity)
-                  : '${line.quantity}',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-        IconButton.filledTonal(
-          onPressed: onIncrement,
-          icon: const Icon(Icons.add_rounded),
-        ),
-        if (onAddPack != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 6),
-            child: OutlinedButton(
-              onPressed: onAddPack,
-              child: Text('+1 ${line.product.packUnit}'),
-            ),
-          ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: isMobile
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    line.product.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPri(context),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _locationChip(context),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          // The theme's full-width minimum pushed this onto a
-                          // row of its own.
-                          minimumSize: const Size(0, 40),
-                        ),
-                        onPressed: onEditPrice,
-                        icon: const Icon(Icons.sell_rounded, size: 16),
-                        label: Text('$symbol${numFmt.format(line.unitPrice)}'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _qtyControls(context),
-                      Text(
-                        '$symbol${numFmt.format(line.lineTotal)}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              )
-            : Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          line.product.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 6),
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            _locationChip(context),
-                            const SizedBox(width: 10),
-                            SizedBox(
-                              width: 120,
-                              child: _UnitPriceField(
-                                value: line.unitPrice,
-                                onCommit: onCommitPrice,
+                            Flexible(
+                              child: Text(
+                                '$count ${count == 1 ? 'item' : 'items'}, '
+                                'see bill',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.primaryText(context),
+                                ),
                               ),
+                            ),
+                            Icon(
+                              Icons.expand_less_rounded,
+                              size: 18,
+                              color: AppTheme.primaryText(context),
                             ),
                           ],
                         ),
                       ],
                     ),
                   ),
-                  Column(
-                    children: [
-                      _qtyControls(context, minWidth: 64),
-                      Text(
-                        '$symbol${numFmt.format(line.lineTotal)}',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-class _ProductPickerSheet extends StatefulWidget {
-  final List<ProductModel> products;
-  final String symbol;
-  final NumberFormat numFmt;
-  final List<String> Function(ProductModel) locationsWithStock;
-  final String? Function(ProductModel, String) onAddAtLocation;
-
-  const _ProductPickerSheet({
-    required this.products,
-    required this.symbol,
-    required this.numFmt,
-    required this.locationsWithStock,
-    required this.onAddAtLocation,
-  });
-
-  @override
-  State<_ProductPickerSheet> createState() => _ProductPickerSheetState();
-}
-
-class _ProductPickerSheetState extends State<_ProductPickerSheet> {
-  final _searchCtrl = TextEditingController();
-  String _query = '';
-  int _addedCount = 0;
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  void _handleAdd(ProductModel product, String location) {
-    final err = widget.onAddAtLocation(product, location);
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.clearSnackBars();
-    if (err != null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(err), duration: const Duration(seconds: 2)),
-      );
-      return;
-    }
-    setState(() => _addedCount++);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Added ${product.name} ($location)'),
-        duration: const Duration(milliseconds: 900),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final q = _query.trim();
-    final results = q.isEmpty
-        ? widget.products.take(60).toList()
-        : rankedProductsByBarcodeOrName(widget.products, q, limit: 60);
-
-    return DraggableScrollableSheet(
-      initialChildSize: 0.85,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      expand: false,
-      snap: true,
-      snapSizes: const [0.5, 0.85, 0.95],
-      builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: AppTheme.surface(context),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          // Results end above the keyboard; they used to run on underneath it
-          // while the search field had focus.
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Column(
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 48,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppTheme.dividerStrongC(context),
-                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                child: Row(
-                  children: [
-                    Text(
-                      'Add products',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (_addedCount > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Text(
-                          '$_addedCount added',
-                          style: TextStyle(
-                            color: AppTheme.success(context),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Done'),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: TextField(
-                  controller: _searchCtrl,
-                  onChanged: (v) => setState(() => _query = v),
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: 'Search name or barcode',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.clear_rounded),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() => _query = '');
-                            },
-                          ),
-                    isDense: true,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: results.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No products found',
-                          style: TextStyle(color: AppTheme.textSec(context)),
-                        ),
-                      )
-                    : ListView.builder(
-                        controller: scrollController,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                        itemCount: results.length,
-                        itemBuilder: (context, index) {
-                          final product = results[index];
-                          final locs = widget.locationsWithStock(product);
-                          return _PickerProductCard(
-                            product: product,
-                            locations: locs,
-                            symbol: widget.symbol,
-                            numFmt: widget.numFmt,
-                            onAdd: (loc) => _handleAdd(product, loc),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _PickerProductCard extends StatelessWidget {
-  final ProductModel product;
-  final List<String> locations;
-  final String symbol;
-  final NumberFormat numFmt;
-  final ValueChanged<String> onAdd;
-
-  const _PickerProductCard({
-    required this.product,
-    required this.locations,
-    required this.symbol,
-    required this.numFmt,
-    required this.onAdd,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final outOfStock = locations.isEmpty;
-    final singleLocation = locations.length == 1;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: (outOfStock || !singleLocation)
-            ? null
-            : () => onAdd(locations.first),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          product.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$symbol${numFmt.format(product.sellingPrice)} • ${product.formatQuantity(product.availableQuantity)} total',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (singleLocation)
-                    Icon(
-                      Icons.add_circle_rounded,
-                      color: AppTheme.primary(context),
-                    ),
-                ],
-              ),
-              if (outOfStock) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Out of stock',
-                  style: TextStyle(
-                    color: AppTheme.danger(context),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
-                ),
-              ] else if (!singleLocation) ...[
-                const SizedBox(height: 10),
-                Text(
-                  'Choose location to add',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final loc in locations)
-                      ActionChip(
-                        avatar: const Icon(Icons.warehouse_rounded, size: 16),
-                        label: Text(
-                          '$loc • ${product.availableAtLocation(loc)}',
-                        ),
-                        onPressed: () => onAdd(loc),
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CartLine {
-  final ProductModel product;
-  final int quantity;
-  final double unitPrice;
-  final String location;
-
-  const _CartLine({
-    required this.product,
-    required this.quantity,
-    required this.unitPrice,
-    required this.location,
-  });
-
-  double get lineTotal => quantity * unitPrice;
-
-  _CartLine copyWith({
-    ProductModel? product,
-    int? quantity,
-    double? unitPrice,
-    String? location,
-  }) {
-    return _CartLine(
-      product: product ?? this.product,
-      quantity: quantity ?? this.quantity,
-      unitPrice: unitPrice ?? this.unitPrice,
-      location: location ?? this.location,
-    );
-  }
-}
-
-class _CheckoutRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool bold;
-
-  /// When provided, the value animates with a [CountUpText] (using
-  /// [countFormatter]) instead of rendering [value] as static text.
-  final num? countValue;
-  final String Function(num value)? countFormatter;
-
-  const _CheckoutRow({
-    required this.label,
-    required this.value,
-    this.bold = false,
-    this.countValue,
-    this.countFormatter,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final valueStyle = TextStyle(
-      fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
-      fontSize: bold ? 18 : 14,
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
             ),
-          ),
-          countValue != null
-              ? CountUpText(
-                  countValue!,
-                  style: valueStyle,
-                  formatter: countFormatter,
-                )
-              : Text(value, style: valueStyle),
+            const SizedBox(width: 10),
+            FilledButton(
+              key: const Key('pos-bar-pay'),
+              style: FilledButton.styleFrom(minimumSize: const Size(104, 56)),
+              onPressed: onPay,
+              child: const Text('Pay', style: TextStyle(fontSize: 17)),
+            ),
+          ],
         ],
       ),
-    );
-  }
-}
-
-class _UnitPriceField extends StatefulWidget {
-  final double value;
-  final ValueChanged<String> onCommit;
-
-  const _UnitPriceField({required this.value, required this.onCommit});
-
-  @override
-  State<_UnitPriceField> createState() => _UnitPriceFieldState();
-}
-
-class _UnitPriceFieldState extends State<_UnitPriceField> {
-  late final TextEditingController _controller;
-  late final FocusNode _focusNode;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.value.toStringAsFixed(2));
-    _focusNode = FocusNode();
-    _focusNode.addListener(() {
-      if (!_focusNode.hasFocus) {
-        widget.onCommit(_controller.text);
-      }
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant _UnitPriceField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if ((oldWidget.value - widget.value).abs() > 0.0001 &&
-        !_focusNode.hasFocus) {
-      _controller.text = widget.value.toStringAsFixed(2);
-    }
-  }
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: _controller,
-      focusNode: _focusNode,
-      decoration: const InputDecoration(labelText: 'Price', isDense: true),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      textInputAction: TextInputAction.done,
-      onSubmitted: widget.onCommit,
     );
   }
 }

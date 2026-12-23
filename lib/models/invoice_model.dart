@@ -62,6 +62,11 @@ class InvoiceItem {
   double get lineTax => lineTaxable * taxRate / 100;
   double get lineTotal => lineTaxable + lineTax;
 
+  /// `10%` or `3.33%`. A discount given in rupees is stored as its share of
+  /// the line, which can run to fifteen decimals.
+  String get discountLabel =>
+      '${discountPercent.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}%';
+
   factory InvoiceItem.fromMap(Map<String, dynamic> map) {
     return InvoiceItem(
       productId: safeString(map['productId']),
@@ -138,6 +143,10 @@ class PaymentRecord {
   final String referenceNumber;
   final String notes;
 
+  /// Cash the customer handed over, when it was more than [amount]. Printed on
+  /// the receipt with the change; never counted as money taken.
+  final double tendered;
+
   PaymentRecord({
     required this.id,
     required this.amount,
@@ -145,7 +154,11 @@ class PaymentRecord {
     this.method = 'cash',
     this.referenceNumber = '',
     this.notes = '',
+    this.tendered = 0,
   });
+
+  /// Change given back, zero when the exact amount was paid.
+  double get change => tendered > amount ? tendered - amount : 0;
 
   factory PaymentRecord.fromMap(Map<String, dynamic> map) {
     return PaymentRecord(
@@ -155,6 +168,7 @@ class PaymentRecord {
       method: safeString(map['method'], 'cash'),
       referenceNumber: safeString(map['referenceNumber']),
       notes: safeString(map['notes']),
+      tendered: safeDouble(map['tendered']),
     );
   }
 
@@ -165,6 +179,7 @@ class PaymentRecord {
     'method': method,
     'referenceNumber': referenceNumber,
     'notes': notes,
+    if (tendered > 0) 'tendered': tendered,
   };
 
   String get methodLabel => switch (method) {
@@ -357,6 +372,17 @@ class InvoiceModel {
     final due = grandTotal - amountPaid - creditedAmount;
     return due <= 0.01 ? 0 : due;
   }
+
+  /// What a line comes to on this document, tax and line discount counted.
+  ///
+  /// [InvoiceItem.lineTotal] always adds tax, but a line does not know whether
+  /// its price already had tax in it. On a tax-inclusive bill that printed a
+  /// 118 item as 139.24 above a total of 118.
+  double amountOf(InvoiceItem item) =>
+      taxInclusive ? item.lineTaxable : item.lineTotal;
+
+  /// Kept on a device without a connection, and still waiting for its number.
+  bool get hasTemporaryNumber => invoiceNumber.startsWith('OFF-');
 
   String get statusLabel => labelFor(status);
 

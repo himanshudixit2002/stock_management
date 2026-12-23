@@ -25,6 +25,7 @@ import '../../providers/settings_provider.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/invoice_barcode_scan.dart';
+import '../../utils/linked_order_policy.dart';
 import '../../utils/invoice_totals.dart';
 import '../../utils/responsive.dart';
 import '../../utils/unit_conversion.dart';
@@ -565,6 +566,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
 
     final locations = context.read<SettingsProvider>().locations;
     final defaultLoc = locations.isNotEmpty ? locations.first : 'Main';
+    final orders = linkedOrdersFor(user, bs);
     final id = await billing.addInvoice(
       invoice,
       userId: user.uid,
@@ -573,11 +575,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       autoCreateStandaloneSalesOrder:
           _invoiceType == InvoiceType.sales &&
           (widget.salesOrderId ?? '').isEmpty &&
-          bs.autoCreateSalesOrderForStandaloneSales,
+          orders.sales,
       autoCreateStandalonePurchaseOrder:
           _invoiceType == InvoiceType.purchase &&
           (widget.purchaseOrderId ?? '').isEmpty &&
-          bs.autoCreatePurchaseOrderForStandaloneBills,
+          orders.purchase,
     );
     if (!mounted) return;
     setState(() => _isSaving = false);

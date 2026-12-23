@@ -111,6 +111,11 @@ class ThermalReceiptPdf {
                 fontWeight: pw.FontWeight.bold,
               ),
             ),
+            if (invoice.hasTemporaryNumber)
+              pw.Text(
+                ThermalReceiptText.temporaryNumberNote,
+                style: pw.TextStyle(fontSize: smallSize),
+              ),
             pw.Text(
               _dateTimeFmt.format(invoice.invoiceDate),
               style: pw.TextStyle(fontSize: smallSize),
@@ -139,6 +144,8 @@ class ThermalReceiptPdf {
               ...invoice.items.map(
                 (item) => _itemBlock(
                   item,
+                  amount: invoice.amountOf(item),
+                  taxIncluded: invoice.taxInclusive,
                   sym: sym,
                   bodySize: bodySize,
                   smallSize: smallSize,
@@ -172,6 +179,10 @@ class ThermalReceiptPdf {
                 ThermalReceiptText.paymentModeLabel(invoice),
                 bodySize,
               ),
+            for (final (label, amount) in ThermalReceiptText.paymentDetails(
+              invoice,
+            ))
+              _amountRow(label, _fmt(amount, sym), bodySize),
             if (bs.enablePaymentTracking) ...[
               _amountRow('Paid', _fmt(invoice.amountPaid, sym), bodySize),
               if (invoice.outstanding > 0.01)
@@ -238,6 +249,8 @@ class ThermalReceiptPdf {
 
   static pw.Widget _itemBlock(
     InvoiceItem item, {
+    required double amount,
+    required bool taxIncluded,
     required String sym,
     required double bodySize,
     required double smallSize,
@@ -249,11 +262,11 @@ class ThermalReceiptPdf {
       if (item.discountPercent > 0)
         '-${item.discountPercent == item.discountPercent.roundToDouble() ? item.discountPercent.round() : item.discountPercent.toStringAsFixed(1)}%',
       if (item.taxRate > 0)
-        '+${item.taxRate == item.taxRate.roundToDouble() ? item.taxRate.round() : item.taxRate.toStringAsFixed(1)}%',
+        '${taxIncluded ? 'incl. ' : '+'}${item.taxRate == item.taxRate.roundToDouble() ? item.taxRate.round() : item.taxRate.toStringAsFixed(1)}%',
     ];
     final meta =
-        (item.lineTotal - item.lineSubtotal).abs() > 0.005 &&
-            adjustments.isNotEmpty
+        adjustments.isNotEmpty &&
+            (taxIncluded || (amount - item.lineSubtotal).abs() > 0.005)
         ? ' (${adjustments.join(', ')})'
         : '';
     return pw.Padding(
@@ -284,7 +297,7 @@ class ThermalReceiptPdf {
               ),
               pw.SizedBox(width: 6),
               pw.Text(
-                _fmt(item.lineTotal, sym),
+                _fmt(amount, sym),
                 textAlign: pw.TextAlign.right,
                 style: pw.TextStyle(
                   fontSize: bodySize,

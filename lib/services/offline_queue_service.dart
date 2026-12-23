@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/error_helpers.dart';
+
 class QueuedMutation {
   const QueuedMutation({
     required this.id,
@@ -49,11 +51,24 @@ class QueuedMutation {
     payload: map['payload'] is Map
         ? Map<String, dynamic>.from(map['payload'] as Map)
         : const {},
-    createdAt: DateTime.tryParse((map['createdAt'] ?? '').toString()) ??
+    createdAt:
+        DateTime.tryParse((map['createdAt'] ?? '').toString()) ??
         DateTime.now(),
     retryCount: (map['retryCount'] as num?)?.toInt() ?? 0,
     lastError: (map['lastError'] ?? '').toString(),
   );
+}
+
+/// The queue could not take another item. Said out loud, because the caller
+/// is holding something that exists nowhere else yet.
+class OfflineQueueException implements UserFacingException {
+  const OfflineQueueException(this.message);
+
+  @override
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// Persistent offline-first write queue backed by `shared_preferences`.
@@ -63,8 +78,20 @@ class OfflineQueueService {
   static const String storageKey = 'smartshelf_offline_write_queue_v1';
   static const int maxQueuedItems = 500;
 
+  /// Every read-modify-write goes through here, one at a time. Several
+  /// instances exist (the banner makes its own), so the lock is shared.
+  static Future<void> _tail = Future.value();
+
+  static Future<T> _exclusive<T>(Future<T> Function() action) {
+    final result = _tail.then((_) => action());
+    _tail = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
   Future<List<QueuedMutation>> loadAll() async {
     final prefs = await SharedPreferences.getInstance();
+    // Another tab of the web app shares this storage.
+    await prefs.reload();
     final raw = prefs.getString(storageKey);
     if (raw == null || raw.isEmpty) return [];
     final decoded = jsonDecode(raw);
@@ -80,57 +107,82 @@ class OfflineQueueService {
     return all.where((m) => m.companyId == companyId).toList();
   }
 
-  Future<void> enqueue(QueuedMutation item) async {
+  /// Keeps [item], replacing one with the same id so a retry never adds a
+  /// second copy.
+  ///
+  /// Throws [OfflineQueueException] when it cannot be kept. This used to make
+  /// room by dropping the oldest item, which for a sale meant losing it.
+  Future<void> enqueue(QueuedMutation item) => _exclusive(() async {
     final all = await loadAll();
-    // Deduplicate by id so retries never enqueue a second copy.
     all.removeWhere((e) => e.id == item.id);
-    all.add(item);
-    if (all.length > maxQueuedItems) {
-      all.removeRange(0, all.length - maxQueuedItems);
+    if (all.length >= maxQueuedItems) {
+      throw const OfflineQueueException(
+        'This device is holding as many unsent changes as it can. Connect to '
+        'the internet to send them first.',
+      );
     }
+    all.add(item);
     await _save(all);
-  }
+  });
 
-  Future<void> remove(String id) async {
+  Future<void> remove(String id) => _exclusive(() async {
     final all = await loadAll();
     all.removeWhere((e) => e.id == id);
     await _save(all);
-  }
+  });
 
+  Future<void> _markFailed(QueuedMutation item, Object error) =>
+      _exclusive(() async {
+        final all = await loadAll();
+        final index = all.indexWhere((e) => e.id == item.id);
+        if (index == -1) return;
+        all[index] = all[index].copyWith(
+          retryCount: all[index].retryCount + 1,
+          lastError: error.toString(),
+        );
+        await _save(all);
+      });
+
+  /// Runs each item through [executor], oldest first, and returns how many
+  /// succeeded.
+  ///
+  /// Items are settled one at a time against the stored list. Writing back a
+  /// list read before the first item ran erased anything queued meanwhile.
+  ///
+  /// [stopOn] ends the run at an error that would meet every other item too,
+  /// such as the connection dropping again. That item is not marked as failed.
   Future<int> flush(
     Future<void> Function(QueuedMutation item) executor, {
     String? companyId,
+    bool Function(Object error)? stopOn,
   }) async {
-    final all = await loadAll();
-    final remaining = <QueuedMutation>[];
     var succeeded = 0;
-
-    for (final item in all) {
-      if (companyId != null && item.companyId != companyId) {
-        remaining.add(item);
-        continue;
-      }
+    for (final item in await loadAll()) {
+      if (companyId != null && item.companyId != companyId) continue;
       try {
         await executor(item);
-        succeeded++;
-      } catch (e) {
-        remaining.add(
-          item.copyWith(
-            retryCount: item.retryCount + 1,
-            lastError: e.toString(),
-          ),
-        );
+      } catch (error) {
+        if (stopOn?.call(error) ?? false) break;
+        await _markFailed(item, error);
+        continue;
       }
+      await remove(item.id);
+      succeeded++;
     }
-    await _save(remaining);
     return succeeded;
   }
 
   Future<void> _save(List<QueuedMutation> items) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
+    final saved = await prefs.setString(
       storageKey,
       jsonEncode(items.map((e) => e.toMap()).toList()),
     );
+    if (!saved) {
+      throw const OfflineQueueException(
+        'This device could not store the change. Free some space and try '
+        'again.',
+      );
+    }
   }
 }

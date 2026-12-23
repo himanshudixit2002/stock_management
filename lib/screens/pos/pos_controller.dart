@@ -1,0 +1,523 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import '../../models/billing_settings_model.dart';
+import '../../models/customer_model.dart';
+import '../../models/pos_cart.dart';
+import '../../models/product_model.dart';
+import '../../services/pos_draft_store.dart';
+
+/// What happened when an item was rung up.
+sealed class PosAddResult {
+  const PosAddResult();
+}
+
+class PosAdded extends PosAddResult {
+  const PosAdded(this.line, {this.notice = ''});
+
+  final PosLine line;
+
+  /// Something the cashier should know, such as where the item is coming from.
+  final String notice;
+}
+
+/// None left where this counter sells from, and more than one other place has
+/// some: the cashier has to say which.
+class PosNeedsLocation extends PosAddResult {
+  const PosNeedsLocation(this.options);
+
+  final List<String> options;
+}
+
+class PosNotAdded extends PosAddResult {
+  const PosNotAdded(this.reason);
+
+  final String reason;
+}
+
+/// The bills at one counter: the open one, the ones on hold, and the rules for
+/// changing them.
+///
+/// Holds no widgets and reads no providers, so everything a cashier can do to
+/// a bill is testable without a screen.
+class PosController extends ChangeNotifier {
+  PosController({
+    required this.companyId,
+    required this.userId,
+    required this.newId,
+    required this.settings,
+    required this.productById,
+    required this.priceFor,
+    required this.locations,
+    this.isAdmin = false,
+    PosDraftStore store = const PosDraftStore(),
+  }) : _store = store {
+    _cart = _emptyBill();
+  }
+
+  final String companyId;
+  final String userId;
+  final bool isAdmin;
+  final String Function() newId;
+  final BillingSettings Function() settings;
+  final ProductModel? Function(String id) productById;
+  final double Function(ProductModel product, String customerId, int quantity)
+  priceFor;
+
+  /// Locations set up for the workspace; the first is the default.
+  final List<String> Function() locations;
+  final PosDraftStore _store;
+
+  static const maxQuantity = 99999;
+
+  late PosCart _cart;
+  List<PosCart> _held = const [];
+  PosCart? _undo;
+  String _location = '';
+  String _lastTouched = '';
+  int _lineCount = 0;
+  bool _restored = false;
+  bool _saveQueued = false;
+  bool _disposed = false;
+
+  PosCart get cart => _cart;
+  List<PosCart> get held => List.unmodifiable(_held);
+  bool get restored => _restored;
+  bool get canUndo => _undo != null;
+
+  /// The line changed last, so the list can bring it into view and mark it.
+  String get lastTouched => _lastTouched;
+
+  String get defaultLocation {
+    final all = locations();
+    return all.isEmpty ? 'Main' : all.first;
+  }
+
+  /// Where this counter takes its stock from.
+  String get location {
+    if (_location.isEmpty) return defaultLocation;
+    final all = locations();
+    // The remembered place may have been renamed or removed since.
+    return all.isEmpty || all.contains(_location) ? _location : defaultLocation;
+  }
+
+  PosCart _emptyBill() => PosCart(id: newId(), createdAt: DateTime.now());
+
+  // --- Opening and saving --------------------------------------------------
+
+  Future<void> restore() async {
+    final location = await _store.loadLocation(companyId);
+    final drafts = await _store.load(companyId, userId);
+    if (_disposed) return;
+    _location = location;
+    _held = drafts.held;
+    // Anything rung up while this was loading wins over the saved bill, which
+    // goes to the held list instead of being dropped.
+    final open = drafts.open;
+    if (open != null && open.isNotEmpty) {
+      if (_cart.isEmpty) {
+        _cart = open;
+      } else {
+        _held = [open, ..._held];
+      }
+    }
+    _restored = true;
+    notifyListeners();
+    _queueSave();
+  }
+
+  void _changed({bool keepUndo = false}) {
+    if (!keepUndo) _undo = null;
+    notifyListeners();
+    _queueSave();
+  }
+
+  /// One write per burst of changes: a held-down "+" would otherwise rewrite
+  /// the whole bill dozens of times a second.
+  ///
+  /// Nothing is written before [restore] has read what is there, or an item
+  /// rung up in the first moments would overwrite the bill being loaded.
+  void _queueSave() {
+    if (_saveQueued || !_restored) return;
+    _saveQueued = true;
+    scheduleMicrotask(() {
+      _saveQueued = false;
+      unawaited(flush());
+    });
+  }
+
+  Future<bool> flush() =>
+      _store.save(companyId, userId, PosDrafts(open: _cart, held: _held));
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void setLocation(String value) {
+    _location = value;
+    unawaited(_store.saveLocation(companyId, value));
+    notifyListeners();
+  }
+
+  // --- Stock ---------------------------------------------------------------
+
+  /// Units of [product] this bill can still take from [place].
+  int freeAt(ProductModel product, String place) {
+    final unlocated = product.locationQuantities.isEmpty;
+    final there = unlocated
+        ? (place == defaultLocation ? product.availableQuantity : 0)
+        : product.availableAtLocation(place);
+    final left = math.min(
+      there - _cart.quantityOf(product.id, place),
+      product.availableQuantity - _cart.quantityOf(product.id),
+    );
+    return math.max(0, left);
+  }
+
+  /// Places that can still give up a unit, this counter's first, then by how
+  /// much they hold.
+  List<String> placesWith(ProductModel product) {
+    final all = {...locations(), ...product.locationQuantities.keys}
+      ..removeWhere((l) => l.trim().isEmpty);
+    if (all.isEmpty) all.add(defaultLocation);
+    final here = location;
+    return all.where((l) => freeAt(product, l) > 0).toList()..sort((a, b) {
+      if (a == here) return -1;
+      if (b == here) return 1;
+      return freeAt(product, b).compareTo(freeAt(product, a));
+    });
+  }
+
+  // --- Lines ---------------------------------------------------------------
+
+  PosAddResult add(ProductModel product, {int quantity = 1, String? from}) {
+    final allowShort = settings().allowSaleBeyondStock;
+    var place = from ?? location;
+    var notice = '';
+
+    if (from == null && freeAt(product, place) < quantity) {
+      final elsewhere = placesWith(
+        product,
+      ).where((l) => l != place && freeAt(product, l) >= quantity).toList();
+      if (elsewhere.length > 1) return PosNeedsLocation(elsewhere);
+      if (elsewhere.length == 1) {
+        place = elsewhere.single;
+        notice = '${product.name} is coming from $place.';
+      }
+    }
+
+    final free = freeAt(product, place);
+    if (free < quantity) {
+      if (!allowShort) return PosNotAdded(_shortMessage(product, place, free));
+      notice = free <= 0
+          ? 'Your records show no ${product.name} at $place.'
+          : 'Your records show only ${product.formatQuantity(free)} more of '
+                '${product.name} at $place.';
+    }
+
+    final existing = _cart.lines
+        .where((l) => l.productId == product.id && l.location == place)
+        .firstOrNull;
+    final PosLine line;
+    if (existing != null) {
+      line = _repriced(
+        existing.copyWith(
+          quantity: math.min(existing.quantity + quantity, maxQuantity),
+        ),
+      );
+      _replace(line);
+    } else {
+      line = PosLine.forProduct(
+        product,
+        id: _nextLineId(),
+        quantity: quantity,
+        unitPrice: priceFor(product, _cart.customerId, quantity),
+        location: place,
+      );
+      _cart = _cart.copyWith(lines: [..._cart.lines, line]);
+    }
+    _lastTouched = line.id;
+    _changed();
+    return PosAdded(line, notice: notice);
+  }
+
+  /// Something not in the product list, sold by name and price.
+  PosLine addCustom({
+    required String name,
+    required double price,
+    int quantity = 1,
+    double? taxRate,
+  }) {
+    final line = PosLine(
+      id: _nextLineId(),
+      name: name.trim().isEmpty ? 'Other item' : name.trim(),
+      quantity: quantity,
+      unitPrice: price,
+      listPrice: price,
+      taxRate: taxRate,
+    );
+    _cart = _cart.copyWith(lines: [..._cart.lines, line]);
+    _lastTouched = line.id;
+    _changed();
+    return line;
+  }
+
+  /// Sets a line's quantity, zero removing it. Returns why it could not.
+  String? setQuantity(String lineId, int quantity) {
+    final line = _cart.lineById(lineId);
+    if (line == null) return null;
+    if (quantity <= 0) {
+      removeLine(lineId);
+      return null;
+    }
+    if (quantity > maxQuantity) return 'That is more than one bill can hold.';
+    final product = productById(line.productId);
+    if (product != null &&
+        quantity > line.quantity &&
+        !settings().allowSaleBeyondStock) {
+      final free = freeAt(product, line.location);
+      if (quantity - line.quantity > free) {
+        return _shortMessage(product, line.location, free + line.quantity);
+      }
+    }
+    _replace(_repriced(line.copyWith(quantity: quantity)));
+    _lastTouched = lineId;
+    _changed();
+    return null;
+  }
+
+  String? changeQuantity(String lineId, int by) {
+    final line = _cart.lineById(lineId);
+    return line == null ? null : setQuantity(lineId, line.quantity + by);
+  }
+
+  void setPrice(String lineId, double price) {
+    final line = _cart.lineById(lineId);
+    if (line == null || price < 0) return;
+    _replace(
+      line.copyWith(
+        unitPrice: price,
+        priceEdited: (price - line.listPrice).abs() > 0.004,
+      ),
+    );
+    _lastTouched = lineId;
+    _changed();
+  }
+
+  void setLineDiscount(String lineId, PosDiscount discount) {
+    final line = _cart.lineById(lineId);
+    if (line == null) return;
+    _replace(line.copyWith(discount: discount));
+    _lastTouched = lineId;
+    _changed();
+  }
+
+  /// Moves a line to another place, joining a line already there.
+  String? setLineLocation(String lineId, String place) {
+    final line = _cart.lineById(lineId);
+    final product = line == null ? null : productById(line.productId);
+    if (line == null || product == null || place == line.location) return null;
+    final free = freeAt(product, place);
+    if (free < line.quantity && !settings().allowSaleBeyondStock) {
+      return _shortMessage(product, place, free);
+    }
+    final twin = _cart.lines
+        .where((l) => l.productId == line.productId && l.location == place)
+        .firstOrNull;
+    if (twin == null) {
+      _replace(line.copyWith(location: place));
+      _lastTouched = lineId;
+    } else {
+      _cart = _cart.copyWith(
+        lines: [
+          for (final l in _cart.lines)
+            if (l.id == twin.id)
+              _repriced(l.copyWith(quantity: l.quantity + line.quantity))
+            else if (l.id != lineId)
+              l,
+        ],
+      );
+      _lastTouched = twin.id;
+    }
+    _changed();
+    return null;
+  }
+
+  void removeLine(String lineId) {
+    _undo = _cart;
+    _cart = _cart.copyWith(
+      lines: _cart.lines.where((l) => l.id != lineId).toList(),
+    );
+    _changed(keepUndo: true);
+  }
+
+  void clear() {
+    if (_cart.isEmpty) return;
+    _undo = _cart;
+    _cart = _emptyBill();
+    _changed(keepUndo: true);
+  }
+
+  /// Puts back what [removeLine] or [clear] took away.
+  void undo() {
+    final previous = _undo;
+    if (previous == null) return;
+    _cart = previous;
+    _changed();
+  }
+
+  // --- The bill ------------------------------------------------------------
+
+  void setDiscount(PosDiscount discount) {
+    _cart = _cart.copyWith(discount: discount);
+    _changed();
+  }
+
+  void setNote(String note) {
+    _cart = _cart.copyWith(note: note.trim());
+    _changed();
+  }
+
+  /// Picking the customer after ringing up is the usual order of events, so
+  /// the bill takes that customer's prices, except where a price was typed in.
+  void setCustomer(CustomerModel? customer) {
+    _cart = _cart.withCustomer(customer);
+    _cart = _cart.copyWith(lines: _cart.lines.map(_repriced).toList());
+    _changed();
+  }
+
+  /// Why this bill's reductions are more than the cashier may give, or null.
+  String? get discountProblem {
+    final limit = settings().posMaxDiscountPercent;
+    if (isAdmin || limit <= 0) return null;
+    if (_cart.reductionPercent <= limit + 0.01) return null;
+    final shown = limit == limit.roundToDouble()
+        ? limit.toStringAsFixed(0)
+        : limit.toStringAsFixed(1);
+    return 'You can take up to $shown% off a bill. Ask an admin to give more.';
+  }
+
+  // --- Holding -------------------------------------------------------------
+
+  void hold({String label = ''}) {
+    if (_cart.isEmpty) return;
+    _held = [_cart.copyWith(label: label.trim()), ..._held];
+    _cart = _emptyBill();
+    _changed();
+  }
+
+  /// Brings a held bill back, holding the open one in its place. Returns what
+  /// has changed in the catalogue since it was put aside.
+  List<String> resume(String billId) {
+    final bill = _held.where((b) => b.id == billId).firstOrNull;
+    if (bill == null) return const [];
+    _held = [
+      if (_cart.isNotEmpty) _cart,
+      for (final b in _held)
+        if (b.id != billId) b,
+    ];
+    _cart = bill;
+    final notes = _catchUp();
+    _changed();
+    return notes;
+  }
+
+  void discardHeld(String billId) {
+    _held = _held.where((b) => b.id != billId).toList();
+    _changed();
+  }
+
+  /// Starts the next customer after a sale is saved or queued.
+  void startNext() {
+    _cart = _emptyBill();
+    _lastTouched = '';
+    _changed();
+  }
+
+  /// Gives the open bill a fresh id, for when its old one turns out to have
+  /// been used by the same bill in another window.
+  void renumber() {
+    final old = _cart;
+    _cart = PosCart(
+      id: newId(),
+      createdAt: old.createdAt,
+      lines: old.lines,
+      customerId: old.customerId,
+      customerName: old.customerName,
+      customerPhone: old.customerPhone,
+      discount: old.discount,
+      note: old.note,
+      label: old.label,
+    );
+    _changed();
+  }
+
+  /// Brings the open bill up to date with today's names and prices.
+  List<String> catchUp() {
+    if (_cart.isEmpty) return const [];
+    final notes = _catchUp();
+    if (notes.isNotEmpty) _changed();
+    return notes;
+  }
+
+  List<String> _catchUp() {
+    final notes = <String>[];
+    final discountsOn = settings().enableDiscounts;
+    final lines = <PosLine>[];
+    for (final line in _cart.lines) {
+      var next = discountsOn || line.discount.isNone
+          ? line
+          : line.copyWith(discount: PosDiscount.none);
+      final product = line.isCustom ? null : productById(line.productId);
+      if (!line.isCustom && product == null) {
+        notes.add('${line.name} is no longer in your products.');
+      } else if (product != null) {
+        next = _repriced(next.copyWith(name: product.name));
+        if ((next.unitPrice - line.unitPrice).abs() > 0.004) {
+          notes.add('${product.name} has a new price.');
+        }
+      }
+      lines.add(next);
+    }
+    _cart = _cart.copyWith(
+      lines: lines,
+      discount: discountsOn ? null : PosDiscount.none,
+    );
+    return notes;
+  }
+
+  // --- Helpers -------------------------------------------------------------
+
+  /// The line at the price its quantity earns. Price lists can have quantity
+  /// slabs, so a price fixed at the first unit undersold or overcharged a
+  /// larger one. A price typed in by hand stays.
+  PosLine _repriced(PosLine line) {
+    if (line.priceEdited || line.isCustom) return line;
+    final product = productById(line.productId);
+    if (product == null) return line;
+    final price = priceFor(product, _cart.customerId, line.quantity);
+    return line.copyWith(unitPrice: price, listPrice: price);
+  }
+
+  void _replace(PosLine line) {
+    _cart = _cart.copyWith(
+      lines: [
+        for (final l in _cart.lines)
+          if (l.id == line.id) line else l,
+      ],
+    );
+  }
+
+  String _nextLineId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${_lineCount++}';
+
+  String _shortMessage(ProductModel product, String place, int free) =>
+      free <= 0
+      ? '${product.name} is out of stock at $place.'
+      : 'Only ${product.formatQuantity(free)} of ${product.name} left at '
+            '$place.';
+}

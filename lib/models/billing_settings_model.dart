@@ -49,6 +49,14 @@ class BillingSettings {
   /// When true, saving a non-draft standalone purchase bill creates a received PO linked to it.
   final bool autoCreatePurchaseOrderForStandaloneBills;
 
+  /// Lets the counter sell units the stock records do not show. The missing
+  /// units are entered as a count correction, so stock never goes negative.
+  final bool allowSaleBeyondStock;
+
+  /// The most a non-admin may take off a price at the counter, in percent.
+  /// Zero means no limit.
+  final double posMaxDiscountPercent;
+
   const BillingSettings({
     this.billingEnabled = true,
     this.businessName = '',
@@ -88,6 +96,8 @@ class BillingSettings {
     this.accountOpeningBalances = const {},
     this.autoCreateSalesOrderForStandaloneSales = true,
     this.autoCreatePurchaseOrderForStandaloneBills = true,
+    this.allowSaleBeyondStock = false,
+    this.posMaxDiscountPercent = 0,
   });
 
   factory BillingSettings.fromMap(Map<String, dynamic> map) {
@@ -140,6 +150,10 @@ class BillingSettings {
         map['autoCreatePurchaseOrderForStandaloneBills'],
         true,
       ),
+      allowSaleBeyondStock: safeBool(map['allowSaleBeyondStock']),
+      posMaxDiscountPercent: safeDouble(
+        map['posMaxDiscountPercent'],
+      ).clamp(0, 100).toDouble(),
     );
   }
 
@@ -184,6 +198,8 @@ class BillingSettings {
         autoCreateSalesOrderForStandaloneSales,
     'autoCreatePurchaseOrderForStandaloneBills':
         autoCreatePurchaseOrderForStandaloneBills,
+    'allowSaleBeyondStock': allowSaleBeyondStock,
+    'posMaxDiscountPercent': posMaxDiscountPercent,
   };
 
   BillingSettings copyWith({
@@ -225,6 +241,8 @@ class BillingSettings {
     Map<String, double>? accountOpeningBalances,
     bool? autoCreateSalesOrderForStandaloneSales,
     bool? autoCreatePurchaseOrderForStandaloneBills,
+    bool? allowSaleBeyondStock,
+    double? posMaxDiscountPercent,
   }) {
     return BillingSettings(
       billingEnabled: billingEnabled ?? this.billingEnabled,
@@ -272,6 +290,9 @@ class BillingSettings {
       autoCreatePurchaseOrderForStandaloneBills:
           autoCreatePurchaseOrderForStandaloneBills ??
           this.autoCreatePurchaseOrderForStandaloneBills,
+      allowSaleBeyondStock: allowSaleBeyondStock ?? this.allowSaleBeyondStock,
+      posMaxDiscountPercent:
+          posMaxDiscountPercent ?? this.posMaxDiscountPercent,
     );
   }
 
