@@ -757,7 +757,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'Due: $sym${Money.number(outstanding)}',
+                  'Due: ${Money.withSymbol(sym, outstanding)}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -819,7 +819,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                                     !inv.isPaid &&
                                     !inv.isCancelled)
                                   Text(
-                                    'Due: $sym${Money.number(inv.amountDue)}',
+                                    'Due: ${Money.withSymbol(sym, inv.amountDue)}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: AppTheme.dangerColor,
@@ -833,7 +833,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                '$sym${Money.number(inv.grandTotal)}',
+                                Money.withSymbol(sym, inv.grandTotal),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,

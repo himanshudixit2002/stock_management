@@ -680,6 +680,7 @@ class _CounterState extends State<_Counter> {
     return CreditControlService.exposureAfterSale(
       customer: customer,
       invoices: context.read<BillingProvider>().invoices,
+      symbol: _symbol,
       amount: due + context.read<PosSyncProvider>().waitingDuesOf(customer.id),
     );
   }

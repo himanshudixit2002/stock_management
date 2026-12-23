@@ -1,5 +1,6 @@
 import '../models/customer_model.dart';
 import '../models/invoice_model.dart';
+import '../utils/currency.dart';
 
 /// What credit control says about a customer, right now.
 enum CreditVerdict {
@@ -135,6 +136,7 @@ class CreditControlService {
   static CreditExposure exposureFor({
     required CustomerModel customer,
     required List<InvoiceModel> invoices,
+    String symbol = Money.fallbackSymbol,
     DateTime? asOf,
   }) {
     final now = asOf ?? DateTime.now();
@@ -167,14 +169,14 @@ class CreditControlService {
     } else if (limit > 0 && outstanding >= limit) {
       verdict = CreditVerdict.blocked;
       reason =
-          'Over the credit limit by ${(outstanding - limit).toStringAsFixed(2)}.';
+          'Over the credit limit by ${Money.withSymbol(symbol, outstanding - limit)}.';
     } else if (oldestOverdueDays >= blockOverdueDays) {
       verdict = CreditVerdict.blocked;
       reason = '$oldestOverdueDays days past due on an open invoice.';
     } else if (limit > 0 && outstanding >= limit * warnAtUtilisation) {
       verdict = CreditVerdict.warning;
       final left = limit - outstanding;
-      reason = 'Only ${left.toStringAsFixed(2)} of credit left.';
+      reason = 'Only ${Money.withSymbol(symbol, left)} of credit left.';
     } else if (oldestOverdueDays >= warnOverdueDays) {
       verdict = CreditVerdict.warning;
       reason = '$oldestOverdueDays days past due on an open invoice.';
@@ -202,11 +204,13 @@ class CreditControlService {
     required CustomerModel customer,
     required List<InvoiceModel> invoices,
     required double amount,
+    String symbol = Money.fallbackSymbol,
     DateTime? asOf,
   }) {
     final current = exposureFor(
       customer: customer,
       invoices: invoices,
+      symbol: symbol,
       asOf: asOf,
     );
     if (amount <= 0) return current;
@@ -223,8 +227,8 @@ class CreditControlService {
         verdict != CreditVerdict.blocked) {
       verdict = CreditVerdict.blocked;
       reason =
-          'This sale would take the balance ${(projected - limit).toStringAsFixed(2)} '
-          'over the ${limit.toStringAsFixed(2)} limit.';
+          'This sale would take the balance ${Money.withSymbol(symbol, projected - limit)} '
+          'over the ${Money.withSymbol(symbol, limit)} limit.';
     }
 
     return CreditExposure(
@@ -248,6 +252,7 @@ class CreditControlService {
   static CreditBook book({
     required List<CustomerModel> customers,
     required List<InvoiceModel> invoices,
+    String symbol = Money.fallbackSymbol,
     DateTime? asOf,
   }) {
     final exposures = <CreditExposure>[];
@@ -261,6 +266,7 @@ class CreditControlService {
       final exposure = exposureFor(
         customer: customer,
         invoices: invoices,
+        symbol: symbol,
         asOf: asOf,
       );
       if (exposure.creditLimit > 0) withLimit++;

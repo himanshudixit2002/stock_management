@@ -14,13 +14,8 @@ class ReportPdfService {
   static final DateFormat _dateFormat = DateFormat('MMM dd, yyyy');
   static final DateFormat _dateTimeFormat = DateFormat('MMM dd, yyyy HH:mm');
 
-  /// Cached per symbol — [NumberFormat] parses its pattern on construction and
-  /// the company's currency symbol is configurable, so one static instance
-  /// would pin whichever symbol was seen first.
-  static final Map<String, NumberFormat> _currencyFormats = {};
-
-  static NumberFormat _currency(String symbol) => _currencyFormats[symbol] ??=
-      NumberFormat.currency(symbol: symbol, decimalDigits: 0, locale: 'en_IN');
+  static String _money(String symbol, num value) =>
+      Money.withSymbol(symbol, value, decimals: 0);
 
   static pw.Font? _notoSans;
 
@@ -48,7 +43,6 @@ class ReportPdfService {
     required List<String> aiInsights,
     String currencySymbol = Money.fallbackSymbol,
   }) async {
-    final currencyFormat = _currency(Money.symbolOrFallback(currencySymbol));
     final font = await _loadFont();
     final theme = pw.ThemeData.withFont(base: font, bold: font);
     final pdf = pw.Document(
@@ -93,7 +87,7 @@ class ReportPdfService {
         build: (context) => [
           pw.SizedBox(height: 10),
           _buildKpiSummaryGrid(
-            currencyFormat: currencyFormat,
+            currencySymbol: currencySymbol,
             worth: worth,
             totalRevenue: totalRevenue,
             totalIn: totalIn,
@@ -117,7 +111,7 @@ class ReportPdfService {
             ),
           ),
           pw.SizedBox(height: 8),
-          _buildCategoryTable(categoryRows, currencyFormat),
+          _buildCategoryTable(categoryRows, currencySymbol),
           pw.SizedBox(height: 20),
 
           pw.Text(
@@ -255,7 +249,7 @@ class ReportPdfService {
   }
 
   static pw.Widget _buildKpiSummaryGrid({
-    required NumberFormat currencyFormat,
+    required String currencySymbol,
     required StockWorth worth,
     required double totalRevenue,
     required int totalIn,
@@ -267,14 +261,14 @@ class ReportPdfService {
       children: [
         _kpiBox(
           worth.atSellingPrice ? 'Stock (selling price)' : 'Stock value',
-          currencyFormat.format(worth.amount),
+          _money(currencySymbol, worth.amount),
           PdfColors.blue100,
           PdfColors.blue900,
         ),
         pw.SizedBox(width: 8),
         _kpiBox(
           'Sales (about)',
-          currencyFormat.format(totalRevenue),
+          _money(currencySymbol, totalRevenue),
           PdfColors.green100,
           PdfColors.green900,
         ),
@@ -381,7 +375,7 @@ class ReportPdfService {
 
   static pw.Widget _buildCategoryTable(
     List<CustomReportRow> rows,
-    NumberFormat currencyFormat,
+    String currencySymbol,
   ) {
     return pw.TableHelper.fromTextArray(
       border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
@@ -408,9 +402,9 @@ class ReportPdfService {
           .map(
             (r) => [
               r.groupName,
-              currencyFormat.format(r.salesRevenue),
-              currencyFormat.format(r.estimatedCost),
-              currencyFormat.format(r.profit),
+              _money(currencySymbol, r.salesRevenue),
+              _money(currencySymbol, r.estimatedCost),
+              _money(currencySymbol, r.profit),
               '${r.profitMarginPct.toStringAsFixed(1)}%',
               '${r.stockInQty}',
               '${r.stockOutQty}',

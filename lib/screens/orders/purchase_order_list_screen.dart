@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
@@ -81,10 +80,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
     final errorMessage = context.watch<PurchaseOrderProvider>().errorMessage;
     final filtered = _filteredOrders(allOrders);
     final dateFormat = AppDates.day;
-    final currencyFormat = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 2,
-    );
+    final symbol = Money.symbolOf(context);
 
     return AppScreenScaffold(
       icon: Icons.shopping_cart_rounded,
@@ -327,7 +323,8 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                                               ),
                                               const Spacer(),
                                               Text(
-                                                currencyFormat.format(
+                                                Money.withSymbol(
+                                                  symbol,
                                                   order.totalAmount,
                                                 ),
                                                 style: TextStyle(
@@ -468,7 +465,8 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                                               ),
                                               const Spacer(),
                                               Text(
-                                                currencyFormat.format(
+                                                Money.withSymbol(
+                                                  symbol,
                                                   order.totalAmount,
                                                 ),
                                                 style: TextStyle(

@@ -598,17 +598,7 @@ class ShopScanWords {
       : value.toStringAsFixed(2);
 
   /// "₹10", "₹12.50": paise only when there are some.
-  String money(double value) => '$symbol${_grouped(value)}';
-
-  /// 1,25,000, the way it is read here.
-  static String _grouped(double value) {
-    final [whole, ...paise] = _plain(value).split('.');
-    final groups = whole.replaceAllMapped(
-      RegExp(r'(\d)(?=(\d\d)*\d{3}$)'),
-      (m) => '${m[1]},',
-    );
-    return [groups, ...paise].join('.');
-  }
+  String money(double value) => Money.short(symbol, value);
 
   /// "24", or "24 kg" for what is weighed.
   static String count(int value, String unit) =>

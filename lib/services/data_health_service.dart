@@ -2,6 +2,7 @@ import '../models/product_model.dart';
 import '../models/stock_hold_model.dart';
 import '../models/invoice_model.dart';
 import '../models/sales_order_model.dart';
+import '../utils/currency.dart';
 
 /// How bad a finding is. Drives ordering and colour in the UI.
 enum DataHealthSeverity { critical, warning, info }
@@ -66,6 +67,7 @@ class DataHealthService {
     required List<StockHoldModel> holds,
     required List<InvoiceModel> invoices,
     required List<SalesOrderModel> salesOrders,
+    String symbol = Money.fallbackSymbol,
   }) {
     return [
       _checkHeldExceedsOnHand(products),
@@ -75,7 +77,7 @@ class DataHealthService {
       _checkOrphanedHolds(holds, products, salesOrders),
       _checkInvoiceProductRefs(invoices, products),
       _checkHoldsWithoutReservation(holds, products),
-      _checkOverCreditedInvoices(invoices),
+      _checkOverCreditedInvoices(invoices, symbol),
     ];
   }
 
@@ -146,7 +148,10 @@ class DataHealthService {
   /// was silently annihilated. The payment path now subtracts it; this reports
   /// documents where that already happened, because the money has to be
   /// reconciled by hand.
-  DataHealthCheck _checkOverCreditedInvoices(List<InvoiceModel> invoices) {
+  DataHealthCheck _checkOverCreditedInvoices(
+    List<InvoiceModel> invoices,
+    String symbol,
+  ) {
     final findings = <DataHealthFinding>[];
     for (final inv in invoices) {
       if (inv.isCancelled || inv.isDraft) continue;
@@ -157,9 +162,9 @@ class DataHealthService {
           checkId: 'invoice_over_settled',
           title: 'Invoice paid more than its total',
           detail:
-              '${inv.invoiceNumber}: ${inv.amountPaid.toStringAsFixed(2)} paid '
-              'plus ${inv.creditedAmount.toStringAsFixed(2)} credited against a '
-              'total of ${inv.grandTotal.toStringAsFixed(2)}.',
+              '${inv.invoiceNumber}: ${Money.withSymbol(symbol, inv.amountPaid)} paid '
+              'plus ${Money.withSymbol(symbol, inv.creditedAmount)} credited against a '
+              'total of ${Money.withSymbol(symbol, inv.grandTotal)}.',
           remedy:
               'Refund the extra money, or cancel the credit note that was made twice.',
           severity: DataHealthSeverity.critical,

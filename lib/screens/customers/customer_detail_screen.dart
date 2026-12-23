@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/customer_model.dart';
@@ -61,10 +60,7 @@ class CustomerDetailScreen extends StatelessWidget {
         .toList();
 
     final dateFormat = AppDates.day;
-    final currencyFormat = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 2,
-    );
+    final symbol = Money.symbolOf(context);
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
@@ -307,7 +303,7 @@ class CustomerDetailScreen extends StatelessWidget {
                               child: _statCard(
                                 context,
                                 'Total Spent',
-                                currencyFormat.format(customer.totalSpent),
+                                Money.withSymbol(symbol, customer.totalSpent),
                                 AppTheme.primaryColor,
                               ),
                             ),
@@ -321,7 +317,6 @@ class CustomerDetailScreen extends StatelessWidget {
                             context,
                             customerId,
                             customer.name,
-                            currencyFormat,
                           ),
                         ],
                       ],
@@ -413,7 +408,8 @@ class CustomerDetailScreen extends StatelessWidget {
                                                     CrossAxisAlignment.end,
                                                 children: [
                                                   Text(
-                                                    currencyFormat.format(
+                                                    Money.withSymbol(
+                                                      symbol,
                                                       order.totalAmount,
                                                     ),
                                                     style: const TextStyle(
@@ -494,7 +490,6 @@ class CustomerDetailScreen extends StatelessWidget {
     BuildContext context,
     String customerId,
     String customerName,
-    NumberFormat currencyFormat,
   ) {
     final billing = context.watch<BillingProvider>();
     final bs = context.watch<BillingSettingsProvider>().settings;
@@ -534,7 +529,7 @@ class CustomerDetailScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'Due: $sym${Money.number(outstanding)}',
+                  'Due: ${Money.withSymbol(sym, outstanding)}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -596,7 +591,7 @@ class CustomerDetailScreen extends StatelessWidget {
                                     !inv.isPaid &&
                                     !inv.isCancelled)
                                   Text(
-                                    'Due: $sym${Money.number(inv.amountDue)}',
+                                    'Due: ${Money.withSymbol(sym, inv.amountDue)}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: AppTheme.dangerColor,
@@ -610,7 +605,7 @@ class CustomerDetailScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                '$sym${Money.number(inv.grandTotal)}',
+                                Money.withSymbol(sym, inv.grandTotal),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,

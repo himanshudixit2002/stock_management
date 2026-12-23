@@ -27,6 +27,7 @@ import '../../widgets/success_overlay.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/unit_conversion.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/currency.dart';
 
 class CreateReturnScreen extends StatefulWidget {
   const CreateReturnScreen({super.key});
@@ -264,10 +265,12 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
         .join(', ');
     final more = o.items.length > 4 ? '… +${o.items.length - 4} more' : '';
     final detail =
-        '${o.statusLabel} · ${dateFmt.format(o.createdAt)} · ${o.items.length} line(s) · Total ${o.totalAmount.toStringAsFixed(2)}';
+        '${o.statusLabel} · ${dateFmt.format(o.createdAt)} · ${o.items.length} line(s)';
+    final total = Money.of(context, o.totalAmount, listen: false);
     final summary = [
       'Sales order · ${o.customerName.isNotEmpty ? o.customerName : 'Customer'} · ${o.statusLabel}',
-      detail,
+      // Saved with the return, so it keeps the plain number.
+      '$detail · Total ${o.totalAmount.toStringAsFixed(2)}',
       if (preview.isNotEmpty) 'Lines: $preview$more',
       'Document ID: ${o.id}',
     ].join('\n');
@@ -275,7 +278,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
       id: o.id,
       title: o.customerName.isNotEmpty ? o.customerName : 'Sales order',
       badge: o.statusLabel,
-      detailLine: detail,
+      detailLine: '$detail · Total $total',
       productLine: preview.isEmpty ? 'No line items' : '$preview$more',
       summaryForStorage: summary,
     );
@@ -291,10 +294,12 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
         .join(', ');
     final more = o.items.length > 4 ? '… +${o.items.length - 4} more' : '';
     final detail =
-        '${o.statusLabel} · ${dateFmt.format(o.createdAt)} · ${o.items.length} line(s) · Total ${o.totalAmount.toStringAsFixed(2)}';
+        '${o.statusLabel} · ${dateFmt.format(o.createdAt)} · ${o.items.length} line(s)';
+    final total = Money.of(context, o.totalAmount, listen: false);
     final summary = [
       'Purchase order · ${o.vendorName.isNotEmpty ? o.vendorName : 'Supplier'} · ${o.statusLabel}',
-      detail,
+      // Saved with the return, so it keeps the plain number.
+      '$detail · Total ${o.totalAmount.toStringAsFixed(2)}',
       if (preview.isNotEmpty) 'Lines: $preview$more',
       'Document ID: ${o.id}',
     ].join('\n');
@@ -302,7 +307,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
       id: o.id,
       title: o.vendorName.isNotEmpty ? o.vendorName : 'Purchase order',
       badge: o.statusLabel,
-      detailLine: detail,
+      detailLine: '$detail · Total $total',
       productLine: preview.isEmpty ? 'No line items' : '$preview$more',
       summaryForStorage: summary,
     );

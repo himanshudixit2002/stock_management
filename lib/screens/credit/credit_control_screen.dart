@@ -157,6 +157,7 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
     final book = CreditControlService.book(
       customers: customers,
       invoices: invoices,
+      symbol: symbol,
     );
     final exposures = _filter == null
         ? book.exposures

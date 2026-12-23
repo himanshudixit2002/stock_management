@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../../config/theme.dart';
 import '../../../providers/stock_provider.dart';
 import '../../../models/stock_transaction_model.dart';
@@ -125,11 +124,7 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
   Widget build(BuildContext context) {
     final stockProvider = context.watch<StockProvider>();
     final productProvider = context.watch<ProductProvider>();
-    final currency = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 0,
-      locale: 'en_IN',
-    );
+    final symbol = Money.symbolOf(context);
 
     _ensureReport(stockProvider, productProvider);
     final rows = _memoRows!;
@@ -279,7 +274,7 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                   Expanded(
                     child: _statBox(
                       'Sales (about)',
-                      currency.format(totalRevenue),
+                      Money.withSymbol(symbol, totalRevenue, decimals: 0),
                       AppTheme.primaryColor,
                     ),
                   ),
@@ -287,7 +282,7 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                   Expanded(
                     child: _statBox(
                       'Est. Profit',
-                      currency.format(totalProfit),
+                      Money.withSymbol(symbol, totalProfit, decimals: 0),
                       Colors.teal,
                     ),
                   ),
@@ -376,7 +371,7 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      'Rev: ${currency.format(row.salesRevenue)} • Profit: ${currency.format(row.profit)} (${row.profitMarginPct.toStringAsFixed(1)}%)',
+                                      'Rev: ${Money.withSymbol(symbol, row.salesRevenue, decimals: 0)} • Profit: ${Money.withSymbol(symbol, row.profit, decimals: 0)} (${row.profitMarginPct.toStringAsFixed(1)}%)',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -477,7 +472,7 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                     ),
                                     _detailItem(
                                       'Damaged',
-                                      '${row.damageQty} pcs (${currency.format(row.damageValue)})',
+                                      '${row.damageQty} pcs (${Money.withSymbol(symbol, row.damageValue, decimals: 0)})',
                                     ),
                                   ],
                                 ),

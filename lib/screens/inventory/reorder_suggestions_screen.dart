@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
@@ -156,10 +155,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     );
     if (vendorResult == null || !mounted) return;
 
-    final currencyFormat = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 2,
-    );
+    final symbol = Money.symbolOf(context, listen: false);
     final totalAmount = selected.fold<double>(
       0,
       (sum, i) => sum + _getQty(i) * i.product.costPrice,
@@ -173,11 +169,11 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
       builder: (ctx) => _ConfirmPOSheet(
         vendorName: vendorResult['name']!,
         itemCount: selected.length,
-        totalAmount: currencyFormat.format(totalAmount),
+        totalAmount: Money.withSymbol(symbol, totalAmount),
         items: selected
             .map(
               (i) =>
-                  '${i.product.name}  x${_getQty(i)}  @ ${currencyFormat.format(i.product.costPrice)}',
+                  '${i.product.name}  x${_getQty(i)}  @ ${Money.withSymbol(symbol, i.product.costPrice)}',
             )
             .toList(),
       ),

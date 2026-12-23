@@ -20,7 +20,6 @@ import 'thermal_receipt_text.dart';
 
 class BillingPdfService {
   static final _dateFormat = DateFormat('dd MMM yyyy');
-  static final _numFormat = NumberFormat('#,##0.00');
 
   static pw.Font? _notoSans;
 
@@ -35,7 +34,7 @@ class BillingPdfService {
     return _notoSans!;
   }
 
-  String _fmt(double v, String symbol) => '$symbol${_numFormat.format(v)}';
+  String _fmt(double v, String symbol) => Money.withSymbol(symbol, v);
 
   // ==================== A4 INVOICE PDF ====================
 

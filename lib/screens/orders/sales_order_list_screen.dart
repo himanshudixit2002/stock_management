@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
@@ -87,10 +86,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
           (holdCountByOrder[hold.sourceId] ?? 0) + hold.remainingQuantity;
     }
     final filtered = _filteredOrders(allOrders);
-    final currencyFormat = NumberFormat.currency(
-      symbol: Money.symbolOf(context),
-      decimalDigits: 2,
-    );
+    final symbol = Money.symbolOf(context);
     final dateFormat = AppDates.day;
 
     return AppScreenScaffold(
@@ -389,7 +385,8 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
                                                     ),
                                                     const Spacer(),
                                                     Text(
-                                                      currencyFormat.format(
+                                                      Money.withSymbol(
+                                                        symbol,
                                                         order.totalAmount,
                                                       ),
                                                       style: TextStyle(
@@ -585,7 +582,8 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
                                                     ),
                                                     const Spacer(),
                                                     Text(
-                                                      currencyFormat.format(
+                                                      Money.withSymbol(
+                                                        symbol,
                                                         order.totalAmount,
                                                       ),
                                                       style: TextStyle(

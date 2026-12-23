@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../models/product_model.dart';
+import '../utils/currency.dart';
 import 'file_helper.dart' as file_helper;
 
 /// Which barcode symbology a sheet is rendered in.
@@ -261,11 +262,16 @@ class LabelPdfService {
     return pw.Column(children: rows);
   }
 
+  /// The price as printed. A label set up without a symbol shows only the number.
+  static String priceFor(ProductModel product, LabelOptions options) {
+    final symbol = options.currencySymbol;
+    return symbol.isEmpty
+        ? Money.number(product.sellingPrice, symbol: symbol)
+        : Money.withSymbol(symbol, product.sellingPrice);
+  }
+
   static pw.Widget _buildLabel(ProductModel product, LabelOptions options) {
     final code = codeFor(product, options.symbology);
-    final priceText = options.currencySymbol.isEmpty
-        ? product.sellingPrice.toStringAsFixed(2)
-        : '${options.currencySymbol}${product.sellingPrice.toStringAsFixed(2)}';
 
     return pw.Container(
       padding: const pw.EdgeInsets.all(4),
@@ -295,7 +301,10 @@ class LabelPdfService {
             pw.Text(
               product.size,
               maxLines: 1,
-              style: const pw.TextStyle(fontSize: 5.5, color: PdfColors.grey700),
+              style: const pw.TextStyle(
+                fontSize: 5.5,
+                color: PdfColors.grey700,
+              ),
             ),
           if (code != null) ...[
             pw.SizedBox(height: 2),
@@ -317,7 +326,7 @@ class LabelPdfService {
             ),
           if (options.showPrice)
             pw.Text(
-              priceText,
+              priceFor(product, options),
               style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
             ),
         ],

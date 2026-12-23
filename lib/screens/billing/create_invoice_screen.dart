@@ -543,6 +543,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         final exposure = CreditControlService.exposureAfterSale(
           customer: customers[idx],
           invoices: billing.invoices,
+          symbol: Money.symbolOf(context, listen: false),
           amount: _grandTotal,
         );
         if (exposure.isBlocked) {
@@ -1559,37 +1560,37 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         children: [
           _TotalRow(
             label: 'Subtotal',
-            value: '$sym${Money.number(t.subtotal)}',
+            value: Money.withSymbol(sym, t.subtotal),
           ),
           if (bs.enableDiscounts && t.totalDiscount > 0)
             _TotalRow(
               label: 'Discount',
-              value: '- $sym${Money.number(t.totalDiscount)}',
+              value: '- ${Money.withSymbol(sym, t.totalDiscount)}',
               color: AppTheme.dangerColor,
             ),
           if (bs.enableTax && t.totalTax > 0)
             if (isInter)
-              _TotalRow(label: 'IGST', value: '$sym${Money.number(split.igst)}')
+              _TotalRow(label: 'IGST', value: Money.withSymbol(sym, split.igst))
             else ...[
               _TotalRow(
                 label: 'CGST',
-                value: '$sym${Money.number(split.cgst)}',
+                value: Money.withSymbol(sym, split.cgst),
               ),
               _TotalRow(
                 label: 'SGST',
-                value: '$sym${Money.number(split.sgst)}',
+                value: Money.withSymbol(sym, split.sgst),
               ),
             ],
           if (t.roundOff.abs() >= 0.005)
             _TotalRow(
               label: 'Round Off',
               value:
-                  '${t.roundOff > 0 ? '+' : '-'} $sym${Money.number(t.roundOff.abs())}',
+                  '${t.roundOff > 0 ? '+' : '-'} ${Money.withSymbol(sym, t.roundOff.abs())}',
             ),
           const Divider(height: 16),
           _TotalRow(
             label: 'Grand Total',
-            value: '$sym${Money.number(t.grandTotal)}',
+            value: Money.withSymbol(sym, t.grandTotal),
             bold: true,
             size: 16,
           ),
@@ -1914,7 +1915,7 @@ class _ProductSearchDelegate extends SearchDelegate {
           title: Text(p.name),
           subtitle: Text('Stock: ${p.formatQuantity(p.quantity)}'),
           trailing: Text(
-            '${p.sellingPrice}',
+            Money.of(context, p.sellingPrice),
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           onTap: () => close(context, p),

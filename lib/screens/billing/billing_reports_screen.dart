@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/invoice_model.dart';
@@ -24,7 +23,6 @@ class BillingReportsScreen extends StatefulWidget {
 
 class _BillingReportsScreenState extends State<BillingReportsScreen> {
   InvoiceType? _typeFilter;
-  static final _numFmt = NumberFormat('#,##0.00');
 
   List<InvoiceModel> _filterByType(List<InvoiceModel> invoices) {
     var result = invoices.where((i) => !i.isCancelled).toList();
@@ -260,25 +258,28 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
           cards: [
             _RevenueCard(
               label: 'Today',
-              value:
-                  '$sym${_numFmt.format(periodRevenue(startOfDay, endOfDay))}',
+              value: Money.withSymbol(sym, periodRevenue(startOfDay, endOfDay)),
               color: AppTheme.successColor,
             ),
             _RevenueCard(
               label: 'This Week',
-              value:
-                  '$sym${_numFmt.format(periodRevenue(startOfWeek, endOfWeek))}',
+              value: Money.withSymbol(
+                sym,
+                periodRevenue(startOfWeek, endOfWeek),
+              ),
               color: AppTheme.primaryColor,
             ),
             _RevenueCard(
               label: 'This Month',
-              value:
-                  '$sym${_numFmt.format(periodRevenue(startOfMonth, endOfMonth))}',
+              value: Money.withSymbol(
+                sym,
+                periodRevenue(startOfMonth, endOfMonth),
+              ),
               color: AppTheme.indigoColor,
             ),
             _RevenueCard(
               label: 'Total Invoiced',
-              value: '$sym${_numFmt.format(totalInvoiced)}',
+              value: Money.withSymbol(sym, totalInvoiced),
               color: AppTheme.primaryColor,
             ),
             // Under "All" both sides are shown separately, because their sum
@@ -286,13 +287,13 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
             if (_typeFilter != InvoiceType.purchase)
               _RevenueCard(
                 label: 'To collect',
-                value: '$sym${_numFmt.format(receivable)}',
+                value: Money.withSymbol(sym, receivable),
                 color: AppTheme.dangerColor,
               ),
             if (_typeFilter != InvoiceType.sales)
               _RevenueCard(
                 label: 'To pay',
-                value: '$sym${_numFmt.format(payable)}',
+                value: Money.withSymbol(sym, payable),
                 color: AppTheme.warningColor,
               ),
             _RevenueCard(
@@ -381,7 +382,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                   ),
                   Text(
-                    '$sym${_numFmt.format(total)}',
+                    Money.withSymbol(sym, total),
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
@@ -420,7 +421,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
                 ),
               ),
               Text(
-                '$sym${_numFmt.format(amount)}',
+                Money.withSymbol(sym, amount),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -511,7 +512,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
                             ),
                           ),
                           Text(
-                            '$sym${_numFmt.format(e.value)}',
+                            Money.withSymbol(sym, e.value),
                             style: const TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 13,
@@ -603,7 +604,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
                               style: const TextStyle(fontSize: 13),
                             ),
                             Text(
-                              '$sym${_numFmt.format(e.value)}',
+                              Money.withSymbol(sym, e.value),
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
@@ -625,7 +626,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
                           ),
                         ),
                         Text(
-                          '$sym${_numFmt.format(totalTax)}',
+                          Money.withSymbol(sym, totalTax),
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 14,
@@ -705,7 +706,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
                             ),
                           ),
                           Text(
-                            '$sym${_numFmt.format(entry.value)}',
+                            Money.withSymbol(sym, entry.value),
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13,

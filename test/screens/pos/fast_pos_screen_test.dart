@@ -243,7 +243,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pos-finish')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('over the 30.00 limit'), findsWidgets);
+    expect(find.textContaining('over the ₹30.00 limit'), findsWidgets);
     expect(await app.stored('invoices'), isEmpty);
   });
 
