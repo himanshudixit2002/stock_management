@@ -34,7 +34,10 @@ class LandingScreen extends StatelessWidget {
             child: Column(
               children: [
                 _buildTopHeader(context, isDesktopHero),
-                _centeredBand(context, _buildHeroSection(context, isDesktopHero)),
+                _centeredBand(
+                  context,
+                  _buildHeroSection(context, isDesktopHero),
+                ),
                 _centeredBand(context, _buildCapabilitiesStrip(context)),
                 _centeredBand(context, _buildFeatureCategories(context)),
                 _centeredBand(context, _buildHighlightsGrid(context)),
@@ -138,9 +141,7 @@ class LandingScreen extends StatelessWidget {
           color: AppTheme.surface(context),
           borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
           border: Border.all(
-            color: isDark
-                ? const Color(0xFF233040)
-                : const Color(0xFFDCE4EE),
+            color: isDark ? const Color(0xFF233040) : const Color(0xFFDCE4EE),
           ),
           boxShadow: AppTheme.neuShadow(context, level: 3),
         ),
@@ -176,10 +177,7 @@ class LandingScreen extends StatelessWidget {
             runSpacing: spacing,
             children: [
               for (final item in items)
-                SizedBox(
-                  width: tileW,
-                  child: _CapBadge(item.$1, item.$2),
-                ),
+                SizedBox(width: tileW, child: _CapBadge(item.$1, item.$2)),
             ],
           );
         },
@@ -264,11 +262,7 @@ class LandingScreen extends StatelessWidget {
       ),
       (Icons.business_rounded, 'Multi-Company', 'Manage multiple businesses'),
       (Icons.upload_file_rounded, 'Excel Import/Export', 'Bulk data anytime'),
-      (
-        Icons.notifications_outlined,
-        'Smart Alerts',
-        'Low stock & expiry',
-      ),
+      (Icons.notifications_outlined, 'Smart Alerts', 'Low stock & expiry'),
       (Icons.favorite_rounded, 'Favorites', 'Pin high-turnover SKUs'),
       (Icons.history_rounded, 'Audit Log', 'Full change traceability'),
     ];
@@ -330,10 +324,7 @@ class LandingScreen extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(hPad, 32, hPad, 24),
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.symmetric(
-          horizontal: hPad + 16,
-          vertical: 38,
-        ),
+        padding: EdgeInsets.symmetric(horizontal: hPad + 16, vertical: 38),
         decoration: BoxDecoration(
           gradient: AppTheme.heroGrad(context),
           borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
@@ -408,7 +399,10 @@ class LandingScreen extends StatelessWidget {
                 label: 'Privacy Policy',
                 onTap: () {
                   if (kIsWeb) {
-                    openUrl(context, 'https://smartshelfkart.com/privacy-policy');
+                    openUrl(
+                      context,
+                      'https://smartshelfkart.com/privacy-policy',
+                    );
                   } else {
                     context.pushAppRoute(AppRoutes.privacyPolicy);
                   }
@@ -438,7 +432,10 @@ class LandingScreen extends StatelessWidget {
                 label: 'Data Deletion',
                 onTap: () {
                   if (kIsWeb) {
-                    openUrl(context, 'https://smartshelfkart.com/data-deletion');
+                    openUrl(
+                      context,
+                      'https://smartshelfkart.com/data-deletion',
+                    );
                   } else {
                     context.pushAppRoute(AppRoutes.dataDeletion);
                   }
@@ -449,10 +446,7 @@ class LandingScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '\u00A9 2026 SmartShelfKart. All rights reserved.',
-            style: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textTer(context),
-            ),
+            style: TextStyle(fontSize: 12, color: AppTheme.textTer(context)),
           ),
         ],
       ),
@@ -496,9 +490,7 @@ class _HeroCopyColumn extends StatelessWidget {
         minimumSize: const Size(double.infinity, 50),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         side: BorderSide(
-          color: isDark
-              ? const Color(0xFF2D3C4E)
-              : const Color(0xFFBFCBD9),
+          color: isDark ? const Color(0xFF2D3C4E) : const Color(0xFFBFCBD9),
           width: 1.2,
         ),
         shape: RoundedRectangleBorder(
@@ -625,9 +617,7 @@ class _HeroControlPreview extends StatelessWidget {
         color: AppTheme.surface(context),
         borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
         border: Border.all(
-          color: isDark
-              ? const Color(0xFF233040)
-              : const Color(0xFFD5DDE7),
+          color: isDark ? const Color(0xFF233040) : const Color(0xFFD5DDE7),
         ),
         boxShadow: AppTheme.neuShadow(context, level: 3),
       ),
@@ -734,7 +724,16 @@ class _HeroControlPreview extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      for (final h in const [0.38, 0.56, 0.44, 0.72, 0.62, 0.88, 0.76, 1.0])
+                      for (final h in const [
+                        0.38,
+                        0.56,
+                        0.44,
+                        0.72,
+                        0.62,
+                        0.88,
+                        0.76,
+                        1.0,
+                      ])
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -799,9 +798,7 @@ class _PreviewMetric extends StatelessWidget {
         border: Border.all(
           color: highlight
               ? accent.withValues(alpha: 0.32)
-              : (isDark
-                    ? const Color(0xFF233040)
-                    : const Color(0xFFDCE4EE)),
+              : (isDark ? const Color(0xFF233040) : const Color(0xFFDCE4EE)),
         ),
       ),
       child: Column(
@@ -824,10 +821,7 @@ class _PreviewMetric extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textTer(context),
-            ),
+            style: TextStyle(fontSize: 12, color: AppTheme.textTer(context)),
           ),
         ],
       ),
@@ -858,9 +852,7 @@ class _WebPlayStoreToggleState extends State<_WebPlayStoreToggle> {
         color: AppTheme.surface(context),
         borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         border: Border.all(
-          color: isDark
-              ? const Color(0xFF233040)
-              : const Color(0xFFD5DDE7),
+          color: isDark ? const Color(0xFF233040) : const Color(0xFFD5DDE7),
         ),
       ),
       child: Column(
@@ -916,7 +908,9 @@ class _WebPlayStoreToggleState extends State<_WebPlayStoreToggle> {
             ),
           ),
           AnimatedSize(
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+            duration: reduce
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
             clipBehavior: Clip.hardEdge,
@@ -993,66 +987,42 @@ class _FeatureGroup {
 }
 
 const _featureGroups = <_FeatureGroup>[
-  _FeatureGroup(
-    Icons.inventory_2_outlined,
-    'Stock Operations',
-    [
-      'Stock In / Out / Transfer',
-      'Adjustments & counting',
-      'Multi-location tracking',
-      'Warehouse zones',
-    ],
-  ),
-  _FeatureGroup(
-    Icons.shopping_cart_outlined,
-    'Orders & Returns',
-    [
-      'Purchase orders',
-      'Sales orders',
-      'Returns management',
-      'Customers & vendors',
-    ],
-  ),
-  _FeatureGroup(
-    Icons.analytics_outlined,
-    'Analytics & Reports',
-    [
-      'Live KPI dashboard',
-      'Profit & loss, ABC',
-      'Valuation & price history',
-      'Forecasting & alerts',
-    ],
-  ),
-  _FeatureGroup(
-    Icons.shield_outlined,
-    'Team & Security',
-    [
-      'Role-based access',
-      'Granular permissions',
-      'Multi-company support',
-      'Full audit trail',
-    ],
-  ),
-  _FeatureGroup(
-    Icons.bolt_rounded,
-    'Productivity',
-    [
-      'Barcode scanner',
-      'Excel import & export',
-      'Bulk stock-in & edit',
-      'Batch & expiry alerts',
-    ],
-  ),
-  _FeatureGroup(
-    Icons.receipt_long_outlined,
-    'Billing & POS',
-    [
-      'Counter-speed Fast POS',
-      'Tax & GST invoices',
-      'Payments & credit notes',
-      'Party statements',
-    ],
-  ),
+  _FeatureGroup(Icons.inventory_2_outlined, 'Stock Operations', [
+    'Stock In / Out / Transfer',
+    'Adjustments & counting',
+    'Multi-location tracking',
+    'Warehouse zones',
+  ]),
+  _FeatureGroup(Icons.shopping_cart_outlined, 'Orders & Returns', [
+    'Purchase orders',
+    'Sales orders',
+    'Returns management',
+    'Customers & vendors',
+  ]),
+  _FeatureGroup(Icons.analytics_outlined, 'Analytics & Reports', [
+    'Live KPI dashboard',
+    'Profit & loss, ABC',
+    'Valuation & price history',
+    'Forecasting & alerts',
+  ]),
+  _FeatureGroup(Icons.shield_outlined, 'Team & Security', [
+    'Role-based access',
+    'Granular permissions',
+    'Multi-company support',
+    'Full audit trail',
+  ]),
+  _FeatureGroup(Icons.bolt_rounded, 'Productivity', [
+    'Barcode scanner',
+    'Excel import & export',
+    'Bulk stock-in & edit',
+    'Batch & expiry alerts',
+  ]),
+  _FeatureGroup(Icons.receipt_long_outlined, 'Billing & POS', [
+    'Counter-speed Fast POS',
+    'Tax & GST invoices',
+    'Payments & credit notes',
+    'Party statements',
+  ]),
 ];
 
 // ======================================================================
@@ -1073,9 +1043,7 @@ class _CapBadge extends StatelessWidget {
         color: AppTheme.card(context),
         borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         border: Border.all(
-          color: isDark
-              ? const Color(0xFF1F2B38)
-              : const Color(0xFFDCE4EE),
+          color: isDark ? const Color(0xFF1F2B38) : const Color(0xFFDCE4EE),
         ),
       ),
       child: Row(
@@ -1153,11 +1121,7 @@ class _FeatureGroupCard extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 7),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.check_rounded,
-                    size: 15,
-                    color: accent,
-                  ),
+                  Icon(Icons.check_rounded, size: 15, color: accent),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

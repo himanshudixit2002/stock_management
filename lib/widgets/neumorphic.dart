@@ -98,7 +98,10 @@ class _InnerShadowPainter extends CustomPainter {
         colors: [topShadow, topShadow.withValues(alpha: 0)],
         stops: const [0.0, 0.55],
       ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(1.0).shift(const Offset(0.5, 0.5)), shadowPaint);
+    canvas.drawRRect(
+      rrect.deflate(1.0).shift(const Offset(0.5, 0.5)),
+      shadowPaint,
+    );
 
     final highlightPaint = Paint()
       ..style = PaintingStyle.stroke
@@ -109,7 +112,10 @@ class _InnerShadowPainter extends CustomPainter {
         colors: [bottomHighlight.withValues(alpha: 0), bottomHighlight],
         stops: const [0.45, 1.0],
       ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(1.0).shift(const Offset(-0.5, -0.5)), highlightPaint);
+    canvas.drawRRect(
+      rrect.deflate(1.0).shift(const Offset(-0.5, -0.5)),
+      highlightPaint,
+    );
 
     canvas.restore();
 
@@ -460,9 +466,7 @@ class NeumorphicEmblem extends StatelessWidget {
       width: outerSize,
       height: outerSize,
       decoration: BoxDecoration(
-        color: useDarkOuter
-            ? const Color(0xFF0E141C)
-            : const Color(0xFFE7EDF4),
+        color: useDarkOuter ? const Color(0xFF0E141C) : const Color(0xFFE7EDF4),
         shape: circular ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: circular ? null : BorderRadius.circular(outerRadius),
         border: Border.all(
@@ -510,9 +514,7 @@ class NeumorphicEmblem extends StatelessWidget {
           border: Border.all(
             color: darkCore
                 ? const Color(0xFF22D3EE).withValues(alpha: 0.25)
-                : (isDark
-                      ? const Color(0xFF2B3A4B)
-                      : const Color(0xFFDCE4EE)),
+                : (isDark ? const Color(0xFF2B3A4B) : const Color(0xFFDCE4EE)),
             width: 1,
           ),
         ),
@@ -573,9 +575,7 @@ class _NeumorphicCircleButtonState extends State<NeumorphicCircleButton> {
         : Border.all(
             color: widget.accent
                 ? Colors.transparent
-                : (isDark
-                      ? const Color(0xFF263445)
-                      : const Color(0xFFD3DCE7)),
+                : (isDark ? const Color(0xFF263445) : const Color(0xFFD3DCE7)),
             width: 1,
           );
 
@@ -584,9 +584,7 @@ class _NeumorphicCircleButtonState extends State<NeumorphicCircleButton> {
               ? AppTheme.coloredShadow(AppTheme.primary(context))
               : [
                   BoxShadow(
-                    color: Colors.black.withValues(
-                      alpha: isDark ? 0.35 : 0.08,
-                    ),
+                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
                     blurRadius: _hovered ? 12 : 8,
                     offset: const Offset(0, 3),
                   ),
@@ -691,7 +689,9 @@ class NeumorphicStepDots extends StatelessWidget {
         for (var i = 0; i < count; i++) ...[
           if (i > 0) const SizedBox(width: 8),
           AnimatedContainer(
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+            duration: reduce
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             width: i == clamped ? 18 : 6,
             height: 6,
@@ -705,10 +705,7 @@ class NeumorphicStepDots extends StatelessWidget {
     );
 
     if (decorative) return ExcludeSemantics(child: row);
-    return Semantics(
-      label: 'Step ${clamped + 1} of $count',
-      child: row,
-    );
+    return Semantics(label: 'Step ${clamped + 1} of $count', child: row);
   }
 }
 
@@ -893,7 +890,9 @@ class _NeumorphicTextFieldState extends State<NeumorphicTextField> {
                       hintText: widget.hint ?? widget.label,
                       hintStyle: TextStyle(
                         fontSize: 14,
-                        color: AppTheme.textTer(context).withValues(alpha: 0.78),
+                        color: AppTheme.textTer(
+                          context,
+                        ).withValues(alpha: 0.78),
                       ),
                       prefixIcon: Icon(
                         widget.prefixIcon,

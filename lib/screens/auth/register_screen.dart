@@ -278,7 +278,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                           focusNode: _emailFocus,
                                           label: 'Email address',
                                           hint: 'you@shop.com',
-                                          prefixIcon: Icons.mail_outline_rounded,
+                                          prefixIcon:
+                                              Icons.mail_outline_rounded,
                                           keyboardType:
                                               TextInputType.emailAddress,
                                           autofillHints: const [
@@ -295,7 +296,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                           focusNode: _passwordFocus,
                                           label: 'Password',
                                           hint: 'At least 6 characters',
-                                          prefixIcon: Icons.lock_outline_rounded,
+                                          prefixIcon:
+                                              Icons.lock_outline_rounded,
                                           obscureText: !_showPassword,
                                           autofillHints: const [
                                             AutofillHints.newPassword,
@@ -306,7 +308,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                                 : 'Show password',
                                             icon: Icon(
                                               _showPassword
-                                                  ? Icons.visibility_off_outlined
+                                                  ? Icons
+                                                        .visibility_off_outlined
                                                   : Icons.visibility_outlined,
                                               size: 19,
                                               color: AppTheme.textTer(context),
