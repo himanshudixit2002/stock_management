@@ -331,7 +331,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Preview (${combos.length} SKUs)',
+                      'Preview (${combos.length} products)',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

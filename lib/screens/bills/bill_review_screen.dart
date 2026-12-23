@@ -695,7 +695,7 @@ class _LineCard extends StatelessWidget {
           spacing: 8,
           children: [
             ChoiceChip(
-              label: const Text('Link existing SKU'),
+              label: const Text('Link to a product you have'),
               selected: !line.createNew,
               onSelected: enabled
                   ? (_) {

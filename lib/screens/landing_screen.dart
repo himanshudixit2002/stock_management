@@ -667,7 +667,7 @@ class _HeroControlPreview extends StatelessWidget {
             children: const [
               Expanded(
                 child: _PreviewMetric(
-                  label: 'Active SKUs',
+                  label: 'Products',
                   value: '1,248',
                   icon: Icons.inventory_2_outlined,
                 ),
