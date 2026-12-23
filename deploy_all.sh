@@ -27,7 +27,7 @@ node scripts/check_web_assets.mjs --built
 
 echo "=== 4. Deploying Firestore rules, indexes, and Firebase Hosting ==="
 command -v firebase >/dev/null 2>&1 || {
-  echo "ABORT: firebase CLI not found. Install firebase-tools@15.40.0 globally (matching CI)." >&2
+  echo "ABORT: firebase CLI not found. Install firebase-tools@16.0.1 globally (matching CI)." >&2
   exit 1
 }
 firebase deploy --only firestore:rules,firestore:indexes,hosting --project "$PROJECT_ID"
