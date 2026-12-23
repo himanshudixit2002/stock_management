@@ -86,10 +86,15 @@ class _HomeActionCardState extends State<HomeActionCard> {
             onTap: activate,
             child: AnimatedScale(
               scale: !reduce && _pressed ? 0.95 : 1.0,
-              duration: reduce ? Duration.zero : const Duration(milliseconds: 120),
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 120),
               curve: Curves.easeOut,
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 14,
+                  horizontal: 8,
+                ),
                 decoration: BoxDecoration(
                   color: tileBg,
                   borderRadius: BorderRadius.circular(AppTheme.radiusLG),
@@ -128,7 +133,8 @@ class _HomeActionCardState extends State<HomeActionCard> {
                     // Two lines, always the same height so every card in a row
                     // matches whether its label wraps or not.
                     SizedBox(
-                      height: MediaQuery.textScalerOf(context).scale(13) * 1.2 * 2,
+                      height:
+                          MediaQuery.textScalerOf(context).scale(13) * 1.2 * 2,
                       child: Center(
                         child: Text(
                           widget.label,
@@ -198,8 +204,10 @@ class QuickStats extends StatelessWidget {
 
     final vis = FeatureVisibility.watch(context);
     final canViewProducts = vis.has(AppPermissions.viewProducts);
-    final canViewSO = vis.has(AppPermissions.viewSalesOrders);
-    final canViewPO = vis.has(AppPermissions.viewPurchaseOrders);
+    // The features, not just the permissions: a shop that does not take orders
+    // has no use for a count of them.
+    final canViewSO = vis.allowsId('salesOrders');
+    final canViewPO = vis.allowsId('purchaseOrders');
     // The ledger behind "Today" is a report; Staff have no Reports tab, and
     // tapping the tile used to try to switch to it and do nothing.
     final canViewHistory = vis.allowsId('transactionHistory');
@@ -304,7 +312,9 @@ class QuickStats extends StatelessWidget {
               child: LinearProgressIndicator(
                 minHeight: 2,
                 color: AppTheme.primary(context),
-                backgroundColor: AppTheme.primary(context).withValues(alpha: 0.12),
+                backgroundColor: AppTheme.primary(
+                  context,
+                ).withValues(alpha: 0.12),
               ),
             ),
           ),
@@ -409,7 +419,9 @@ class _StatCard extends StatelessWidget {
         color: AppTheme.well(context),
         shape: BoxShape.circle,
         border: Border.all(
-          color: color.withValues(alpha: AppTheme.isDark(context) ? 0.28 : 0.16),
+          color: color.withValues(
+            alpha: AppTheme.isDark(context) ? 0.28 : 0.16,
+          ),
           width: 1,
         ),
       ),
@@ -536,7 +548,8 @@ class HomeNavTile extends StatelessWidget {
                 // Round each line up so fractional text-scale metrics (e.g.
                 // 13 * 1.4 * 1.25 = 22.75 -> 23px/line) never overflow by 0.5px
                 // while side-by-side tiles keep identical height.
-                height: (MediaQuery.textScalerOf(context).scale(13) * 1.25)
+                height:
+                    (MediaQuery.textScalerOf(context).scale(13) * 1.25)
                         .ceilToDouble() *
                     2,
                 child: Column(
@@ -619,7 +632,8 @@ class FavoritesSection extends StatelessWidget {
             ),
             const Spacer(),
             TextButton(
-              onPressed: () => Navigator.pushNamed(context, AppRoutes.favorites),
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.favorites),
               style: TextButton.styleFrom(
                 foregroundColor: AppTheme.primaryText(context),
                 minimumSize: const Size(44, 44),
@@ -713,20 +727,59 @@ class TipOfTheDay extends StatefulWidget {
   /// everyone. Tips used to be shown regardless of access, so a Staff member
   /// was told to "check the Dashboard" or "set up staff permissions".
   static const List<(String?, String)> _tips = [
-    ('barcodeScanner', 'Use the barcode scanner to quickly find products by scanning their barcode.'),
-    ('lowStock', 'Set low stock thresholds on each product so you get alerts before running out.'),
-    ('excelExport', 'Export your inventory to Excel for easy sharing with your team.'),
-    ('transfer', 'Use the Stock Transfer feature to move items between warehouse locations.'),
-    ('dashboard', 'Check the Dashboard regularly for visual insights into your inventory health.'),
-    ('damage', 'Use the Damage Report to track and write off damaged goods properly.'),
-    ('purchaseOrders', 'Create purchase orders to streamline your restocking workflow.'),
-    ('batchTracking', 'Use batch tracking to monitor product expiry dates and lot numbers.'),
-    ('abcAnalysis', 'The ABC Analysis report helps you focus on your highest-value products.'),
-    ('userManagement', 'Set up staff permissions to control who can perform stock operations.'),
+    (
+      'barcodeScanner',
+      'Use the barcode scanner to quickly find products by scanning their barcode.',
+    ),
+    (
+      'lowStock',
+      'Set low stock thresholds on each product so you get alerts before running out.',
+    ),
+    (
+      'excelExport',
+      'Export your inventory to Excel for easy sharing with your team.',
+    ),
+    (
+      'transfer',
+      'Use the Stock Transfer feature to move items between warehouse locations.',
+    ),
+    (
+      'dashboard',
+      'Check the Dashboard regularly for visual insights into your inventory health.',
+    ),
+    (
+      'damage',
+      'Use the Damage Report to track and write off damaged goods properly.',
+    ),
+    (
+      'purchaseOrders',
+      'Create purchase orders to streamline your restocking workflow.',
+    ),
+    (
+      'batchTracking',
+      'Use batch tracking to monitor product expiry dates and lot numbers.',
+    ),
+    (
+      'abcAnalysis',
+      'The ABC Analysis report helps you focus on your highest-value products.',
+    ),
+    (
+      'userManagement',
+      'Set up staff permissions to control who can perform stock operations.',
+    ),
     ('auditLog', 'Use the audit log to track every change made in the system.'),
-    (null, 'Pin your most-used products as favorites for quick access from Home.'),
-    ('profitLoss', 'The profit & loss report gives you a clear picture of your margins.'),
-    (null, 'Use search on Home to find any product, customer or feature by name.'),
+    (
+      null,
+      'Pin your most-used products as favorites for quick access from Home.',
+    ),
+    (
+      'profitLoss',
+      'The profit & loss report gives you a clear picture of your margins.',
+    ),
+    (
+      null,
+      'Use search on Home to find any product, customer or feature by name.',
+    ),
   ];
 
   /// The feature each tip is about (null for everyone), for tests to check
@@ -804,7 +857,9 @@ class _TipOfTheDayState extends State<TipOfTheDay> {
           ],
         ),
         borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-        border: Border.all(color: AppTheme.info(context).withValues(alpha: 0.16)),
+        border: Border.all(
+          color: AppTheme.info(context).withValues(alpha: 0.16),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -874,77 +929,61 @@ class RecentActivity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Selector<StockProvider, List<StockTransactionModel>>(
-      selector: (_, s) => s.allTransactions.take(5).toList(growable: false),
+      selector: (_, s) => s.allTransactions.take(3).toList(growable: false),
       shouldRebuild: (prev, next) => !listEquals(prev, next),
       builder: (context, recent, _) {
+        // An empty box saying nothing has happened is not worth the space.
+        if (recent.isEmpty) return const SizedBox.shrink();
         return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 5,
-              height: 18,
-              decoration: BoxDecoration(
-                color: AppTheme.coralGlow(context),
-                borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Recent Activity',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPri(context),
-              ),
-            ),
-            const Spacer(),
-            if (recent.isNotEmpty && showViewAll)
-              TextButton(
-                onPressed: () {
-                  Navigator.pushNamed(context, AppRoutes.transactionHistory);
-                },
-                style: TextButton.styleFrom(
-                  foregroundColor: AppTheme.primaryText(context),
-                  minimumSize: const Size(44, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                child: const Text(
-                  'View All',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (recent.isEmpty)
-          GlassPanel(
-            borderRadius: 20,
-            padding: const EdgeInsets.all(20),
-            useContentVariant: true,
-            child: Column(
+            Row(
               children: [
-                Icon(
-                  Icons.history_rounded,
-                  size: 40,
-                  color: AppTheme.emptyIcon(context),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'No recent transactions',
-                  style: TextStyle(
-                    color: AppTheme.textTer(context),
-                    fontSize: 14,
+                Container(
+                  width: 5,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: AppTheme.coralGlow(context),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                   ),
                 ),
+                const SizedBox(width: 8),
+                Text(
+                  'Recent Activity',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPri(context),
+                  ),
+                ),
+                const Spacer(),
+                if (showViewAll)
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pushNamed(
+                        context,
+                        AppRoutes.transactionHistory,
+                      );
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTheme.primaryText(context),
+                      minimumSize: const Size(44, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text(
+                      'View All',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
               ],
             ),
-          )
-        else
-          ...recent.map((txn) => _TransactionTile(txn: txn)),
-      ],
-    );
+            const SizedBox(height: 12),
+            ...recent.map((txn) => _TransactionTile(txn: txn)),
+          ],
+        );
       },
     );
   }
@@ -1043,9 +1082,7 @@ class _TransactionTile extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: AppTheme.well(context),
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: color.withValues(alpha: 0.2),
-                  ),
+                  border: Border.all(color: color.withValues(alpha: 0.2)),
                 ),
                 alignment: Alignment.center,
                 child: Icon(icon, color: color, size: 17),

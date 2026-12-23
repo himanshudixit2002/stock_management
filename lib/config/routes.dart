@@ -87,6 +87,7 @@ class AppRoutes {
   static const String bulkEdit = '/bulk/edit';
   static const String notifications = '/notifications';
   static const String onboarding = '/onboarding';
+  static const String allFeatures = '/features';
   static const String companySwitcher = '/company-switcher';
   static const String favorites = '/favorites';
   static const String priceHistory = '/price-history';

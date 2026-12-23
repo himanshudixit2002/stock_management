@@ -50,6 +50,16 @@ enum SettingsCategoryId {
   help,
 }
 
+/// The headings the hub rows sit under, in order.
+enum SettingsHubGroup {
+  business('Your business'),
+  you('For you'),
+  more('More');
+
+  const SettingsHubGroup(this.title);
+  final String title;
+}
+
 class SettingsCategory {
   const SettingsCategory({
     required this.id,
@@ -58,10 +68,12 @@ class SettingsCategory {
     required this.icon,
     required this.accent,
     required this.route,
+    this.group = SettingsHubGroup.you,
     this.sortOrder = 0,
   });
 
   final SettingsCategoryId id;
+  final SettingsHubGroup group;
   final String title;
 
   /// Shown while the providers backing the live summary are still loading.
@@ -310,71 +322,79 @@ class SettingsCatalog {
   static const List<SettingsCategory> categories = [
     SettingsCategory(
       id: SettingsCategoryId.account,
-      title: 'Account & security',
-      subtitle: 'Profile, password and account removal',
+      group: SettingsHubGroup.you,
+      title: 'Your account',
+      subtitle: 'Name, password and account removal',
       icon: Icons.person_rounded,
       accent: AppTheme.primaryColor,
       route: AppRoutes.profile,
       sortOrder: 0,
     ),
     SettingsCategory(
-      id: SettingsCategoryId.appearance,
-      title: 'Appearance & home',
-      subtitle: 'Theme and home quick actions',
-      icon: Icons.palette_rounded,
-      accent: AppTheme.accentColor,
-      route: AppRoutes.settingsAppearance,
-      sortOrder: 1,
-    ),
-    SettingsCategory(
-      id: SettingsCategoryId.notifications,
-      title: 'Notifications',
-      subtitle: 'Which stock alerts reach you',
-      icon: Icons.notifications_active_rounded,
-      accent: AppTheme.warningColor,
-      route: AppRoutes.notificationSettings,
-      sortOrder: 2,
-    ),
-    SettingsCategory(
-      id: SettingsCategoryId.features,
-      title: 'Workspace features',
-      subtitle: 'Turn pricing, vendors, barcode and billing on or off',
-      icon: Icons.toggle_on_rounded,
-      accent: AppTheme.infoColor,
-      route: AppRoutes.settingsFeatures,
-      sortOrder: 3,
-    ),
-    SettingsCategory(
       id: SettingsCategoryId.billing,
-      title: 'Billing & invoicing',
-      subtitle: 'Company profile, tax and numbering',
+      group: SettingsHubGroup.business,
+      title: 'Bills and GST',
+      subtitle: 'Business name, GST, bill numbers and UPI',
       icon: Icons.receipt_long_rounded,
       accent: AppTheme.successColor,
       route: AppRoutes.billingSettings,
-      sortOrder: 4,
+      sortOrder: 1,
+    ),
+    SettingsCategory(
+      id: SettingsCategoryId.features,
+      group: SettingsHubGroup.business,
+      title: 'What the app shows',
+      subtitle: 'Choose what your business needs',
+      icon: Icons.toggle_on_rounded,
+      accent: AppTheme.infoColor,
+      route: AppRoutes.settingsFeatures,
+      sortOrder: 2,
     ),
     SettingsCategory(
       id: SettingsCategoryId.catalog,
-      title: 'Catalog & lists',
-      subtitle: 'Categories, companies, sub-categories and locations',
+      group: SettingsHubGroup.business,
+      title: 'Product lists',
+      subtitle: 'Categories, units, brands and places',
       icon: Icons.sell_rounded,
       accent: AppTheme.indigoColor,
       route: AppRoutes.settingsCatalog,
-      sortOrder: 5,
+      sortOrder: 3,
     ),
     SettingsCategory(
       id: SettingsCategoryId.team,
-      title: 'Team & partners',
-      subtitle: 'Users, roles, vendors and customers',
+      group: SettingsHubGroup.business,
+      title: 'Staff, customers and suppliers',
+      subtitle: 'Who works here and who you trade with',
       icon: Icons.groups_rounded,
       accent: AppTheme.primaryColor,
       route: AppRoutes.settingsTeam,
+      sortOrder: 4,
+    ),
+    SettingsCategory(
+      id: SettingsCategoryId.appearance,
+      group: SettingsHubGroup.you,
+      title: 'Look and home screen',
+      subtitle: 'Light or dark, and what is on Home',
+      icon: Icons.palette_rounded,
+      accent: AppTheme.accentColor,
+      route: AppRoutes.settingsAppearance,
+      sortOrder: 5,
+    ),
+    SettingsCategory(
+      id: SettingsCategoryId.notifications,
+      group: SettingsHubGroup.you,
+      title: 'Alerts',
+      subtitle: 'Low stock, expiry and overdue bills',
+      icon: Icons.notifications_active_rounded,
+      accent: AppTheme.warningColor,
+      route: AppRoutes.notificationSettings,
       sortOrder: 6,
     ),
     SettingsCategory(
       id: SettingsCategoryId.data,
-      title: 'Data & tools',
-      subtitle: 'Import, export and bulk editing',
+      group: SettingsHubGroup.more,
+      title: 'Import, export and tools',
+      subtitle: 'Excel files and changes in bulk',
       icon: Icons.dataset_rounded,
       accent: AppTheme.violetColor,
       route: AppRoutes.settingsData,
@@ -382,8 +402,9 @@ class SettingsCatalog {
     ),
     SettingsCategory(
       id: SettingsCategoryId.plan,
-      title: 'Plan & workspace',
-      subtitle: 'What your tier includes',
+      group: SettingsHubGroup.more,
+      title: 'Your plan',
+      subtitle: 'What your plan includes',
       icon: Icons.workspace_premium_rounded,
       accent: AppTheme.infoColor,
       route: AppRoutes.planFeatures,
@@ -391,7 +412,8 @@ class SettingsCatalog {
     ),
     SettingsCategory(
       id: SettingsCategoryId.help,
-      title: 'Help, legal & about',
+      group: SettingsHubGroup.more,
+      title: 'Help and about',
       subtitle: 'Guides, policies and app version',
       icon: Icons.help_outline_rounded,
       accent: AppTheme.cyanColor,
@@ -552,9 +574,9 @@ class SettingsCatalog {
     SettingsLeaf(
       id: 'features.pricing',
       category: SettingsCategoryId.features,
-      group: 'Workspace switches',
-      title: 'Pricing',
-      subtitle: 'Show cost and selling prices across the app',
+      group: 'Money and reports',
+      title: 'Show prices',
+      subtitle: 'Cost and selling prices across the app',
       keywords: ['price', 'cost', 'selling', 'margin', 'money'],
       icon: Icons.attach_money_rounded,
       accent: AppTheme.successColor,
@@ -566,9 +588,9 @@ class SettingsCatalog {
     SettingsLeaf(
       id: 'features.vendors',
       category: SettingsCategoryId.features,
-      group: 'Workspace switches',
-      title: 'Vendors',
-      subtitle: 'Track suppliers and purchase sources',
+      group: 'Stock and buying',
+      title: 'Order from suppliers',
+      subtitle: 'Suppliers and purchase orders',
       keywords: ['vendor', 'supplier', 'purchase', 'source'],
       icon: Icons.local_shipping_rounded,
       accent: AppTheme.indigoColor,
@@ -581,9 +603,9 @@ class SettingsCatalog {
     SettingsLeaf(
       id: 'features.barcode',
       category: SettingsCategoryId.features,
-      group: 'Workspace switches',
-      title: 'Barcode scanner',
-      subtitle: 'Scan barcodes to find and move stock',
+      group: 'Stock and buying',
+      title: 'Use barcodes',
+      subtitle: 'Find products with the camera and print labels',
       keywords: ['barcode', 'scan', 'qr', 'camera', 'sku'],
       icon: Icons.qr_code_scanner_rounded,
       accent: AppTheme.infoColor,
@@ -596,9 +618,9 @@ class SettingsCatalog {
     SettingsLeaf(
       id: 'features.billing',
       category: SettingsCategoryId.features,
-      group: 'Workspace switches',
-      title: 'Billing',
-      subtitle: 'Invoices, payments and point of sale',
+      group: 'Selling',
+      title: 'Make bills for customers',
+      subtitle: 'Invoices, payments and counter sales',
       keywords: ['invoice', 'billing', 'payment', 'pos', 'sales'],
       icon: Icons.point_of_sale_rounded,
       accent: AppTheme.successColor,
@@ -611,11 +633,19 @@ class SettingsCatalog {
     SettingsLeaf(
       id: 'features.modules',
       category: SettingsCategoryId.features,
-      group: 'Modules',
-      title: 'Modules',
-      subtitle: 'Choose which features appear for everyone',
+      group: 'One by one',
+      title: 'Choose features one by one',
+      subtitle: 'Show or hide a single screen for everyone',
       keywords: [
         'module',
+        'feature',
+        'credit',
+        'udhaar',
+        'repair',
+        'manufacturing',
+        'commission',
+        'forecast',
+        'budget',
         'hide',
         'show',
         'declutter',
@@ -1064,22 +1094,23 @@ class SettingsCatalog {
       sortOrder: 6,
     ),
     SettingsLeaf(
-      id: 'data.onboarding',
-      category: SettingsCategoryId.data,
-      group: 'Workspace',
-      title: 'Re-run setup wizard',
-      subtitle: 'Pick a shop type and add your first item',
+      id: 'features.setup',
+      category: SettingsCategoryId.features,
+      title: 'Set up with AI',
+      subtitle: 'Say what your business does and it chooses for you',
       keywords: [
         'onboarding',
         'wizard',
         'setup',
         'getting started',
-        'tutorial',
+        'business type',
+        'simple',
+        'ai',
       ],
-      icon: Icons.rocket_launch_rounded,
+      icon: Icons.auto_awesome_rounded,
       accent: AppTheme.accentColor,
       destination: RouteTarget(AppRoutes.onboarding),
-      // The wizard saves workspace settings.
+      // Setup saves workspace settings.
       visibility: SettingsVisibility(
         permissionAll: [AppPermissions.manageCompanySettings],
       ),

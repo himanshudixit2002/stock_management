@@ -26,14 +26,19 @@ class SettingsPageBody extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: Responsive.formMaxWidth(context)),
-        child: ListView(
+        // Not a ListView: that builds only what is near the screen, so a
+        // search hit further down the page had nothing to scroll to.
+        child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             horizontal,
             AppTheme.spacingMD,
             horizontal,
             40,
           ),
-          children: children,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
         ),
       ),
     );

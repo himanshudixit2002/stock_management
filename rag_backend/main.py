@@ -30,7 +30,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 load_dotenv()
 
@@ -44,6 +44,7 @@ import planner
 import reasoner
 import stock_talk
 import telemetry
+import workspace_setup
 import writes
 from cache import answer_cache
 from facts import fact_store
@@ -1629,6 +1630,65 @@ async def speak(
     if clip is None:
         return Response(status_code=204, headers={"x-nova-voice": why})
     return Response(clip, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+class SetupPlanRequest(BaseModel):
+    description: str = Field(max_length=workspace_setup.MAX_DESCRIPTION_CHARS)
+    business_name: str = Field(default="", max_length=120)
+
+
+class SetupDetailsModel(BaseModel):
+    business_name: str = ""
+    owner_name: str = ""
+    phone: str = ""
+    email: str = ""
+    address: str = ""
+    state: str = ""
+    gstin: str = ""
+    upi_id: str = ""
+
+
+class SetupItemModel(BaseModel):
+    name: str
+    category: str = ""
+    unit: str = ""
+    price: Optional[float] = None
+    cost: Optional[float] = None
+    quantity: Optional[int] = None
+
+
+class SetupPlanResponse(BaseModel):
+    business_type: str
+    business_label: str = ""
+    summary: str = ""
+    details: SetupDetailsModel
+    tax_rate: Optional[float] = None
+    needs: List[str]
+    unsure: List[str]
+    categories: List[str]
+    units: List[str]
+    sizes: List[str]
+    locations: List[str]
+    brands: List[str]
+    items: List[SetupItemModel]
+
+
+@app.post("/api/setup/plan", response_model=SetupPlanResponse)
+async def plan_workspace_setup(
+    request: SetupPlanRequest,
+    # Only the people who may save workspace settings can act on a proposal, so
+    # nobody else spends a model call asking for one.
+    company_id: str = Depends(auth.require_permission("canManageCompanySettings")),
+):
+    """Propose how the app should be set up for this business. Writes nothing."""
+    auth.rate_limit(company_id)
+    try:
+        return await workspace_setup.plan(request.description, request.business_name)
+    except workspace_setup.SetupError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"error": exc.code, "message": exc.message},
+        ) from exc
 
 
 class ActionDoneRequest(BaseModel):

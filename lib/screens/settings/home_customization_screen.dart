@@ -39,7 +39,10 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
   void initState() {
     super.initState();
     final layout = context.read<HomeCustomizationProvider>();
-    _selected = List.from(layout.selectedIds);
+    _selected = layout
+        .idsFor(FeatureVisibility.read(context))
+        .take(HomeActionsRegistry.maxActions)
+        .toList();
     _hiddenSections = {
       for (final section in HomeSection.values)
         if (!layout.isSectionVisible(section)) section,
@@ -101,10 +104,10 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
   void _reset() {
     HapticFeedback.mediumImpact();
     setState(() {
-      _selected = List.from(HomeActionsRegistry.defaultActionIds);
-      _hiddenSections = Set.of(
-        HomeCustomizationProvider.defaultHiddenSections,
-      );
+      _selected = HomeCustomizationProvider.defaultIdsFor(
+        FeatureVisibility.read(context),
+      ).take(HomeActionsRegistry.maxActions).toList();
+      _hiddenSections = Set.of(HomeCustomizationProvider.defaultHiddenSections);
       _hasChanges = true;
     });
   }
@@ -190,7 +193,9 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
           label: const Text('Reset'),
         ),
       ],
-      bottomNavigationBar: homeCustomization.isLoaded ? _buildBottomBar() : null,
+      bottomNavigationBar: homeCustomization.isLoaded
+          ? _buildBottomBar()
+          : null,
       body: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxContentWidth),
@@ -306,26 +311,25 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
         _sectionLabel(
           'SELECTED ACTIONS',
           AppTheme.primaryColor,
-          trailing: 
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: _selected.length >= HomeActionsRegistry.maxActions
-                      ? AppTheme.warningColor.withValues(alpha: 0.15)
-                      : AppTheme.primaryColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${_selected.length} / ${HomeActionsRegistry.maxActions}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: _selected.length >= HomeActionsRegistry.maxActions
-                        ? AppTheme.warningColor
-                        : AppTheme.primaryColor,
-                  ),
-                ),
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: _selected.length >= HomeActionsRegistry.maxActions
+                  ? AppTheme.warningColor.withValues(alpha: 0.15)
+                  : AppTheme.primaryColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              '${_selected.length} / ${HomeActionsRegistry.maxActions}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: _selected.length >= HomeActionsRegistry.maxActions
+                    ? AppTheme.warningColor
+                    : AppTheme.primaryColor,
               ),
+            ),
+          ),
         ),
         if (_selected.isEmpty)
           GlassPanel(
@@ -834,7 +838,7 @@ class _FeatureGateFooter extends StatelessWidget {
           isAdmin
               ? '${gateDisplayName(gate)} is off'
               : 'Ask an admin to turn on ${gateDisplayName(gate)} in '
-                    'Workspace features.',
+                    'Settings, What the app shows.',
           textAlign: TextAlign.center,
           maxLines: isAdmin ? 1 : 3,
           overflow: TextOverflow.ellipsis,

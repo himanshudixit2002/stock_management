@@ -154,7 +154,7 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
 
     return AppScreenScaffold(
       icon: Icons.sell_rounded,
-      title: 'Catalog & lists',
+      title: 'Product lists',
       subtitle: 'How products are described',
       iconColor: AppTheme.indigoColor,
       body: SettingsPageBody(

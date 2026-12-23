@@ -79,10 +79,10 @@ class HomeScreenState extends State<HomeScreen>
     parent: _tabController,
     curve: Curves.easeOutCubic,
   );
-  late final Animation<Offset> _tabSlide = Tween<Offset>(
-    begin: const Offset(0, 0.012),
-    end: Offset.zero,
-  ).animate(CurvedAnimation(parent: _tabController, curve: Curves.easeOutQuart));
+  late final Animation<Offset> _tabSlide =
+      Tween<Offset>(begin: const Offset(0, 0.012), end: Offset.zero).animate(
+        CurvedAnimation(parent: _tabController, curve: Curves.easeOutQuart),
+      );
 
   void _playTabTransition() {
     if (reduceMotion(context)) {
@@ -113,8 +113,7 @@ class HomeScreenState extends State<HomeScreen>
     final tabs = _visibleTabs(_currentPermissions);
     if (index < 0 || index >= tabs.length) return;
     final kind = tabs[index].kind;
-    if (kind == FloatingNavTabKind.home ||
-        kind == FloatingNavTabKind.reports) {
+    if (kind == FloatingNavTabKind.home || kind == FloatingNavTabKind.reports) {
       context.read<ProductProvider>().loadAnalytics();
     }
   }
@@ -163,7 +162,7 @@ class HomeScreenState extends State<HomeScreen>
 
   Future<void> _checkFeatureTour() async {
     final completed = await FeatureTour.isCompleted();
-    if (!completed && mounted) {
+    if (!completed && !FeatureTour.finished.value && mounted) {
       setState(() => _showTour = true);
     }
   }
@@ -254,11 +253,14 @@ class HomeScreenState extends State<HomeScreen>
     // Narrow subscriptions: only these four flags matter here, and watching the
     // whole providers rebuilt the entire shell (every mounted tab body) on any
     // unrelated settings change.
-    final (barcodeEnabled, vendorsEnabled, pricingEnabled, plan, hidden) =
-        context.select<
-          SettingsProvider,
-          (bool, bool, bool, CompanyPlan, Set<String>)
-        >(
+    final (
+      barcodeEnabled,
+      vendorsEnabled,
+      pricingEnabled,
+      plan,
+      hidden,
+    ) = context
+        .select<SettingsProvider, (bool, bool, bool, CompanyPlan, Set<String>)>(
           (s) => (
             s.barcodeEnabled,
             s.vendorsEnabled,
@@ -287,6 +289,9 @@ class HomeScreenState extends State<HomeScreen>
     final vis = FeatureVisibility.watch(context);
     final aiAvailable =
         vis.allowsId('aiAssistant') && vis.has(AppPermissions.viewReports);
+
+    final invitesSetup =
+        vis.has(AppPermissions.manageCompanySettings) && !vis.tailored;
 
     final tabs = _visibleTabs(perms);
 
@@ -383,35 +388,47 @@ class HomeScreenState extends State<HomeScreen>
     final isDark = AppTheme.isDark(context);
     return KeyboardShortcutsScope(
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-      // Bar colours are deliberately not set here; see [AppTheme.systemBars].
-      // Under edge-to-edge the bars are transparent already, so the floating
-      // pill shows over content and the body gradient fills the gesture area.
-      value: AppTheme.systemBars(isDark),
-      child: Column(
-        children: [
-          const OfflineBanner(),
-          Expanded(
-            // The banner already sits under the status bar and pads for it, so
-            // the tabs below must not pad for it a second time.
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: context.select<ConnectivityProvider, bool>(
-                (c) => c.isOffline,
-              ),
-              child: Stack(
-              children: [
-                scaffold,
-                if (_showTour)
-                  FeatureTour(
-                    navigation: _tourNavigation(context, tabs, isWide),
-                    onComplete: () => setState(() => _showTour = false),
-                  ),
-              ],
+        // Bar colours are deliberately not set here; see [AppTheme.systemBars].
+        // Under edge-to-edge the bars are transparent already, so the floating
+        // pill shows over content and the body gradient fills the gesture area.
+        value: AppTheme.systemBars(isDark),
+        child: Column(
+          children: [
+            const OfflineBanner(),
+            Expanded(
+              // The banner already sits under the status bar and pads for it, so
+              // the tabs below must not pad for it a second time.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: context.select<ConnectivityProvider, bool>(
+                  (c) => c.isOffline,
+                ),
+                child: Stack(
+                  children: [
+                    scaffold,
+                    // Not over the invitation to set the app up: that is the
+                    // better first step, and a tour in front of it hid it.
+                    if (_showTour && !invitesSetup)
+                      ValueListenableBuilder<bool>(
+                        valueListenable: FeatureTour.finished,
+                        builder: (context, finished, _) => finished
+                            ? const SizedBox.shrink()
+                            : FeatureTour(
+                                navigation: _tourNavigation(
+                                  context,
+                                  tabs,
+                                  isWide,
+                                ),
+                                onComplete: () =>
+                                    setState(() => _showTour = false),
+                              ),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -555,10 +572,7 @@ class HomeScreenState extends State<HomeScreen>
       decoration: BoxDecoration(
         color: AppTheme.surface(context),
         border: Border(
-          right: BorderSide(
-            color: AppTheme.glassBorder(context),
-            width: 1,
-          ),
+          right: BorderSide(color: AppTheme.glassBorder(context), width: 1),
         ),
         boxShadow: AppTheme.shadowFor(context, level: 1),
       ),
@@ -649,11 +663,8 @@ class HomeScreenState extends State<HomeScreen>
     return NovaBotButton(
       isWide: isWide,
       onTapChat: () => openAskAi(context),
-      onHoldVoice: (session) => openNovaVoice(
-        context,
-        startListening: true,
-        holdSession: session,
-      ),
+      onHoldVoice: (session) =>
+          openNovaVoice(context, startListening: true, holdSession: session),
     );
   }
 }

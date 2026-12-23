@@ -257,18 +257,21 @@ void _mobileFit() {
 
       const rows = <(String, String)>[
         ('Account & security', 'himanshu.dixit@example.com · Admin'),
-        ('Appearance & home', 'System theme · 6 quick actions'),
+        ('Look and home screen', 'System theme · 6 quick actions'),
         ('Notifications', '4 of 6 alerts · this device'),
-        ('Workspace features', 'Pricing, Barcode on · Vendors, Billing off'),
-        ('Billing & invoicing', '₹ · GST 18.50% · INV-0042 next'),
+        ('What the app shows', 'Medical store · 12 things on'),
+        ('Bills and GST', '₹ · GST 18.50% · INV-0042 next'),
         (
-          'Catalog & lists',
+          'Product lists',
           '12 categories · 8 companies · 3 sub-categories · 4 locations',
         ),
-        ('Team & partners', '4 roles · users & overrides · vendors'),
-        ('Data & tools', 'Import, Export, Data health'),
-        ('Plan & workspace', 'MAX Tier plan · active'),
-        ('Help, legal & about', 'Guides, legal and v1.0.28'),
+        (
+          'Staff, customers and suppliers',
+          '4 roles · staff access · suppliers',
+        ),
+        ('Import, export and tools', 'Import, Export, Data health'),
+        ('Your plan', 'MAX Tier plan · active'),
+        ('Help and about', 'Guides, legal and v1.0.28'),
       ];
 
       await pumpAndSettle(

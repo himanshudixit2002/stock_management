@@ -1,17 +1,29 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/business_needs.dart';
 import 'package:stock_management/config/shop_type_presets.dart';
 
 void main() {
-  test('offers the four Day-1 shop types', () {
+  test('keeps the ids older workspaces have saved', () {
+    // Stored as settings.shopType, so renaming one loses it.
+    final ids = kShopTypePresets.map((p) => p.id);
     expect(
-      kShopTypePresets.map((p) => p.label).toList(),
-      [
-        'Kirana / Grocery',
-        'Pharmacy / Medical',
-        'Hardware / Spare Parts',
-        'General Retail',
-      ],
+      ids,
+      containsAll(['kirana', 'pharmacy', 'hardware', 'general_retail']),
     );
+    expect(ids.toSet(), hasLength(kShopTypePresets.length));
+  });
+
+  test('every need a preset names is real, and none is asked twice', () {
+    for (final preset in kShopTypePresets) {
+      for (final id in [...preset.needs, ...preset.ask]) {
+        expect(BusinessNeeds.byId(id), isNotNull, reason: '${preset.id}: $id');
+      }
+      expect(
+        preset.needs.toSet().intersection(preset.ask.toSet()),
+        isEmpty,
+        reason: preset.id,
+      );
+    }
   });
 
   test('each preset seeds categories, units, and a default location', () {

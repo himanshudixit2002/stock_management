@@ -20,6 +20,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/local_notification_service.dart';
 import '../../services/notification_engine.dart';
+import '../../services/workspace_needs.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
@@ -29,6 +30,7 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/tab_context_header.dart';
 import 'manage_list_sheet.dart';
 import 'settings_context.dart';
+import 'settings_page_shell.dart';
 import 'settings_search.dart';
 import 'settings_search_field.dart';
 import 'settings_summaries.dart';
@@ -41,7 +43,8 @@ import 'settings_summaries.dart';
 /// "Appearance", "Notifications" — so answering "is dark mode on?" cost a tap
 /// and a trip back.
 ///
-/// It is now nine category rows, each carrying its own current state, over a
+/// It is now a few plainly named rows in three groups, each carrying its own
+/// current state, over a
 /// search that indexes every setting in the app rather than only the rows that
 /// happen to be on screen. Both the rows and the search read
 /// [SettingsCatalog], so a setting appears here exactly when it is findable
@@ -145,12 +148,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       case SettingsCategoryId.features:
         return featuresSummary(
-          pricing: settings.pricingEnabled,
-          vendors: settings.vendorsEnabled,
-          barcode: settings.barcodeEnabled,
-          billing: context.watch<BillingSettingsProvider>().billingEnabled,
+          businessLabel: settings.businessLabel,
+          on: WorkspaceNeeds(
+            settings,
+            context.watch<BillingSettingsProvider>(),
+          ).active.length,
           loaded: settings.isInitialized,
-          hiddenModules: settings.hiddenFeatures.length,
         );
 
       case SettingsCategoryId.billing:
@@ -209,24 +212,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// The hub's category rows. Which categories qualify is
+  /// The hub's rows under their headings. Which categories qualify is
   /// [SettingsCatalog.hubRowCategories]; this only renders them.
-  List<Widget> _categoryRows(
+  List<Widget> _groups(
     BuildContext context,
     SettingsVisibilityContext ctx,
     UserModel user,
   ) {
     final categories = SettingsCatalog.hubRowCategories(ctx);
+    final setup = SettingsCatalog.leafById('features.setup')!;
     return [
-      for (final (index, category) in categories.indexed)
-        AppListRow(
-          key: ValueKey(category.id),
-          index: index,
-          icon: category.icon,
-          accent: category.accent,
-          title: category.title,
-          subtitle: _summaryFor(category.id, user),
-          onTap: () => Navigator.pushNamed(context, category.route),
+      for (final group in SettingsHubGroup.values)
+        SettingsGroup(
+          title: group.title,
+          children: [
+            if (group == SettingsHubGroup.business &&
+                isSettingVisible(setup, ctx))
+              AppListRow(
+                icon: setup.icon,
+                accent: setup.accent,
+                title: setup.title,
+                subtitle: setup.subtitle,
+                onTap: () => openSetting(context, setup),
+              ),
+            for (final category in categories)
+              if (category.group == group)
+                AppListRow(
+                  key: ValueKey(category.id),
+                  icon: category.icon,
+                  accent: category.accent,
+                  title: category.title,
+                  subtitle: _summaryFor(category.id, user),
+                  onTap: () => Navigator.pushNamed(context, category.route),
+                ),
+          ],
         ),
     ];
   }
@@ -300,8 +319,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // Built here rather than above the ListView so a keystroke
                 // does not also rebuild nine rows, each of which watches
                 // several providers to compose its summary.
-                _CategoryRows(rows: _categoryRows(context, ctx, user)),
-                const SizedBox(height: AppTheme.spacingLG),
+                _HubGroups(groups: _groups(context, ctx, user)),
+                const SizedBox(height: AppTheme.spacingSM),
                 _LogoutButton(onPressed: () => _confirmLogout(context)),
               ],
             ],
@@ -346,9 +365,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _confirmLogout(BuildContext context) async {
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Logout',
-      message: 'Are you sure you want to logout?',
-      confirmLabel: 'Logout',
+      title: 'Log out',
+      message: 'Are you sure you want to log out?',
+      confirmLabel: 'Log out',
       icon: Icons.logout_rounded,
     );
     if (confirmed && context.mounted) {
@@ -360,45 +379,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-/// The category rows: one column on phones, two on a wide desktop.
-///
-/// The old screen packed its sections into two to four masonry columns using a
-/// hand-written table of estimated heights keyed on the section *title*, which
-/// silently mis-balanced the moment a section was renamed or gated off. The
-/// rows are uniform now, so an even split needs no estimate at all.
-class _CategoryRows extends StatelessWidget {
-  const _CategoryRows({required this.rows});
+/// The hub's groups: one column on phones, two on a wide desktop, where the
+/// business group stands beside the others.
+class _HubGroups extends StatelessWidget {
+  const _HubGroups({required this.groups});
 
-  final List<Widget> rows;
+  final List<Widget> groups;
 
   @override
   Widget build(BuildContext context) {
-    if (rows.isEmpty) return const SizedBox.shrink();
-    if (!kIsWeb || !Responsive.isDesktop(context)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: rows,
-      );
-    }
-    final split = (rows.length / 2).ceil();
+    Widget column(Iterable<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: children.toList(),
+    );
+    if (!kIsWeb || !Responsive.isDesktop(context)) return column(groups);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: rows.sublist(0, split),
-          ),
-        ),
-        const SizedBox(width: AppTheme.spacingMD),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: rows.sublist(split),
-          ),
-        ),
+        Expanded(child: column(groups.take(1))),
+        const SizedBox(width: AppTheme.spacingLG),
+        Expanded(child: column(groups.skip(1))),
       ],
     );
   }
@@ -549,27 +550,16 @@ class _LogoutButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final btn = Container(
-      decoration: BoxDecoration(
-        gradient: AppTheme.dangerGrad(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        boxShadow: AppTheme.coloredShadow(AppTheme.dangerColor),
-      ),
-      child: ElevatedButton.icon(
-        onPressed: onPressed,
-        icon: const Icon(Icons.logout_rounded, size: 20),
-        label: const Text(
-          'Logout',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          // White in both themes: the surface colour is near-black in dark
-          // mode, about 2:1 on the red.
-          foregroundColor: Colors.white,
-          minimumSize: const Size(double.infinity, 48),
-        ),
+    // Quiet on purpose. It was a solid red bar, the loudest thing on a screen
+    // people open to change something else.
+    final btn = OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.logout_rounded, size: 20),
+      label: const Text('Log out'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppTheme.danger(context),
+        side: BorderSide(color: AppTheme.dividerC(context)),
+        minimumSize: const Size(double.infinity, 48),
       ),
     );
     if (!Responsive.isDesktop(context)) return btn;
