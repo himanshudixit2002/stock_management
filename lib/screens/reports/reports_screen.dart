@@ -337,7 +337,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     Icon(Icons.tune_rounded, size: 14),
                     SizedBox(width: 5),
-                    Text('Builder'),
+                    Text('My report'),
                   ],
                 ),
               ),
@@ -357,7 +357,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     Icon(Icons.speed_rounded, size: 14),
                     SizedBox(width: 5),
-                    Text('Future sales'),
+                    Text('Future'),
                   ],
                 ),
               ),

@@ -55,7 +55,7 @@ class AlertType {
 
   static String description(String type) => switch (type) {
     outOfStock => 'A product has no stock left to sell.',
-    lowStock => 'A product has fallen to or below its reorder point.',
+    lowStock => 'A product is at or below its low stock limit.',
     batchExpired => 'An active batch is past its expiry date.',
     batchExpiring => 'A batch is about to expire.',
     invoiceOverdue => 'An invoice is unpaid past its due date.',
@@ -277,7 +277,7 @@ class NotificationEngine {
             type: AlertType.lowStock,
             title: '${p.name} is running low',
             message:
-                '${p.formatQuantity(p.availableQuantity)} left · reorder point '
+                '${p.formatQuantity(p.availableQuantity)} left · limit '
                 '${p.lowStockThreshold}',
             severity: AlertSeverity.warning,
             entityType: 'product',

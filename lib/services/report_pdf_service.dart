@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../models/stock_transaction_model.dart';
 import '../utils/currency.dart';
 import '../models/product_model.dart';
+import '../utils/stock_worth.dart';
 import 'report_analytics_service.dart';
 
 class ReportPdfService {
@@ -60,13 +61,9 @@ class ReportPdfService {
     int totalOut = 0;
     int totalDamage = 0;
     double totalRevenue = 0.0;
-    double totalValuation = 0.0;
+    final worth = StockWorth.of(products);
 
     final pMap = {for (final p in products) p.id: p};
-
-    for (final p in products) {
-      totalValuation += (p.quantity * p.costPrice);
-    }
 
     for (final tx in transactions) {
       final p = pMap[tx.productId];
@@ -97,7 +94,7 @@ class ReportPdfService {
           pw.SizedBox(height: 10),
           _buildKpiSummaryGrid(
             currencyFormat: currencyFormat,
-            totalValuation: totalValuation,
+            worth: worth,
             totalRevenue: totalRevenue,
             totalIn: totalIn,
             totalOut: totalOut,
@@ -259,7 +256,7 @@ class ReportPdfService {
 
   static pw.Widget _buildKpiSummaryGrid({
     required NumberFormat currencyFormat,
-    required double totalValuation,
+    required StockWorth worth,
     required double totalRevenue,
     required int totalIn,
     required int totalOut,
@@ -269,8 +266,8 @@ class ReportPdfService {
     return pw.Row(
       children: [
         _kpiBox(
-          'Stock value',
-          currencyFormat.format(totalValuation),
+          worth.atSellingPrice ? 'Stock (selling price)' : 'Stock value',
+          currencyFormat.format(worth.amount),
           PdfColors.blue100,
           PdfColors.blue900,
         ),

@@ -99,29 +99,10 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
     );
 
     Map<String, CustomReportRow>? prevRowMap;
-    if (_enablePoPComparison) {
-      final now = DateTime.now();
-      final currentEnd = end ?? now;
-      final currentStart =
-          start ?? currentEnd.subtract(const Duration(days: 30));
-      final duration = currentEnd.difference(currentStart);
-      final prevEnd = currentStart.subtract(const Duration(days: 1));
-      final prevStart = prevEnd.subtract(duration);
-      final prevStartDay = DateTime(
-        prevStart.year,
-        prevStart.month,
-        prevStart.day,
-      );
-      final prevEndExcl = DateTime(
-        prevEnd.year,
-        prevEnd.month,
-        prevEnd.day + 1,
-      );
-
-      final previousTx = stockProvider.allTransactions.where((t) {
-        return !t.date.isBefore(prevStartDay) && t.date.isBefore(prevEndExcl);
-      }).toList();
-
+    final previousTx = _enablePoPComparison
+        ? stockProvider.reportPeriod.before
+        : null;
+    if (previousTx != null) {
       final prevRows = analytics.generateCustomReport(
         transactions: previousTx,
         productMap: pMap,

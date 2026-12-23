@@ -15,6 +15,7 @@ import '../../../services/report_analytics_service.dart';
 import '../widgets/ai_insights_card.dart';
 import '../../../widgets/floating_nav_padding.dart';
 import '../../../utils/currency.dart';
+import '../../../utils/stock_worth.dart';
 
 /// Everything the summary derives from the providers. Computing it costs a
 /// pass over the full transaction window plus anomaly/insight analysis, so it
@@ -32,7 +33,7 @@ class _SummaryData {
   final int totalOut;
   final int totalDamage;
   final double totalRevenue;
-  final double totalAssetValuation;
+  final StockWorth worth;
 
   const _SummaryData({
     required this.transactions,
@@ -46,7 +47,7 @@ class _SummaryData {
     required this.totalOut,
     required this.totalDamage,
     required this.totalRevenue,
-    required this.totalAssetValuation,
+    required this.worth,
   });
 
   /// The providers replace these lists wholesale, so identity is a sound (and
@@ -92,54 +93,23 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
 
     final pMap = {for (final p in products) p.id: p};
 
-    final now = DateTime.now();
-    final currentEnd = stockProvider.filterEndDate ?? now;
-    final currentStart =
-        stockProvider.filterStartDate ??
-        currentEnd.subtract(const Duration(days: 30));
-    final duration = currentEnd.difference(currentStart);
-    final periodDays = duration.inDays.abs();
-    final prevEnd = currentStart.subtract(const Duration(days: 1));
-    final prevStart = prevEnd.subtract(duration);
-    final prevStartDay = DateTime(
-      prevStart.year,
-      prevStart.month,
-      prevStart.day,
-    );
-    final prevEndExcl = DateTime(prevEnd.year, prevEnd.month, prevEnd.day + 1);
-
-    final previousTx = stockProvider.allTransactions.where((t) {
-      return !t.date.isBefore(prevStartDay) && t.date.isBefore(prevEndExcl);
-    }).toList();
-
+    final period = stockProvider.reportPeriod;
     final analytics = ReportAnalyticsService();
-    final deltas = analytics.computePeriodOverPeriodDeltas(
-      currentTx: transactions,
-      previousTx: previousTx,
+    final aiInsights = analytics.generateAiExecutiveInsights(
+      period: period,
+      products: products,
       productMap: pMap,
     );
-
-    final aiInsights = analytics.generateAiExecutiveInsights(
-      currentTx: transactions,
-      products: products,
-      deltas: deltas,
-    );
-
     final anomalies = analytics.detectAnomalies(
-      transactions: transactions,
+      transactions: period.pace,
       products: products,
-      periodDays: periodDays > 0 ? periodDays : 30,
+      periodDays: period.paceDays,
     );
 
     int totalIn = 0;
     int totalOut = 0;
     int totalDamage = 0;
     double totalRevenue = 0.0;
-    double totalAssetValuation = 0.0;
-
-    for (final p in products) {
-      totalAssetValuation += (p.quantity * p.costPrice);
-    }
 
     for (final tx in transactions) {
       final p = pMap[tx.productId];
@@ -168,7 +138,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
       totalOut: totalOut,
       totalDamage: totalDamage,
       totalRevenue: totalRevenue,
-      totalAssetValuation: totalAssetValuation,
+      worth: StockWorth.of(products),
     );
   }
 
@@ -191,7 +161,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
     final totalOut = data.totalOut;
     final totalDamage = data.totalDamage;
     final totalRevenue = data.totalRevenue;
-    final totalAssetValuation = data.totalAssetValuation;
+    final worth = data.worth;
 
     // The Pricing switch hides cost and selling prices across the app; these
     // two cards and the sales values below are exactly that.
@@ -247,8 +217,8 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                       Expanded(
                         child: _buildMetricCard(
                           context,
-                          title: 'Total stock value',
-                          value: currency.format(totalAssetValuation),
+                          title: worth.label,
+                          value: currency.format(worth.amount),
                           icon: Icons.account_balance_wallet_rounded,
                           gradientColors: const [
                             Color(0xFF0F172A),
@@ -318,7 +288,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                           // 24 px past a 360 px screen.
                           Expanded(
                             child: Text(
-                              'Top Moving Products',
+                              'What sells the most',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -334,7 +304,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                               Icons.table_chart_outlined,
                               size: 16,
                             ),
-                            label: const Text('Custom Builder'),
+                            label: const Text('My report'),
                           ),
                         ],
                       ),

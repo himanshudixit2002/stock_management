@@ -787,7 +787,7 @@ class AppPermissions {
     PermissionDef(
       key: viewReorderSuggestions,
       label: 'View Reorder Suggestions',
-      description: 'View reorder point alerts',
+      description: 'See low stock alerts',
       group: 'inventory',
       icon: Icons.shopping_cart_checkout_rounded,
     ),

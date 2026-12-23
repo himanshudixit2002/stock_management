@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/stock_transaction_model.dart';
 import '../models/stock_hold_model.dart';
 import '../services/database_service.dart';
+import '../services/report_period.dart';
 import '../services/stock_calculations.dart';
 import '../utils/error_helpers.dart';
 import 'package:intl/intl.dart';
@@ -217,6 +218,15 @@ class StockProvider extends ChangeNotifier {
     _filtersDirty = false;
     return filtered;
   }
+
+  /// The days now chosen, with what the reports hold them against.
+  ReportPeriod get reportPeriod => ReportPeriod(
+    current: recentTransactions,
+    all: _recentTransactions,
+    start: _filterStartDate,
+    end: _filterEndDate,
+    truncated: transactionsTruncated,
+  );
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
