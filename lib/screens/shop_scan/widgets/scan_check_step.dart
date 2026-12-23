@@ -1070,7 +1070,8 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
       : switch (value.source) {
           ScanSource.pack => _w.fromPack,
           ScanSource.said => value.sure ? _w.youSaid : _w.isThisRight,
-          ScanSource.owner => _w.youTyped,
+          // "Count later" is nobody saying there are none.
+          ScanSource.owner => value.value == 0 ? _w.countLater : _w.youTyped,
         };
 
   Widget _tiles(BuildContext context, ShopScanItem item, _Field? field) {

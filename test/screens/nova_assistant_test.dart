@@ -408,7 +408,7 @@ print("hidden");
         );
         await tester.pump();
         expect(find.byType(NovaOrb), findsOneWidget);
-        expect(find.text('Quick Cmd'), findsOneWidget);
+        expect(find.text('Do it'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }

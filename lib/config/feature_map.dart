@@ -316,8 +316,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'batchTracking',
-      label: 'Batch Tracking',
-      subtitle: 'Track lots and expiry by batch',
+      label: 'Batches and expiry',
+      subtitle: 'Batches, and when they expire',
       icon: Icons.layers,
       route: AppRoutes.batches,
       category: FeatureCategory.inventory,

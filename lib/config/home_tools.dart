@@ -11,6 +11,7 @@ import 'feature_visibility.dart';
 /// Useful to nearly any shop.
 const List<String> _everyday = [
   'customers',
+  'shopScan',
   'purchaseOrders',
   'returns',
   'reorder',

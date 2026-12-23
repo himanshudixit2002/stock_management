@@ -84,7 +84,7 @@ class _BatchListScreenState extends State<BatchListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageBatches,
-      featureName: 'Batch Tracking',
+      featureName: 'Batches and expiry',
       child: Builder(builder: _buildContent),
     );
   }
@@ -102,7 +102,7 @@ class _BatchListScreenState extends State<BatchListScreen> {
           title: const AppBarTitleRow(
             icon: Icons.layers_rounded,
             color: AppTheme.primaryColor,
-            title: 'Batch Tracking',
+            title: 'Batches and expiry',
           ),
         ),
         floatingActionButton: FloatingActionButton(

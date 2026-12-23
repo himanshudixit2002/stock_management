@@ -18,8 +18,23 @@ class HelpScreen extends StatelessWidget {
     _FaqItem(
       question: 'How do I add a product?',
       answer:
-          'Go to Products and press the + button. Fill in the name, category '
-          'and how many you have. Then press Save.',
+          'Go to Products and press the + button. Then choose what is easiest: '
+          'a video of your shelves, a photo of a supplier bill, an Excel file, '
+          'or type it in.',
+    ),
+    _FaqItem(
+      question: 'How do I add many products fast?',
+      answer:
+          'Press + in Products and choose "Add products by video". Show your '
+          'shelves and say the price and how many: "Parle-G, 10 rupees, 2 '
+          'dozen". I make the list, and you check it before it is saved.',
+    ),
+    _FaqItem(
+      question: 'What can I ask Nova?',
+      answer:
+          'Ask in Hindi, English or Hinglish, in your own words. Like: "Aaj '
+          'kitni bikri hui?", "What is low?", "Who owes me money?" or "Add 20 '
+          'Maggi". She asks you before she changes anything.',
     ),
     _FaqItem(
       question: 'How do I add or remove stock?',
@@ -130,25 +145,26 @@ class HelpScreen extends StatelessWidget {
           _QuickStartStep(
             step: '1',
             title: 'Add your products',
-            subtitle: 'Add your products with name and category.',
+            subtitle: 'Make a video of your shelves, or type them in.',
             icon: Icons.inventory_2_outlined,
           ),
           _QuickStartStep(
             step: '2',
             title: 'Set up locations',
-            subtitle: 'Define warehouses or store locations in Settings.',
+            subtitle: 'Shop, godown or shelf. Add them in Settings.',
             icon: Icons.location_on_outlined,
           ),
           _QuickStartStep(
             step: '3',
             title: 'Add your stock in and stock out',
-            subtitle: 'Use Stock In, Stock Out, and Transfer to track stock.',
+            subtitle:
+                'Use Stock In when goods come and Stock Out when they go.',
             icon: Icons.swap_vert_rounded,
           ),
           _QuickStartStep(
             step: '4',
-            title: 'Monitor with reports',
-            subtitle: 'Open your reports often to know your stock.',
+            title: 'See how you are doing',
+            subtitle: 'Open Reports, or just ask Nova.',
             icon: Icons.bar_chart_rounded,
             isLast: true,
           ),

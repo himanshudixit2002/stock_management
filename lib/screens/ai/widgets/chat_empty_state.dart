@@ -16,7 +16,14 @@ class ChatSuggestion {
   final String prompt;
 }
 
+/// What she can do, the everyday questions first. Nobody guesses that an app can be
+/// asked for the day's sale, so what is new to people has to be said here.
 const chatSuggestions = <ChatSuggestion>[
+  ChatSuggestion(
+    Icons.currency_rupee_rounded,
+    'Aaj kitni bikri hui?',
+    'Aaj kitni bikri hui?',
+  ),
   ChatSuggestion(
     Icons.trending_down_rounded,
     'Kya khatam ho raha hai?',
@@ -24,18 +31,33 @@ const chatSuggestions = <ChatSuggestion>[
   ),
   ChatSuggestion(
     Icons.payments_outlined,
-    'Who still owes me?',
+    'Who owes me money?',
     'Which customers are late to pay?',
   ),
   ChatSuggestion(
     Icons.shopping_cart_checkout_rounded,
-    'What should I reorder?',
+    'What should I order?',
     'What should I reorder, and how much?',
   ),
   ChatSuggestion(
     Icons.query_stats_rounded,
-    'Which items sell fastest?',
+    'What sells the most?',
     'Which products are my best sellers?',
+  ),
+  ChatSuggestion(
+    Icons.hourglass_bottom_rounded,
+    'What is not selling?',
+    "What stock hasn't sold in 60 days?",
+  ),
+  ChatSuggestion(
+    Icons.add_box_outlined,
+    'Add a new product',
+    'I want to add a new product',
+  ),
+  ChatSuggestion(
+    Icons.event_busy_rounded,
+    'What will expire soon?',
+    'What stock is expiring in the next 30 days?',
   ),
   ChatSuggestion(
     Icons.layers_rounded,
@@ -43,34 +65,9 @@ const chatSuggestions = <ChatSuggestion>[
     'Restock all low stock items back to their minimum',
   ),
   ChatSuggestion(
-    Icons.tune_rounded,
-    'How is my stock set up?',
-    'How is my stock set up?',
-  ),
-  ChatSuggestion(
-    Icons.inventory_2_rounded,
-    'My stock today',
-    'Show me my stock today',
-  ),
-  ChatSuggestion(
-    Icons.receipt_long_rounded,
-    'Kya order karna hai?',
-    'kya order karna hai',
-  ),
-  ChatSuggestion(
-    Icons.event_busy_rounded,
-    'What will expire in 30 days?',
-    'What stock is expiring in the next 30 days?',
-  ),
-  ChatSuggestion(
-    Icons.hourglass_bottom_rounded,
-    "What hasn't sold in 60 days?",
-    "What stock hasn't sold in 60 days?",
-  ),
-  ChatSuggestion(
-    Icons.currency_rupee_rounded,
-    'Aaj kis ka payment due hai?',
-    'Aaj kis customer ka payment due hai?',
+    Icons.trending_up_rounded,
+    'How can I earn more?',
+    'How do I grow my business?',
   ),
 ];
 

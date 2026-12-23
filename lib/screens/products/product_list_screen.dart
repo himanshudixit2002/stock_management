@@ -22,6 +22,7 @@ import '../../config/feature_visibility.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/permission_gate.dart';
 import '../../utils/debouncer.dart';
+import 'widgets/add_products_ways.dart';
 
 class ProductListScreen extends StatefulWidget {
   const ProductListScreen({super.key});
@@ -236,11 +237,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
                                 color: Colors.white,
                                 size: 22,
                               ),
-                              tooltip: 'Add Product',
-                              onPressed: () => Navigator.pushNamed(
-                                context,
-                                AppRoutes.addProduct,
-                              ),
+                              tooltip: 'Add products',
+                              onPressed: () => showAddProductsSheet(context),
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(
                                 minWidth: 40,
@@ -511,26 +509,29 @@ class _ProductListScreenState extends State<ProductListScreen> {
                           );
                         }
 
+                        final narrowed =
+                            _searchController.text.isNotEmpty ||
+                            productProvider.hasActiveFilters;
+                        if (!narrowed && canManageProducts) {
+                          return const _NoProductsYet();
+                        }
                         return SingleChildScrollView(
                           physics: Responsive.scrollPhysics(context),
                           child: SizedBox(
                             height: MediaQuery.sizeOf(context).height * 0.6,
                             child: EmptyStateWidget(
                               icon: Icons.inventory_2_outlined,
-                              title: 'No Products Found',
-                              subtitle:
-                                  _searchController.text.isNotEmpty ||
-                                      productProvider.hasActiveFilters
-                                  ? 'Try different search or filters'
-                                  : 'Add your first product to get started',
+                              title: narrowed
+                                  ? 'No products found'
+                                  : 'No products yet',
+                              subtitle: narrowed
+                                  ? 'Try other words, or clear the filters'
+                                  : 'They show here once someone adds them',
                               buttonText: canManageProducts
-                                  ? 'Add Product'
+                                  ? 'Add products'
                                   : null,
                               onButtonPressed: canManageProducts
-                                  ? () => Navigator.pushNamed(
-                                      context,
-                                      AppRoutes.addProduct,
-                                    )
+                                  ? () => showAddProductsSheet(context)
                                   : null,
                             ),
                           ),
@@ -1129,6 +1130,49 @@ class _ActiveFilterTag extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Filter bottom sheet (mobile)
 // ---------------------------------------------------------------------------
+/// An empty catalogue, with every way to fill it.
+class _NoProductsYet extends StatelessWidget {
+  const _NoProductsYet();
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      physics: Responsive.scrollPhysics(context),
+      padding: EdgeInsets.fromLTRB(
+        Responsive.horizontalPadding(context),
+        AppTheme.spacingXL,
+        Responsive.horizontalPadding(context),
+        floatingNavContentInset(context) + AppTheme.spacingXL,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'No products yet',
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: AppTheme.spacingXS),
+              Text(
+                'Add them the way that is easiest for you.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textSec(context), height: 1.4),
+              ),
+              const SizedBox(height: AppTheme.spacingLG),
+              AddProductsWays.of(context),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FilterBottomSheet extends StatelessWidget {
   final VoidCallback onReset;
   const _FilterBottomSheet({required this.onReset});
