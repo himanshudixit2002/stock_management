@@ -31,7 +31,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: "3.41.9"
+  FLUTTER_VERSION: "3.50.4"
   PYTHON_VERSION: "3.12"
   NODE_VERSION: "24"
   # 16.x requires JDK 25. The rules job still runs on 21, which 15.40.0 supports.
@@ -120,6 +120,52 @@ jobs:
           test -f build/web/index.html
           test -f build/web/main.dart.js
           test -f build/web/flutter_bootstrap.js
+
+  # The web build never runs Gradle, so an Android toolchain that Flutter refuses
+  # (Gradle, AGP or Kotlin too old) used to pass CI and fail on a laptop. This
+  # is a release build on purpose: R8 only runs there. One ABI is enough, since
+  # the others repeat the same Gradle work. With no key.properties the build is
+  # signed with the debug key.
+  flutter-android:
+    name: Flutter — Android build (${{ matrix.flavor }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [smartshelf, gpb]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          # AGP 9.3's lint calls List.removeLast(), which Java 17 lacks, so 21
+          # is the real floor. 25 is what Android Studio bundles.
+          java-version: '25'
+          distribution: temurin
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # google-services.json is gitignored too. The Google Services plugin
+      # needs one per flavor whose package name matches the applicationId.
+      - name: Provide Firebase config
+        run: |
+          cp lib/firebase_options.dart.example lib/firebase_options.dart
+          cp lib/firebase_options_gpb.dart.example lib/firebase_options_gpb.dart
+          cp android/app/google-services.json.example android/app/google-services.json
+          cp android/app/src/gpb/google-services.json.example android/app/src/gpb/google-services.json
+
+      - run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release --no-pub --flavor ${{ matrix.flavor }} --target-platform android-arm64
+
+      - name: Confirm APK
+        run: test -f build/app/outputs/flutter-apk/app-${{ matrix.flavor }}-release.apk
 
   web:
     name: Public site — HTML, SEO & links

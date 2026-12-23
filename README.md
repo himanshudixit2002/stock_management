@@ -301,13 +301,15 @@ full list.
 | **Retrieval** | **None, by design** — inventory is queried, not embedded. See [Decisions](#decisions-worth-reading) |
 | **Observability** | OpenTelemetry (GenAI semantic conventions), Prometheus, per-turn token and cost accounting |
 | **Integration** | OpenAPI 3.1 with a generated typed client, Model Context Protocol server |
-| **Delivery** | GitHub Actions (10 jobs), Docker, Trivy, gitleaks, Dependabot, Cloud Run, Firebase Hosting |
+| **Delivery** | GitHub Actions (11 jobs), Docker, Trivy, gitleaks, Dependabot, Cloud Run, Firebase Hosting |
 
 ---
 
 ## Quick start
 
-**Prerequisites:** Flutter 3.38+, Python 3.12+, JDK 17+, and a Firebase project.
+**Prerequisites:** Flutter 3.50+, Python 3.12+, JDK 21+, and a Firebase project.
+The reporting service runs on JDK 17, but Android release builds need 21 or newer:
+the Android lint step calls Java 21 methods. Android Studio's bundled JDK works.
 
 ```bash
 git clone https://github.com/himanshudixit2002/stock_management.git
@@ -322,6 +324,12 @@ cd stock_management
 > ```bash
 > cp lib/firebase_options.dart.example     lib/firebase_options.dart
 > cp lib/firebase_options_gpb.dart.example lib/firebase_options_gpb.dart
+> ```
+> An Android build also needs a `google-services.json` per flavor. The
+> placeholders sit beside where the real ones go:
+> ```bash
+> cp android/app/google-services.json.example         android/app/google-services.json
+> cp android/app/src/gpb/google-services.json.example android/app/src/gpb/google-services.json
 > ```
 
 <details>
