@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>SmartShelfKart</title>
+  <!-- Master logo. Every icon in the repo is rendered from this file by
+       scripts/brand_icons.mjs, which relies on the ids "tile" and "mark".
+       Peacock teal #0A5566, marigold #FFA91F, deep marigold #F07F0E, cream #FFF6E5. -->
+  <defs>
+    <!-- The eye and the gap around each wheel are real holes, so the elephant
+         also works without the tile, on any background. -->
+    <mask id="holes" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="328" cy="248" r="14"/>
+      <circle cx="132" cy="378" r="56"/>
+      <circle cx="291" cy="378" r="56"/>
+    </mask>
+  </defs>
+  <rect id="tile" width="512" height="512" rx="116" fill="#0A5566"/>
+  <g id="mark">
+    <path d="M120 92h108a14 14 0 0 1 14 14v84H106v-84a14 14 0 0 1 14-14z" fill="#FFF6E5"/>
+    <path d="M162 92h24v40l-12-9-12 9z" fill="#F07F0E"/>
+    <g mask="url(#holes)">
+      <path d="M58 364V268a94 94 0 0 1 94-94h134a96 96 0 0 1 96 96v108H72a14 14 0 0 1-14-14z" fill="#FFA91F"/>
+      <path d="M359 266v76a39 39 0 0 0 78 0v-22" fill="none" stroke="#FFA91F" stroke-width="46" stroke-linecap="round"/>
+      <path d="M200 174h86v62a70 70 0 0 1-70 70 16 16 0 0 1-16-16z" fill="#F07F0E"/>
+    </g>
+    <circle cx="132" cy="378" r="29" fill="none" stroke="#FFF6E5" stroke-width="30"/>
+    <circle cx="291" cy="378" r="29" fill="none" stroke="#FFF6E5" stroke-width="30"/>
+  </g>
+</svg>

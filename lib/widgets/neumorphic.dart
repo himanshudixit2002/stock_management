@@ -422,9 +422,9 @@ class NeumorphicSegmentedPill extends StatelessWidget {
   }
 }
 
-/// Precision emblem frame. Defaults to a sleek rounded-square squircle bezel
-/// that matches SmartShelfKart's black/cyan warehouse mark with zero awkward
-/// triple nesting; pass `circular: true` for circular empty-state icons.
+/// Precision emblem frame for icons: circular by default, or a rounded-square
+/// bezel with `circular: false`. Not for the logo: `BrandLogo` is already a
+/// finished tile.
 class NeumorphicEmblem extends StatelessWidget {
   final Widget child;
   final double outerSize;

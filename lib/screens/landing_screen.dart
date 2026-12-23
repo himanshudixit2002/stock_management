@@ -69,13 +69,7 @@ class LandingScreen extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const NeumorphicEmblem(
-                outerSize: 42,
-                innerSize: 34,
-                circular: false,
-                darkCore: true,
-                child: BrandLogo(size: 26),
-              ),
+              const BrandLogo(size: 42),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
