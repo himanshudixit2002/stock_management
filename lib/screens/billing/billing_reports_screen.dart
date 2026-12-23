@@ -13,6 +13,7 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/chart_empty_state.dart';
 import '../../widgets/animations.dart';
 import '../../utils/currency.dart';
+import '../../utils/invoice_tax_split.dart';
 
 class BillingReportsScreen extends StatefulWidget {
   const BillingReportsScreen({super.key});
@@ -559,13 +560,15 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
       // with a 10% invoice discount at 18% tax, the invoice stores 162 and this
       // used to say 180. Applying the invoice's own ratio keeps the report and
       // the document in agreement.
-      final lineTaxTotal = inv.items.fold<double>(0, (s, i) => s + i.lineTax);
+      double lineTax(InvoiceItem i) =>
+          inv.beforeTax(i, i.lineTaxable) * i.taxRate / 100;
+      final lineTaxTotal = inv.items.fold<double>(0, (s, i) => s + lineTax(i));
       final ratio = lineTaxTotal > 0 ? inv.totalTax / lineTaxTotal : 0.0;
 
       for (final item in inv.items) {
         if (item.taxRate <= 0) continue;
         // A credit note reverses tax that was collected.
-        final signed = (item.lineTax * ratio) * (inv.isCreditNote ? -1 : 1);
+        final signed = (lineTax(item) * ratio) * (inv.isCreditNote ? -1 : 1);
         taxByRate[item.taxRate] = (taxByRate[item.taxRate] ?? 0) + signed;
       }
     }
