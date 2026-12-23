@@ -260,7 +260,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
               focusNode: _focusNode,
               autofocus: true,
               decoration: const InputDecoration(
-                hintText: 'Barcode or SKU',
+                hintText: 'Barcode or product code',
                 border: OutlineInputBorder(),
               ),
               textInputAction: TextInputAction.done,

@@ -134,7 +134,7 @@ void main() {
     expect(find.text('+ New item'), findsOneWidget);
     expect(find.text('Unknown Masala 200g'), findsWidgets);
     expect(find.text('Create & add stock'), findsOneWidget);
-    expect(find.text('Link existing SKU'), findsOneWidget);
+    expect(find.text('Link to a product you have'), findsOneWidget);
     expect(find.text('Check'), findsOneWidget);
   });
 
@@ -215,7 +215,7 @@ void main() {
     expect(find.text('Confirm & Add 1 items'), findsOneWidget);
   });
 
-  testWidgets('cancelling Link existing SKU does not flip createNew to false', (
+  testWidgets('cancelling Link to a product does not flip createNew to false', (
     tester,
   ) async {
     await _phone(tester);
@@ -224,7 +224,7 @@ void main() {
     expect(unmatched.createNew, isTrue);
 
     await tester.pumpWidget(_host(scan));
-    await tester.tap(find.text('Link existing SKU'));
+    await tester.tap(find.text('Link to a product you have'));
     await tester.pumpAndSettle();
     // Dismiss bottom sheet without selecting a product.
     Navigator.of(tester.element(find.text('Search'))).pop();
