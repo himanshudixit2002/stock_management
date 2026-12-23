@@ -3,6 +3,7 @@
     "firebase-admin": "^14.7.0"
   },
   "scripts": {
+    "brand:icons": "node scripts/brand_icons.mjs",
     "seo": "node seo/build.mjs",
     "seo:submit": "node seo/submit.mjs",
     "seo:og": "node seo/og.mjs",

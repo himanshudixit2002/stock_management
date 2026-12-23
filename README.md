@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="logo.png" alt="SmartShelfKart" width="110" />
+  <img src="brand/logo.svg" alt="SmartShelfKart" width="110" />
 
   # SmartShelfKart
 

@@ -91,7 +91,7 @@ async function draw(card,logo){
   g.addColorStop(0,'#053f39');g.addColorStop(.52,'#0b7b70');g.addColorStop(1,'#0e93aa');
   c.fillStyle=g;c.fillRect(0,0,W,H);
 
-  // the swoosh from the app icon, as a wide soft arc across the lower right
+  // a wide soft arc across the lower right
   c.save();c.globalAlpha=.16;c.strokeStyle='#7ff0ff';c.lineWidth=54;c.lineCap='round';
   c.beginPath();c.moveTo(-60,600);c.bezierCurveTo(340,760,900,470,1290,238);c.stroke();
   c.globalAlpha=.10;c.lineWidth=22;
@@ -108,12 +108,14 @@ async function draw(card,logo){
   c.fillText(card.kicker.toUpperCase(),74,222);
   c.fillStyle='rgba(150,235,255,.55)';c.fillRect(74,238,64,3);
 
-  // title — size steps down until it fits three lines
+  // title — size steps down until it fits three lines and clears the footer rule
   const maxW=1052;let size=76,lines=[];
   for(;size>=40;size-=4){
     c.font='800 '+size+'px Sora, sans-serif';
     lines=wrap(c,card.title,maxW);
-    if(lines.length<=3)break;
+    // last baseline plus descender, against the rule at H-96
+    const bottom=300+size*(0.82+1.16*(lines.length-1)+0.25);
+    if(lines.length<=3&&bottom<=H-108)break;
   }
   c.fillStyle='#ffffff';
   const lh=size*1.16;
