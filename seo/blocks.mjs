@@ -111,7 +111,7 @@ export const softwareLd = () => ({
   operatingSystem: 'Web, Android, iOS',
   url: site.origin + '/',
   downloadUrl: site.playStoreUrl,
-  softwareVersion: '1.0.36',
+  softwareVersion: '1.0.37',
   publisher: { '@id': site.origin + '/#organization' },
   featureList: [
     'Barcode inventory tracking',
