@@ -414,9 +414,12 @@ class BillingProvider extends ChangeNotifier {
                 userId: userId,
                 userName: userName,
               );
-              await _databaseService.createSalesOrderLinkedToInvoice(
-                invoiceId: id,
-                orderWithoutDocId: template,
+              await _addLinkedOrder(
+                'sales order',
+                () => _databaseService.createSalesOrderLinkedToInvoice(
+                  invoiceId: id,
+                  orderWithoutDocId: template,
+                ),
               );
             }
           } catch (stockErr) {
@@ -504,9 +507,12 @@ class BillingProvider extends ChangeNotifier {
                 userId: userId,
                 userName: userName,
               );
-              await _databaseService.createPurchaseOrderLinkedToInvoice(
-                invoiceId: id,
-                orderWithoutDocId: template,
+              await _addLinkedOrder(
+                'purchase order',
+                () => _databaseService.createPurchaseOrderLinkedToInvoice(
+                  invoiceId: id,
+                  orderWithoutDocId: template,
+                ),
               );
             }
           } catch (stockErr) {
@@ -576,6 +582,26 @@ class BillingProvider extends ChangeNotifier {
       _errorMessage = friendlyError(e, fallback: 'Failed to create invoice.');
       notifyListeners();
       return null;
+    }
+  }
+
+  /// Writes the companion order kept for traceability, without letting it undo
+  /// the document it accompanies.
+  ///
+  /// It ran inside the stock step, so a refused or capped order was treated as
+  /// failed stock: everything already sold was put back, the invoice was left
+  /// as a draft and its number was used up. The money and the goods are what
+  /// matter; a missing order is worth a warning.
+  Future<void> _addLinkedOrder(
+    String kind,
+    Future<void> Function() create,
+  ) async {
+    try {
+      await create();
+    } catch (error) {
+      _errorMessage =
+          'Saved, but the linked $kind was not created. '
+          '${friendlyError(error, fallback: 'Create it by hand if you need it.')}';
     }
   }
 
