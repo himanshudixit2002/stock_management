@@ -11,7 +11,6 @@ import asyncio
 import embedder
 import hearing
 import naming
-import persona
 import planner
 import pytest
 from evals import meaning, recorded, shops
@@ -97,11 +96,15 @@ def test_two_of_the_same_keep_their_whole_name():
     ("The Hard Thing About Hard Things", "The Hard Thing About Hard Things"),
     ("One of Us Is Lying", "One of Us Is Lying"),
     ("Demon Slayer Vol. 2", "Demon Slayer Vol. 2"),
-    ("Maggi 2-Minute Noodles 70g", "Maggi Noodles"),
+    ("Can't Hurt Me: Master Your Mind (Paperback) - Copy 1", "Can't Hurt Me"),
+    ("The Subtle Art of Not Caring: Vol. 14", "The Subtle Art of Not Caring: Vol. 14"),
+    ("Maggi 2-Minute Noodles 70g", "Maggi 2-Minute Noodles 70g"),
+    ("Coconut Hair Oil 200 ml", "Coconut Hair Oil 200 ml"),
+    ("Surf Excel (1 kg)", "Surf Excel (1 kg)"),
     ("Dolo 650 Tablet", "Dolo 650 Tablet"),
 ])
 def test_names_are_shortened_as_people_would(name, spoken):
-    assert persona._short(name) == spoken
+    assert naming.spoken_name(name) == spoken
 
 
 def test_goods_stay_goods():

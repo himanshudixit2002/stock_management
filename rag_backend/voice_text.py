@@ -49,7 +49,7 @@ ENGLISH_IN_HINDI = set(
     sorry software not a person live good morning afternoon evening bye best sellers shelves shelf set growth reorder point
     list expire packets packet units unit pcs piece whatsapp payment bill bills invoice invoices record catalog bharosa ok okay
     superhit star low minimum time maggi change orders payments expiry limit whatsapp category phone number customer shop report whole all nova ai an of the percent cost discount rupees yes no print item items first
-     average """.split()
+     average kg g ml """.split()
 )
 
 _NOT_PROSE = re.compile(r"^\s*(?:#{1,6}\s|\||>)")
@@ -141,6 +141,9 @@ def _hindi(said: str) -> str:
         # A capital inside a sentence is a name, and names keep their letters.
         start = m.start() == 0 or said[: m.start()].rstrip()[-1:] in ".!?।"
         if word[0].isupper() and not start:
+            return word
+        # "The Power" is a name; "kitne the" is not.
+        if word.lower() == "the" and said[m.end() :].lstrip()[:1].isupper():
             return word
         return HINDI.get(word.lower(), word)
 
