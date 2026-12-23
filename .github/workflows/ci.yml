@@ -31,11 +31,11 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: "3.38.7"
+  FLUTTER_VERSION: "3.41.9"
   PYTHON_VERSION: "3.12"
-  NODE_VERSION: "20"
+  NODE_VERSION: "24"
   # 16.x requires JDK 25. The rules job still runs on 21, which 15.40.0 supports.
-  FIREBASE_TOOLS_VERSION: "15.40.0"
+  FIREBASE_TOOLS_VERSION: "16.0.1"
   # A few points under the line coverage measured on main, so ordinary
   # refactors do not flake the gate while a large untested drop still fails.
   FLUTTER_MIN_LINE_COVERAGE: "32"
@@ -320,7 +320,8 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          # firebase-tools 16 refuses anything older.
+          java-version: '25'
           distribution: temurin
 
       - uses: actions/setup-node@v7

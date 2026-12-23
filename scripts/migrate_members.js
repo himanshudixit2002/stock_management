@@ -19,12 +19,13 @@
  *
  * Without --apply it is a dry run and writes nothing.
  */
-const admin = require('firebase-admin');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const APPLY = process.argv.includes('--apply');
 
-admin.initializeApp();
-const db = admin.firestore();
+initializeApp();
+const db = getFirestore();
 
 async function main() {
   console.log(APPLY ? 'APPLYING changes' : 'DRY RUN (pass --apply to write)');
@@ -89,7 +90,7 @@ async function main() {
           email: data.email || '',
           name: data.name || '',
           migrated: true,
-          joinedAt: data.createdAt || admin.firestore.FieldValue.serverTimestamp(),
+          joinedAt: data.createdAt || FieldValue.serverTimestamp(),
         });
         written++;
       } else {

@@ -392,7 +392,7 @@ class WhatsAppShare {
     if (kIsWeb) {
       return open(phone: phone, message: message);
     }
-    final result = await Share.share(message);
+    final result = await SharePlus.instance.share(ShareParams(text: message));
     return result.status != ShareResultStatus.unavailable;
   }
 
@@ -407,16 +407,18 @@ class WhatsAppShare {
     if (kIsWeb) {
       return open(phone: phone, message: message);
     }
-    final result = await Share.shareXFiles(
-      [
-        XFile.fromData(
-          Uint8List.fromList(pdfBytes),
-          mimeType: 'application/pdf',
-          name: fileName,
-        ),
-      ],
-      text: message,
-      subject: fileName,
+    final result = await SharePlus.instance.share(
+      ShareParams(
+        files: [
+          XFile.fromData(
+            Uint8List.fromList(pdfBytes),
+            mimeType: 'application/pdf',
+            name: fileName,
+          ),
+        ],
+        text: message,
+        subject: fileName,
+      ),
     );
     return result.status != ShareResultStatus.unavailable;
   }

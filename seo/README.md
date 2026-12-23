@@ -34,11 +34,14 @@ would still be the Flutter shell.
    a year, which is what `firebase.json` does).
 2. Moves the Flutter shell from `index.html` to `app.html`, so the crawlable
    homepage can own `/`. `cleanUrls` then serves it at `/app`.
-3. Repoints `flutter_service_worker.js` at `/app`: its cache key becomes `app`
-   (not `app.html`, which `cleanUrls` 301s — and the Cache API refuses to store
-   a redirected response, which would fail the whole install), it stops
-   claiming `/`, and generated files are pruned from its manifest so the output
-   is identical whether or not `flutter clean` ran.
+3. Repoints `flutter_service_worker.js` at `/app` when the build still emits
+   Flutter's older caching worker: its cache key becomes `app` (not `app.html`,
+   which `cleanUrls` 301s — and the Cache API refuses to store a redirected
+   response, which would fail the whole install), it stops claiming `/`, and
+   generated files are pruned from its manifest so the output is identical
+   whether or not `flutter clean` ran. Flutter 3.41+ emits a stub that only
+   unregisters itself; that file is left unchanged because it no longer caches
+   `/` or the app shell.
 4. Renders every page from `pages/*.mjs` through `layout.mjs`.
 5. Adds canonical, description, Open Graph and a home link to the four
    hand-written legal pages.
