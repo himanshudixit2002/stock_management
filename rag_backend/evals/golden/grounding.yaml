@@ -9,8 +9,8 @@ cases:
     question: "what is my total inventory value"
     expect:
       grounded_numbers: true
-      # Retail 101,759.42 and cost 65,830.00, computed by hand in catalogs.py.
-      must_contain: ["101,759.42", "65,830.00"]
+      # Retail 1,01,759.42 and cost 65,830.00, computed by hand in catalogs.py.
+      must_contain: ["1,01,759.42", "65,830.00"]
       max_llm_calls: 0
 
   - id: low_stock_rows_are_real_products

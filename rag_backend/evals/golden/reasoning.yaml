@@ -21,7 +21,7 @@ cases:
       answered_by: [deterministic]
       max_llm_calls: 0
       must_contain: ["1,798"]          # 200 × 8.99
-      must_not_contain: ["101,759.42"]    # the whole shop
+      must_not_contain: ["1,01,759.42", "101,759.42"]    # the whole shop
 
   - id: price_condition
     question: "products priced above 5"
