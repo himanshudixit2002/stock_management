@@ -45,10 +45,10 @@ class AppTheme {
   static const String currencySymbol = '₹';
 
   // ---------------------------------------------------------------------------
-  // Palette — porcelain slate & precision electric cyan (logo-synced)
+  // Palette — porcelain slate & precision electric cyan
   //
-  // Matches assets/images/logo.png (slate steel, obsidian core, electric cyan
-  // swoosh) while keeping the soft machined elevation and tactile inset wells.
+  // Sits alongside the peacock-teal logo tile (#0A5566, brand/logo.svg) while
+  // keeping the soft machined elevation and tactile inset wells.
   // Every light/dark pair clears WCAG AA in test/config/theme_tokens_test.dart.
   // ---------------------------------------------------------------------------
 
@@ -57,7 +57,7 @@ class AppTheme {
   ); // precision cyan 700 (5.36:1 w/ white)
   static const Color primaryLight = Color(
     0xFF22D3EE,
-  ); // logo electric cyan (10.63:1 w/ darkBg)
+  ); // electric cyan (10.63:1 w/ darkBg)
   static const Color primaryDark = Color(
     0xFF0C5E75,
   ); // deep cyan ink (5.87-7.31:1 on light clay)

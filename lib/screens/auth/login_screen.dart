@@ -181,14 +181,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const NeumorphicEmblem(
-                          outerSize: 72,
-                          innerSize: 58,
-                          circular: false,
-                          darkCore: true,
-                          onDarkSurface: true,
-                          child: BrandLogo(size: 44),
-                        ),
+                        const BrandLogo(size: 72),
                         const SizedBox(height: 22),
                         const Text(
                           'SmartShelfKart',
@@ -252,17 +245,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             SizedBox(height: compact ? 18 : 24),
             if (compact) ...[
-              const Center(
-                child: ScaleFadeIn(
-                  child: NeumorphicEmblem(
-                    outerSize: 72,
-                    innerSize: 58,
-                    circular: false,
-                    darkCore: true,
-                    child: BrandLogo(size: 44),
-                  ),
-                ),
-              ),
+              const Center(child: ScaleFadeIn(child: BrandLogo(size: 72))),
               const SizedBox(height: 14),
             ],
             Text(

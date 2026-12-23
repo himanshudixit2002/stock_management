@@ -33,7 +33,7 @@
   <!-- Start fetching the splash icon immediately, before HTML parsing completes.
        The Flutter loader itself is inlined at the bottom of <body>, so there is
        no flutter_bootstrap.js request to preload. -->
-  <link rel="preload" as="image" href="icons/Icon-192.png" fetchpriority="high">
+  <link rel="preload" as="image" href="icons/Icon-192.png?v=2" fetchpriority="high">
 
   <!-- The Firebase JS SDK is injected at runtime by firebase_core, which only
        happens *after* main.dart.js has downloaded, parsed and booted (~1.4s in).
@@ -50,11 +50,12 @@
   <link rel="preload" as="script" crossorigin href="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js">
   <link rel="preload" as="script" crossorigin href="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-pipelines.js">
 
-  <!-- iOS meta tags & icons -->
+  <!-- iOS meta tags & icons. icons/ is served immutable for a year, so ?v= has
+       to change whenever the logo does (here and in manifest.json). -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="SmartShelfKart">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png?v=2">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
@@ -93,11 +94,7 @@
     #flutter-loading img {
       width: 92px;
       height: 92px;
-      border-radius: 22px;
-      background: #0b0f14;
-      padding: 10px;
-      box-sizing: border-box;
-      border: 1px solid rgba(34,211,238,0.28);
+      border-radius: 21px;
       box-shadow: 0 12px 32px rgba(15,23,42,0.16);
     }
     #flutter-loading h1 {
@@ -129,9 +126,7 @@
         background: linear-gradient(160deg, #0d131a 0%, #0b0f14 50%, #090c10 100%);
       }
       #flutter-loading img {
-        background: #0b0f14;
-        border-color: rgba(34,211,238,0.32);
-        box-shadow: 0 0 28px rgba(34,211,238,0.16), 0 12px 30px rgba(0,0,0,0.6);
+        box-shadow: 0 12px 30px rgba(0,0,0,0.6);
       }
       #flutter-loading h1 { color: #f1f5f9; }
       #flutter-loading p { color: #94a3b8; }
@@ -144,7 +139,7 @@
 </head>
 <body>
   <div id="flutter-loading" aria-live="polite" aria-busy="true">
-    <img src="icons/Icon-192.png" alt="" fetchpriority="high" decoding="async">
+    <img src="icons/Icon-192.png?v=2" alt="" fetchpriority="high" decoding="async">
     <h1>SmartShelfKart</h1>
     <p>Simple inventory management</p>
     <div class="flutter-loading__spinner" role="status"></div>

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 /// The app's brand mark.
 ///
-/// Always render the logo through this widget. It points at
-/// `assets/images/logo.png` — a 384px copy that covers the largest on-screen
-/// size (120dp) at 3x with no upscaling. The 3.9MB `logo.png` at the repo root
-/// is the `flutter_launcher_icons` source only; it is deliberately not bundled,
-/// because shipping it cost a cold web visitor ~4MB to draw a 44px mark and
-/// decoded to ~18MB of memory on device.
+/// Always render the logo through this widget. The image is a complete rounded
+/// tile, so it needs no frame or backdrop around it. At 384px it covers the
+/// largest on-screen size (120dp) at 3x with no upscaling, and it is rendered
+/// from `brand/logo.svg` by `npm run brand:icons`.
+///
+/// Rename the file whenever the logo changes: Hosting serves assets as
+/// immutable for a year, so a new image under an old name never reaches
+/// returning web visitors.
 ///
 /// [cacheWidth]/[cacheHeight] are set from the display size so the decoded
 /// bitmap stays proportional to what is actually painted.
@@ -17,7 +19,7 @@ class BrandLogo extends StatelessWidget {
 
   const BrandLogo({super.key, required this.size, this.fit = BoxFit.contain});
 
-  static const String assetPath = 'assets/images/logo.png';
+  static const String assetPath = 'assets/images/brand_logo.png';
 
   @override
   Widget build(BuildContext context) {

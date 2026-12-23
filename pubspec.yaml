@@ -72,26 +72,26 @@ dev_dependencies:
   fake_cloud_firestore: ^4.2.0
   flutter_launcher_icons: ^0.14.3
 
+# `npm run brand:icons` is what generates the icons: it renders every size from
+# brand/logo.svg. This block is kept in step so the package still works.
 flutter_launcher_icons:
   android: true
   ios: true
   web:
     generate: true
     image_path: "logo.png"
-    background_color: "#FFFFFF"
-    theme_color: "#FFFFFF"
+    background_color: "#0A5566"
+    theme_color: "#0A5566"
   image_path: "logo.png"
-  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_background: "#0A5566"
   adaptive_icon_foreground: "logo.png"
 
 flutter:
   uses-material-design: true
   assets:
-    # `logo.png` at the repo root is NOT bundled — it is 3.9MB at 2164x2060 and
-    # only ever drawn at <=120dp. It stays put purely as the
-    # flutter_launcher_icons source below, which reads it at icon-generation
-    # time. The app renders assets/images/logo.png via BrandLogo instead.
-    - assets/images/logo.png
+    # `logo.png` at the repo root is NOT bundled: it is the square
+    # flutter_launcher_icons source. The app draws this one, via BrandLogo.
+    - assets/images/brand_logo.png
     - assets/fonts/NotoSans-Regular.ttf
     - assets/lottie/
 

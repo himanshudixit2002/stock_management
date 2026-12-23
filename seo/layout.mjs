@@ -351,7 +351,7 @@ ${p.modified ? `<meta property="article:modified_time" content="${p.modified}">`
 <meta name="twitter:description" content="${esc(p.description)}">
 <meta name="twitter:image" content="${ogImage}">
 <link rel="icon" href="/favicon.png" type="image/png">
-<link rel="apple-touch-icon" href="/icons/Icon-192.png">
+<link rel="apple-touch-icon" href="/icons/Icon-192.png?v=2">
 <link rel="sitemap" type="application/xml" href="/sitemap.xml">
 <link rel="alternate" type="application/rss+xml" title="SmartShelfKart guides" href="/feed.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
