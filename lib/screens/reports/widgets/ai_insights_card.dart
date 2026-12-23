@@ -49,7 +49,7 @@ class AiInsightsCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'AI Operational Intelligence',
+                        'AI help',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -57,7 +57,7 @@ class AiInsightsCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Real-time automated analytics & safety checks',
+                        'Checks your stock and sales for you',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppTheme.textSec(context),

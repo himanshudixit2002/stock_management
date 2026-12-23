@@ -97,7 +97,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     if (_difference == 0) {
       showInfoSnackBar(
         context,
-        'Actual count matches current stock. No adjustment needed.',
+        'Your count matches the stock. Nothing to correct.',
       );
       return;
     }
@@ -107,7 +107,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     final auth = context.read<AuthProvider>();
     final stockProvider = context.read<StockProvider>();
     final reason = _reasonCtrl.text.trim().isEmpty
-        ? 'Stock adjustment'
+        ? 'Stock correction'
         : _reasonCtrl.text.trim();
 
     final success = await stockProvider.recordAdjustment(
@@ -122,7 +122,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
       location: _selectedLocation!,
       userId: auth.currentUser!.uid,
       userName: auth.currentUser!.name,
-      reason: 'Adjustment: $reason',
+      reason: 'Correction: $reason',
     );
 
     if (!mounted) return;
@@ -141,7 +141,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     } else {
       showErrorSnackBar(
         context,
-        stockProvider.errorMessage ?? 'Adjustment failed',
+        stockProvider.errorMessage ?? 'Could not save the correction',
       );
     }
   }
@@ -192,7 +192,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
           title: const AppBarTitleRow(
             icon: Icons.tune_rounded,
             color: AppTheme.warningColor,
-            title: 'Stock Adjustment',
+            title: 'Correct stock',
           ),
         ),
         body: AnimatedGradientBackground(
@@ -200,9 +200,8 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
           child: const Center(
             child: EmptyStateWidget(
               icon: Icons.lock_outline_rounded,
-              title: 'Access Restricted',
-              subtitle:
-                  'Only admins and super admins can adjust stock. Contact your administrator.',
+              title: 'You cannot open this',
+              subtitle: 'Only admins can correct stock. Ask your admin.',
             ),
           ),
         ),
@@ -237,7 +236,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
           title: const AppBarTitleRow(
             icon: Icons.tune_rounded,
             color: AppTheme.warningColor,
-            title: 'Stock Adjustment',
+            title: 'Correct stock',
           ),
         ),
         body: AnimatedGradientBackground(
@@ -245,7 +244,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
           child: Center(
             child: EmptyStateWidget(
               icon: Icons.location_off_rounded,
-              title: 'No Locations Configured',
+              title: 'No places added yet',
               subtitle: 'Add locations in Settings before adjusting stock.',
               buttonText: 'Add locations',
               onButtonPressed: () {
@@ -289,7 +288,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
           title: const AppBarTitleRow(
             icon: Icons.tune_rounded,
             color: AppTheme.warningColor,
-            title: 'Stock Adjustment',
+            title: 'Correct stock',
           ),
         ),
         body: AnimatedGradientBackground(
@@ -435,7 +434,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
                                   _selectedLocation != null) ...[
                                 const SizedBox(height: 16),
                                 GlassSectionCard(
-                                  title: 'Adjustment',
+                                  title: 'Correction',
                                   icon: Icons.calculate_rounded,
                                   child: Column(
                                     children: [
@@ -631,7 +630,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
                                     controller: _reasonCtrl,
                                     decoration: const InputDecoration(
                                       labelText: 'Reason (optional)',
-                                      hintText: 'e.g. Physical count audit',
+                                      hintText: 'e.g. counted by hand',
                                       prefixIcon: Icon(Icons.notes_rounded),
                                       border: InputBorder.none,
                                       isDense: true,
@@ -662,7 +661,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
                                         : _difference == 0 &&
                                               _actualCountCtrl.text.isNotEmpty
                                         ? 'No Change Needed'
-                                        : 'Apply Adjustment',
+                                        : 'Save correction',
                                   ),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: AppTheme.warningColor,

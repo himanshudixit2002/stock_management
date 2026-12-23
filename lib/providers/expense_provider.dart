@@ -82,7 +82,7 @@ class ExpenseProvider extends ChangeNotifier {
   Future<String?> addExpense(ExpenseModel expense) async {
     final result = await _run(
       () => _databaseService.addExpense(expense),
-      'Failed to save the expense.',
+      'Could not save the expense.',
     );
     return result is String ? result : null;
   }
@@ -90,7 +90,7 @@ class ExpenseProvider extends ChangeNotifier {
   Future<bool> updateExpense(ExpenseModel expense) async {
     final result = await _run(
       () => _databaseService.updateExpense(expense),
-      'Failed to update the expense.',
+      'Could not update the expense.',
     );
     return result != null;
   }
@@ -98,7 +98,7 @@ class ExpenseProvider extends ChangeNotifier {
   Future<bool> deleteExpense(String id) async {
     final result = await _run(
       () => _databaseService.deleteExpense(id),
-      'Failed to delete the expense.',
+      'Could not delete the expense.',
     );
     return result != null;
   }

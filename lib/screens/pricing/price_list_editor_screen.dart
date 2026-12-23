@@ -147,8 +147,8 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
       context,
       title: 'Delete "${list.name}"?',
       message:
-          'Customers on it go back to catalog prices. Invoices already raised '
-          'keep the prices they were raised at.',
+          'These customers go back to normal prices. Old invoices keep their '
+          'prices.',
     );
     if (!confirmed || !mounted) return;
     final provider = context.read<PriceListProvider>();
@@ -275,7 +275,8 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
             const SizedBox(height: 12),
             FormSection(
               title: 'Product prices',
-              subtitle: 'Overrides the blanket discount for these products',
+              subtitle:
+                  'These products do not use the discount for the whole list',
               icon: Icons.inventory_2_rounded,
               index: 1,
               trailing: TextButton.icon(
@@ -365,8 +366,8 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
                   ),
                 const SizedBox(height: 8),
                 Text(
-                  'A customer should sit on one list only. If they are on '
-                  'another, the list giving the bigger blanket discount wins.',
+                  'Put a customer in only one list. If they are in two, the bigger '
+                  'discount is used.',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.textSec(context),
@@ -540,8 +541,7 @@ class _EntryEditorState extends State<_EntryEditor> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  '${Money.withSymbol(widget.symbol, resolved)} per unit '
-                  '(catalog ${Money.withSymbol(widget.symbol, product.sellingPrice)})',
+                  '${Money.withSymbol(widget.symbol, resolved)} each (normal price ${Money.withSymbol(widget.symbol, product.sellingPrice)})',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: resolved > product.sellingPrice

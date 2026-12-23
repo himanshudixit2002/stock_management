@@ -232,7 +232,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                 ),
 
                 Text(
-                  'Executive Metrics & Valuation',
+                  'Main numbers and stock value',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -247,7 +247,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                       Expanded(
                         child: _buildMetricCard(
                           context,
-                          title: 'Total Asset Valuation',
+                          title: 'Total stock value',
                           value: currency.format(totalAssetValuation),
                           icon: Icons.account_balance_wallet_rounded,
                           gradientColors: const [
@@ -260,7 +260,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                       Expanded(
                         child: _buildMetricCard(
                           context,
-                          title: 'Est. Outbound Sales',
+                          title: 'Sales (about)',
                           value: currency.format(totalRevenue),
                           icon: Icons.trending_up_rounded,
                           gradientColors: AppTheme.primaryGrad(context).colors,
@@ -344,7 +344,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
                           padding: const EdgeInsets.symmetric(vertical: 20),
                           child: Center(
                             child: Text(
-                              'No transaction data in this period',
+                              'Nothing in these days',
                               style: TextStyle(
                                 color: AppTheme.textSec(context),
                               ),
@@ -496,7 +496,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
         Padding(
           padding: const EdgeInsets.all(12),
           child: Text(
-            'No outbound sales recorded',
+            'No sales saved',
             style: TextStyle(color: AppTheme.textSec(context)),
           ),
         ),

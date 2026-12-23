@@ -291,8 +291,8 @@ class BusinessNeeds {
     BusinessNeed(
       id: 'planning',
       group: NeedGroup.money,
-      title: 'Forecasts and budgets',
-      question: 'Do you want forecasts and budgets?',
+      title: 'Future sales and budgets',
+      question: 'Do you want to see future sales and set budgets?',
       icon: Icons.query_stats_rounded,
       features: [
         'stockForecast',

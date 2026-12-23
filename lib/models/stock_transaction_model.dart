@@ -101,7 +101,7 @@ class StockTransactionModel {
       TransactionType.stockOut => 'Stock Out',
       TransactionType.damage => 'Damage',
       TransactionType.transfer => 'Transfer',
-      TransactionType.adjustment => 'Adjustment',
+      TransactionType.adjustment => 'Correction',
       TransactionType.hold => 'Hold',
       TransactionType.holdRelease => 'Hold Release',
       TransactionType.unitConversion => 'Unit Conversion',

@@ -38,7 +38,7 @@ void main() {
         'Sub-Category',
       ]);
       expect(bulkEditMissingValues(selectedFields: {BulkEditField.threshold}), [
-        'Low Stock Threshold',
+        'Low stock limit',
       ]);
     });
 
@@ -68,7 +68,7 @@ void main() {
         category: 'Beverages',
         thresholdText: 'not a number',
       );
-      expect(missing, ['Low Stock Threshold']);
+      expect(missing, ['Low stock limit']);
     });
 
     test('reports every missing field, in the wizard\'s order', () {
@@ -84,7 +84,7 @@ void main() {
         'Category',
         'Company / Brand',
         'Sub-Category',
-        'Low Stock Threshold',
+        'Low stock limit',
       ]);
     });
 

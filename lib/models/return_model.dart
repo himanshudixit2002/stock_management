@@ -102,13 +102,13 @@ class ReturnModel {
 
   String get typeLabel => switch (type) {
     ReturnType.customerReturn => 'Customer Return',
-    ReturnType.vendorReturn => 'Vendor Return',
+    ReturnType.vendorReturn => 'Supplier Return',
   };
 
   String get statusLabel => switch (status) {
-    ReturnStatus.pending => 'Pending',
+    ReturnStatus.pending => 'Waiting',
     ReturnStatus.approved => 'Approved',
-    ReturnStatus.processed => 'Processed',
+    ReturnStatus.processed => 'Done',
     ReturnStatus.rejected => 'Rejected',
   };
 

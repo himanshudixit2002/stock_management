@@ -38,8 +38,8 @@ class StockTakeListScreen extends StatelessWidget {
   String _varianceSummary(StockTakeModel st) {
     if (st.items.isEmpty) return 'No items';
     final withVariance = st.items.where((i) => i.variance != 0).length;
-    if (withVariance == 0) return 'No variance';
-    return '$withVariance item${withVariance == 1 ? '' : 's'} with variance';
+    if (withVariance == 0) return 'No difference';
+    return '$withVariance item${withVariance == 1 ? '' : 's'} with difference';
   }
 
   @override
@@ -81,7 +81,7 @@ class StockTakeListScreen extends StatelessWidget {
                 ? EmptyStateWidget(
                     icon: Icons.assignment_outlined,
                     title: 'No Stock Takes',
-                    subtitle: 'Create a stock take to verify inventory counts.',
+                    subtitle: 'Start a stock count to check your numbers.',
                     buttonText: 'New Stock Take',
                     onButtonPressed: () =>
                         context.pushAppRoute(AppRoutes.createStockTake),

@@ -45,7 +45,7 @@ class TransactionLineChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (dataByDay.isEmpty) {
-      return const ChartEmptyState(message: 'No transaction data available');
+      return const ChartEmptyState(message: 'Nothing here yet');
     }
 
     final List<String> keys;

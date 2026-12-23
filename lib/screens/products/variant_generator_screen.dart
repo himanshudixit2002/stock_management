@@ -79,12 +79,12 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
     if (combos.isEmpty) {
       showErrorSnackBar(
         context,
-        'Enter at least one attribute name and comma-separated values',
+        'Write a type, like Size, and its values with commas between them',
       );
       return;
     }
     if (combos.length > 50) {
-      showErrorSnackBar(context, 'Limit to 50 variants per batch');
+      showErrorSnackBar(context, 'You can make up to 50 at one time');
       return;
     }
 
@@ -135,16 +135,16 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (created == combos.length) {
-      await showSuccessOverlay(context, message: 'Created $created variants');
+      await showSuccessOverlay(context, message: '$created products added');
     } else if (created > 0) {
       showInfoSnackBar(
         context,
-        'Created $created of ${combos.length} variants. Check errors and retry missing ones.',
+        '$created of ${combos.length} products added. Check the errors and try the rest again.',
       );
     } else {
       showErrorSnackBar(
         context,
-        productProvider.errorMessage ?? 'Could not create variants',
+        productProvider.errorMessage ?? 'Could not add the sizes and colours',
       );
     }
   }
@@ -153,7 +153,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.addProducts,
-      featureName: 'Product Variants',
+      featureName: 'Product sizes and colours',
       child: Builder(builder: _buildContent),
     );
   }
@@ -167,8 +167,8 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
 
     return AppScreenScaffold(
       icon: Icons.grid_view_rounded,
-      title: 'Product Variants',
-      subtitle: 'Generate attribute matrix SKUs in bulk',
+      title: 'Product sizes and colours',
+      subtitle: 'Add many sizes and colours at once',
       iconColor: AppTheme.successColor,
       body: Form(
         key: _formKey,
@@ -248,7 +248,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                       TextFormField(
                         controller: _lowStockCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Low Stock Threshold',
+                          labelText: 'Low stock limit',
                         ),
                         keyboardType: TextInputType.number,
                         inputFormatters: [
@@ -269,7 +269,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Attributes',
+                    'Sizes and colours',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -283,7 +283,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                       TextFormField(
                         controller: _attr1KeyCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Attribute 1',
+                          labelText: 'Type 1 (like Size)',
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
@@ -304,7 +304,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                       TextFormField(
                         controller: _attr2KeyCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Attribute 2 (optional)',
+                          labelText: 'Type 2 (if you want)',
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
@@ -372,8 +372,8 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   : const Icon(Icons.auto_awesome_rounded),
               label: Text(
                 combos.isEmpty
-                    ? 'Generate Variants'
-                    : 'Create ${combos.length} Variants',
+                    ? 'Add sizes and colours'
+                    : 'Add ${combos.length} products',
               ),
               style: FilledButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),

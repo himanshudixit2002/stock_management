@@ -75,8 +75,7 @@ class _SetupInviteCardState extends State<SetupInviteCard> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Tell me what you do. I will show what you need and put '
-                    'the rest away.',
+                    'Tell me what you do. I will show what you need and hide the rest.',
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.35,

@@ -408,7 +408,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                                         Icons.refresh_rounded,
                                         size: 18,
                                       ),
-                                      label: const Text('Retry'),
+                                      label: const Text('Try again'),
                                     ),
                                   ],
                                 ),
@@ -433,7 +433,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                               icon: Icons.cloud_off_rounded,
                               title: 'Could Not Load Products',
                               subtitle: productProvider.errorMessage!,
-                              buttonText: 'Retry',
+                              buttonText: 'Try again',
                               onButtonPressed: () {
                                 productProvider.refreshProducts();
                               },
@@ -612,8 +612,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
             decoration: InputDecoration(
               hintText: Responsive.isMobile(context)
                   ? 'Search products…'
-                  : 'Search name, barcode, vendor, location… (typos OK). '
-                        'Try stock:low  cat:snacks',
+                  : 'Search by name, barcode, supplier or place… Try stock:low  cat:snacks',
               hintStyle: TextStyle(
                 color: AppTheme.textTer(context),
                 fontSize: 14,
@@ -996,7 +995,7 @@ class _ActiveFilterChips extends StatelessWidget {
     if (productProvider.selectedVendorId != null) {
       chips.add(
         _ActiveChipData(
-          label: 'Vendor',
+          label: 'Supplier',
           icon: Icons.storefront_rounded,
           onRemove: () => productProvider.filterByVendor(null),
         ),
@@ -1454,7 +1453,7 @@ class _FilterContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 14),
-                const _FilterLabel(label: 'Vendor'),
+                const _FilterLabel(label: 'Supplier'),
                 const SizedBox(height: 6),
                 _FilterChipGroup(
                   isWide: isWide,

@@ -63,7 +63,7 @@ class _AnalyticsChartsTabState extends State<AnalyticsChartsTab> {
               runSpacing: 8,
               children: [
                 Text(
-                  'Visual Analytics & Trends',
+                  'Charts',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -98,7 +98,7 @@ class _AnalyticsChartsTabState extends State<AnalyticsChartsTab> {
                     runSpacing: 8,
                     children: [
                       Text(
-                        'Transaction Volume Trend',
+                        'How many stock changes',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,

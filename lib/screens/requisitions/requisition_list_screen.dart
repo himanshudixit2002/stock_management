@@ -54,7 +54,7 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewRequisitions,
-      featureName: 'Requisitions',
+      featureName: 'Stock requests',
       child: Builder(builder: _buildContent),
     );
   }
@@ -71,11 +71,10 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.assignment_rounded,
-      title: 'Requisitions',
+      title: 'Stock requests',
       subtitle: pending.isEmpty
-          ? 'Nothing awaiting approval'
-          : '${pending.length} awaiting approval'
-                '${provider.staleCount > 0 ? ' · ${provider.staleCount} overdue' : ''}',
+          ? 'Nothing to approve'
+          : '${pending.length} to approve${provider.staleCount > 0 ? ' · ${provider.staleCount} late' : ''}',
       iconColor: AppTheme.indigoColor,
       isLoading: provider.isLoading && provider.requisitions.isEmpty,
       floatingActionButton: canCreate
@@ -89,10 +88,10 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
       isEmpty: provider.requisitions.isEmpty && !provider.isLoading,
       emptyState: EmptyStateWidget(
         icon: Icons.assignment_rounded,
-        title: 'No requisitions yet',
+        title: 'No stock requests yet',
         subtitle:
-            'Ask for stock without raising a purchase order. An approver turns '
-            'the request into an order once it is agreed.',
+            'Ask for stock here. When someone approves it, it becomes a '
+            'purchase order.',
         buttonText: canCreate ? 'Raise a request' : null,
         onButtonPressed: canCreate
             ? () => context.pushAppRoute(AppRoutes.createRequisition)
@@ -133,7 +132,7 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
                       child: Text(
                         _queueOnly
                             ? 'Nothing is waiting on a decision.'
-                            : 'No requisitions match.',
+                            : 'No stock requests match.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: AppTheme.textSec(context)),
                       ),
@@ -287,7 +286,7 @@ class RequisitionCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       [
-                        if (stale) 'Waiting since submission',
+                        if (stale) 'Waiting since it was sent',
                         if (requisition.neededBy != null)
                           'needed by ${_dateFormat.format(requisition.neededBy!)}',
                       ].join(' · '),

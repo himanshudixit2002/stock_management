@@ -56,12 +56,12 @@ class HomeCustomizationProvider extends ChangeNotifier {
     ),
     HomeSection.gettingStarted: HomeSectionInfo(
       'Getting started',
-      'Setup checklist for a new workspace (admins)',
+      'Setup checklist for a new business (admins)',
       Icons.flag_rounded,
     ),
     HomeSection.aiInsights: HomeSectionInfo(
-      'AI insights',
-      'Anomalies, reorder ideas and demand projections',
+      'AI tips',
+      'Unusual changes, what to buy again and future sales',
       Icons.auto_awesome_rounded,
     ),
     HomeSection.favoritesAndTips: HomeSectionInfo(
@@ -76,7 +76,7 @@ class HomeCustomizationProvider extends ChangeNotifier {
     ),
     HomeSection.recentActivity: HomeSectionInfo(
       'Recent activity',
-      'The latest stock movements',
+      'The latest stock changes',
       Icons.history_rounded,
     ),
   };

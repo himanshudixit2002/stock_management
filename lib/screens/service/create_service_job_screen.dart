@@ -358,8 +358,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Parts are added on the job itself, and only leave stock when '
-              'they are issued.',
+              'Add parts on the job. Stock goes out only when you issue them.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

@@ -72,9 +72,8 @@ class _PriceListScreenState extends State<PriceListScreen> {
         icon: Icons.sell_rounded,
         title: 'No price lists yet',
         subtitle:
-            'Wholesale and retail share one selling price today. A price list '
-            'gives a group of customers their own, without editing the '
-            'catalog.',
+            'Now everyone pays the same price. A price list gives some '
+            'customers their own prices.',
         buttonText: canManage ? 'Create a price list' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.priceListEditor)
@@ -191,7 +190,7 @@ class _PriceListCard extends StatelessWidget {
                   _Chip(
                     icon: Icons.percent_rounded,
                     label: list.defaultDiscountPercent > 0
-                        ? '${list.defaultDiscountPercent.toStringAsFixed(1)}% off catalog'
+                        ? '${list.defaultDiscountPercent.toStringAsFixed(1)}% off the normal price'
                         : 'No blanket discount',
                   ),
                   _Chip(

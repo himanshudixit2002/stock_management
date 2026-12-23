@@ -49,8 +49,7 @@ class CustomerDetailScreen extends StatelessWidget {
         body: NotFoundState(
           icon: Icons.person_off_rounded,
           title: 'Customer not found',
-          message:
-              'This customer may have been deleted or is no longer available.',
+          message: 'This customer is not here. Someone may have deleted them.',
           onGoBack: () => Navigator.of(context).pop(),
         ),
       );
@@ -733,8 +732,7 @@ class CustomerDetailScreen extends StatelessWidget {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete Customer',
-      message:
-          'Are you sure you want to delete "${customer.name}"? This cannot be undone.',
+      message: 'Delete "${customer.name}"? You cannot undo this.',
       confirmLabel: 'Delete',
       icon: Icons.delete_forever_rounded,
     );
@@ -749,7 +747,7 @@ class CustomerDetailScreen extends StatelessWidget {
     } else {
       showErrorSnackBar(
         context,
-        context.read<CustomerProvider>().errorMessage ?? 'Failed to delete',
+        context.read<CustomerProvider>().errorMessage ?? 'Could not delete',
       );
     }
   }

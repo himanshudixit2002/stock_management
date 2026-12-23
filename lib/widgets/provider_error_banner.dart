@@ -8,7 +8,7 @@ class ProviderErrorBanner extends StatelessWidget {
     required this.message,
     this.onDismiss,
     this.onRetry,
-    this.retryLabel = 'Retry',
+    this.retryLabel = 'Try again',
   });
 
   final String message;

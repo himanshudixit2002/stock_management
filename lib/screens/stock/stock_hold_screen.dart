@@ -170,7 +170,8 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
     } else {
       showErrorSnackBar(
         context,
-        context.read<StockProvider>().errorMessage ?? 'Failed to create hold.',
+        context.read<StockProvider>().errorMessage ??
+            'Could not keep the stock aside.',
       );
     }
   }
@@ -350,9 +351,8 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Reserve stock for one or more products under a single challan. '
-              'No location is needed now \u2014 pick the despatch location when '
-              'you release the stock.',
+              'Keep stock aside for one or more products on one challan. You '
+              'choose the place later, when you send it.',
               style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
             ),
           ),
@@ -475,7 +475,7 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
                     return 'Enter valid quantity';
                   }
                   if (qty > available) {
-                    return 'Exceeds available quantity ($available)';
+                    return 'More than what you have ($available)';
                   }
                   return null;
                 },

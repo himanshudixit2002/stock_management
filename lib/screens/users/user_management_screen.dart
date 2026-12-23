@@ -183,7 +183,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         ElevatedButton.icon(
                           onPressed: () => setState(() => _usersStreamEpoch++),
                           icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Retry'),
+                          label: const Text('Try again'),
                         ),
                       ],
                     ),
@@ -777,7 +777,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Not using this workspace right now',
+            'Not using this business right now',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -787,7 +787,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'They still hold access here and can switch back at any time.',
+            'They can still open this business and come back any time.',
             style: TextStyle(fontSize: 12, color: AppTheme.textTer(context)),
           ),
         ],
@@ -827,7 +827,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
           subtitle: Text(
             member.email.isNotEmpty && member.email != member.displayName
                 ? member.email
-                : 'Not using this workspace right now',
+                : 'Not using this business right now',
           ),
           trailing: isWorkspaceOwner
               ? null
@@ -883,7 +883,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   }) {
     bool isDeleting = false;
     final who = email.isNotEmpty && email != name ? '$name ($email)' : name;
-    final where = companyName.isNotEmpty ? companyName : 'this workspace';
+    final where = companyName.isNotEmpty ? companyName : 'this business';
     showModalBottomSheet<void>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
@@ -968,21 +968,14 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                       ),
                       child: Text(
                         activeHere
-                            ? 'Remove $who from $where?\n\n'
-                                  'They lose access to its data at once. If '
-                                  'they have the app open, it takes them out of '
-                                  'this workspace and tells them why. Their '
-                                  'account and any other workspaces they belong '
-                                  'to are not affected.\n\n'
-                                  'The company code will not let them back in. '
-                                  'To take them back later, send them a new '
+                            ? 'Remove $who from $where?\n\nThey will not see its data any more. If '
+                                  'the app is open, it takes them out and tells them why. Their '
+                                  'account and their other businesses do not change.\n\nThe company '
+                                  'code will not let them back in. To take them back, send a new '
                                   'invite.'
-                            : 'Remove $who from $where?\n\n'
-                                  'They are not using this workspace right now, '
-                                  'so nothing changes on their screen, but they '
-                                  'can no longer switch back into it.\n\n'
-                                  'To take them back later, send them a new '
-                                  'invite.',
+                            : 'Remove $who from $where?\n\nThey are not using this business now, so '
+                                  'their screen does not change. They cannot come back to it.\n\nTo '
+                                  'take them back, send a new invite.',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppTheme.textPri(context),
@@ -1042,7 +1035,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                         showErrorSnackBar(
                                           context,
                                           auth.errorMessage ??
-                                              'Failed to remove user',
+                                              'Could not remove user',
                                         );
                                         auth.clearError();
                                       }
@@ -1256,7 +1249,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Enter your admin password to verify this action',
+                                  'Enter your admin password',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: AppTheme.textSec(context),
@@ -1364,7 +1357,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                           if (!success) {
                                             submitError.value =
                                                 auth.errorMessage ??
-                                                'Failed to create user';
+                                                'Could not create user';
                                             return;
                                           }
                                           Navigator.pop(sheetCtx);

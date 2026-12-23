@@ -425,7 +425,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         ),
                       ], anchor: 'billing.business'),
                       const SizedBox(height: 16),
-                      _section('Tax Configuration', AppTheme.warningColor, [
+                      _section('Tax settings', AppTheme.warningColor, [
                         ResponsiveFormRow(
                           stackedSpacing: 0,
                           children: [
@@ -446,7 +446,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         ),
                         SwitchListTile(
                           title: const Text(
-                            'Tax Inclusive',
+                            'Tax included',
                             style: TextStyle(fontSize: 14),
                           ),
                           subtitle: const Text(
@@ -614,7 +614,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                       ),
                       const SizedBox(height: 16),
                       _section(
-                        'Bank, UPI & Signatory (PDF / Receipts)',
+                        'Bank, UPI and signature (PDF and receipts)',
                         AppTheme.infoColor,
                         [
                           _field(
@@ -655,7 +655,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                           ),
                           _field(
                             _signatoryLabelCtrl,
-                            'Signatory Label',
+                            'Name under the signature',
                             Icons.draw_rounded,
                           ),
                         ],
@@ -732,11 +732,12 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         ),
                         SwitchListTile(
                           title: const Text(
-                            'Auto sales order for standalone invoices',
+                            'Make a sales order for invoices that have none',
                             style: TextStyle(fontSize: 14),
                           ),
                           subtitle: const Text(
-                            'When saving a non-draft sales invoice without a linked order, create a dispatched order for traceability',
+                            'When you save a sales invoice that has no order, also make a '
+                            'dispatched order, so you can find it later',
                             style: TextStyle(fontSize: 12),
                           ),
                           value: _autoCreateSoForStandaloneSales,
@@ -750,11 +751,12 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         ),
                         SwitchListTile(
                           title: const Text(
-                            'Auto purchase order for standalone bills',
+                            'Make a purchase order for bills that have none',
                             style: TextStyle(fontSize: 14),
                           ),
                           subtitle: const Text(
-                            'When saving a non-draft purchase bill without a linked order, create a received order for traceability',
+                            'When you save a purchase bill that has no order, also make a '
+                            'received order, so you can find it later',
                             style: TextStyle(fontSize: 12),
                           ),
                           value: _autoCreatePoForStandaloneBills,
@@ -776,8 +778,8 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                             style: TextStyle(fontSize: 14),
                           ),
                           subtitle: const Text(
-                            'The cashier is warned, and the missing pieces are '
-                            'entered as a stock correction',
+                            'The cashier gets a warning. The missing pieces are added as a '
+                            'stock correction',
                             style: TextStyle(fontSize: 12),
                           ),
                           value: _allowSaleBeyondStock,
@@ -844,8 +846,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Only an admin, or someone who can manage company settings, can '
-              'change these.',
+              'Only an admin, or someone who manages company settings, can change this.',
               style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
           ),

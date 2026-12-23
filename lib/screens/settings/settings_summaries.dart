@@ -146,7 +146,7 @@ String dataSummary({
     if (canExport) 'Export',
     if (canDataHealth) 'Data health',
   ];
-  return parts.isEmpty ? 'Bulk actions and workspace tools' : parts.join(', ');
+  return parts.isEmpty ? 'Bulk actions and business tools' : parts.join(', ');
 }
 
 String planSummary({
@@ -155,7 +155,7 @@ String planSummary({
   required String statusNote,
   required bool loaded,
 }) {
-  if (!loaded) return 'What your tier includes';
+  if (!loaded) return 'What is in your plan';
   final label = planLabel.isEmpty ? 'Current' : planLabel;
   if (usable) return '$label plan · active';
   final note = statusNote.trim();

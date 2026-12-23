@@ -12,7 +12,7 @@ void main() {
       'no response at all blames the connection, because that is the case',
       () {
         final message = RagApiService.failureMessageFor(null);
-        expect(message, contains('connection'));
+        expect(message, contains('internet'));
       },
     );
 
@@ -20,15 +20,19 @@ void main() {
       for (final status in [500, 502, 503, 504]) {
         final message = RagApiService.failureMessageFor(status);
         expect(message, contains('not your'), reason: '$status');
-        expect(message, contains('unavailable'), reason: '$status');
+        expect(message, contains('not working'), reason: '$status');
       }
     });
 
     test('an auth failure points at workspace access, not the network', () {
       for (final status in [401, 403]) {
         final message = RagApiService.failureMessageFor(status);
-        expect(message.toLowerCase(), contains('access'), reason: '$status');
-        expect(message, isNot(contains('connection')), reason: '$status');
+        expect(
+          message.toLowerCase(),
+          contains('not allowed'),
+          reason: '$status',
+        );
+        expect(message, isNot(contains('internet')), reason: '$status');
       }
     });
 

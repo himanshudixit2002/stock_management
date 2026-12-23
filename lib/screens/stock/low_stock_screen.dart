@@ -53,7 +53,7 @@ class LowStockScreen extends StatelessWidget {
           ? const EmptyStateWidget(
               icon: Icons.check_circle_outline_rounded,
               title: 'All Stocked Up!',
-              subtitle: 'All products are above their low stock threshold.',
+              subtitle: 'All products are above their low stock limit.',
             )
           : Column(
               children: [

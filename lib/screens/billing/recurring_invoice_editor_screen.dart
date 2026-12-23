@@ -233,8 +233,7 @@ class _RecurringInvoiceEditorScreenState
       context,
       title: 'Delete this schedule?',
       message:
-          'Invoices it has already issued stay exactly where they are. Only '
-          'the schedule goes.',
+          'Invoices already made stay as they are. Only the repeat is deleted.',
     );
     if (!confirmed || !mounted) return;
     final provider = context.read<RecurringInvoiceProvider>();
@@ -300,7 +299,7 @@ class _RecurringInvoiceEditorScreenState
                 CustomTextField(
                   controller: _title,
                   label: 'Schedule name',
-                  hint: 'e.g. Acme — monthly retainer',
+                  hint: 'e.g. Acme, monthly fee',
                   validator: (value) =>
                       (value ?? '').trim().isEmpty ? 'Name the schedule' : null,
                 ),
@@ -356,7 +355,7 @@ class _RecurringInvoiceEditorScreenState
             ),
             const SizedBox(height: 12),
             FormSection(
-              title: 'Cadence',
+              title: 'How often',
               icon: Icons.autorenew_rounded,
               index: 2,
               children: [
@@ -423,7 +422,7 @@ class _RecurringInvoiceEditorScreenState
                     ),
                     DropdownMenuItem(
                       value: InvoiceStatus.sent,
-                      child: Text('Sent — treat as issued immediately'),
+                      child: Text('Sent (counts as made right away)'),
                     ),
                   ],
                   onChanged: (value) {
@@ -481,9 +480,8 @@ class _RecurringInvoiceEditorScreenState
             ),
             const SizedBox(height: 8),
             Text(
-              'Invoices are issued when someone presses Generate — there is no '
-              'background scheduler, so nothing is billed while the app is '
-              'closed.',
+              'Press Make to make the invoices. The app does not make them by '
+              'itself when it is closed.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

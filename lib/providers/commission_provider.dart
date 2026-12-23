@@ -89,7 +89,7 @@ class CommissionProvider extends ChangeNotifier {
   Future<String?> addPlan(CommissionPlanModel plan) async {
     final result = await _run(
       () => _databaseService.addCommissionPlan(plan),
-      'Failed to save the commission plan.',
+      'Could not save the commission plan.',
     );
     return result is String ? result : null;
   }
@@ -97,7 +97,7 @@ class CommissionProvider extends ChangeNotifier {
   Future<bool> updatePlan(CommissionPlanModel plan) async {
     final result = await _run(
       () => _databaseService.updateCommissionPlan(plan),
-      'Failed to update the commission plan.',
+      'Could not update the commission plan.',
     );
     return result != null;
   }
@@ -105,7 +105,7 @@ class CommissionProvider extends ChangeNotifier {
   Future<bool> deletePlan(String id) async {
     final result = await _run(
       () => _databaseService.deleteCommissionPlan(id),
-      'Failed to delete the commission plan.',
+      'Could not delete the commission plan.',
     );
     return result != null;
   }

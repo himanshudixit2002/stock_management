@@ -140,7 +140,7 @@ class RegisterSessionProvider extends ChangeNotifier {
           at: DateTime.now(),
         ),
       ),
-      'Could not record the cash movement.',
+      'Could not save the cash in or out.',
     );
     return result != null;
   }

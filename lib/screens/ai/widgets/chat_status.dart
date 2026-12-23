@@ -114,8 +114,8 @@ class _ChatThoughtTraceState extends State<ChatThoughtTrace> {
   (String, IconData) get _mode => switch (widget.answeredBy) {
     'cache' => ('Cached', Icons.bolt_rounded),
     'deterministic' => ('Instant', Icons.bolt_rounded),
-    'pending' => ('Verified', Icons.verified_outlined),
-    'llm' => ('Reasoned', Icons.auto_awesome_rounded),
+    'pending' => ('Checked', Icons.verified_outlined),
+    'llm' => ('Thought about it', Icons.auto_awesome_rounded),
     _ => ('Steps', Icons.timeline_rounded),
   };
 

@@ -30,7 +30,7 @@ class UpiQrView extends StatelessWidget {
 
     return Semantics(
       label: image == null
-          ? 'UPI payment QR unavailable'
+          ? 'UPI QR code not available'
           : 'UPI payment QR code',
       image: image != null,
       child: DecoratedBox(
@@ -46,7 +46,7 @@ class UpiQrView extends StatelessWidget {
                   dimension: size,
                   child: const Center(
                     child: Text(
-                      'QR unavailable for this payment link. Use the UPI ID below.',
+                      'No QR for this payment link. Use the UPI ID below.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
                     ),

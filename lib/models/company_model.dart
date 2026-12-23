@@ -48,11 +48,11 @@ class CompanyModel {
   bool get isUsable => status == CompanyStatus.active;
 
   String get displayName =>
-      companyName.trim().isNotEmpty ? companyName.trim() : 'Unnamed workspace';
+      companyName.trim().isNotEmpty ? companyName.trim() : 'Unnamed business';
 
   String get statusLabel => switch (status) {
     CompanyStatus.active => 'Active',
-    CompanyStatus.suspended => 'Suspended',
+    CompanyStatus.suspended => 'Stopped',
     CompanyStatus.deleted => 'Deleted',
   };
 

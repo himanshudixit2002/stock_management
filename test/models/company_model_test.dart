@@ -22,7 +22,7 @@ void main() {
         expect(company.isUsable, isTrue);
         expect(company.plan.planId, PlanCatalog.maxId);
         expect(company.plan.status, PlanStatus.active);
-        expect(company.plan.label, 'MAX Tier');
+        expect(company.plan.label, 'MAX plan');
       },
     );
 
@@ -30,7 +30,7 @@ void main() {
       final company = CompanyModel.fromMap({}, 'c1');
       expect(company.isUsable, isTrue);
       expect(company.plan.planId, PlanCatalog.maxId);
-      expect(company.displayName, 'Unnamed workspace');
+      expect(company.displayName, 'Unnamed business');
     });
 
     test('reads an explicit suspended status', () {
@@ -100,7 +100,7 @@ void main() {
       // The id is preserved, but the definition falls back so nothing crashes
       // on a plan this build does not know about.
       expect(plan.definition.id, PlanCatalog.maxId);
-      expect(plan.label, 'MAX Tier');
+      expect(plan.label, 'MAX plan');
     });
 
     test('round-trips status and note', () {

@@ -188,8 +188,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
       context,
       title: 'Dispatch this shipment?',
       message:
-          '${shipment.totalPacked} unit(s) leave ${shipment.location} and the '
-          'sales order is updated. This cannot be undone from here.',
+          '${shipment.totalPacked} unit(s) go out from ${shipment.location}, and the sales order changes. You '
+          'cannot undo this here.',
       confirmLabel: 'Dispatch',
       icon: Icons.local_shipping_rounded,
       iconColor: AppTheme.infoColor,
@@ -241,8 +241,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
     } else {
       showErrorSnackBar(
         context,
-        'The stock moved, but the shipment could not be stamped. Try '
-        'dispatching again — it will not move the stock twice.',
+        'The stock went out, but the shipment was not marked. Send it '
+        'again. Stock will not go out twice.',
       );
     }
   }
@@ -269,8 +269,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
       context,
       title: 'Cancel this shipment?',
       message:
-          'The units go back to being unclaimed on the sales order, so another '
-          'shipment can pick them.',
+          'These units go back to the sales order, so another shipment can '
+          'take them.',
       confirmLabel: 'Cancel shipment',
     );
     if (!confirmed || !mounted) return;
@@ -484,8 +484,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
             ),
           if (shipment.status == ShipmentStatus.packed && !canDispatch)
             Text(
-              'This shipment is packed. Sending it out needs the Dispatch '
-              'Shipments permission.',
+              'This shipment is packed. You need the Dispatch Shipments '
+              'permission to send it.',
               style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
             ),
         ],

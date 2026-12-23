@@ -103,7 +103,7 @@ class SerialProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to register those serial numbers.',
+        fallback: 'Could not register those serial numbers.',
       );
       return 0;
     } finally {

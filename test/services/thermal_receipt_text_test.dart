@@ -342,7 +342,7 @@ void main() {
         bill().copyWith(invoiceNumber: 'OFF-3NAZYY'),
         bs,
       );
-      expect(text, contains('Temporary number'));
+      expect(text, contains('This number is for now'));
       expect(
         ThermalReceiptText.format(bill(), bs),
         isNot(contains('Temporary')),

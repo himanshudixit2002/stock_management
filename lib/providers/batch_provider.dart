@@ -56,7 +56,7 @@ class BatchProvider extends ChangeNotifier {
       await _databaseService.addBatch(batch);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to add batch.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add batch.');
       notifyListeners();
       return false;
     }
@@ -68,7 +68,7 @@ class BatchProvider extends ChangeNotifier {
       await _databaseService.updateBatch(batch);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to update batch.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update batch.');
       notifyListeners();
       return false;
     }
@@ -80,7 +80,7 @@ class BatchProvider extends ChangeNotifier {
       await _databaseService.deleteBatch(batchId);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to delete batch.');
+      _errorMessage = friendlyError(e, fallback: 'Could not delete batch.');
       notifyListeners();
       return false;
     }

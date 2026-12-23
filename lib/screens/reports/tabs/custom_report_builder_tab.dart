@@ -284,8 +284,8 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                       children: [
                         _buildChip('Category', 'category'),
                         _buildChip('User / Cashier', 'user'),
-                        _buildChip('Vendor', 'vendor'),
-                        _buildChip('Transaction Type', 'type'),
+                        _buildChip('Supplier', 'vendor'),
+                        _buildChip('Type of change', 'type'),
                       ],
                     ),
                   ],
@@ -297,7 +297,7 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                 children: [
                   Expanded(
                     child: _statBox(
-                      'Est. Revenue',
+                      'Sales (about)',
                       currency.format(totalRevenue),
                       AppTheme.primaryColor,
                     ),
@@ -323,9 +323,8 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
               if (legacyExcluded > 0) ...[
                 const SizedBox(height: 8),
                 Text(
-                  '$legacyExcluded older stock-out${legacyExcluded == 1 ? '' : 's'} '
-                  'had no cost recorded at sale, so ${legacyExcluded == 1 ? 'it is' : 'they are'} '
-                  'left out of revenue and margin.',
+                  '$legacyExcluded old stock-out${legacyExcluded == 1 ? '' : 's'} had no cost price saved, so ${legacyExcluded == 1 ? 'it is' : 'they are'} not counted '
+                  'in sales and profit.',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSec(context),
@@ -339,7 +338,7 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                       padding: const EdgeInsets.symmetric(vertical: 40),
                       alignment: Alignment.center,
                       child: Text(
-                        'No matching records found for this dimension',
+                        'Nothing found here',
                         style: TextStyle(color: AppTheme.textSec(context)),
                       ),
                     )
@@ -440,7 +439,7 @@ class _CustomReportBuilderTabState extends State<CustomReportBuilderTab> {
                                               // the tile's trailing badge.
                                               Expanded(
                                                 child: Text(
-                                                  '${isPositive ? "+" : ""}${revChangePct.toStringAsFixed(1)}% revenue vs previous period',
+                                                  '${isPositive ? "+" : ""}${revChangePct.toStringAsFixed(1)}% sales, compared to before',
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,

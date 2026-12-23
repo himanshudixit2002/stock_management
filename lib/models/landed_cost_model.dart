@@ -232,7 +232,7 @@ class LandedCostModel {
   String get statusLabel => switch (status) {
     LandedCostStatus.draft => 'Draft',
     LandedCostStatus.applied => 'Applied',
-    LandedCostStatus.reversed => 'Reversed',
+    LandedCostStatus.reversed => 'Cancelled',
   };
 
   static LandedCostStatus statusFromString(String s) => switch (s) {

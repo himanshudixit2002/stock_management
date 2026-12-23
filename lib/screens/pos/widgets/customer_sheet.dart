@@ -136,7 +136,7 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
         _saving = false;
         _problem =
             widget.customers.errorMessage ??
-            'Could not save the customer. Check your connection and try again.';
+            'Could not save the customer. Check your internet and try again.';
       });
       return;
     }

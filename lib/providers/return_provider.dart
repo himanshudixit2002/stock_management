@@ -85,7 +85,7 @@ class ReturnProvider extends ChangeNotifier {
       notifyListeners();
       return id;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to create return.');
+      _errorMessage = friendlyError(e, fallback: 'Could not create return.');
       _isMutating = false;
       notifyListeners();
       return null;
@@ -126,7 +126,7 @@ class ReturnProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to update return.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update return.');
       _isMutating = false;
       notifyListeners();
       return false;
@@ -176,7 +176,7 @@ class ReturnProvider extends ChangeNotifier {
       return false;
     }
     if (latestSnap.status == ReturnStatus.processed) {
-      _errorMessage = 'This return has already been processed.';
+      _errorMessage = 'This return is already done.';
       return false;
     }
     // Only an approved return may move stock. Previously anything that was not
@@ -184,8 +184,8 @@ class ReturnProvider extends ChangeNotifier {
     // would happily push refused goods back into sellable stock.
     if (latestSnap.status != ReturnStatus.approved) {
       _errorMessage = latestSnap.status == ReturnStatus.rejected
-          ? 'This return was rejected and cannot be processed.'
-          : 'Approve this return before processing it.';
+          ? 'This return was rejected, so you cannot do it.'
+          : 'Approve this return first.';
       return false;
     }
     final actualReturn = latestSnap;
@@ -239,7 +239,7 @@ class ReturnProvider extends ChangeNotifier {
             location: location,
             userId: userId,
             userName: userName,
-            reason: 'Vendor Return #${returnModel.id.substring(0, 6)}',
+            reason: 'Supplier Return #${returnModel.id.substring(0, 6)}',
           );
         }
         working = working.copyWith(
@@ -296,7 +296,7 @@ class ReturnProvider extends ChangeNotifier {
       await _databaseService.updateReturn(updated);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to process return.');
+      _errorMessage = friendlyError(e, fallback: 'Could not process return.');
       return false;
     }
   }
@@ -364,9 +364,8 @@ class ReturnProvider extends ChangeNotifier {
       return amount;
     } catch (e) {
       _errorMessage =
-          'Stock was returned, but the credit note could not be raised: '
-          '${friendlyError(e, fallback: 'billing error')}. '
-          'Issue it manually from the invoice.';
+          'The stock is back, but the credit note was not made: ${friendlyError(e, fallback: 'billing error')}. Make it '
+          'yourself from the invoice.';
       return 0;
     }
   }

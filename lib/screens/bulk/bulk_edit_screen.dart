@@ -182,7 +182,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       setState(() => _isApplying = false);
       showErrorSnackBar(
         context,
-        'Nothing to apply — check the values for the fields you selected.',
+        'Nothing to change. Check what you filled in.',
       );
       return;
     }
@@ -447,7 +447,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       ('category', 'Category', Icons.category_rounded),
       ('company', 'Company / Brand', Icons.business_rounded),
       ('size', 'Sub-Category', Icons.label_rounded),
-      ('threshold', 'Low Stock Threshold', Icons.warning_amber_rounded),
+      ('threshold', 'Low stock limit', Icons.warning_amber_rounded),
     ];
 
     return ListView(
@@ -628,7 +628,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
           TextFormField(
             controller: _thresholdController,
             decoration: const InputDecoration(
-              labelText: 'New Low Stock Threshold',
+              labelText: 'New low stock limit',
               prefixIcon: Icon(Icons.warning_amber_rounded),
             ),
             keyboardType: TextInputType.number,
@@ -706,7 +706,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
                 _summaryRow('Sub-Category', _newSize!),
               if (_selectedFields.contains('threshold') &&
                   _thresholdController.text.isNotEmpty)
-                _summaryRow('Threshold', _thresholdController.text),
+                _summaryRow('Low stock limit', _thresholdController.text),
             ],
           ),
         ),

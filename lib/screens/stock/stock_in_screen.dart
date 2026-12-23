@@ -81,8 +81,7 @@ class _StockInScreenState extends State<StockInScreen> {
     return showConfirmDialog(
       context,
       title: 'Large Quantity',
-      message:
-          'Are you sure you want to add $qty items? Please confirm this is correct.',
+      message: 'Add $qty items? Please check that this is right.',
       confirmLabel: 'Confirm',
       iconColor: AppTheme.warningColor,
     );
@@ -162,7 +161,7 @@ class _StockInScreenState extends State<StockInScreen> {
         _formKey = GlobalKey<FormState>();
       });
       messenger.hideCurrentSnackBar();
-      showSuccessOverlay(localContext, message: 'Stock added successfully');
+      showSuccessOverlay(localContext, message: 'Stock added');
       Future.delayed(const Duration(milliseconds: 1300), () {
         if (!localContext.mounted) return;
         showUndoSnackBar(
@@ -202,7 +201,7 @@ class _StockInScreenState extends State<StockInScreen> {
     } else {
       showErrorSnackBar(
         context,
-        context.read<StockProvider>().errorMessage ?? 'Failed to add stock',
+        context.read<StockProvider>().errorMessage ?? 'Could not add stock',
       );
     }
   }
@@ -300,7 +299,7 @@ class _StockInScreenState extends State<StockInScreen> {
         ),
         body: EmptyStateWidget(
           icon: Icons.location_off_rounded,
-          title: 'No Locations Configured',
+          title: 'No places added yet',
           subtitle: 'Add locations in Settings before receiving stock.',
           buttonText: 'Add locations',
           onButtonPressed: () {
@@ -551,7 +550,7 @@ class _StockInScreenState extends State<StockInScreen> {
           onTap: () async {
             final result = await showSearchablePicker(
               context: context,
-              title: 'Vendor',
+              title: 'Supplier',
               selectedValue: _selectedVendorId.isEmpty
                   ? null
                   : _selectedVendorId,
@@ -575,11 +574,11 @@ class _StockInScreenState extends State<StockInScreen> {
           },
           child: InputDecorator(
             decoration: InputDecoration(
-              labelText: 'Vendor (optional)',
+              labelText: 'Supplier (optional)',
               prefixIcon: const Icon(Icons.local_shipping_rounded),
               suffixIcon: _selectedVendorId.isNotEmpty
                   ? IconButton(
-                      tooltip: 'Clear vendor',
+                      tooltip: 'Clear supplier',
                       icon: const Icon(Icons.close_rounded, size: 18),
                       onPressed: () => setState(() {
                         _selectedVendorId = '';
@@ -590,7 +589,7 @@ class _StockInScreenState extends State<StockInScreen> {
             ),
             child: Text(
               _selectedVendorName.isEmpty
-                  ? 'Select vendor'
+                  ? 'Select supplier'
                   : _selectedVendorName,
               style: TextStyle(
                 color: _selectedVendorName.isNotEmpty

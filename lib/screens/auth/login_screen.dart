@@ -194,7 +194,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Precision stock control, counter-speed billing, and live business analytics in one calm workspace.',
+                          'Manage your stock, make bills fast and see your sales, all in one place.',
                           style: TextStyle(
                             fontSize: 14.5,
                             color: Colors.white.withValues(alpha: 0.86),
@@ -202,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         const SizedBox(height: 28),
-                        const _BrandBullet('Real-time multi-location tracking'),
+                        const _BrandBullet('See stock in every place, live'),
                         const SizedBox(height: 12),
                         const _BrandBullet('Fast POS and GST-ready invoices'),
                         const SizedBox(height: 12),
@@ -261,7 +261,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Sign in to your workspace',
+              'Sign in to your business',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13.5,
@@ -519,7 +519,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
     } else {
       showErrorSnackBar(
         widget.hostContext,
-        authProvider.errorMessage ?? 'Failed to send reset email',
+        authProvider.errorMessage ?? 'Could not send reset email',
       );
     }
     authProvider.clearError();
@@ -540,7 +540,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Enter your email address and we\'ll send you a link to reset your password.',
+                  'Enter your email. We will send you a link to set a new password.',
                   style: TextStyle(
                     fontSize: 14,
                     color: AppTheme.textSec(context),

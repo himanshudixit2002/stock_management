@@ -45,7 +45,7 @@ class BudgetLine {
   String get displayLabel => label.trim().isNotEmpty
       ? label.trim()
       : switch (type) {
-          BudgetLineType.revenue => 'Revenue',
+          BudgetLineType.revenue => 'Sales',
           BudgetLineType.purchases => 'Purchases',
           BudgetLineType.expense =>
             categoryKey.isEmpty ? 'Operating expenses' : categoryKey,
@@ -86,7 +86,7 @@ class BudgetLine {
   static String typeToString(BudgetLineType t) => t.name;
 
   static String typeLabelOf(BudgetLineType t) => switch (t) {
-    BudgetLineType.revenue => 'Revenue',
+    BudgetLineType.revenue => 'Sales',
     BudgetLineType.purchases => 'Purchases',
     BudgetLineType.expense => 'Expense',
   };

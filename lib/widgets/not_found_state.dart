@@ -36,7 +36,7 @@ class NotFoundState extends StatelessWidget {
             icon: icon,
             title: title,
             subtitle: message,
-            buttonText: onRetry != null ? 'Retry' : null,
+            buttonText: onRetry != null ? 'Try again' : null,
             onButtonPressed: onRetry,
           ),
         ),

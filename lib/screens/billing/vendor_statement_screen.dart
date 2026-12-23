@@ -72,7 +72,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
       }
     } catch (e) {
       if (mounted) {
-        showErrorSnackBar(context, 'Failed to generate PDF: $e');
+        showErrorSnackBar(context, 'Could not make PDF: $e');
       }
     } finally {
       if (mounted) setState(() => _isGenerating = false);
@@ -95,7 +95,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
     final outstanding = totalBilled - totalPaid;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Vendor Statement')),
+      appBar: AppBar(title: const Text('Supplier Statement')),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
@@ -119,7 +119,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Select Vendor',
+                        'Select Supplier',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -142,7 +142,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                                 )
                                 .toList(),
                             selectedValue: _selectedVendorId,
-                            title: 'Select Vendor',
+                            title: 'Select Supplier',
                           );
                           if (value != null) {
                             final v = vendors.firstWhere((v) => v.id == value);
@@ -168,7 +168,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                               Expanded(
                                 child: Text(
                                   _selectedVendorName.isEmpty
-                                      ? 'Choose vendor'
+                                      ? 'Choose supplier'
                                       : _selectedVendorName,
                                   style: TextStyle(
                                     fontSize: 14,
@@ -228,7 +228,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                       ),
                       const SizedBox(width: 8),
                       _MiniStat(
-                        label: 'Outstanding',
+                        label: 'Left to pay',
                         value: '$sym${_numFmt.format(outstanding)}',
                         color: AppTheme.dangerColor,
                       ),
@@ -239,7 +239,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                     const EmptyStateWidget(
                       icon: Icons.receipt_long_rounded,
                       title: 'No bills in this period',
-                      subtitle: 'Try widening the date range above',
+                      subtitle: 'Try more days above',
                     )
                   else
                     ...invoices.asMap().entries.map(
@@ -267,7 +267,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                       ),
                     )
                   : const Icon(Icons.picture_as_pdf_rounded),
-              label: const Text('Generate PDF'),
+              label: const Text('Make PDF'),
             )
           : null,
     );

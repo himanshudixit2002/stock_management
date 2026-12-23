@@ -210,15 +210,15 @@ class _PosSaleDoneState extends State<PosSaleDone> {
             if (waiting) ...[
               const SizedBox(height: 14),
               const PosNotice(
-                'There is no connection. This bill will be sent by itself '
-                'when you are back online, and gets its final number then.',
+                'No internet. This bill will go by itself when the internet is '
+                'back. It gets its final number then.',
                 tone: PosTone.warning,
               ),
             ],
             if (outcome.alreadySaved) ...[
               const SizedBox(height: 14),
               const PosNotice(
-                'This bill had already been saved, so it was not saved again.',
+                'This bill was already saved, so it was not saved again.',
               ),
             ],
             if (widget.paid.change > 0) ...[

@@ -116,7 +116,7 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Stock-Out Forecasting & Matrix',
+                    'How long stock will last',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
@@ -125,7 +125,7 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Predictive run-rate analytics estimating remaining days of supply',
+                    'About how many days your stock will last',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: AppTheme.textSec(context),
@@ -182,7 +182,7 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '⚡ RAG Smart AI Inventory Audit',
+                                    '⚡ Smart AI stock check',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.bold,
@@ -252,7 +252,7 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                       Expanded(
                         child: _quadrantCard(
                           context,
-                          title: 'Overstocked',
+                          title: 'Too much stock',
                           count: overstockedCount,
                           color: AppTheme.accentColor,
                           icon: Icons.inventory_2_rounded,
@@ -263,7 +263,7 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                       Expanded(
                         child: _quadrantCard(
                           context,
-                          title: 'Optimal Stock',
+                          title: 'Good stock',
                           count: optimalCount,
                           color: AppTheme.successColor,
                           icon: Icons.check_circle_outline_rounded,
@@ -292,7 +292,7 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                   onChanged: (val) => setState(() => _searchQuery = val),
                   style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
-                    hintText: 'Search forecast catalog...',
+                    hintText: 'Search products...',
                     hintStyle: TextStyle(
                       fontSize: 12.5,
                       color: AppTheme.textTer(context),
@@ -345,7 +345,7 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                 padding: const EdgeInsets.symmetric(vertical: 40),
                 alignment: Alignment.center,
                 child: Text(
-                  'No inventory items match this matrix filter',
+                  'Nothing found with this filter',
                   style: TextStyle(
                     color: AppTheme.textSec(context),
                     fontSize: 13,
@@ -383,11 +383,11 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                       break;
                     case HealthQuadrant.overstocked:
                       badgeColor = AppTheme.accentColor;
-                      quadrantLabel = 'Overstock';
+                      quadrantLabel = 'Too much stock';
                       break;
                     case HealthQuadrant.optimal:
                       badgeColor = AppTheme.successColor;
-                      quadrantLabel = 'Optimal';
+                      quadrantLabel = 'Good';
                       break;
                   }
 

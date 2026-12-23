@@ -84,7 +84,7 @@ class FeatureMap {
 
   static const Map<FeatureCategory, FeatureCategoryMeta> categoryMeta = {
     FeatureCategory.dailyOps: FeatureCategoryMeta(
-      title: 'Daily Operations',
+      title: 'Daily work',
       subtitle: 'Move, hold and adjust stock in a tap',
       icon: Icons.bolt_rounded,
     ),
@@ -94,8 +94,8 @@ class FeatureMap {
       icon: Icons.receipt_long_rounded,
     ),
     FeatureCategory.inventory: FeatureCategoryMeta(
-      title: 'Smart Inventory',
-      subtitle: 'Batches, forecasts, counts and reorders',
+      title: 'Smart Stock',
+      subtitle: 'Batches, future sales, counting and buying again',
       icon: Icons.layers_rounded,
     ),
     FeatureCategory.billing: FeatureCategoryMeta(
@@ -104,8 +104,8 @@ class FeatureMap {
       icon: Icons.point_of_sale_rounded,
     ),
     FeatureCategory.reports: FeatureCategoryMeta(
-      title: 'Insights & Reports',
-      subtitle: 'Dashboards, history and analysis',
+      title: 'Reports',
+      subtitle: 'Dashboards and old records',
       icon: Icons.analytics_rounded,
     ),
     FeatureCategory.admin: FeatureCategoryMeta(
@@ -122,7 +122,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'aiAssistant',
       label: 'AI Assistant (Bot)',
-      subtitle: 'Conversational AI to query stock, sales, and analytics',
+      subtitle: 'Ask questions about your stock and sales',
       icon: Icons.auto_awesome_rounded,
       route: AppRoutes.home,
       category: FeatureCategory.dailyOps,
@@ -176,7 +176,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'adjust',
       label: 'Adjust',
-      subtitle: 'Correct stock counts manually',
+      subtitle: 'Change stock numbers by hand',
       icon: Icons.tune_rounded,
       route: AppRoutes.stockAdjustment,
       category: FeatureCategory.dailyOps,
@@ -187,7 +187,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'hold',
       label: 'Hold Stock',
-      subtitle: 'Reserve stock for later release',
+      subtitle: 'Keep stock aside for later',
       icon: Icons.pause_circle_rounded,
       route: AppRoutes.stockHold,
       category: FeatureCategory.dailyOps,
@@ -198,7 +198,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'release',
       label: 'Release Hold',
-      subtitle: 'Release previously held stock',
+      subtitle: 'Free stock that you kept aside',
       icon: Icons.play_circle_rounded,
       route: AppRoutes.stockRelease,
       category: FeatureCategory.dailyOps,
@@ -281,7 +281,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'billingReports',
       label: 'Billing Reports',
-      subtitle: 'Revenue and payment summaries',
+      subtitle: 'Sales and payments in short',
       icon: Icons.bar_chart_rounded,
       route: AppRoutes.billingReports,
       category: FeatureCategory.billing,
@@ -294,8 +294,8 @@ class FeatureMap {
     // ---------------- Smart Inventory (Home grid) ----------------
     FeatureEntry(
       id: 'shopScan',
-      label: 'List my shop',
-      subtitle: 'Film your shelves or add photos to list products',
+      label: 'Add products by video',
+      subtitle: 'Make a video of your shelves and say the prices',
       icon: Icons.videocam_rounded,
       route: AppRoutes.shopScan,
       category: FeatureCategory.inventory,
@@ -328,7 +328,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'reorder',
       label: 'Reorder',
-      subtitle: 'See what needs restocking',
+      subtitle: 'See what to buy again',
       icon: Icons.shopping_cart_checkout,
       route: AppRoutes.reorderSuggestions,
       category: FeatureCategory.inventory,
@@ -338,7 +338,7 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'stockForecast',
-      label: 'Stock Forecast',
+      label: 'Future sales',
       subtitle: 'Project demand and runway',
       icon: Icons.trending_up,
       route: AppRoutes.stockForecast,
@@ -350,7 +350,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'stockTake',
       label: 'Stock Take',
-      subtitle: 'Count and reconcile inventory',
+      subtitle: 'Count your stock and fix the numbers',
       icon: Icons.fact_check,
       route: AppRoutes.stockTakes,
       category: FeatureCategory.inventory,
@@ -385,7 +385,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'categories',
       label: 'Categories',
-      subtitle: 'Organise products into categories',
+      subtitle: 'Put products into categories',
       icon: Icons.category_rounded,
       route: AppRoutes.categories,
       category: FeatureCategory.inventory,
@@ -396,7 +396,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'expiryAlerts',
       label: 'Expiry Alerts',
-      subtitle: 'Batches approaching expiry',
+      subtitle: 'Batches that will expire soon',
       icon: Icons.timer_rounded,
       route: AppRoutes.expiryAlerts,
       category: FeatureCategory.inventory,
@@ -409,7 +409,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'dashboard',
       label: 'Dashboard',
-      subtitle: 'Visual overview of inventory health',
+      subtitle: 'See how your stock is doing',
       icon: Icons.dashboard_rounded,
       route: AppRoutes.dashboard,
       category: FeatureCategory.reports,
@@ -420,7 +420,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'transactionHistory',
       label: 'Full History',
-      subtitle: 'Every stock transaction in one place',
+      subtitle: 'Every stock change in one place',
       icon: Icons.history_rounded,
       route: AppRoutes.transactionHistory,
       category: FeatureCategory.reports,
@@ -444,7 +444,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'profitLoss',
       label: 'Profit & Loss',
-      subtitle: 'Margins across your catalog',
+      subtitle: 'Profit on each product',
       icon: Icons.account_balance_wallet_rounded,
       route: AppRoutes.profitLoss,
       category: FeatureCategory.reports,
@@ -455,7 +455,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'abcAnalysis',
       label: 'ABC Analysis',
-      subtitle: 'Rank products by value contribution',
+      subtitle: 'See which products bring the most money',
       icon: Icons.stacked_bar_chart_rounded,
       route: AppRoutes.abcAnalysis,
       category: FeatureCategory.reports,
@@ -465,7 +465,7 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'valuationTrends',
-      label: 'Inventory Valuation',
+      label: 'Stock value',
       subtitle: 'Track stock value over time',
       icon: Icons.trending_up_rounded,
       route: AppRoutes.valuationTrends,
@@ -476,8 +476,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'aging',
-      label: 'Ageing',
-      subtitle: 'Receivables and payables by how overdue they are',
+      label: 'Late payments',
+      subtitle: 'Who has to pay you, whom you have to pay, and how late it is',
       icon: Icons.hourglass_bottom_rounded,
       route: AppRoutes.aging,
       category: FeatureCategory.billing,
@@ -500,8 +500,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'stockLedger',
-      label: 'Stock Ledger',
-      subtitle: 'Every movement for a product with a running balance',
+      label: 'Stock history',
+      subtitle: 'Every change of a product and what was left',
       icon: Icons.receipt_long_rounded,
       route: AppRoutes.stockLedger,
       category: FeatureCategory.reports,
@@ -523,7 +523,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'activityTimeline',
       label: 'Activity Timeline',
-      subtitle: 'A chronological feed of recent activity',
+      subtitle: 'See what happened, newest first',
       icon: Icons.timeline_rounded,
       route: AppRoutes.activityTimeline,
       category: FeatureCategory.reports,
@@ -534,7 +534,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'priceHistory',
       label: 'Price History',
-      subtitle: 'Historical price changes',
+      subtitle: 'Old price changes',
       icon: Icons.price_change_rounded,
       route: AppRoutes.priceHistory,
       category: FeatureCategory.reports,
@@ -547,7 +547,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'dataHealth',
       label: 'Data Health',
-      subtitle: 'Find stock and invoice records that do not reconcile',
+      subtitle: 'Find stock and invoices where the numbers do not match',
       icon: Icons.health_and_safety_rounded,
       route: AppRoutes.dataHealth,
       category: FeatureCategory.admin,
@@ -626,7 +626,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'boms',
       label: 'Bills of Materials',
-      subtitle: 'Build finished goods from their components',
+      subtitle: 'Make finished goods from parts',
       icon: Icons.account_tree_rounded,
       route: AppRoutes.boms,
       category: FeatureCategory.inventory,
@@ -637,7 +637,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'serials',
       label: 'Serial Numbers',
-      subtitle: 'Track individual units for warranty and returns',
+      subtitle: 'Follow each unit for warranty and returns',
       icon: Icons.qr_code_2_rounded,
       route: AppRoutes.serials,
       category: FeatureCategory.inventory,
@@ -648,7 +648,8 @@ class FeatureMap {
     FeatureEntry(
       id: 'transferOrders',
       label: 'Transfer Orders',
-      subtitle: 'Move stock between locations, with in-transit visibility',
+      subtitle:
+          'Move stock from one place to another and see what is on the way',
       icon: Icons.local_shipping_rounded,
       route: AppRoutes.transferOrders,
       category: FeatureCategory.inventory,
@@ -672,7 +673,7 @@ class FeatureMap {
     // ---------------- Orders & Customers (later additions) ----------------
     FeatureEntry(
       id: 'requisitions',
-      label: 'Requisitions',
+      label: 'Stock requests',
       subtitle: 'Request stock and route it through approval',
       icon: Icons.assignment_rounded,
       route: AppRoutes.requisitions,
@@ -698,7 +699,8 @@ class FeatureMap {
     FeatureEntry(
       id: 'recurringInvoices',
       label: 'Billing Schedules',
-      subtitle: 'Issue recurring invoices without re-keying them',
+      subtitle:
+          'Make the same invoice again every month, without typing it again',
       icon: Icons.event_repeat_rounded,
       route: AppRoutes.recurringInvoices,
       category: FeatureCategory.billing,
@@ -710,7 +712,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'priceLists',
       label: 'Price Lists',
-      subtitle: 'Give customers their own prices and discount tiers',
+      subtitle: 'Give some customers their own prices and discounts',
       icon: Icons.sell_rounded,
       route: AppRoutes.priceLists,
       category: FeatureCategory.billing,
@@ -749,7 +751,8 @@ class FeatureMap {
     FeatureEntry(
       id: 'quotations',
       label: 'Quotations',
-      subtitle: 'Price an offer, chase it, and turn a yes into an order',
+      subtitle:
+          'Send a price offer. When the customer says yes, turn it into an order',
       icon: Icons.request_quote_rounded,
       route: AppRoutes.quotations,
       category: FeatureCategory.orders,
@@ -795,7 +798,8 @@ class FeatureMap {
     FeatureEntry(
       id: 'registerSessions',
       label: 'Register Shifts',
-      subtitle: 'Open a till with a float and cash it up blind',
+      subtitle:
+          'Start the day with cash in the drawer, and count it at the end',
       icon: Icons.savings_rounded,
       route: AppRoutes.registerSessions,
       category: FeatureCategory.billing,
@@ -821,7 +825,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'jobWork',
       label: 'Job Work',
-      subtitle: 'Send components to a subcontractor and get goods back',
+      subtitle: 'Send material outside for work and get finished goods back',
       icon: Icons.handyman_rounded,
       route: AppRoutes.jobWork,
       category: FeatureCategory.inventory,
@@ -833,7 +837,7 @@ class FeatureMap {
     // ---------------- Second wave: insight ----------------
     FeatureEntry(
       id: 'vendorScorecard',
-      label: 'Vendor Scorecard',
+      label: 'Supplier report',
       subtitle: 'Which suppliers deliver on time, in full, at the price',
       icon: Icons.grading_rounded,
       route: AppRoutes.vendorScorecard,
@@ -879,8 +883,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'variantGenerator',
-      label: 'Product Variants',
-      subtitle: 'Generate size, color or attribute SKUs in bulk',
+      label: 'Product sizes and colours',
+      subtitle: 'Add many sizes and colours at once',
       icon: Icons.grid_view_rounded,
       route: AppRoutes.variantGenerator,
       category: FeatureCategory.inventory,

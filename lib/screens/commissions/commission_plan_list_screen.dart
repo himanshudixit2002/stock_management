@@ -74,9 +74,8 @@ class _CommissionPlanListScreenState extends State<CommissionPlanListScreen> {
         icon: Icons.percent_rounded,
         title: 'No commission plans',
         subtitle:
-            'A plan names a basis, a rate, and who it applies to. A plan '
-            'naming nobody applies to everybody, which is usually what a '
-            'single house scheme wants.',
+            'Choose what to count, the rate and who gets it. If you choose '
+            'nobody, the plan is for everybody.',
         buttonText: canManage ? 'Create a plan' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.commissionPlanEditor)

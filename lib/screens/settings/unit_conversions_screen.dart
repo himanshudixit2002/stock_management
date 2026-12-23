@@ -113,8 +113,8 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
       context,
       title: 'Delete this conversion?',
       message:
-          'Products it covers ($scope) keep ${rule.label} unless another '
-          'conversion covers them. No stock changes.',
+          'The products in it ($scope) keep ${rule.label}, unless another conversion has '
+          'them. Stock does not change.',
     );
     if (!confirmed || !mounted) return;
     final settings = context.read<SettingsProvider>();
@@ -178,9 +178,9 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
         icon: Icons.autorenew_rounded,
         title: 'No conversions yet',
         subtitle:
-            'Say once that a box of tiles holds 10 pieces, and every product '
-            'in that category, brand or sub-category follows it — wherever '
-            'stock is counted, bought or sold.',
+            'Say once that a box of tiles has 10 pieces. Every product in that '
+            'category, brand or sub-category follows it when you count, buy or '
+            'sell.',
         buttonText: readOnly ? null : 'Add a conversion',
         onButtonPressed: readOnly ? null : () => _editRule(null),
       ),
@@ -204,9 +204,8 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
           SettingsGroup(
             title: 'Conversions',
             subtitle:
-                'Where two cover a product, the more specific one wins. '
-                'Between equally specific ones, sub-category beats brand, and '
-                'brand beats category.',
+                'If two conversions fit one product, the more exact one is used. '
+                'Sub-category comes first, then brand, then category.',
             children: [
               for (final (index, rule) in rules.indexed)
                 _RuleCard(
@@ -598,7 +597,7 @@ class _RuleSheetState extends State<_RuleSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Leave a field on "Any" to cover every value of it.',
+              'Leave "Any" to use it for everything.',
               style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
             const SizedBox(height: 20),

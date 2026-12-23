@@ -184,8 +184,7 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
                           icon: Icons.payments_rounded,
                           title: 'No payments',
                           subtitle:
-                              'Nothing matches the current filters. Payments '
-                              'appear here as soon as they are recorded.',
+                              'Nothing found with these filters. Payments show here when you save them.',
                         )
                       : ListView.builder(
                           padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 32),

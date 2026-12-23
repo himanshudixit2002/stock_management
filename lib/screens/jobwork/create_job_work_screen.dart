@@ -108,7 +108,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
     final vendors = context.read<VendorProvider>().vendors;
     final selected = await showSearchablePicker(
       context: context,
-      title: 'Which subcontractor?',
+      title: 'Who will do the work?',
       selectedValue: _vendorId.isEmpty ? null : _vendorId,
       items: [
         for (final v in vendors)
@@ -139,7 +139,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
     if (boms.isEmpty) {
       showInfoSnackBar(
         context,
-        'No bills of materials yet. Add the components by hand instead.',
+        'You have no recipe yet. Add the parts yourself.',
       );
       return;
     }
@@ -153,7 +153,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
             value: bom.id,
             label: bom.name,
             subtitle:
-                '${bom.components.length} components → ${bom.outputProductName}',
+                '${bom.components.length} parts → ${bom.outputProductName}',
             icon: Icons.account_tree_rounded,
           ),
       ],
@@ -202,7 +202,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
     final picked = await showProductPicker(
       context: context,
       products: products,
-      title: 'Which component goes out?',
+      title: 'Which part goes out?',
     );
     if (picked == null || !mounted) return;
     if (_components.any((c) => c.productId == picked.id)) {
@@ -236,7 +236,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_vendorId.isEmpty) {
-      showErrorSnackBar(context, 'Choose the subcontractor.');
+      showErrorSnackBar(context, 'Choose who will do the work.');
       return;
     }
     if (_outputProductId.isEmpty) {
@@ -247,7 +247,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
         .where((c) => c.quantityPerOutput > 0)
         .toList();
     if (components.isEmpty) {
-      showErrorSnackBar(context, 'Add at least one component to send out.');
+      showErrorSnackBar(context, 'Add at least one part to send out.');
       return;
     }
     final outputQuantity = int.tryParse(_outputQuantity.text.trim()) ?? 0;
@@ -351,7 +351,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
               index: 0,
               children: [
                 EntityPickerField(
-                  label: 'Subcontractor',
+                  label: 'Outside worker',
                   icon: Icons.store_rounded,
                   value: _vendorName.isEmpty ? null : _vendorName,
                   onTap: _pickVendor,
@@ -397,7 +397,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
             ),
             const SizedBox(height: 12),
             FormSection(
-              title: 'Components per finished unit',
+              title: 'Parts per finished unit',
               icon: Icons.outbox_rounded,
               index: 1,
               trailing: TextButton.icon(
@@ -552,10 +552,9 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
                   value: _updateOutputCost,
                   onChanged: (value) =>
                       setState(() => _updateOutputCost = value),
-                  title: const Text('Write the computed cost to the product'),
+                  title: const Text('Save this cost on the product'),
                   subtitle: Text(
-                    'Receiving records a price history row, exactly as a '
-                    'landed cost sheet does.',
+                    'Receiving saves the new cost in the price history.',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: AppTheme.textSec(context),
@@ -586,9 +585,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
                           ),
                         ),
                         Text(
-                          'Components ${Money.withSymbol(symbol, componentCost)} '
-                          '+ conversion '
-                          '${Money.withSymbol(symbol, unitCost - componentCost)}',
+                          'Parts ${Money.withSymbol(symbol, componentCost)} + conversion ${Money.withSymbol(symbol, unitCost - componentCost)}',
                           style: TextStyle(
                             fontSize: 11.5,
                             color: AppTheme.textSec(context),
@@ -624,9 +621,9 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Creating a draft moves nothing. Components leave the shelf only '
-              'when the job is issued, and they stay yours — in an "At vendor" '
-              'bucket — until finished goods come back.',
+              'A draft does not change stock. Parts leave the shelf only when '
+              'you send the job. They are still yours, shown as "At vendor", '
+              'until finished goods come back.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

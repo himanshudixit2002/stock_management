@@ -51,8 +51,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
           icon: Icons.shopping_cart_rounded,
           title: 'Order not found',
           message:
-              'This purchase order may have been deleted or is no longer '
-              'available.',
+              'This purchase order is not here. Someone may have deleted it.',
           onGoBack: () => Navigator.of(context).pop(),
         ),
       );
@@ -134,7 +133,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
                                   child: Text(
                                     order.vendorName.isNotEmpty
                                         ? order.vendorName
-                                        : 'Unknown Vendor',
+                                        : 'Unknown Supplier',
                                     style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w700,
@@ -423,7 +422,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
           primaryAction = ElevatedButton.icon(
             onPressed: () => _sendOrder(context, order),
             icon: const Icon(Icons.send_rounded),
-            label: const Text('Send to Vendor'),
+            label: const Text('Send to Supplier'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.infoColor,
             ),
@@ -500,7 +499,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
   ) async {
     final locations = context.read<SettingsProvider>().locations;
     if (locations.isEmpty) {
-      showErrorSnackBar(context, 'Configure locations in Settings first');
+      showErrorSnackBar(context, 'Add places in Settings first');
       return;
     }
 
@@ -550,8 +549,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Enter how many of each item arrived. Anything left over '
-                      'stays outstanding on the order.',
+                      'Write how many of each item came. The rest stays on the order.',
                     ),
                     const SizedBox(height: 16),
                     GestureDetector(
@@ -608,8 +606,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'of ${product.formatQuantity(outstanding)} '
-                                'outstanding',
+                                'of ${product.formatQuantity(outstanding)} left',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                               const SizedBox(height: 6),
@@ -640,7 +637,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    'of $outstanding outstanding',
+                                    'of $outstanding left',
                                     style: Theme.of(
                                       context,
                                     ).textTheme.bodySmall,
@@ -754,8 +751,9 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
     final wasReceived =
         order.status == POStatus.received || order.status == POStatus.partial;
     final message = wasReceived
-        ? 'This will reverse the received stock and cancel the order. This cannot be undone.'
-        : 'This will cancel the order. This cannot be undone.';
+        ? 'This takes out the stock you received and cancels the order. You '
+              'cannot undo this.'
+        : 'This will cancel the order. You cannot undo this.';
 
     final confirm = await showConfirmDialog(
       context,
@@ -798,7 +796,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
     final confirm = await showConfirmDialog(
       context,
       title: 'Delete Order?',
-      message: 'This action cannot be undone.',
+      message: 'You cannot undo this.',
     );
     if (!confirm || !context.mounted) return;
     // Captured before the await: the messenger has to outlive this route,

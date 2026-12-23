@@ -104,7 +104,7 @@ class AuthProvider extends ChangeNotifier {
   bool _refuseWhileInspecting() {
     if (!isInspecting) return false;
     _errorMessage =
-        'You are inspecting another workspace. Return to the console first.';
+        'You are looking at another business. Go back to the console first.';
     notifyListeners();
     return true;
   }
@@ -138,16 +138,16 @@ class AuthProvider extends ChangeNotifier {
   }
 
   static String _lostAccessNotice(String companyName) => companyName.isEmpty
-      ? 'You no longer have access to your workspace.'
+      ? 'You no longer have access to your business.'
       : 'You no longer have access to $companyName.';
 
   static String _removedByAdminNotice(String companyName) => companyName.isEmpty
-      ? 'An admin removed you from your workspace.'
+      ? 'An admin removed you from this business.'
       : 'An admin removed you from $companyName.';
 
   static const String _noAccountRecordNotice =
-      'This account is no longer part of any workspace. If an admin removed '
-      'you, ask them for a new invite.';
+      'You are not part of any business now. If an admin removed you, '
+      'ask them for a new invite.';
 
   /// Re-resolve when the roles stream emits (roles load after first frame).
   void _onRoleProviderChanged() {
@@ -382,7 +382,7 @@ class AuthProvider extends ChangeNotifier {
       } catch (e) {
         _errorMessage = friendlyError(
           e,
-          fallback: 'Could not refresh account data.',
+          fallback: 'Could not load your account again.',
         );
         notifyListeners();
       }
@@ -702,7 +702,7 @@ class AuthProvider extends ChangeNotifier {
     if (_isLoading) return false;
     if (uid == _currentUser?.uid) {
       _errorMessage =
-          'You cannot remove yourself. To leave this workspace, use the '
+          'You cannot remove yourself. To leave this business, use the '
           'company screen.';
       notifyListeners();
       return false;
@@ -886,7 +886,7 @@ class AuthProvider extends ChangeNotifier {
       // sentence instead of the raw "[cloud_firestore/...]" text.
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not join with that code. Check it and try again.',
+        fallback: 'That code did not work. Check it and try again.',
       );
       _isLoading = false;
       notifyListeners();

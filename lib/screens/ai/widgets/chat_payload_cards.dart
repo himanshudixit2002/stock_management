@@ -40,7 +40,7 @@ class ChatStatsCard extends StatelessWidget {
     final low = _int('low').clamp(0, total);
     final out = _int('out').clamp(0, total);
     final hasReorder = stats.containsKey('reorder');
-    final fourthLabel = hasReorder ? 'Reorder' : 'Pending';
+    final fourthLabel = hasReorder ? 'Reorder' : 'Waiting';
     final fourthValue =
         (hasReorder
                 ? _int('reorder')
@@ -64,7 +64,7 @@ class ChatStatsCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Inventory health',
+                  'Stock health',
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
@@ -77,8 +77,7 @@ class ChatStatsCard extends StatelessWidget {
           if (total > 0)
             Semantics(
               label:
-                  'Inventory health breakdown: $healthy healthy, $low low stock, '
-                  '$out out of stock out of $total products',
+                  'Stock: $healthy good, $low low, $out finished, out of $total products',
               excludeSemantics: true,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AppTheme.radiusPill),
@@ -327,7 +326,7 @@ class _ItemRow extends StatelessWidget {
         dark ? AppTheme.danger(context) : const Color(0xFF991B1B),
       ),
       final d? when d <= 14 => (
-        'Expires in ${d}d',
+        '$d days left',
         AppTheme.warning(context),
         AppTheme.warning(context),
       ),
@@ -527,7 +526,7 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
     final plural = count == 1 ? 'product' : 'products';
 
     if (mode == 'to_min') {
-      return 'Top $count $label back up to their thresholds';
+      return 'Fill $count $label up to their low stock limit';
     }
     if (mode == 'suggested') {
       return 'Draft a purchase order for each of $count $label';
@@ -542,7 +541,7 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
       if (reorder is num) return 'Order $reorder units each for $count $plural';
       final threshold = args['new_threshold'];
       if (threshold is num) {
-        return 'Set the reorder threshold to $threshold on $count $plural';
+        return 'Set the low stock limit to $threshold for $count $plural';
       }
       final counted = args['actual_stock'];
       if (counted is num) return 'Record a count of $counted on $count $plural';
@@ -1089,13 +1088,13 @@ class ChatNoHistoryCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Not enough movement recorded yet',
+                  'Not enough stock changes saved yet',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Record stock in and out for a while and the assistant can '
-                  'start forecasting demand.',
+                  'Save your stock in and stock out for some days. Then I can tell '
+                  'you how much you may sell.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (_canStockIn(context)) ...[

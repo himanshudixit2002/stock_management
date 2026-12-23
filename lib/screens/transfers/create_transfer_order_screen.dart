@@ -363,8 +363,8 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Creating a draft moves nothing. Stock leaves the source only '
-              'when the transfer is dispatched.',
+              'Making a draft does not change stock. Stock goes out only when '
+              'you send it.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

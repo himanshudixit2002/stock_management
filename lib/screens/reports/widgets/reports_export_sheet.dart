@@ -96,7 +96,7 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
     } catch (e) {
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(content: Text('Failed to generate PDF: $e')),
+          SnackBar(content: Text('Could not make PDF: $e')),
         );
       }
     } finally {
@@ -135,7 +135,7 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
         navigator.pop();
         messenger.showSnackBar(
           const SnackBar(
-            content: Text('Excel report exported successfully!'),
+            content: Text('Excel report exported!'),
             backgroundColor: AppTheme.successColor,
           ),
         );
@@ -166,7 +166,7 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
                 Icon(Icons.output_rounded, color: AppTheme.primaryColor),
                 const SizedBox(width: 10),
                 Text(
-                  'Export Executive Report',
+                  'Export report',
                   style: Theme.of(
                     context,
                   ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
@@ -175,7 +175,7 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Select format for filtered transaction & inventory data.',
+              'Choose the file type for these records.',
               style: TextStyle(color: AppTheme.textSec(context), fontSize: 13),
             ),
             const SizedBox(height: 20),
@@ -204,7 +204,7 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
                   ),
                 ),
                 title: const Text(
-                  'PDF Executive Report',
+                  'PDF report',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 subtitle: const Text(

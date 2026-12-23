@@ -119,7 +119,7 @@ class CommissionPlanModel {
   String get basisLabel => basisLabelOf(basis);
 
   static String basisLabelOf(CommissionBasis b) => switch (b) {
-    CommissionBasis.revenue => 'Revenue',
+    CommissionBasis.revenue => 'Sales',
     CommissionBasis.margin => 'Gross margin',
   };
 

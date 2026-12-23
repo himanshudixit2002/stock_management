@@ -86,7 +86,7 @@ String? validateLocationName(String? value) {
     return 'Location name cannot contain ., /, ~, *, [, or ]';
   }
   if (RegExp(r'^__.*__$').hasMatch(v)) {
-    return 'Location name cannot be a reserved Firestore name';
+    return 'This name cannot be used for a place';
   }
   return null;
 }

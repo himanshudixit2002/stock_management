@@ -83,8 +83,8 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                         provider.updatePrefs(prefs.copyWith(systemEnabled: v)),
                     title: const Text('Show alerts in the notification tray'),
                     subtitle: const Text(
-                      'Important alerts also appear on your phone outside the '
-                      'app. Alerts always appear in this list either way.',
+                      'Big alerts also come on your phone when the app is closed. You '
+                      'always see alerts in this list.',
                     ),
                   ),
                   if (_checkedPermission &&
@@ -216,8 +216,8 @@ class _PermissionNotice extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Turn them on for SmartShelfKart in your phone\'s Settings '
-                  '> Apps > Notifications. Alerts still appear inside the app.',
+                  'Turn them on for SmartShelfKart in your phone Settings > Apps > '
+                  'Notifications. You still see alerts inside the app.',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSec(context),

@@ -66,7 +66,7 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
     return AppScreenScaffold(
       icon: Icons.local_shipping_rounded,
       title: 'Transfer Orders',
-      subtitle: '${provider.inTransit.length} in transit',
+      subtitle: '${provider.inTransit.length} on the way',
       iconColor: AppTheme.infoColor,
       isLoading: provider.isLoading && provider.orders.isEmpty,
       floatingActionButton: canCreate
@@ -82,9 +82,8 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
         icon: Icons.local_shipping_rounded,
         title: 'No transfer orders yet',
         subtitle:
-            'A transfer order keeps stock visible while it is between two '
-            'locations, instead of making it vanish from one and appear in the '
-            'other days later.',
+            'A transfer order shows stock while it is on the way from one '
+            'place to another.',
         buttonText: canCreate ? 'Raise a transfer' : null,
         onButtonPressed: canCreate
             ? () => context.pushAppRoute(AppRoutes.createTransferOrder)
@@ -103,7 +102,7 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
               children: [
                 Expanded(
                   child: MetricCard(
-                    label: 'Units in transit',
+                    label: 'Units on the way',
                     value: '${provider.unitsInTransit}',
                     icon: Icons.local_shipping_rounded,
                     color: AppTheme.infoColor,
@@ -114,7 +113,7 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: MetricCard(
-                    label: 'Overdue',
+                    label: 'Late',
                     value: '${provider.overdue.length}',
                     icon: Icons.schedule_rounded,
                     color: provider.overdue.isEmpty
@@ -279,7 +278,7 @@ class TransferOrderCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         [
-                          '${order.totalInTransit} units in transit',
+                          '${order.totalInTransit} units on the way',
                           if (days != null)
                             '$days day${days == 1 ? '' : 's'} out',
                           if (order.expectedAt != null)

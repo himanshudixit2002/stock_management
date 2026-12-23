@@ -245,8 +245,7 @@ class PosProductPanel extends StatelessWidget {
         icon: Icons.inventory_2_outlined,
         title: 'No products to sell yet',
         body:
-            'Add products to your inventory, or sell something by name and '
-            'price.',
+            'Add products first, or sell something with only its name and price.',
         actions: [
           FilledButton(
             onPressed: onCustomItem,

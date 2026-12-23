@@ -419,8 +419,8 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Saving reserves nothing and moves no stock. A quote only becomes '
-              'an order when it is accepted and converted.',
+              'A quotation does not touch your stock. It becomes an order only '
+              'when the customer says yes and you convert it.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

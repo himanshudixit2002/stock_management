@@ -77,7 +77,7 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
       }
     } catch (e) {
       if (mounted) {
-        showErrorSnackBar(context, 'Failed to generate PDF: $e');
+        showErrorSnackBar(context, 'Could not make PDF: $e');
       }
     } finally {
       if (mounted) setState(() => _isGenerating = false);
@@ -254,7 +254,7 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
                       ],
                       const SizedBox(width: 8),
                       _MiniStat(
-                        label: 'Outstanding',
+                        label: 'Left to pay',
                         value: '$sym${_numFmt.format(outstanding)}',
                         color: AppTheme.dangerColor,
                       ),
@@ -265,7 +265,7 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
                     const EmptyStateWidget(
                       icon: Icons.receipt_long_rounded,
                       title: 'No invoices in this period',
-                      subtitle: 'Try widening the date range above',
+                      subtitle: 'Try more days above',
                     )
                   else
                     ...invoices.asMap().entries.map(
@@ -293,7 +293,7 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
                       ),
                     )
                   : const Icon(Icons.picture_as_pdf_rounded),
-              label: const Text('Generate PDF'),
+              label: const Text('Make PDF'),
             )
           : null,
     );

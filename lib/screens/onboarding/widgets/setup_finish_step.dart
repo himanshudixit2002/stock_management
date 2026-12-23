@@ -182,8 +182,7 @@ class SetupDoneStep extends StatelessWidget {
           adding
               ? 'Last thing: add ${productCount == 0 ? 'your' : 'the rest of your'} '
                     'products. Pick whichever is easiest.'
-              : 'Home now shows only what you use. Everything else is under '
-                    '"All features".',
+              : 'Home now shows only what you use. The rest is in "All features".',
           textAlign: TextAlign.center,
           style: TextStyle(color: AppTheme.textSec(context), height: 1.4),
         ),
@@ -192,8 +191,8 @@ class SetupDoneStep extends StatelessWidget {
           if (onFilmShop case final filmShop?)
             AppListRow(
               icon: Icons.videocam_rounded,
-              title: 'Film your shop',
-              subtitle: 'Fastest. Show your shelves, say the prices',
+              title: 'Add products by video',
+              subtitle: 'Fastest. Show your shelves and say the prices',
               highlighted: true,
               onTap: filmShop,
             ),

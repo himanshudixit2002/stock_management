@@ -56,13 +56,13 @@ class PlanCatalogProvider extends ChangeNotifier {
         },
         onError: (Object e) {
           // The seed catalog stands; the console shows why it is not live.
-          _error = 'Could not read the published tiers.';
+          _error = 'Could not load the plans.';
           notifyListeners();
         },
       );
     } catch (_) {
       // Firebase not ready. The compiled tiers remain usable.
-      _error = 'Could not read the published tiers.';
+      _error = 'Could not load the plans.';
     }
   }
 

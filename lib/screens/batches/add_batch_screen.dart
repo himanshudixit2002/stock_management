@@ -104,11 +104,11 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
     if (mounted) {
       setState(() => _isSaving = false);
       if (success) {
-        showSuccessOverlay(context, message: 'Batch added successfully');
+        showSuccessOverlay(context, message: 'Batch added');
       } else {
         showErrorSnackBar(
           context,
-          context.read<BatchProvider>().errorMessage ?? 'Failed to add batch',
+          context.read<BatchProvider>().errorMessage ?? 'Could not add batch',
         );
       }
     }

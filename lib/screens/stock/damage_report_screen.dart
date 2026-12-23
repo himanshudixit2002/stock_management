@@ -100,8 +100,8 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
       context,
       title: 'Confirm Damage Report',
       message:
-          'Report ${_selectedProduct?.formatQuantity(qty) ?? "$qty pcs"} of "${_selectedProduct?.name}" at $_selectedLocation as damaged?\n\n'
-          'This will reduce stock and cannot be undone.',
+          'Mark ${_selectedProduct?.formatQuantity(qty) ?? "$qty pcs"} of "${_selectedProduct?.name}" at $_selectedLocation as damaged?\n\nThis takes them out of '
+          'stock. You cannot undo it.',
       confirmLabel: 'Report Damage',
       icon: Icons.report_problem_rounded,
     );
@@ -112,8 +112,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     return showConfirmDialog(
       context,
       title: 'Large Quantity',
-      message:
-          'Are you sure you want to report $qty items as damaged? Please confirm this is correct.',
+      message: 'Mark $qty items as damaged? Please check that this is right.',
       confirmLabel: 'Confirm',
     );
   }
@@ -176,14 +175,14 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
         _submitted = false;
         _formKey = GlobalKey<FormState>();
       });
-      showSuccessOverlay(context, message: 'Damage reported successfully');
+      showSuccessOverlay(context, message: 'Damage reported');
       if (mounted && newQuantity < threshold) {
         _showLowStockBanner(context, productName);
       }
     } else {
       showErrorSnackBar(
         context,
-        context.read<StockProvider>().errorMessage ?? 'Failed to report damage',
+        context.read<StockProvider>().errorMessage ?? 'Could not report damage',
       );
     }
   }
@@ -329,7 +328,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
           icon: Icons.inventory_2_outlined,
           title: 'No Stock Available',
           subtitle:
-              'All products are out of stock. There is nothing to report as damaged.',
+              'You have no stock, so there is nothing to mark as damaged.',
           buttonText: 'Go to Stock In',
           onButtonPressed: () =>
               Navigator.pushReplacementNamed(context, AppRoutes.stockIn),
@@ -641,7 +640,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
                                   return 'Enter a valid quantity';
                                 }
                                 if (qty > _availableAtLocation) {
-                                  return 'Exceeds stock at $_selectedLocation ($_availableAtLocation)';
+                                  return 'More than the stock at $_selectedLocation ($_availableAtLocation)';
                                 }
                                 return null;
                               },
@@ -708,7 +707,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
                               textCapitalization: TextCapitalization.sentences,
                               validator: (value) {
                                 if (value == null || value.trim().isEmpty) {
-                                  return 'Please provide a reason for the damage';
+                                  return 'Please write what happened';
                                 }
                                 return null;
                               },

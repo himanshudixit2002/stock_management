@@ -324,7 +324,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         8,
                       ),
                       child: Text(
-                        'Showing matches from inventory loaded so far. Full catalog is still loading.',
+                        'Your products are still loading. You will see more soon.',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppTheme.textSec(context),
@@ -352,8 +352,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         icon: Icons.search_rounded,
         title: 'Search Everything',
         subtitle: access.products
-            ? 'Find $what. For products, try a name, barcode or location, '
-                  'or filters like stock:low or cat:snacks.'
+            ? 'Find $what. For products, try a name, barcode or place, or '
+                  'stock:low or cat:snacks.'
             : 'Find $what by name.',
       );
     }
@@ -430,7 +430,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             final label = switch (cat) {
               _SearchCategory.all => 'All',
               _SearchCategory.products => 'Products',
-              _SearchCategory.vendors => 'Vendors',
+              _SearchCategory.vendors => 'Suppliers',
               _SearchCategory.customers => 'Customers',
               _SearchCategory.invoices => 'Invoices',
               _SearchCategory.features => 'Features',
@@ -473,9 +473,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         icon: Icons.search_off_rounded,
         title: 'No Results',
         subtitle: access.products
-            ? 'No matches for "$_query". Try other words, or filters: '
-                  'stock:out, stock:low, cat:name, company:name, loc:name, '
-                  'vendor:name.'
+            ? 'Nothing found for "$_query". Try other words, or: stock:out, '
+                  'stock:low, cat:name, company:name, loc:name, supplier:name.'
             : 'No matches for "$_query". Try other words.',
       );
     }
@@ -542,7 +541,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         staggered(
           _sectionHeader(
             Icons.local_shipping_rounded,
-            'Vendors',
+            'Suppliers',
             _vendorResults.length,
           ),
         ),

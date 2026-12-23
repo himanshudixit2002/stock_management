@@ -78,7 +78,7 @@ class PriceHistoryProvider extends ChangeNotifier {
       await _databaseService.addPriceHistory(entry);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to log price change.');
+      _errorMessage = friendlyError(e, fallback: 'Could not log price change.');
       notifyListeners();
       return false;
     }

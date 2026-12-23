@@ -201,9 +201,8 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                     icon: Icons.account_balance_wallet_rounded,
                     title: 'Nothing recorded for this month',
                     subtitle:
-                        'Rent, wages, freight out and the rest. Without them '
-                        'the Profit & Loss report is a gross margin wearing '
-                        'the word profit.',
+                        'Rent, salary, transport and other costs. Add them to see your '
+                        'real profit.',
                     buttonText: canManage ? 'Record spend' : null,
                     onButtonPressed: canManage
                         ? () => context.pushAppRoute(AppRoutes.expenseEditor)

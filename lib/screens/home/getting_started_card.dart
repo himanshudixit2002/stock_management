@@ -116,7 +116,7 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
 
         final steps = <_ChecklistStep>[
           _ChecklistStep(
-            label: 'List your products with the camera',
+            label: 'Add your products by video',
             icon: Icons.videocam_outlined,
             done: hasProducts,
             route: AppRoutes.shopScan,

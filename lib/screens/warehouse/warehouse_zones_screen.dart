@@ -37,7 +37,7 @@ class WarehouseZonesScreen extends StatelessWidget {
 
     final grouped = <String, List<WarehouseZoneModel>>{};
     for (final z in zones) {
-      final loc = z.locationName.isNotEmpty ? z.locationName : 'Unassigned';
+      final loc = z.locationName.isNotEmpty ? z.locationName : 'Nobody';
       grouped.putIfAbsent(loc, () => []).add(z);
     }
 
@@ -63,7 +63,7 @@ class WarehouseZonesScreen extends StatelessWidget {
                 icon: Icons.warehouse_rounded,
                 title: 'No Zones Yet',
                 subtitle:
-                    'Organize your warehouse into zones and bins for better tracking.',
+                    'Divide your warehouse into areas so things are easy to find.',
                 buttonText: 'Add Zone',
                 onButtonPressed: () =>
                     _showZoneForm(context, locations: locations),
@@ -353,7 +353,7 @@ class _ZoneCard extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    'Capacity: ',
+                    'Space: ',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.textSec(context),
@@ -407,7 +407,7 @@ class _ZoneCard extends StatelessWidget {
     final confirm = await showConfirmDialog(
       context,
       title: 'Delete Zone',
-      message: 'Are you sure you want to delete "${zone.zoneName}"?',
+      message: 'Delete "${zone.zoneName}"?',
     );
     if (!confirm || !context.mounted) return;
     context.read<WarehouseZoneProvider>().deleteZone(zone.id);
@@ -620,7 +620,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
               TextFormField(
                 controller: _capacityController,
                 decoration: const InputDecoration(
-                  labelText: 'Capacity (units)',
+                  labelText: 'Space (units)',
                   prefixIcon: Icon(Icons.all_inbox_rounded),
                   hintText: '0 = unlimited',
                 ),
@@ -708,7 +708,7 @@ class _WarehouseSummary extends StatelessWidget {
     final use = warehouseCapacityOf(zones);
     final active = zones.where((z) => z.isActive).length;
     final locations = zones
-        .map((z) => z.locationName.isNotEmpty ? z.locationName : 'Unassigned')
+        .map((z) => z.locationName.isNotEmpty ? z.locationName : 'Nobody')
         .toSet()
         .length;
 
@@ -744,7 +744,7 @@ class _WarehouseSummary extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      '${use.overCapacity} over capacity',
+                      '${use.overCapacity} too many',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

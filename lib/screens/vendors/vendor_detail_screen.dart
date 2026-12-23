@@ -316,7 +316,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
               ),
               const SizedBox(width: 8),
               const Text(
-                'Scorecard',
+                'Report',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
             ],
@@ -461,7 +461,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'No products linked to this vendor',
+                  'No products linked to this supplier',
                   style: TextStyle(
                     fontSize: 13,
                     color: AppTheme.textTer(context),
@@ -621,7 +621,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'No low stock items for this vendor',
+                  'No low stock items for this supplier',
                   style: TextStyle(
                     fontSize: 13,
                     color: AppTheme.textTer(context),
@@ -695,7 +695,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       final buffer = StringBuffer();
       buffer.writeln('Purchase Order Draft - ${vendor.name}');
       buffer.writeln(
-        'Generated: ${DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())}',
+        'Made: ${DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())}',
       );
       buffer.writeln('');
       buffer.writeln('Product,Current Qty,Threshold,Suggested Order,Unit');
@@ -713,7 +713,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       await file_helper.saveAndShareFile(fileName, bytes);
     } catch (e) {
       if (mounted) {
-        showErrorSnackBar(context, 'Failed to export: $e');
+        showErrorSnackBar(context, 'Could not export: $e');
       }
     }
   }
@@ -1118,7 +1118,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                                 } else {
                                   showErrorSnackBar(
                                     context,
-                                    'Failed to update products',
+                                    'Could not update products',
                                   );
                                 }
                               }
@@ -1193,9 +1193,8 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     if (_isProcessing) return;
     final confirmed = await showConfirmDialog(
       ctx,
-      title: 'Delete Vendor',
-      message:
-          'Are you sure you want to delete "${vendor.name}"? This cannot be undone.',
+      title: 'Delete Supplier',
+      message: 'Delete "${vendor.name}"? You cannot undo this.',
       confirmLabel: 'Delete',
       icon: Icons.delete_forever_rounded,
     );
@@ -1210,7 +1209,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     } else {
       showErrorSnackBar(
         context,
-        context.read<VendorProvider>().errorMessage ?? 'Failed to delete',
+        context.read<VendorProvider>().errorMessage ?? 'Could not delete',
       );
     }
   }

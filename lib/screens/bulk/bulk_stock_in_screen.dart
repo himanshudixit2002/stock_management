@@ -135,18 +135,15 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
     if (successCount == _rows.length) {
       context.read<ProductProvider>().refreshProducts();
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(
-        context,
-        message: '$successCount items stocked in successfully',
-      );
+      showSuccessOverlay(context, message: '$successCount items stocked in');
     } else if (successCount > 0) {
       context.read<ProductProvider>().refreshProducts();
       showInfoSnackBar(
         context,
-        '$successCount of ${_rows.length} succeeded. ${lastError ?? ""}',
+        '$successCount of ${_rows.length} done. ${lastError ?? ""}',
       );
     } else {
-      showErrorSnackBar(context, lastError ?? 'Failed to add stock');
+      showErrorSnackBar(context, lastError ?? 'Could not add stock');
     }
   }
 
@@ -196,7 +193,7 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
       emptyState: noLocations
           ? EmptyStateWidget(
               icon: Icons.location_off_rounded,
-              title: 'No Locations Configured',
+              title: 'No places added yet',
               subtitle: 'Add locations in Settings before receiving stock.',
               buttonText: 'Add locations',
               // The literal rather than ManageListAction.locations: that
@@ -422,7 +419,7 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
                         ),
                       )
                     : const Icon(Icons.check_rounded),
-                label: Text('Submit All (${_rows.length} items)'),
+                label: Text('Save all (${_rows.length} items)'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.successColor,
                 ),

@@ -171,7 +171,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
       showErrorSnackBar(
         context,
         context.read<SalesOrderProvider>().errorMessage ??
-            'Failed to create order',
+            'Could not create order',
       );
     }
   }

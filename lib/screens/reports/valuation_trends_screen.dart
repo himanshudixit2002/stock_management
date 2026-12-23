@@ -39,7 +39,7 @@ class ValuationTrendsScreen extends StatelessWidget {
       totalCost += p.totalCostValue;
       totalSelling += p.totalStockValue;
 
-      final cat = p.categoryName.isNotEmpty ? p.categoryName : 'Uncategorized';
+      final cat = p.categoryName.isNotEmpty ? p.categoryName : 'No category';
       byCategoryVal.putIfAbsent(cat, () => _ValEntry());
       byCategoryVal[cat]!.cost += p.totalCostValue;
       byCategoryVal[cat]!.selling += p.totalStockValue;
@@ -100,7 +100,7 @@ class ValuationTrendsScreen extends StatelessWidget {
         title: const AppBarTitleRow(
           icon: Icons.assessment_rounded,
           color: AppTheme.infoColor,
-          title: 'Inventory Valuation',
+          title: 'Stock value',
         ),
       ),
       body: Container(
@@ -113,9 +113,9 @@ class ValuationTrendsScreen extends StatelessWidget {
             child: allProducts.isEmpty
                 ? const EmptyStateWidget(
                     icon: Icons.assessment_rounded,
-                    title: 'No Inventory to Value',
+                    title: 'No stock yet',
                     subtitle:
-                        'Add products with pricing to see valuation trends.',
+                        'Add products with prices to see your stock value.',
                   )
                 : SingleChildScrollView(
                     padding: EdgeInsets.symmetric(
@@ -196,7 +196,7 @@ class ValuationTrendsScreen extends StatelessWidget {
             ),
             _ValCard(
               width: cardWidth,
-              label: 'Potential Profit',
+              label: 'Profit if all is sold',
               value: profit,
               formatter: (v) => _fmtCompact(context, v.toDouble()),
               icon: Icons.trending_up_rounded,
@@ -353,7 +353,7 @@ class ValuationTrendsScreen extends StatelessWidget {
     ];
 
     return GlassSectionCard(
-      title: 'Valuation by Category',
+      title: 'Stock value by Category',
       icon: Icons.category_rounded,
       iconColor: AppTheme.primaryColor,
       child: SizedBox(
@@ -452,7 +452,7 @@ class ValuationTrendsScreen extends StatelessWidget {
     final maxVal = sorted.first.value;
 
     return GlassSectionCard(
-      title: 'Valuation by Location',
+      title: 'Stock value by Location',
       icon: Icons.location_on_rounded,
       iconColor: AppTheme.infoColor,
       child: Column(

@@ -929,7 +929,7 @@ class ChatProductSpotlightCard extends StatelessWidget {
           const SizedBox(height: 6),
           Semantics(
             label:
-                '$name stock level: $stock $unit${threshold > 0 ? ', minimum threshold $threshold' : ''}',
+                '$name stock level: $stock $unit${threshold > 0 ? ', low stock limit $threshold' : ''}',
             excludeSemantics: true,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppTheme.radiusPill),

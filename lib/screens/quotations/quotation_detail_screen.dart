@@ -127,8 +127,8 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
       context,
       title: 'Convert to a sales order?',
       message:
-          'This writes a draft sales order with the quoted lines and prices. '
-          'The quotation is then closed as converted.',
+          'This makes a draft sales order with the same items and prices. '
+          'The quotation is then closed.',
       confirmLabel: 'Convert',
       icon: Icons.move_down_rounded,
       iconColor: AppTheme.violetColor,
@@ -395,8 +395,8 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'This quote is accepted. Converting it into a sales order needs '
-                'the Convert Quotations permission.',
+                'The customer said yes. You need the Convert Quotations permission '
+                'to make it a sales order.',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppTheme.textSec(context),

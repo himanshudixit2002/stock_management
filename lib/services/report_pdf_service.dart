@@ -51,7 +51,7 @@ class ReportPdfService {
     final font = await _loadFont();
     final theme = pw.ThemeData.withFont(base: font, bold: font);
     final pdf = pw.Document(
-      title: '$companyName Executive Inventory Report',
+      title: '$companyName stock report',
       author: companyName,
       theme: theme,
     );
@@ -112,7 +112,7 @@ class ReportPdfService {
           ],
 
           pw.Text(
-            'Category Performance Breakdown',
+            'Sales by category',
             style: pw.TextStyle(
               fontSize: 14,
               fontWeight: pw.FontWeight.bold,
@@ -124,7 +124,7 @@ class ReportPdfService {
           pw.SizedBox(height: 20),
 
           pw.Text(
-            'Recent Transaction Activity (Sample)',
+            'Latest stock changes (some of them)',
             style: pw.TextStyle(
               fontSize: 14,
               fontWeight: pw.FontWeight.bold,
@@ -199,7 +199,7 @@ class ReportPdfService {
                 ),
               ),
               pw.Text(
-                'Executive Inventory & Operational Performance Report',
+                'Stock and sales report',
                 style: const pw.TextStyle(
                   fontSize: 10,
                   color: PdfColors.grey700,
@@ -219,7 +219,7 @@ class ReportPdfService {
                 ),
               ),
               pw.Text(
-                'Generated: ${_dateTimeFormat.format(DateTime.now())}',
+                'Made: ${_dateTimeFormat.format(DateTime.now())}',
                 style: const pw.TextStyle(
                   fontSize: 8,
                   color: PdfColors.grey600,
@@ -245,7 +245,7 @@ class ReportPdfService {
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
           pw.Text(
-            'Confidential - Internal Business Intelligence Report',
+            'Private. Only for your business',
             style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
           ),
           pw.Text(
@@ -269,14 +269,14 @@ class ReportPdfService {
     return pw.Row(
       children: [
         _kpiBox(
-          'Asset Valuation',
+          'Stock value',
           currencyFormat.format(totalValuation),
           PdfColors.blue100,
           PdfColors.blue900,
         ),
         pw.SizedBox(width: 8),
         _kpiBox(
-          'Est. Revenue',
+          'Sales (about)',
           currencyFormat.format(totalRevenue),
           PdfColors.green100,
           PdfColors.green900,
@@ -357,7 +357,7 @@ class ReportPdfService {
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           pw.Text(
-            'Executive AI Summary & Observations',
+            'AI summary',
             style: pw.TextStyle(
               fontSize: 10,
               fontWeight: pw.FontWeight.bold,
@@ -399,7 +399,7 @@ class ReportPdfService {
       cellAlignment: pw.Alignment.centerLeft,
       headers: [
         'Category / Group',
-        'Est. Revenue',
+        'Sales (about)',
         'Cost',
         'Est. Profit',
         'Margin %',

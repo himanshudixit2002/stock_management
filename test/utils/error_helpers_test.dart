@@ -48,7 +48,7 @@ void main() {
             code: 'permission-denied',
           ),
         ),
-        "You don't have permission to perform this action.",
+        'You are not allowed to do this.',
       );
     });
 

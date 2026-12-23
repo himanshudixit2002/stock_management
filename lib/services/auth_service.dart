@@ -122,9 +122,7 @@ class AuthService {
         rethrow;
       }
     }
-    throw Exception(
-      'Could not allocate a unique company join code. Try again.',
-    );
+    throw Exception('Could not make a company code. Try again.');
   }
 
   /// Ensures the company has a permanent join code (for existing tenants). Creator only.
@@ -140,9 +138,7 @@ class AuthService {
     if (existing.isNotEmpty) return existing;
     final adminUid = data['adminUid'] as String? ?? '';
     if (adminUid != uid) {
-      throw Exception(
-        'Only the company creator can generate the first join code.',
-      );
+      throw Exception('Only the company creator can make the first join code.');
     }
     final name = (data['companyName'] as String?)?.trim() ?? '';
     return _allocatePermanentJoinCode(companyId, name);
@@ -215,7 +211,7 @@ class AuthService {
     try {
       final promo = await PromoService().fetch();
       if (promo != null && promo.enabled && !promo.isFull) {
-        note = 'Founding member — first ${promo.capCount} workspaces';
+        note = 'One of the first ${promo.capCount} businesses';
       }
     } catch (_) {
       // No promo, or unreadable: fall through to a plain MAX grant.
@@ -629,7 +625,7 @@ class AuthService {
       if (user == null || user.email == null) {
         throw FirebaseAuthException(
           code: 'user-not-found',
-          message: 'No user is currently signed in.',
+          message: 'Nobody is signed in now.',
         );
       }
 
@@ -684,7 +680,7 @@ class AuthService {
     if (user == null || user.email == null) {
       throw FirebaseAuthException(
         code: 'user-not-found',
-        message: 'No user is currently signed in.',
+        message: 'Nobody is signed in now.',
       );
     }
 
@@ -730,11 +726,10 @@ class AuthService {
     // and their user docs with it.
     for (final entry in owned.entries) {
       if (await _hasOtherMembers(entry.key, uid)) {
-        final name = entry.value.isEmpty ? 'a workspace' : entry.value;
+        final name = entry.value.isEmpty ? 'a business' : entry.value;
         throw Exception(
-          'You own $name, and other people still use it. Remove them in '
-          'Users first: deleting your account would delete the workspace '
-          'for them too.',
+          'You own $name, and other people still use it. Remove them in Users '
+          'first. If you delete your account, their business is deleted too.',
         );
       }
     }
@@ -1057,13 +1052,12 @@ class AuthService {
           // never let them back in, so drop it rather than offer it forever.
           await _forgetMembership(uid, companyId);
           throw Exception(
-            'You were removed from $companyName, so it is no longer on your '
-            'list. Ask an admin there for a new invite to rejoin.',
+            'You were removed from $companyName, so it is not in your list now. Ask an '
+            'admin there for a new invite.',
           );
         }
         throw Exception(
-          'You are not recorded as a member of $companyName yet. Ask an admin '
-          'for the join code, or have them re-add you.',
+          'You are not a member of $companyName yet. Ask an admin for the join code.',
         );
       }
       rethrow;
@@ -1192,7 +1186,7 @@ class AuthService {
       final expiresAt = (invite['expiresAt'] as Timestamp?)?.toDate();
       if (expiresAt != null && DateTime.now().isAfter(expiresAt)) {
         throw Exception(
-          'This invite code has expired. Ask the admin for a new one.',
+          'This invite code is too old. Ask the admin for a new one.',
         );
       }
       companyId = invite['companyId'] as String;
@@ -1203,9 +1197,7 @@ class AuthService {
           .doc(normalized)
           .get();
       if (!indexSnap.exists) {
-        throw Exception(
-          'Invalid code. Use the company join code or a fresh invite.',
-        );
+        throw Exception('Wrong code. Use the company code or a new invite.');
       }
       final idx = indexSnap.data()!;
       companyId = idx['companyId'] as String;
@@ -1227,7 +1219,7 @@ class AuthService {
             ?.toDate();
         if (expiresAt != null && DateTime.now().isAfter(expiresAt)) {
           throw Exception(
-            'This invite code has expired. Ask the admin for a new one.',
+            'This invite code is too old. Ask the admin for a new one.',
           );
         }
       }
@@ -1249,7 +1241,7 @@ class AuthService {
     if (mine != null || data['companyId'] == companyId) {
       if (data['companyId'] == companyId) {
         throw Exception(
-          'You are already in ${companyName.isEmpty ? 'this workspace' : companyName}.',
+          'You are already in ${companyName.isEmpty ? 'this business' : companyName}.',
         );
       }
       await switchCompany(
@@ -1340,8 +1332,7 @@ class AuthService {
       if (e.code != 'permission-denied') rethrow;
       if (await _members.wasRemovedFrom(companyId: companyId, uid: uid)) {
         throw Exception(
-          'You were removed from $companyName. Ask an admin there for a new '
-          'invite code to rejoin.',
+          'You were removed from $companyName. Ask an admin there for a new invite code.',
         );
       }
       throw Exception(
@@ -1558,11 +1549,11 @@ class AuthService {
         case 'user-disabled':
           return 'This account has been disabled.';
         case 'too-many-requests':
-          return 'Too many attempts. Please try again later.';
+          return 'You tried too many times. Please try again later.';
         case 'invalid-credential':
           return 'Invalid email or password. Please try again.';
         default:
-          return 'An error occurred. Please try again.';
+          return 'Something went wrong. Please try again.';
       }
     }
     return error.toString();

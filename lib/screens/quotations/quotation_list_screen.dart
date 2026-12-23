@@ -69,7 +69,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
     return AppScreenScaffold(
       icon: Icons.request_quote_rounded,
       title: 'Quotations',
-      subtitle: '${provider.open.length} awaiting an answer',
+      subtitle: '${provider.open.length} waiting for an answer',
       iconColor: AppTheme.indigoColor,
       isLoading: provider.isLoading && provider.quotations.isEmpty,
       floatingActionButton: canManage
@@ -84,8 +84,8 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
         icon: Icons.request_quote_rounded,
         title: 'No quotations yet',
         subtitle:
-            'A quotation is the offer before the order: priced, dated, and '
-            'convertible into a sales order the moment the customer says yes.',
+            'A quotation is your price offer to a customer. When they say yes, '
+            'turn it into an order.',
         buttonText: canManage ? 'Raise a quote' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.quotationEditor)
@@ -150,7 +150,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
                           if (provider.expiringSoon.isNotEmpty)
                             '${provider.expiringSoon.length} quote(s) lapse within a week',
                           if (provider.lapsed.isNotEmpty)
-                            '${provider.lapsed.length} already past their validity date',
+                            '${provider.lapsed.length} are past their last date',
                         ].join(' · '),
                         style: const TextStyle(
                           fontSize: 12.5,
@@ -322,7 +322,7 @@ class QuotationCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   quotation.hasLapsed
-                      ? 'Lapsed ${_dateFormat.format(quotation.validUntil!)}'
+                      ? 'Ended ${_dateFormat.format(quotation.validUntil!)}'
                       : 'Valid until ${_dateFormat.format(quotation.validUntil!)}'
                             '${days != null && days <= 7 ? ' · $days day${days == 1 ? '' : 's'} left' : ''}',
                   style: TextStyle(

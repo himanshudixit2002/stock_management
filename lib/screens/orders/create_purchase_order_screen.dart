@@ -106,7 +106,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   Future<void> _saveOrder({required bool asDraft}) async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedVendorId == null) {
-      showErrorSnackBar(context, 'Please select a vendor');
+      showErrorSnackBar(context, 'Please select a supplier');
       return;
     }
 
@@ -165,7 +165,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
       showErrorSnackBar(
         context,
         context.read<PurchaseOrderProvider>().errorMessage ??
-            'Failed to create order',
+            'Could not create order',
       );
     }
   }
@@ -204,9 +204,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
     if (lowStockProducts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            '🤖 AI Audit: All products are at healthy stock levels! No items low.',
-          ),
+          content: Text('🤖 All products have enough stock.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -245,7 +243,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '🤖 AI RAG Auto-Filled ${_items.length} low stock items with optimal reorder quantities!',
+          '🤖 ${_items.length} low stock items added, with how many to buy.',
         ),
         backgroundColor: AppTheme.primaryColor,
         behavior: SnackBarBehavior.floating,
@@ -311,9 +309,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                           onTap: () async {
                             final result = await showSearchablePicker(
                               context: context,
-                              title: 'Vendor',
+                              title: 'Supplier',
                               selectedValue: _selectedVendorId,
-                              addNewLabel: 'Create new vendor',
+                              addNewLabel: 'Add a new supplier',
                               addNewValue: '__create_new__',
                               items: vendors
                                   .map(
@@ -356,12 +354,12 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                           },
                           child: InputDecorator(
                             decoration: const InputDecoration(
-                              labelText: 'Vendor *',
+                              labelText: 'Supplier *',
                               prefixIcon: Icon(Icons.local_shipping_rounded),
                             ),
                             child: Text(
                               _selectedVendorName.isEmpty
-                                  ? 'Select vendor'
+                                  ? 'Select supplier'
                                   : _selectedVendorName,
                               style: TextStyle(
                                 color: _selectedVendorName.isNotEmpty

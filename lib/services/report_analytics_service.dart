@@ -216,12 +216,10 @@ class ReportAnalyticsService {
         );
       } else if (outValDelta.percentChange < -10) {
         insights.add(
-          'Sales volume contracted by ${outValDelta.percentChange.abs().toStringAsFixed(1)}% compared to the prior period.',
+          'Sales went down by ${outValDelta.percentChange.abs().toStringAsFixed(1)}% compared to before.',
         );
       } else {
-        insights.add(
-          'Outbound demand remained steady with minimal variance vs prior period.',
-        );
+        insights.add('Sales are almost the same as before.');
       }
     }
 
@@ -232,19 +230,17 @@ class ReportAnalyticsService {
 
     if (outCount > 0 || lowStockCount > 0) {
       insights.add(
-        '$outCount products are completely out of stock and $lowStockCount are below safety thresholds.',
+        '$outCount products are finished, and $lowStockCount are low.',
       );
     } else {
-      insights.add(
-        'Healthy inventory levels across all registered catalog items.',
-      );
+      insights.add('All your products have enough stock.');
     }
 
     final dmgDelta = deltas['damageQty'];
     if (dmgDelta != null && dmgDelta.current > 0) {
       if (dmgDelta.percentChange > 20) {
         insights.add(
-          'Damaged stock items increased by ${dmgDelta.percentChange.toStringAsFixed(1)}%. Review handling procedures.',
+          'Damaged stock went up by ${dmgDelta.percentChange.toStringAsFixed(1)}%. Check how items are handled.',
         );
       } else {
         insights.add(
@@ -288,11 +284,11 @@ class ReportAnalyticsService {
       alerts.add(
         AnomalyAlert(
           id: 'critical_stockout',
-          title: 'Immediate Stockout Risk',
+          title: 'About to finish',
           description:
-              '$criticalSupplyCount fast-moving items will run out of stock in under 5 days.',
+              '$criticalSupplyCount fast-selling items will finish in less than 5 days.',
           severity: AnomalySeverity.danger,
-          actionLabel: 'View Forecast',
+          actionLabel: 'See future sales',
         ),
       );
     }
@@ -309,11 +305,11 @@ class ReportAnalyticsService {
       alerts.add(
         AnomalyAlert(
           id: 'high_damage_rate',
-          title: 'Elevated Damage Ratio',
+          title: 'Too much damage',
           description:
-              'Damaged items account for $pct% of outbound volume in this date range.',
+              '$pct% of the stock that went out in these days was damaged.',
           severity: AnomalySeverity.warning,
-          actionLabel: 'Inspect Damage',
+          actionLabel: 'See damage',
         ),
       );
     }
@@ -330,9 +326,9 @@ class ReportAnalyticsService {
       alerts.add(
         AnomalyAlert(
           id: 'dead_stock_accumulation',
-          title: 'Dead Stock Idle Inventory',
+          title: 'Stock that is not selling',
           description:
-              '$deadStockCount products have > 20 units with 0 sales movement in $periodDays days.',
+              '$deadStockCount products have more than 20 units and no sales in $periodDays days.',
           severity: AnomalySeverity.info,
           actionLabel: 'Review Matrix',
         ),
@@ -411,18 +407,18 @@ class ReportAnalyticsService {
     final Map<String, Map<String, double>> groupData = {};
 
     for (final tx in transactions) {
-      String key = 'Unassigned';
+      String key = 'Nobody';
       if (groupBy == 'category') {
         final p = productMap[tx.productId];
         key = (p != null && p.categoryName.isNotEmpty)
             ? p.categoryName
-            : 'Uncategorized';
+            : 'No category';
       } else if (groupBy == 'user') {
         key = tx.userName.isNotEmpty
             ? tx.userName
             : (tx.userId.isNotEmpty ? tx.userId : 'System');
       } else if (groupBy == 'vendor') {
-        key = tx.vendorName.isNotEmpty ? tx.vendorName : 'No Vendor';
+        key = tx.vendorName.isNotEmpty ? tx.vendorName : 'No Supplier';
       } else if (groupBy == 'type') {
         key = tx.typeLabel;
       }

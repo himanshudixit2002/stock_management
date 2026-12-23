@@ -235,7 +235,7 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Choose the report type and format to generate your export file.',
+                              'Choose the report and the file type.',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: AppTheme.textSec(context),
@@ -291,7 +291,8 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
-                          'Excel format is available for Products and Full Report. Other reports will export as CSV.',
+                          'Excel works for Products and Full Report. Other reports are saved '
+                          'as CSV.',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppTheme.warningColor,
@@ -301,13 +302,13 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
                     const SizedBox(height: 24),
 
                     if (_isExporting) ...[
-                      const LoadingWidget(message: 'Generating report...'),
+                      const LoadingWidget(message: 'Making the report...'),
                     ] else ...[
                       ElevatedButton.icon(
                         onPressed: _export,
                         icon: const Icon(Icons.download),
                         label: Text(
-                          'Generate ${_reportType == 'full' ? 'Full ' : ''}Report',
+                          'Make ${_reportType == 'full' ? 'Full ' : ''}Report',
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.successColor,
@@ -353,7 +354,7 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
                                       ),
                                       SizedBox(width: 8),
                                       Text(
-                                        'File Generated Successfully!',
+                                        'File is ready!',
                                         style: TextStyle(
                                           color: AppTheme.successColor,
                                           fontWeight: FontWeight.bold,
@@ -399,7 +400,7 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
             Expanded(
               child: _ReportTypeOption(
                 label: 'Products',
-                subtitle: 'All inventory items',
+                subtitle: 'All products',
                 icon: Icons.inventory_2_outlined,
                 isSelected: _reportType == 'products',
                 onTap: () => setState(() => _reportType = 'products'),
@@ -409,7 +410,7 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
             Expanded(
               child: _ReportTypeOption(
                 label: 'Transactions',
-                subtitle: 'Stock movements',
+                subtitle: 'Stock changes',
                 icon: Icons.history,
                 isSelected: _reportType == 'transactions',
                 onTap: () => setState(() => _reportType = 'transactions'),
@@ -423,7 +424,7 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
             Expanded(
               child: _ReportTypeOption(
                 label: 'Categories',
-                subtitle: 'Category analytics',
+                subtitle: 'Category report',
                 icon: Icons.category_outlined,
                 isSelected: _reportType == 'categories',
                 onTap: () => setState(() => _reportType = 'categories'),

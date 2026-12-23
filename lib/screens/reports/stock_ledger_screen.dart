@@ -46,7 +46,7 @@ class _StockLedgerScreenState extends State<StockLedgerScreen> {
         title: const AppBarTitleRow(
           icon: Icons.receipt_long_rounded,
           color: AppTheme.infoColor,
-          title: 'Stock Ledger',
+          title: 'Stock history',
         ),
       ),
       body: SafeArea(
@@ -65,8 +65,7 @@ class _StockLedgerScreenState extends State<StockLedgerScreen> {
                       icon: Icons.inventory_2_rounded,
                       title: 'Pick a product',
                       subtitle:
-                          'Choose a product to see every movement and the '
-                          'running balance after each one.',
+                          'Choose a product to see every stock change and what was left after it.',
                     )
                   : _Ledger(product: product),
             ),
@@ -135,22 +134,21 @@ class _Ledger extends StatelessWidget {
         if (snapshot.hasError) {
           return EmptyStateWidget(
             icon: Icons.error_outline_rounded,
-            title: 'Could not load movements',
+            title: 'Could not load the stock changes',
             // Deliberately not the raw exception: a stack trace rendered
             // into the UI tells the user nothing and leaks internals.
             subtitle:
-                'Something went wrong reading this product\'s history. '
-                'Check your connection and try again.',
+                'Could not load the history of this product. Check your internet '
+                'and try again.',
           );
         }
         final transactions = snapshot.data ?? const <StockTransactionModel>[];
         if (transactions.isEmpty) {
           return EmptyStateWidget(
             icon: Icons.history_rounded,
-            title: 'No movements yet',
+            title: 'No stock changes yet',
             subtitle:
-                'Stock in, stock out and adjustments for this product will '
-                'appear here.',
+                'Stock in, stock out and corrections for this product show here.',
             // The empty state used to be a dead end, even though recording
             // stock is the only thing the user could do next.
             buttonText: 'Record stock in',
@@ -256,8 +254,8 @@ class _BalanceCard extends StatelessWidget {
               if (incomplete) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Some older adjustments were saved without a direction, so '
-                  'the opening balance is approximate.',
+                  'Some old corrections do not say in or out, so the opening number '
+                  'may not be exact.',
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: AppTheme.warningColor),

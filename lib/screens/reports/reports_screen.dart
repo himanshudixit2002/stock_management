@@ -357,7 +357,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     Icon(Icons.speed_rounded, size: 14),
                     SizedBox(width: 5),
-                    Text('Forecast'),
+                    Text('Future sales'),
                   ],
                 ),
               ),

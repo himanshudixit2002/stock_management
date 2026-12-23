@@ -56,7 +56,7 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
       // A budget with nothing in it measures nothing, so the two lines every
       // workspace has are there from the start.
       _lines = const [
-        BudgetLine(type: BudgetLineType.revenue, label: 'Revenue'),
+        BudgetLine(type: BudgetLineType.revenue, label: 'Sales'),
         BudgetLine(type: BudgetLineType.purchases, label: 'Purchases'),
       ];
     }
@@ -175,8 +175,7 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
       context,
       title: 'Delete this budget?',
       message:
-          'Nothing else changes — the actuals it measured stay where they '
-          'are.',
+          'Nothing else changes. Your sales and expenses stay as they are.',
     );
     if (!confirmed || !mounted) return;
     final provider = context.read<BudgetProvider>();
@@ -385,9 +384,8 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
                   ),
                 const SizedBox(height: 4),
                 Text(
-                  'Revenue is measured from sales invoices net of tax, '
-                  'purchases from the orders raised in the period, and each '
-                  'expense head from the expenses recorded against it.',
+                  'Sales come from sales invoices without tax. Buying comes from '
+                  'purchase orders. Expenses come from the expenses you saved.',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.textSec(context),

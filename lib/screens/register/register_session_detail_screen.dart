@@ -140,7 +140,7 @@ class _RegisterSessionDetailScreenState
     );
     if (!mounted) return;
     if (ok) {
-      showSuccessSnackBar(context, 'Cash movement recorded.');
+      showSuccessSnackBar(context, 'Saved.');
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Could not record.');
     }
@@ -155,11 +155,9 @@ class _RegisterSessionDetailScreenState
       context,
       title: 'Close this shift?',
       message: variance.abs() < 0.01
-          ? 'The drawer balances. Closing stamps the tally and frees the '
-                'register for the next shift.'
-          : 'The count is ${variance > 0 ? 'over' : 'short'} by '
-                '${variance.abs().toStringAsFixed(2)}. Closing records that '
-                'difference against this shift permanently.',
+          ? 'The cash is right. Close the shift to start the next one.'
+          : 'The cash is ${variance > 0 ? 'over' : 'short'} by ${variance.abs().toStringAsFixed(2)}. If you close now, this difference is '
+                'saved forever.',
       confirmLabel: 'Close shift',
       icon: Icons.lock_rounded,
       iconColor: variance.abs() < 0.01
@@ -198,8 +196,8 @@ class _RegisterSessionDetailScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Enter what is physically in the drawer, notes and coins. The '
-              'expected figure is revealed only after you commit to a number.',
+              'Count the money in the drawer, notes and coins, and write it. '
+              'After that you will see how much there should be.',
               style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(ctx)),
             ),
             const SizedBox(height: 12),
@@ -331,7 +329,7 @@ class _RegisterSessionDetailScreenState
                     value: '-${Money.withSymbol(symbol, tally.refundTotal)}',
                   ),
                 _Line(
-                  label: 'Cash movements',
+                  label: 'Cash in and out',
                   value: Money.withSymbol(symbol, tally.movementTotal),
                   caption: session.movements.isEmpty
                       ? null
@@ -361,9 +359,7 @@ class _RegisterSessionDetailScreenState
                   ),
                 ] else
                   Text(
-                    'The expected figure appears once you have counted the '
-                    'drawer. Counting against a number already on screen is a '
-                    'confirmation, not a count.',
+                    'You will see how much there should be after you write your count.',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: AppTheme.textSec(context),
@@ -391,7 +387,7 @@ class _RegisterSessionDetailScreenState
           if (session.movements.isNotEmpty) ...[
             const SizedBox(height: 12),
             GlassSectionCard(
-              title: 'Cash movements',
+              title: 'Cash in and out',
               icon: Icons.swap_vert_rounded,
               child: Column(
                 children: [

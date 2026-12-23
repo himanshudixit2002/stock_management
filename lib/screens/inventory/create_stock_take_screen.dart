@@ -97,7 +97,7 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
         showErrorSnackBar(
           context,
           context.read<StockTakeProvider>().errorMessage ??
-              'Failed to create stock take',
+              'Could not create stock take',
         );
       }
     }
@@ -278,7 +278,8 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Products will be auto-populated with their current quantities as expected values. You can then count each item.',
+                            'Your products come in with the number you should have. Then you '
+                            'count each item.',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),

@@ -181,8 +181,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
                 ? const EmptyStateWidget(
                     icon: Icons.analytics_rounded,
                     title: 'No Sales Data',
-                    subtitle:
-                        'No stock-out transactions found for ABC classification.',
+                    subtitle: 'No stock out found for this report.',
                   )
                 : SingleChildScrollView(
                     padding: EdgeInsets.symmetric(
@@ -206,7 +205,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    '$aCount products ($totalPct%) generate 80% of revenue',
+                                    '$aCount products ($totalPct%) bring 80% of your sales',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
@@ -297,7 +296,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
     if (total == 0) return const SizedBox.shrink();
 
     return GlassSectionCard(
-      title: 'Revenue Distribution',
+      title: 'Sales by type',
       child: SizedBox(
         height: 200,
         child: PieChart(
@@ -423,7 +422,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
     // "Class" over two lines and wrapped the percentages at larger text.
     final ts = MediaQuery.textScalerOf(context).scale(10) / 10;
     return GlassSectionCard(
-      title: 'Product Breakdown',
+      title: 'Product details',
       child: Column(
         children: [
           Padding(
@@ -444,7 +443,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
                 Expanded(
                   flex: 2,
                   child: Text(
-                    'Revenue',
+                    'Sales',
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       fontSize: 12,

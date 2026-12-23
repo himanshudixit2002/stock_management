@@ -397,7 +397,7 @@ Iterable<String> _alphanumericTokens(String lower) sync* {
         ..._alphanumericTokens(p.lastVendorName.toLowerCase()),
       ],
       _kFuzzyVendor,
-      'Vendor',
+      'Supplier',
     ),
   );
 
@@ -486,7 +486,7 @@ Iterable<String> _alphanumericTokens(String lower) sync* {
   final pref = p.preferredVendorName.toLowerCase();
   final last = p.lastVendorName.toLowerCase();
   if (pref.contains(token) || last.contains(token)) {
-    take(_kVendor, 'Vendor');
+    take(_kVendor, 'Supplier');
   }
 
   for (final loc in p.locationQuantities.keys) {

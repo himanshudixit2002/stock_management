@@ -81,7 +81,7 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
       setState(() => _saving = false);
       showErrorSnackBar(
         context,
-        billing.errorMessage ?? 'Could not generate a credit note number.',
+        billing.errorMessage ?? 'Could not make a credit note number.',
       );
       return;
     }
@@ -107,7 +107,7 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
     if (id == null) {
       showErrorSnackBar(
         context,
-        billing.errorMessage ?? 'Failed to issue credit note.',
+        billing.errorMessage ?? 'Could not issue credit note.',
       );
       return;
     }
@@ -178,8 +178,7 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
                   const SizedBox(height: 16),
                   if (creditable <= 0)
                     Text(
-                      'This invoice has nothing left to credit. Its balance is '
-                      'already fully paid or credited.',
+                      'Nothing is left on this invoice. It is already fully paid or credited.',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: AppTheme.warningColor,
                       ),
@@ -201,7 +200,7 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
                           return 'Amount must be greater than zero';
                         }
                         if (parsed > creditable + 0.01) {
-                          return 'Cannot exceed ${Money.of(context, creditable)}';
+                          return 'Cannot be more than ${Money.of(context, creditable)}';
                         }
                         return null;
                       },
@@ -229,7 +228,7 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.check_rounded),
-                      label: Text(_saving ? 'Issuing…' : 'Issue Credit Note'),
+                      label: Text(_saving ? 'Making…' : 'Issue Credit Note'),
                     ),
                   ],
                 ],

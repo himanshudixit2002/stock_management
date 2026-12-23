@@ -399,7 +399,7 @@ void main() {
     test('say why when they cannot be opened', () {
       final expenses = NovaOpen.byId('expenses')!;
       const nobody = FeatureVisibility(permissions: {});
-      expect(NovaOpen.blocked(expenses, nobody), contains("don't have access"));
+      expect(NovaOpen.blocked(expenses, nobody), contains("cannot open"));
       final off = FeatureVisibility(
         permissions: const {'canViewExpenses': true},
         gates: FeatureGateState(hiddenFeatures: {expenses.id}),

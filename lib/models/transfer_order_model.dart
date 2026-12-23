@@ -173,7 +173,7 @@ class TransferOrderModel {
 
   static String statusLabelOf(TransferOrderStatus s) => switch (s) {
     TransferOrderStatus.draft => 'Draft',
-    TransferOrderStatus.dispatched => 'In transit',
+    TransferOrderStatus.dispatched => 'On the way',
     TransferOrderStatus.received => 'Received',
     TransferOrderStatus.cancelled => 'Cancelled',
   };

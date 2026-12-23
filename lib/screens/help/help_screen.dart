@@ -18,85 +18,75 @@ class HelpScreen extends StatelessWidget {
     _FaqItem(
       question: 'How do I add a product?',
       answer:
-          'Navigate to the Products tab, then tap the + button in the bottom-right '
-          'corner. Fill in the product details like name, SKU, category, and initial '
-          'stock quantity, then tap Save.',
+          'Go to Products and press the + button. Fill in the name, category '
+          'and how many you have. Then press Save.',
     ),
     _FaqItem(
-      question: 'How do stock operations work?',
+      question: 'How do I add or remove stock?',
       answer:
-          'Use Stock In to add inventory when you receive goods. Use Stock Out to '
-          'remove inventory when items are sold or dispatched. Each operation is '
-          'logged with the user, date, quantity, and optional reason.',
+          'Use Stock In when goods come. Use Stock Out when goods are sold '
+          'or sent. The app saves who did it, when and how many.',
     ),
     _FaqItem(
       question: 'How do I transfer stock?',
       answer:
-          'Go to Transfer from the Home tab or Dashboard. Select the product, '
-          'source location, destination location, and quantity. The transfer is '
-          'recorded and both locations are updated automatically.',
+          'Open Transfer from Home. Choose the product, from where, to where '
+          'and how many. Both places are updated.',
     ),
     _FaqItem(
       question: 'Can I import products from Excel?',
       answer:
-          'Yes! Go to Settings > Import/Export and choose "Import from Excel". '
-          'Download the template first to ensure your spreadsheet matches the '
-          'expected format, then upload your file.',
+          'Yes. Go to Settings > Import/Export and choose "Import from '
+          'Excel". First download our file, fill it, then upload it.',
     ),
     _FaqItem(
       question: 'How do I manage users?',
       answer:
-          'Only admins can manage users. Go to Settings > Users to invite new '
-          'team members, change roles, or revoke access. You can assign staff '
-          'permissions for granular control.',
+          'Only admins can do this. Go to Settings > Users to invite people, '
+          'change roles or remove someone. You can choose what each person '
+          'can do.',
     ),
     _FaqItem(
       question: 'How do batches work?',
       answer:
-          'Batches help track expiry dates and lot numbers for perishable or '
-          'regulated products. When adding stock, you can assign a batch number '
-          'and expiry date. The app will alert you as batches approach expiry.',
+          'Batches help you follow expiry dates. When you add stock, you can '
+          'write the batch number and expiry date. The app tells you before '
+          'a batch expires.',
     ),
     _FaqItem(
       question: 'How do invoices and payments work?',
       answer:
-          'Open Billing to create sales or purchase invoices, record payments, and '
-          'see outstanding amounts. Draft invoices can be edited; sent and paid '
-          'states help you track what is still due. Your admin can enable billing '
-          'and set prefixes, tax labels, and default terms in billing settings.',
+          'Open Billing to make invoices, save payments and see who still '
+          'has to pay. You can change a draft invoice. An admin can turn on '
+          'billing and set the invoice number and tax in Billing settings.',
     ),
     _FaqItem(
       question:
-          'What is the difference between scanning a barcode and capturing one on a product?',
+          'What is the difference between scanning to find a product and '
+          'scanning to save a barcode?',
       answer:
-          'From search or stock flows, scanning looks up an existing product by '
-          'barcode. When adding or editing a product, the barcode action captures '
-          'a code to store on that product (or you can type it). On mobile, '
-          'capture uses the camera; on web, use manual entry.',
+          'When you search or do stock work, scanning finds the product. '
+          'When you add or change a product, scanning saves the barcode on '
+          'it. You can also type the code. On a computer, please type it.',
     ),
     _FaqItem(
       question: 'How does global search work? Can I use filters?',
       answer:
-          'Use the search field on Home or the dedicated search screen to find '
-          'products and shortcuts. You can combine text with hints such as '
-          'stock:low for low stock, stock:out for out of stock, and cat: followed '
-          'by a category name to narrow results. Exact behavior may vary by '
-          'screen; try the prefix that matches what you see in the search UI.',
+          'Use search on Home to find products and features. You can also '
+          'type stock:low for low stock, stock:out for finished stock, or '
+          'cat: and a category name.',
     ),
     _FaqItem(
-      question: 'Can I customize the Home screen?',
+      question: 'Can I change the Home screen?',
       answer:
-          'Yes. Go to Settings and open home customization to show or hide quick '
-          'actions and arrange what appears on your dashboard. Changes apply for '
-          'your account so you can prioritize the tools you use most.',
+          'Yes. Go to Settings and open Home settings. Choose what to show '
+          'and what to hide. It changes only for you.',
     ),
     _FaqItem(
       question: 'Where do roles and permissions apply?',
       answer:
-          'Admins manage users and roles under Settings. Each role can grant or '
-          'deny actions such as viewing products, importing Excel, creating '
-          'invoices, or managing staff. If a menu item is missing, ask an admin '
-          'to check your role permissions.',
+          'Admins manage people and roles in Settings. A role decides what a '
+          'person can see and do. If you cannot find a menu, ask an admin.',
     ),
   ];
 
@@ -140,8 +130,7 @@ class HelpScreen extends StatelessWidget {
           _QuickStartStep(
             step: '1',
             title: 'Add your products',
-            subtitle:
-                'Create your product catalog with names, SKUs, and categories.',
+            subtitle: 'Add your products with name and category.',
             icon: Icons.inventory_2_outlined,
           ),
           _QuickStartStep(
@@ -152,16 +141,14 @@ class HelpScreen extends StatelessWidget {
           ),
           _QuickStartStep(
             step: '3',
-            title: 'Record stock movements',
-            subtitle:
-                'Use Stock In, Stock Out, and Transfer to track inventory.',
+            title: 'Add your stock in and stock out',
+            subtitle: 'Use Stock In, Stock Out, and Transfer to track stock.',
             icon: Icons.swap_vert_rounded,
           ),
           _QuickStartStep(
             step: '4',
             title: 'Monitor with reports',
-            subtitle:
-                'View dashboards and reports to stay on top of your stock.',
+            subtitle: 'Open your reports often to know your stock.',
             icon: Icons.bar_chart_rounded,
             isLast: true,
           ),
@@ -319,8 +306,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                   maxLength: 1000,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
-                    hintText:
-                        'Tell us what is working well or what we can improve…',
+                    hintText: 'Tell us what is good, or what we can do better…',
                     border: OutlineInputBorder(),
                     alignLabelWithHint: true,
                   ),

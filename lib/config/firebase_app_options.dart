@@ -37,10 +37,9 @@ class FlavoredFirebaseOptions {
     assert(
       options.projectId.startsWith('CI_PLACEHOLDER') ||
           options.projectId == brand.firebaseProjectId,
-      'Flavor "${brand.id}" expects Firebase project '
-      '"${brand.firebaseProjectId}" but its options file names '
-      '"${options.projectId}". One of the firebase_options files was '
-      'generated against the wrong project.',
+      'Flavor "${brand.id}" expects Firebase project "${brand.firebaseProjectId}" but its options file '
+      'names "${options.projectId}". One of the firebase_options files was made against '
+      'the wrong project.',
     );
 
     return options;

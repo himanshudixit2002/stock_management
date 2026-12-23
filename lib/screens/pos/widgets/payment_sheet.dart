@@ -176,8 +176,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
         _error = friendlyError(
           error,
           fallback:
-              'The sale was not saved and nothing was taken from stock. Try '
-              'again.',
+              'The sale was not saved, and stock did not change. Try again.',
         );
       });
     }
@@ -423,8 +422,8 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
     return [
       if (uri.isEmpty)
         PosNotice(
-          'Add your UPI ID in Billing settings to show a QR for the exact '
-          'amount here. You can still record a UPI payment.',
+          'Add your UPI ID in Billing settings to show a QR code here. You '
+          'can still save a UPI payment.',
           actionLabel: widget.onSetUpUpi == null
               ? null
               : 'Open Billing settings',
@@ -437,7 +436,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
               UpiQrView(data: uri, size: 188),
               const SizedBox(height: 10),
               Text(
-                'Ask the customer to scan. Finish once the money shows in '
+                'Ask the customer to scan. Press finish when the money comes in '
                 'your UPI app.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -460,7 +459,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
     onSubmitted: (_) => _finish(),
     decoration: const InputDecoration(
       labelText: 'Reference, optional',
-      hintText: 'Last digits of the transaction',
+      hintText: 'Last digits of the payment number',
       counterText: '',
     ),
   );

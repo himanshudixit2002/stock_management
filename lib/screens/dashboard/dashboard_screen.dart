@@ -237,7 +237,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 scrollDirection: Axis.horizontal,
                                 children: [
                                   _VendorToggleChip(
-                                    label: 'All Vendors',
+                                    label: 'All Suppliers',
                                     isSelected:
                                         stockProvider.filterVendorId.isEmpty &&
                                         productProvider.selectedVendorId ==
@@ -1161,7 +1161,7 @@ class _ChartsSection extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Charts & Insights',
+                'Charts',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -1211,7 +1211,7 @@ class _ChartsSection extends StatelessWidget {
               Expanded(
                 child: RepaintBoundary(
                   child: GlassSectionCard(
-                    title: 'Category Distribution',
+                    title: 'Products by category',
                     icon: Icons.pie_chart_rounded,
                     child: CategoryPieChart(
                       data: countByCategory.map(
@@ -1273,7 +1273,7 @@ class _ChartsSection extends StatelessWidget {
           const SizedBox(height: 16),
           RepaintBoundary(
             child: GlassSectionCard(
-              title: 'Category Distribution',
+              title: 'Products by category',
               icon: Icons.pie_chart_rounded,
               child: CategoryPieChart(
                 data: countByCategory.map((k, v) => MapEntry(k, v.toDouble())),

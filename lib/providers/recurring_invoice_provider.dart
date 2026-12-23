@@ -100,7 +100,7 @@ class RecurringInvoiceProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to save the schedule.',
+        fallback: 'Could not save the schedule.',
       );
       return null;
     } finally {
@@ -111,12 +111,12 @@ class RecurringInvoiceProvider extends ChangeNotifier {
 
   Future<bool> update(RecurringInvoiceModel schedule) => _guard(
     () => _databaseService.updateRecurringInvoice(schedule),
-    'Failed to update the schedule.',
+    'Could not update the schedule.',
   );
 
   Future<bool> remove(String id) => _guard(
     () => _databaseService.deleteRecurringInvoice(id),
-    'Failed to delete the schedule.',
+    'Could not delete the schedule.',
   );
 
   Future<bool> setStatus(
@@ -146,7 +146,7 @@ class RecurringInvoiceProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not generate that invoice.',
+        fallback: 'Could not make that invoice.',
       );
       return null;
     } finally {

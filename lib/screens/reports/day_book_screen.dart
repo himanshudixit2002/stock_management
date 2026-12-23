@@ -153,7 +153,7 @@ class _DayBookScreenState extends State<DayBookScreen> {
             children: [
               Expanded(
                 child: MetricCard(
-                  label: 'Inflow',
+                  label: 'Money in',
                   value: Money.withSymbol(symbol, report.totalInflow),
                   icon: Icons.south_west_rounded,
                   color: AppTheme.successColor,
@@ -164,7 +164,7 @@ class _DayBookScreenState extends State<DayBookScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: MetricCard(
-                  label: 'Outflow',
+                  label: 'Money out',
                   value: Money.withSymbol(symbol, report.totalOutflow),
                   icon: Icons.north_east_rounded,
                   color: AppTheme.dangerColor,
@@ -231,8 +231,7 @@ class _DayBookScreenState extends State<DayBookScreen> {
               icon: Icons.menu_book_rounded,
               title: 'No entries on this day',
               subtitle:
-                  'Payments received, bills paid, expenses and till cash '
-                  'movements appear here automatically.',
+                  'Payments, bills, expenses and drawer cash show here by themselves.',
             )
           else
             for (var i = 0; i < report.entries.length; i++)

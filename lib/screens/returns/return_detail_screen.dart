@@ -42,8 +42,7 @@ class ReturnDetailScreen extends StatelessWidget {
         body: NotFoundState(
           icon: Icons.assignment_return_rounded,
           title: 'Return not found',
-          message:
-              'This return may have been deleted or is no longer available.',
+          message: 'This return is not here. Someone may have deleted it.',
           onGoBack: () => Navigator.of(context).pop(),
         ),
       );
@@ -53,7 +52,7 @@ class ReturnDetailScreen extends StatelessWidget {
     final statusColor = _statusColor(ret.status);
     final partyName = ret.type == ReturnType.customerReturn
         ? (ret.customerName.isNotEmpty ? ret.customerName : 'Unknown Customer')
-        : (ret.vendorName.isNotEmpty ? ret.vendorName : 'Unknown Vendor');
+        : (ret.vendorName.isNotEmpty ? ret.vendorName : 'Unknown Supplier');
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
@@ -338,7 +337,7 @@ class ReturnDetailScreen extends StatelessWidget {
     final confirm = await showConfirmDialog(
       context,
       title: 'Reject Return?',
-      message: 'Are you sure you want to reject this return?',
+      message: 'Reject this return?',
       confirmLabel: 'Reject',
     );
     if (!confirm || !context.mounted) return;
@@ -356,7 +355,7 @@ class ReturnDetailScreen extends StatelessWidget {
   Future<void> _showProcessDialog(BuildContext context, ReturnModel ret) async {
     final locations = context.read<SettingsProvider>().locations;
     if (locations.isEmpty) {
-      showErrorSnackBar(context, 'Configure locations in Settings first');
+      showErrorSnackBar(context, 'Add places in Settings first');
       return;
     }
 
@@ -378,8 +377,8 @@ class ReturnDetailScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   ret.type == ReturnType.customerReturn
-                      ? 'The linked sales order will be updated with returned quantities (where the product lines match).'
-                      : 'The linked purchase order will be updated (received quantities reduced where lines match).',
+                      ? 'The sales order will also change to show what came back.'
+                      : 'The purchase order will also change to show what you sent back.',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSec(context),
@@ -458,11 +457,11 @@ class ReturnDetailScreen extends StatelessWidget {
     if (context.mounted && success) {
       context.read<ProductProvider>().invalidateAnalytics();
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Return processed');
+      showSuccessOverlay(context, message: 'Return done');
     } else if (context.mounted) {
       showErrorSnackBar(
         context,
-        context.read<ReturnProvider>().errorMessage ?? 'Processing failed',
+        context.read<ReturnProvider>().errorMessage ?? 'Could not do it',
       );
     }
   }

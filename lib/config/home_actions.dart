@@ -163,7 +163,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'stockForecast',
-      label: 'Stock Forecast',
+      label: 'Future sales',
       icon: Icons.trending_up,
       gradient: AppTheme.primaryGradient,
       route: AppRoutes.stockForecast,

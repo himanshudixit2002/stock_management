@@ -52,9 +52,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
         body: NotFoundState(
           icon: Icons.receipt_long_rounded,
           title: 'Order not found',
-          message:
-              'This sales order may have been deleted or is no longer '
-              'available.',
+          message: 'This sales order is not here. Someone may have deleted it.',
           onGoBack: () => Navigator.of(context).pop(),
         ),
       );
@@ -181,8 +179,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    'Partially dispatched: '
-                                    '${order.dispatchedUnits}/${order.totalUnits} units',
+                                    'Some sent: ${order.dispatchedUnits} of ${order.totalUnits}',
                                     style: const TextStyle(
                                       color: AppTheme.indigoColor,
                                       fontWeight: FontWeight.w600,
@@ -584,7 +581,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
   ) async {
     final locations = context.read<SettingsProvider>().locations;
     if (locations.isEmpty) {
-      showErrorSnackBar(context, 'Configure locations in Settings first');
+      showErrorSnackBar(context, 'Add places in Settings first');
       return;
     }
 
@@ -625,8 +622,8 @@ class SalesOrderDetailScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Choose the source location, then set how many of each '
-                      'item to dispatch now. Leftover quantity stays reserved.',
+                      'Choose the place, then how many of each item to send now. The '
+                      'rest stays kept aside.',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppTheme.textSec(context),
@@ -874,8 +871,9 @@ class SalesOrderDetailScreen extends StatelessWidget {
   ) async {
     final wasDispatched = order.status == SOStatus.dispatched;
     final message = wasDispatched
-        ? 'This will reverse the dispatched stock and cancel the order. This cannot be undone.'
-        : 'This will cancel the order. This cannot be undone.';
+        ? 'This puts back the stock you sent and cancels the order. You '
+              'cannot undo this.'
+        : 'This will cancel the order. You cannot undo this.';
 
     final confirm = await showConfirmDialog(
       context,
@@ -921,7 +919,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
     final confirm = await showConfirmDialog(
       context,
       title: 'Delete Order?',
-      message: 'This action cannot be undone.',
+      message: 'You cannot undo this.',
     );
     if (!confirm || !context.mounted) return;
     // Captured before the await: the messenger has to outlive this route,

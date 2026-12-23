@@ -88,7 +88,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         title: AppBarTitleRow(
           icon: Icons.history_rounded,
           color: AppTheme.primaryColor,
-          title: 'Transaction History',
+          title: 'Stock history',
         ),
       ),
       body: Center(
@@ -195,7 +195,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                       ),
                       const SizedBox(width: 8),
                       _FilterChip(
-                        label: 'Adjustment',
+                        label: 'Correction',
                         isSelected: _typeFilter == TransactionType.adjustment,
                         color: AppTheme.warningColor,
                         onTap: () => setState(

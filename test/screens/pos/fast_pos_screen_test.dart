@@ -304,7 +304,10 @@ void main() {
             },
     );
     await app.pump(tester);
-    expect(find.textContaining('cannot take stock out'), findsOneWidget);
+    expect(
+      find.textContaining('not allowed to take stock out'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a paid bill can be refunded in part from recent bills', (

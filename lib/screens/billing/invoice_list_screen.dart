@@ -394,7 +394,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
           ),
           const SizedBox(width: 8),
           _StatChip(
-            label: 'Outstanding',
+            label: 'Left to pay',
             value: '$sym${_numFormat.format(outstanding)}',
             color: AppTheme.danger(context),
           ),
@@ -415,7 +415,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
             controller: _searchController,
             style: TextStyle(color: AppTheme.textPri(context)),
             decoration: InputDecoration(
-              hintText: 'Search invoice #, customer/vendor, phone, amount…',
+              hintText: 'Search invoice #, customer/supplier, phone, amount…',
               hintStyle: TextStyle(
                 color: AppTheme.textSec(context),
                 fontSize: 14,
@@ -696,7 +696,7 @@ class _InvoiceCard extends StatelessWidget {
                             ),
                             if (invoice.overdueDays > 0)
                               _Pill(
-                                label: '${invoice.overdueDays}d overdue',
+                                label: '${invoice.overdueDays} days late',
                                 color: AppTheme.dangerColor,
                                 fill: AppTheme.dangerColor.withValues(
                                   alpha: 0.1,

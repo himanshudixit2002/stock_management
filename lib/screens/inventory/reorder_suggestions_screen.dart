@@ -143,7 +143,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     final vendors = context.read<VendorProvider>().activeVendors;
 
     if (vendors.isEmpty) {
-      showInfoSnackBar(context, 'Add at least one vendor in Settings first.');
+      showInfoSnackBar(context, 'Add at least one supplier in Settings first.');
       return;
     }
 
@@ -208,7 +208,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
       items: poItems,
       totalAmount: totalAmount,
       expectedDate: now.add(const Duration(days: 7)),
-      notes: 'Auto-generated from reorder suggestions',
+      notes: 'Made from what you should buy again',
       createdBy: user?.uid ?? '',
       createdByName: user?.name ?? '',
       createdAt: now,
@@ -240,7 +240,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
       showErrorSnackBar(
         context,
         context.read<PurchaseOrderProvider>().errorMessage ??
-            'Failed to create PO',
+            'Could not create PO',
       );
     }
   }
@@ -444,7 +444,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
               ? const EmptyStateWidget(
                   icon: Icons.check_circle_outline_rounded,
                   title: 'No Reorders Needed',
-                  subtitle: 'All products are above their low stock threshold.',
+                  subtitle: 'All products are above their low stock limit.',
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
@@ -552,7 +552,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
                                     ),
                                     const SizedBox(width: 8),
                                     _StatChip(
-                                      label: 'Threshold',
+                                      label: 'Low stock limit',
                                       value:
                                           '${item.product.lowStockThreshold}',
                                       color: AppTheme.warningColor,
@@ -700,7 +700,7 @@ class _ConfirmPOSheet extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'Vendor: ',
+                  'Supplier: ',
                   style: TextStyle(
                     color: AppTheme.textSec(context),
                     fontSize: 13,
@@ -826,7 +826,7 @@ class _VendorPickerSheet extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              'Select Vendor for PO',
+              'Select Supplier for PO',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),

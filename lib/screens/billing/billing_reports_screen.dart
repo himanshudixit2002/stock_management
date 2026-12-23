@@ -251,7 +251,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionHeader('Revenue Summary', AppTheme.primaryColor, context),
+        _sectionHeader('Sales summary', AppTheme.primaryColor, context),
         // One grid whose columns follow the width. Two fixed rows of four and
         // three squeezed each card to ~80 px on a phone, breaking labels
         // mid-word and shrinking amounts to 7-9 px, and stretched them across
@@ -285,18 +285,18 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
             // means nothing. With a type selected only that side is relevant.
             if (_typeFilter != InvoiceType.purchase)
               _RevenueCard(
-                label: 'Receivable',
+                label: 'To collect',
                 value: '$sym${_numFmt.format(receivable)}',
                 color: AppTheme.dangerColor,
               ),
             if (_typeFilter != InvoiceType.sales)
               _RevenueCard(
-                label: 'Payable',
+                label: 'To pay',
                 value: '$sym${_numFmt.format(payable)}',
                 color: AppTheme.warningColor,
               ),
             _RevenueCard(
-              label: 'Overdue',
+              label: 'Late',
               value: overdueCount == 1 ? '1 invoice' : '$overdueCount invoices',
               color: AppTheme.warningColor,
             ),
@@ -333,7 +333,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionHeader('Aging Report', AppTheme.warningColor, context),
+        _sectionHeader('Late payments report', AppTheme.warningColor, context),
         GlassPanel(
           borderRadius: 14,
           useContentVariant: true,
@@ -377,7 +377,7 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Total Outstanding',
+                    'Total left to pay',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                   ),
                   Text(
@@ -659,10 +659,10 @@ class _BillingReportsScreenState extends State<BillingReportsScreen> {
     final top = sorted.take(10).toList();
 
     final sectionTitle = _typeFilter == InvoiceType.purchase
-        ? 'Spend by Vendor'
+        ? 'Spend by Supplier'
         : _typeFilter == InvoiceType.sales
-        ? 'Revenue by Customer'
-        : 'Revenue by Party';
+        ? 'Sales by Customer'
+        : 'Sales by Party';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

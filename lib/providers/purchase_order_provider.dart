@@ -80,7 +80,7 @@ class PurchaseOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to create purchase order.',
+        fallback: 'Could not create purchase order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -101,7 +101,7 @@ class PurchaseOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to update purchase order.',
+        fallback: 'Could not update purchase order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -114,7 +114,8 @@ class PurchaseOrderProvider extends ChangeNotifier {
     final order = getOrderById(id);
     if (order != null && order.invoiceId.isNotEmpty) {
       _errorMessage =
-          'Cannot delete an order with a linked invoice. Cancel the order instead.';
+          'This order has an invoice, so you cannot delete it. Cancel the '
+          'order instead.';
       notifyListeners();
       return false;
     }
@@ -129,7 +130,7 @@ class PurchaseOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to delete purchase order.',
+        fallback: 'Could not delete purchase order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -165,7 +166,7 @@ class PurchaseOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to receive purchase order.',
+        fallback: 'Could not receive purchase order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -255,7 +256,7 @@ class PurchaseOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to cancel purchase order.',
+        fallback: 'Could not cancel purchase order.',
       );
       _isMutating = false;
       notifyListeners();

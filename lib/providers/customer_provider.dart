@@ -78,7 +78,7 @@ class CustomerProvider extends ChangeNotifier {
       notifyListeners();
       return customer.copyWith(id: id);
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to add customer.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add customer.');
       _isLoading = false;
       notifyListeners();
       return null;
@@ -97,7 +97,7 @@ class CustomerProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to update customer.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update customer.');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -115,7 +115,7 @@ class CustomerProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to delete customer.');
+      _errorMessage = friendlyError(e, fallback: 'Could not delete customer.');
       _isLoading = false;
       notifyListeners();
       return false;

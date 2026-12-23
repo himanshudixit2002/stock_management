@@ -50,9 +50,7 @@ class TruncatedDataBanner extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Showing the most recent '
-                '${StockProvider.transactionFetchLimit} stock movements. '
-                'Older activity is not included in these figures.',
+                'Showing the latest ${StockProvider.transactionFetchLimit} stock changes. Older ones are not counted here.',
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.35,

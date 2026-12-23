@@ -218,7 +218,7 @@ class PlanCatalog {
   static const PlanDefinition pro = PlanDefinition(
     id: proId,
     label: 'Pro',
-    description: 'Full operations suite with generous headroom.',
+    description: 'All tools, with high limits.',
     nominalPrice: 5999,
     promotionalPrice: 0,
     limits: {PlanLimitKeys.users: 50, PlanLimitKeys.products: 20000},
@@ -226,9 +226,9 @@ class PlanCatalog {
 
   static const PlanDefinition maxTier = PlanDefinition(
     id: maxId,
-    label: 'MAX Tier',
+    label: 'MAX plan',
     description:
-        'Ultimate business suite. Full access to every feature including AI Assistant.',
+        'The biggest plan. You get every feature, with the AI Assistant.',
     nominalPrice: 9999,
     promotionalPrice: 0,
   );

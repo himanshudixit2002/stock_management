@@ -157,9 +157,8 @@ class _CommissionPlanEditorScreenState
       context,
       title: 'Delete this plan?',
       message:
-          'Statements for past periods are computed from the plans that exist '
-          'now, so deleting one changes what those periods report. Marking it '
-          'inactive keeps the history intact.',
+          'Old reports use the plans you have now. If you delete a plan, old '
+          'reports will change. Turn it off instead to keep them the same.',
     );
     if (!confirmed || !mounted) return;
     final provider = context.read<CommissionProvider>();
@@ -221,7 +220,7 @@ class _CommissionPlanEditorScreenState
                   segments: const [
                     ButtonSegment(
                       value: CommissionBasis.revenue,
-                      label: Text('Revenue'),
+                      label: Text('Sales'),
                     ),
                     ButtonSegment(
                       value: CommissionBasis.margin,
@@ -235,11 +234,9 @@ class _CommissionPlanEditorScreenState
                 const SizedBox(height: 6),
                 Text(
                   _basis == CommissionBasis.revenue
-                      ? 'A percentage of what was sold, net of discounts and '
-                            'excluding tax.'
-                      : 'A percentage of the profit — sale price less the '
-                            'product cost price. A heavily discounted sale '
-                            'earns less, which is usually the point.',
+                      ? 'A part (%) of the sale, after discount and without tax.'
+                      : 'A part (%) of the profit. Profit is the sale price minus the cost '
+                            'price. A bigger discount means less commission.',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.textSec(context),
@@ -277,10 +274,9 @@ class _CommissionPlanEditorScreenState
                   title: const Text('Pay on issue, not on collection'),
                   subtitle: Text(
                     _includeUnpaid
-                        ? 'Commission is earned the moment the invoice is '
-                              'raised, paid or not.'
-                        : 'Only the collected share of an invoice earns '
-                              'commission — a part-paid invoice earns part.',
+                        ? 'Commission counts when the invoice is made, paid or not.'
+                        : 'Commission counts only on the money received. If half is paid, '
+                              'half the commission counts.',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: AppTheme.textSec(context),
@@ -298,7 +294,7 @@ class _CommissionPlanEditorScreenState
             const SizedBox(height: 12),
             FormSection(
               title: 'Category rates',
-              subtitle: 'Override the plan rate for particular categories',
+              subtitle: 'Use a different rate for some categories',
               icon: Icons.category_rounded,
               index: 1,
               trailing: TextButton.icon(

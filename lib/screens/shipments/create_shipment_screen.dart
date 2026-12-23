@@ -372,8 +372,8 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Raising a shipment moves no stock. The units leave when the '
-              'packed shipment is dispatched, through the sales order.',
+              'Making a shipment does not change stock. Stock goes out when you '
+              'send the packed shipment.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

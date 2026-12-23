@@ -365,7 +365,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                               controller: _paymentTermsController,
                               decoration: const InputDecoration(
                                 labelText: 'Payment terms (days)',
-                                helperText: 'Blank uses the workspace default',
+                                helperText:
+                                    'If empty, the business setting is used',
                                 prefixIcon: Icon(Icons.event_rounded),
                               ),
                               keyboardType: TextInputType.number,
@@ -378,7 +379,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                             style: TextStyle(fontWeight: FontWeight.w500),
                           ),
                           subtitle: const Text(
-                            'Refuses further credit sales whatever the limit',
+                            'No more credit sales for this customer, whatever the limit is',
                           ),
                           value: _creditHold,
                           onChanged: (v) => setState(() => _creditHold = v),

@@ -213,7 +213,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
                     setState(() => _options = _options.copyWith(showSku: v)),
               ),
               _Toggle(
-                label: 'Size / variant',
+                label: 'Size or colour',
                 value: options.showSize,
                 onChanged: (v) =>
                     setState(() => _options = _options.copyWith(showSize: v)),

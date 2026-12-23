@@ -63,7 +63,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
     return AppScreenScaffold(
       icon: Icons.hourglass_disabled_rounded,
       title: 'Dead Stock',
-      subtitle: 'Capital sitting still',
+      subtitle: 'Money stuck in stock',
       iconColor: AppTheme.warningColor,
       isLoading: products.isLoading && products.analyticsProducts.isEmpty,
       header: _Thresholds(
@@ -74,9 +74,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
       emptyState: const EmptyStateWidget(
         icon: Icons.inventory_2_rounded,
         title: 'Nothing in stock to analyse',
-        subtitle:
-            'Products with no units on hand are left out — there is no capital '
-            'at rest in an empty shelf.',
+        subtitle: 'Products with no stock are not shown here.',
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -135,7 +133,7 @@ class _Thresholds extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Stale after $staleAfterDays days · dead after ${staleAfterDays * 2}',
+          'Slow after $staleAfterDays days · dead after ${staleAfterDays * 2}',
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 6),
@@ -168,7 +166,7 @@ class _Totals extends StatelessWidget {
       children: [
         Expanded(
           child: MetricCard(
-            label: 'Capital at rest',
+            label: 'Money stuck',
             value: Money.withSymbol(symbol, atRisk),
             icon: Icons.savings_rounded,
             color: AppTheme.dangerColor,
@@ -181,12 +179,12 @@ class _Totals extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: MetricCard(
-            label: 'Products affected',
+            label: 'Products that changed',
             value:
                 '${report.countOf(MovementBand.dead) + report.countOf(MovementBand.stale) + report.countOf(MovementBand.neverSold)}',
             icon: Icons.inventory_2_rounded,
             color: AppTheme.warningColor,
-            caption: 'Stale, dead or never sold',
+            caption: 'Slow, dead or never sold',
             index: 1,
           ),
         ),
@@ -309,7 +307,7 @@ class _DeadStockRow extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 lastSale == null
-                    ? 'No outbound movement on record'
+                    ? 'Never went out'
                     : 'Last sold ${dateFormat.format(lastSale)} · '
                           '${entry.daysSinceLastSale} days ago',
                 style: TextStyle(
@@ -390,9 +388,8 @@ class _NoMovementNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'No outbound movements were found, so every product reads as '
-              'never sold. Record some stock-outs, or wait for history to '
-              'finish loading.',
+              'No stock went out yet, so every product shows as never sold. Save '
+              'some Stock Out, or wait for the history to load.',
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppTheme.textSec(context),

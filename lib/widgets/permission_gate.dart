@@ -91,9 +91,7 @@ class _NoPermissionScaffold extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'You do not have permission to access'
-                  '${featureName != null ? ' $featureName' : ' this feature'}.\n'
-                  'Contact your administrator to request access.',
+                  'You are not allowed to open${featureName != null ? ' $featureName' : ' this feature'}.\nAsk your admin.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,

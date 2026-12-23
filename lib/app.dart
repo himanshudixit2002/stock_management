@@ -407,8 +407,8 @@ class _AuthWrapperState extends State<AuthWrapper>
         ).timeout(
           const Duration(seconds: 20),
           onTimeout: () => throw Exception(
-            'Timed out loading the Firebase SDK from www.gstatic.com. '
-            'A content blocker, extension or network filter may be blocking it.',
+            'The app could not start. An ad blocker or a browser add-on may be '
+            'stopping it. Turn it off and try again.',
           ),
         );
       }
@@ -661,7 +661,7 @@ class _AuthWrapperState extends State<AuthWrapper>
             const Duration(seconds: 15),
             onTimeout: () {
               settingsProvider.setWarning(
-                'Settings loaded slowly — some data may be stale.',
+                'The internet is slow. Some settings may be old.',
               );
             },
           );
@@ -691,7 +691,7 @@ class _AuthWrapperState extends State<AuthWrapper>
             const Duration(seconds: 20),
             onTimeout: () {
               productProvider.setWarning(
-                'Products loaded slowly — pull to refresh for latest data.',
+                'The internet is slow. Pull down to see the latest products.',
               );
             },
           );
@@ -832,7 +832,7 @@ class _AuthWrapperState extends State<AuthWrapper>
           ),
           const SizedBox(height: 6),
           Text(
-            'Simple Inventory Management',
+            'Simple Stock Management',
             style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           ),
           const SizedBox(height: 32),
@@ -864,9 +864,7 @@ class _AuthWrapperState extends State<AuthWrapper>
     if (_initError != null) {
       return _ProviderInitErrorScreen(
         title: 'Connection Error',
-        message:
-            'Could not connect to the server.\n'
-            'Please check your internet connection and try again.',
+        message: 'Could not connect.\nCheck your internet and try again.',
         // The reason was captured and then thrown away, which made every
         // report of this screen unactionable — "connection error" reads the
         // same whether the SDK was blocked, the browser refused storage or the
@@ -1228,7 +1226,7 @@ class _ProviderInitErrorScreen extends StatelessWidget {
               ElevatedButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
+                label: const Text('Try again'),
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 32,
@@ -1310,7 +1308,7 @@ class _WorkspaceUnavailableScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Text(
-                suspended ? 'Workspace suspended' : 'Workspace unavailable',
+                suspended ? 'Business stopped' : 'Business not available',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
@@ -1321,10 +1319,9 @@ class _WorkspaceUnavailableScreen extends StatelessWidget {
                 note.isNotEmpty
                     ? note
                     : suspended
-                    ? 'This workspace has been suspended and cannot record new '
-                          'data. Please contact support.'
-                    : 'This workspace is no longer available. Please contact '
-                          'support.',
+                    ? 'This business is stopped, so you cannot save anything new. Please '
+                          'contact support.'
+                    : 'This business is not available any more. Please contact support.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),

@@ -50,7 +50,7 @@ class ResolvedPrice {
   }
 
   String get sourceLabel => switch (source) {
-    PriceSource.catalog => 'Catalog price',
+    PriceSource.catalog => 'Normal price',
     PriceSource.listEntry => 'Price list',
     PriceSource.listDefault => 'List discount',
   };

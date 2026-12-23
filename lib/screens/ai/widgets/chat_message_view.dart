@@ -226,7 +226,7 @@ class ChatMessageView extends StatelessWidget {
                 color: AppTheme.textTer(context),
               ),
               label: Text(
-                'Retry',
+                'Try again',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: AppTheme.textTer(context),
                 ),

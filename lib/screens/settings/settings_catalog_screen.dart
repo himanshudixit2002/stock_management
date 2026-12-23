@@ -166,7 +166,7 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
               color: AppTheme.warningColor,
             ),
           SettingsGroup(
-            title: 'Product attributes',
+            title: 'Product sizes and colours',
             subtitle: 'Renaming one updates every product that uses it',
             children: attributes,
           ),
@@ -182,7 +182,7 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
               children: [
                 row(
                   'catalog.zones',
-                  subtitle: 'Define storage zones and their capacity',
+                  subtitle: 'Make storage areas and set how much each can hold',
                   onTap: () => openSetting(
                     context,
                     SettingsCatalog.leafById('catalog.zones')!,

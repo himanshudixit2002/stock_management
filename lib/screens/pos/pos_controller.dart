@@ -398,7 +398,7 @@ class PosController extends ChangeNotifier {
     final shown = limit == limit.roundToDouble()
         ? limit.toStringAsFixed(0)
         : limit.toStringAsFixed(1);
-    return 'You can take up to $shown% off a bill. Ask an admin to give more.';
+    return 'You can give up to $shown% off. Ask an admin for more.';
   }
 
   // --- Holding -------------------------------------------------------------

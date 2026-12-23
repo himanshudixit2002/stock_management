@@ -111,8 +111,8 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
         icon: Icons.receipt_long_rounded,
         title: 'Nothing to report for ${_period.label}',
         subtitle:
-            'Only issued invoices count towards tax. Drafts and cancelled '
-            'documents are left out.',
+            'Only finished invoices count for tax. Drafts and cancelled ones '
+            'are left out.',
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -223,7 +223,7 @@ class _PeriodBar extends StatelessWidget {
                 label: Text(switch (kind) {
                   TaxPeriodKind.month => 'Month',
                   TaxPeriodKind.quarter => 'Quarter',
-                  TaxPeriodKind.financialYear => 'Financial year',
+                  TaxPeriodKind.financialYear => 'Year (April to March)',
                   TaxPeriodKind.custom => 'Custom',
                 }),
                 selected: period.kind == kind,
@@ -277,7 +277,7 @@ class _Totals extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         MetricCard(
-          label: isRefund ? 'Net refund position' : 'Net tax payable',
+          label: isRefund ? 'Net refund position' : 'Tax to pay',
           value: Money.withSymbol(symbol, payable.abs()),
           icon: isRefund
               ? Icons.account_balance_wallet_rounded
@@ -504,9 +504,8 @@ class _ExcludedNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '$count document${count == 1 ? '' : 's'} in this period '
-              '${count == 1 ? 'was' : 'were'} left out — drafts and cancelled '
-              'invoices carry no tax liability.',
+              '$count document${count == 1 ? '' : 's'} in these days ${count == 1 ? 'was' : 'were'} left out. Drafts and cancelled '
+              'invoices have no tax.',
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppTheme.textSec(context),
@@ -549,9 +548,8 @@ class _Disclaimer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(
-      'Figures are derived from the invoices in this workspace and are a '
-      'working summary, not a filed return. Check them against your books '
-      'before submitting anything.',
+      'These numbers come from your invoices. This is not a filed '
+      'return. Check with your accountant before you file.',
       style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
     );
   }

@@ -292,7 +292,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
         context,
         title: 'Enter barcode',
         subtitle:
-            'Camera scanning is not available on web. Type or paste the code.',
+            'You cannot scan with the camera here. Type or paste the code.',
       );
     }
     if (widget.captureOnly && !kIsWeb && !_showCamera) {
@@ -330,7 +330,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 24),
                         child: Text(
                           error.errorDetails?.message ??
-                              'Camera unavailable. Use manual entry instead.',
+                              'The camera is not working. Type it instead.',
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 14,
@@ -352,7 +352,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                               color: Colors.white70,
                             ),
                             label: const Text(
-                              'Retry',
+                              'Try again',
                               style: TextStyle(color: Colors.white70),
                             ),
                           ),
@@ -624,8 +624,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
               const EmptyStateWidget(
                 icon: Icons.search_off_rounded,
                 title: 'No Products Found',
-                subtitle:
-                    'No products match your search. Try a different barcode or product name.',
+                subtitle: 'No products found. Try another barcode or name.',
               ),
             if (_results.isNotEmpty) ...[
               Padding(

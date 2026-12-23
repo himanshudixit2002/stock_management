@@ -153,12 +153,12 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
         _submitted = false;
         _formKey = GlobalKey<FormState>();
       });
-      showSuccessOverlay(context, message: 'Stock transferred successfully');
+      showSuccessOverlay(context, message: 'Stock transferred');
     } else {
       showErrorSnackBar(
         context,
         context.read<StockProvider>().errorMessage ??
-            'Failed to transfer stock',
+            'Could not transfer stock',
       );
     }
   }
@@ -233,7 +233,7 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
           icon: Icons.location_off_rounded,
           title: 'Not Enough Locations',
           subtitle:
-              'You need at least two locations to transfer stock. Add locations in Settings.',
+              'You need two or more places to transfer stock. Add places in Settings.',
           buttonText: 'Add locations',
           onButtonPressed: () {
             Navigator.pushNamed(
@@ -541,7 +541,7 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
                                     return 'Enter a valid quantity';
                                   }
                                   if (qty > _availableAtFrom) {
-                                    return 'Exceeds stock at $_fromLocation ($_availableAtFrom)';
+                                    return 'More than the stock at $_fromLocation ($_availableAtFrom)';
                                   }
                                   return null;
                                 },
@@ -556,7 +556,7 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
                                 decoration: const InputDecoration(
                                   labelText: 'Notes (optional)',
                                   prefixIcon: Icon(Icons.note_rounded),
-                                  hintText: 'e.g., Restocking shop floor',
+                                  hintText: 'e.g., moving to the shop floor',
                                 ),
                                 maxLines: 2,
                               ),

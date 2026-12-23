@@ -98,7 +98,7 @@ class _AboutScreenState extends State<AboutScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Simple Inventory Management',
+          'Simple Stock Management',
           style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
         ),
       ],
@@ -197,7 +197,7 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Leave us a rating on the app store to help other businesses discover us.',
+            'Please rate us in the app store. It helps other shops find us.',
             style: TextStyle(
               fontSize: 13,
               color: AppTheme.textSec(context),

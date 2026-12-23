@@ -225,10 +225,7 @@ void main() {
     await _tap(tester, find.text('Set it up for me'));
 
     expect(find.text('Here is your setup'), findsOneWidget);
-    expect(
-      find.textContaining('could not reach the assistant'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('could not connect'), findsOneWidget);
     expect(find.text('Sell on credit (udhaar)'), findsOneWidget);
     expect(find.text('Track expiry dates'), findsOneWidget);
     expect(h.settings.savedNeeds, isNull);

@@ -271,7 +271,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
       } else {
         showErrorSnackBar(
           context,
-          auth.errorMessage ?? 'Failed to update name',
+          auth.errorMessage ?? 'Could not update name',
         );
         auth.clearError();
       }
@@ -392,7 +392,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                 ),
               ),
               subtitle: Text(
-                'Permanently delete your account and data',
+                'Delete your account and data forever',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppTheme.textTer(context),
@@ -770,7 +770,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                                   ),
                                   SizedBox(width: 8),
                                   Text(
-                                    'This action is permanent',
+                                    'You cannot undo this',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       color: AppTheme.dangerColor,
@@ -782,8 +782,10 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                               const SizedBox(height: 10),
                               Text(
                                 user.isAdmin
-                                    ? 'Your account and ALL company data (products, transactions, categories, staff accounts) will be permanently deleted.'
-                                    : 'Your account will be permanently removed. You will lose access to all company data.',
+                                    ? 'Your account and ALL company data (products, history, categories, '
+                                          'staff accounts) will be deleted forever.'
+                                    : 'Your account will be deleted forever. You will not see any '
+                                          'company data again.',
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: AppTheme.textPri(context),
@@ -864,7 +866,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                                             showErrorSnackBar(
                                               context,
                                               auth.errorMessage ??
-                                                  'Failed to delete account',
+                                                  'Could not delete account',
                                             );
                                             auth.clearError();
                                           }
@@ -915,7 +917,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Logout',
-      message: 'Are you sure you want to logout?',
+      message: 'Logout?',
       confirmLabel: 'Logout',
       icon: Icons.logout_rounded,
     );

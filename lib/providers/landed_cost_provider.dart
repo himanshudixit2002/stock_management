@@ -81,7 +81,7 @@ class LandedCostProvider extends ChangeNotifier {
     try {
       return await _databaseService.addLandedCost(_allocated(sheet));
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to save the sheet.');
+      _errorMessage = friendlyError(e, fallback: 'Could not save the sheet.');
       return null;
     } finally {
       _isBusy = false;
@@ -91,12 +91,12 @@ class LandedCostProvider extends ChangeNotifier {
 
   Future<bool> update(LandedCostModel sheet) => _guard(
     () => _databaseService.updateLandedCost(_allocated(sheet)),
-    'Failed to update the sheet.',
+    'Could not update the sheet.',
   );
 
   Future<bool> remove(String id) => _guard(
     () => _databaseService.deleteLandedCost(id),
-    'Failed to delete the sheet.',
+    'Could not delete the sheet.',
   );
 
   Future<bool> apply({

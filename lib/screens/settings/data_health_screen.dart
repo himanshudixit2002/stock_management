@@ -55,7 +55,7 @@ class _DataHealthScreenState extends State<DataHealthScreen> {
       child: AppScreenScaffold(
         icon: Icons.health_and_safety_rounded,
         title: 'Data Health',
-        subtitle: 'Records that do not reconcile',
+        subtitle: 'Records that do not match',
         iconColor: AppTheme.infoColor,
         isLoading: !ready,
         shimmerLayout: ShimmerLayout.detail,
@@ -152,11 +152,10 @@ class _Summary extends StatelessWidget {
   }) {
     final counted = '$scanned ${scanned == 1 ? 'product' : 'products'}';
     if (clean) {
-      return 'Scanned $counted. Stock totals, reservations and invoice '
-          'links all reconcile.';
+      return 'Checked $counted. Stock, kept-aside stock and invoices all match.';
     }
-    if (critical == 0) return 'Nothing critical. Scanned $counted.';
-    return '$critical critical. Scanned $counted.';
+    if (critical == 0) return 'Nothing serious. Checked $counted.';
+    return '$critical serious. Checked $counted.';
   }
 
   @override

@@ -453,7 +453,7 @@ class SuperAdminProvider extends ChangeNotifier {
         previous: company?.plan,
         companyName: company?.displayName,
       ),
-      'Failed to change the plan.',
+      'Could not change the plan.',
     );
   }
 
@@ -472,7 +472,7 @@ class SuperAdminProvider extends ChangeNotifier {
         previous: company?.status,
         companyName: company?.displayName,
       ),
-      'Failed to change the company status.',
+      'Could not change the company status.',
     );
   }
 
@@ -489,7 +489,7 @@ class SuperAdminProvider extends ChangeNotifier {
         actor: _actor,
         companyName: company?.displayName,
       ),
-      'Failed to purge the company.',
+      'Could not delete the company forever.',
     );
     if (ok) _stats.remove(companyId);
     return ok;
@@ -561,7 +561,7 @@ class SuperAdminProvider extends ChangeNotifier {
             _globalUsersLoading = false;
             _globalUsersError = friendlyError(
               error,
-              fallback: 'Could not load users across workspaces.',
+              fallback: 'Could not load users across businesses.',
             );
             notifyListeners();
           },
@@ -749,7 +749,7 @@ class SuperAdminProvider extends ChangeNotifier {
       if (_watchingCompanyId != companyId) return;
       _moduleCountsError = friendlyError(
         e,
-        fallback: 'Could not count this workspace\'s modules.',
+        fallback: "Could not count this business's modules.",
       );
       _moduleCountsLoading = false;
       notifyListeners();
@@ -829,7 +829,7 @@ class SuperAdminProvider extends ChangeNotifier {
       _companySettingsLoading = false;
       _companySettingsError = friendlyError(
         e,
-        fallback: 'Could not load workspace settings.',
+        fallback: 'Could not load business settings.',
       );
       notifyListeners();
     }

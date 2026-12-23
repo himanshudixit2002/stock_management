@@ -534,7 +534,7 @@ class _DamageTile extends StatelessWidget {
     if (context.mounted && !ok) {
       showInfoSnackBar(
         context,
-        stockProvider.errorMessage ?? 'Failed to update location',
+        stockProvider.errorMessage ?? 'Could not update location',
       );
     }
   }

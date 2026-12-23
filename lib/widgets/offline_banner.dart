@@ -39,7 +39,7 @@ class OfflineBanner extends StatelessWidget {
                   final queued = snap.data?.length ?? 0;
                   final label = queued > 0
                       ? 'You are offline — $queued queued change${queued == 1 ? '' : 's'} waiting to sync'
-                      : 'You are offline — some features may be unavailable';
+                      : 'No internet. Some things may not work';
                   return Text(
                     label,
                     style: TextStyle(

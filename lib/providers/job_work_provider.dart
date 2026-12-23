@@ -83,7 +83,7 @@ class JobWorkProvider extends ChangeNotifier {
   Future<String?> addOrder(JobWorkOrderModel order) async {
     final result = await _run(
       () => _databaseService.addJobWorkOrder(order),
-      'Failed to save the job work order.',
+      'Could not save the job work order.',
     );
     return result is String ? result : null;
   }
@@ -91,7 +91,7 @@ class JobWorkProvider extends ChangeNotifier {
   Future<bool> updateOrder(JobWorkOrderModel order) async {
     final result = await _run(
       () => _databaseService.updateJobWorkOrder(order),
-      'Failed to update the job work order.',
+      'Could not update the job work order.',
     );
     return result != null;
   }
@@ -99,7 +99,7 @@ class JobWorkProvider extends ChangeNotifier {
   Future<bool> deleteOrder(String id) async {
     final result = await _run(
       () => _databaseService.deleteJobWorkOrder(id),
-      'Failed to delete the job work order.',
+      'Could not delete the job work order.',
     );
     return result != null;
   }
@@ -115,7 +115,7 @@ class JobWorkProvider extends ChangeNotifier {
         userId: userId,
         userName: userName,
       ),
-      'Could not issue the components.',
+      'Could not issue the parts.',
     );
     return result != null;
   }

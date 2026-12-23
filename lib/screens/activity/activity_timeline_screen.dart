@@ -447,7 +447,7 @@ class _TransactionTileState extends State<_TransactionTile> {
       details.add(_DetailRow('Reason', tx.reason, Icons.info_outline_rounded));
     }
     if (tx.vendorName.isNotEmpty) {
-      details.add(_DetailRow('Vendor', tx.vendorName, Icons.store_outlined));
+      details.add(_DetailRow('Supplier', tx.vendorName, Icons.store_outlined));
     }
     details.add(
       _DetailRow(

@@ -174,9 +174,9 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
             ),
           const SizedBox(height: 4),
           Text(
-            'Pace matters as much as the total: a line 60% spent is fine in '
-            'month eight of a year and a problem in month two, so the bar '
-            'shows where the period has got to as well as where the money has.',
+            'The bar shows two things: how much money is used, and how much '
+            'time has gone. Using 60% of the money in month 8 is fine. In '
+            'month 2 it is a problem.',
             style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
           ),
         ],

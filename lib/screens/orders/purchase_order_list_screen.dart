@@ -264,7 +264,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                                                               .vendorName
                                                               .isNotEmpty
                                                           ? order.vendorName
-                                                          : 'Unknown Vendor',
+                                                          : 'Unknown Supplier',
                                                       style: TextStyle(
                                                         fontWeight:
                                                             FontWeight.w600,
@@ -405,7 +405,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                                                               .vendorName
                                                               .isNotEmpty
                                                           ? order.vendorName
-                                                          : 'Unknown Vendor',
+                                                          : 'Unknown Supplier',
                                                       style: TextStyle(
                                                         fontWeight:
                                                             FontWeight.w600,

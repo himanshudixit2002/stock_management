@@ -56,12 +56,11 @@ class _RecurringInvoiceListScreenState
 
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Generate ${due.length} invoice${due.length == 1 ? '' : 's'}?',
+      title: 'Make ${due.length} invoice${due.length == 1 ? '' : 's'}?',
       message:
-          'Totalling ${Money.withSymbol(symbol, provider.dueValue)}. Each '
-          'schedule advances to its next date, so pressing this twice cannot '
-          'bill anyone twice.',
-      confirmLabel: 'Generate',
+          'Total ${Money.withSymbol(symbol, provider.dueValue)}. Each one then moves to its next date, so nobody is '
+          'billed twice if you press again.',
+      confirmLabel: 'Make',
       icon: Icons.autorenew_rounded,
       iconColor: AppTheme.infoColor,
       confirmColor: AppTheme.infoColor,
@@ -86,15 +85,14 @@ class _RecurringInvoiceListScreenState
     if (result.isClean) {
       showSuccessSnackBar(
         context,
-        'Generated ${result.count} invoice${result.count == 1 ? '' : 's'}.',
+        '${result.count} invoice${result.count == 1 ? '' : 's'} made.',
       );
     } else {
       // Named, not counted: the operator has to know which customer was not
       // billed this cycle.
       showErrorSnackBar(
         context,
-        'Generated ${result.count}. Failed: '
-        '${result.failures.keys.take(3).join(', ')}.',
+        '${result.count} made. Not made: ${result.failures.keys.take(3).join(', ')}.',
       );
     }
   }
@@ -139,8 +137,8 @@ class _RecurringInvoiceListScreenState
         icon: Icons.event_repeat_rounded,
         title: 'No billing schedules yet',
         subtitle:
-            'Set a customer, some lines and a cadence once, then issue the '
-            'invoice each cycle in a tap instead of re-keying it.',
+            'Choose a customer, the items and how often. Then make the invoice '
+            'each time with one tap.',
         buttonText: canManage ? 'Create a schedule' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.recurringInvoiceEditor)
@@ -188,7 +186,7 @@ class _RecurringInvoiceListScreenState
                     ),
                     FilledButton(
                       onPressed: provider.isBusy ? null : _generateAll,
-                      child: const Text('Generate'),
+                      child: const Text('Make'),
                     ),
                   ],
                 ),
@@ -341,7 +339,7 @@ class _ScheduleCard extends StatelessWidget {
                       schedule.status == RecurringInvoiceStatus.ended
                           ? 'Ended'
                           : 'Next ${dateFormat.format(schedule.nextRunAt)}'
-                                '${days < 0 ? ' (${-days} days overdue)' : ''}',
+                                '${days < 0 ? ' (${-days} days late)' : ''}',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppTheme.textSec(context),

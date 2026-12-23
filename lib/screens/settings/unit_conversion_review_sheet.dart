@@ -146,11 +146,10 @@ class _ReviewSheetState extends State<_ReviewSheet> {
               : 'Convert stock for $count products?',
         ),
         content: const Text(
-          'Their stock, holds, price lists, recipes and recurring invoices are '
-          're-counted in the new unit, and each change is recorded in the '
-          'product\'s stock history.\n\n'
-          'Ask your team not to enter stock for these products while this '
-          'runs.',
+          "Their stock, kept-aside stock, price lists, recipes and repeat "
+          "invoices are counted again in the new unit. Each change is saved "
+          "in the product's stock history.\n\nAsk your team not to add stock "
+          "for these products while this runs.",
         ),
         actions: [
           TextButton(
@@ -294,19 +293,17 @@ class _ReviewSheetState extends State<_ReviewSheet> {
                       if (conversions.isNotEmpty && !canConvert)
                         const SettingsNote(
                           text:
-                              'Only an owner or admin can convert stock. The '
-                              'pack changes above can still be applied.',
+                              'Only an owner or admin can convert stock. You can still save the '
+                              'pack changes above.',
                           icon: Icons.lock_outline_rounded,
                           color: AppTheme.warningColor,
                         ),
                       if (canConvert && ready.isNotEmpty)
                         const SettingsNote(
                           text:
-                              'Invoices, orders and returns from before the '
-                              'conversion can no longer be cancelled or '
-                              'returned automatically for these products — '
-                              'their quantities are in the old unit. Adjust '
-                              'stock by hand if you need to.',
+                              'Old invoices, orders and returns of these products cannot be '
+                              'cancelled or returned by the app now, because they use the old '
+                              'unit. Change the stock by hand if you need to.',
                           icon: Icons.history_rounded,
                           color: AppTheme.warningColor,
                         ),
@@ -336,8 +333,8 @@ class _ReviewSheetState extends State<_ReviewSheet> {
                                 : '$custom with their own conversion kept',
                           ),
                           subtitle: const Text(
-                            'Set by hand on the product. Turn on to make them '
-                            'follow these conversions too.',
+                            'You set this by hand on the product. Turn on to follow these '
+                            'conversions too.',
                           ),
                         ),
                       _Section(
@@ -507,9 +504,8 @@ class _ReportView extends StatelessWidget {
         if (report.failures.isNotEmpty) ...[
           SettingsNote(
             text:
-                '${products(report.failures.length)} left as they were. '
-                'They still show on the conversions page, so you can try '
-                'again.',
+                '${products(report.failures.length)} not changed. They still show on the conversions page, so you '
+                'can try again.',
             icon: Icons.error_outline_rounded,
             color: AppTheme.warningColor,
           ),

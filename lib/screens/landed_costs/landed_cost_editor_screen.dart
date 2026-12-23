@@ -230,12 +230,9 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
       context,
       title: reverse ? 'Reverse this sheet?' : 'Apply to cost prices?',
       message: reverse
-          ? 'Each product goes back to the cost price it had before this sheet '
-                'was applied.'
-          : '${Money.withSymbol(symbol, sheet.totalCharges)} is spread across '
-                '${sheet.lines.length} products, raising their cost price by '
-                '${sheet.upliftPercent.toStringAsFixed(1)}% on average. Every '
-                'change is written to Price History.',
+          ? 'Each product goes back to the cost price it had before.'
+          : '${Money.withSymbol(symbol, sheet.totalCharges)} is shared by ${sheet.lines.length} products. Their cost price goes up by ${sheet.upliftPercent.toStringAsFixed(1)}% '
+                'on average. Every change is saved in Price History.',
       confirmLabel: reverse ? 'Reverse' : 'Apply',
       icon: reverse ? Icons.undo_rounded : Icons.calculate_rounded,
       iconColor: reverse ? AppTheme.warningColor : AppTheme.successColor,
@@ -359,7 +356,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Text(
-                      'No charges yet. Without one there is nothing to allocate.',
+                      'No charges yet. Add one first.',
                       style: TextStyle(
                         fontSize: 13,
                         color: AppTheme.textSec(context),
@@ -387,7 +384,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
             const SizedBox(height: 12),
             FormSection(
               title: 'Received lines',
-              subtitle: 'Allocation updates as you type',
+              subtitle: 'The numbers change as you type',
               icon: Icons.inventory_2_rounded,
               index: 2,
               trailing: _isLocked
@@ -485,9 +482,8 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
             ],
             const SizedBox(height: 8),
             Text(
-              'Applying writes each line\'s landed unit cost onto its '
-              'product\'s cost price, and records the change in Price History. '
-              'Selling prices are untouched.',
+              'This saves the new cost price on each product and in Price '
+              'History. Selling prices do not change.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),
@@ -527,7 +523,7 @@ class _Totals extends StatelessWidget {
             bold: true,
           ),
           _Row(
-            label: 'Average uplift',
+            label: 'Average increase',
             value: '${sheet.upliftPercent.toStringAsFixed(2)}%',
             accent: sheet.upliftPercent > 15 ? AppTheme.dangerColor : null,
           ),
@@ -804,10 +800,7 @@ class _LineEditorState extends State<_LineEditor> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  '+${Money.withSymbol(widget.symbol, widget.line.allocatedAmount)} '
-                  'allocated → landed '
-                  '${Money.withSymbol(widget.symbol, widget.line.landedUnitCost)}/unit '
-                  '(+${widget.line.upliftPercent.toStringAsFixed(1)}%)',
+                  '+${Money.withSymbol(widget.symbol, widget.line.allocatedAmount)} added → full cost ${Money.withSymbol(widget.symbol, widget.line.landedUnitCost)} each (+${widget.line.upliftPercent.toStringAsFixed(1)}%)',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.textSec(context),

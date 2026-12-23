@@ -282,7 +282,7 @@ void main() {
       );
       expect(
         dataSummary(canImport: false, canExport: false, canDataHealth: false),
-        'Bulk actions and workspace tools',
+        'Bulk actions and business tools',
       );
     });
   });
@@ -329,7 +329,7 @@ void main() {
           statusNote: '',
           loaded: false,
         ),
-        'What your tier includes',
+        'What is in your plan',
       );
     });
   });

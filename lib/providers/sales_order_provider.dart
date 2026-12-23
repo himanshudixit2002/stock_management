@@ -88,13 +88,13 @@ class SalesOrderProvider extends ChangeNotifier {
               sourceId: id,
               userId: createdOrder.createdBy,
               userName: createdOrder.createdByName,
-              reason: 'SO reservation failed',
+              reason: 'Could not keep stock aside for the sales order',
             );
           } catch (_) {}
           try {
             await _databaseService.deleteSalesOrder(id);
           } catch (_) {}
-          throw Exception('Could not reserve stock: $holdSyncErr');
+          throw Exception('Could not keep the stock aside: $holdSyncErr');
         }
       }
       _isMutating = false;
@@ -103,7 +103,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to create sales order.',
+        fallback: 'Could not create sales order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -150,11 +150,11 @@ class SalesOrderProvider extends ChangeNotifier {
               sourceId: order.id,
               userId: order.createdBy,
               userName: order.createdByName,
-              reason: 'SO reservation failed',
+              reason: 'Could not keep stock aside for the sales order',
             );
           } catch (_) {}
         }
-        throw Exception('Could not reserve stock: $holdSyncErr');
+        throw Exception('Could not keep the stock aside: $holdSyncErr');
       }
       _isMutating = false;
       notifyListeners();
@@ -162,7 +162,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to update sales order.',
+        fallback: 'Could not update sales order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -175,7 +175,8 @@ class SalesOrderProvider extends ChangeNotifier {
     final order = getOrderById(id);
     if (order != null && order.invoiceId.isNotEmpty) {
       _errorMessage =
-          'Cannot delete an order with a linked invoice. Cancel the order instead.';
+          'This order has an invoice, so you cannot delete it. Cancel the '
+          'order instead.';
       notifyListeners();
       return false;
     }
@@ -190,7 +191,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to delete sales order.',
+        fallback: 'Could not delete sales order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -294,7 +295,7 @@ class SalesOrderProvider extends ChangeNotifier {
               userName: userName,
               sourceType: 'sales_order',
               sourceId: order.id,
-              reason: 'SO #$shortId hold consumed',
+              reason: 'SO #$shortId: kept-aside stock used',
               unitCostAtSale: item.unitCostAtSale,
               snapshotLiveCost: item.unitCostAtSale != null,
             );
@@ -368,7 +369,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to dispatch sales order.',
+        fallback: 'Could not dispatch sales order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -398,8 +399,8 @@ class SalesOrderProvider extends ChangeNotifier {
           : await _databaseService.getInvoiceById(order.invoiceId);
       if (invoice != null && !invoice.isCancelled) {
         _errorMessage =
-            'Invoice ${invoice.invoiceNumber} was raised from this order. '
-            'Cancel that invoice first — it will return the stock.';
+            'Invoice ${invoice.invoiceNumber} was made from this order. Cancel that invoice first. '
+            'The stock will come back.';
         _isMutating = false;
         notifyListeners();
         return false;
@@ -482,7 +483,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Failed to cancel sales order.',
+        fallback: 'Could not cancel sales order.',
       );
       _isMutating = false;
       notifyListeners();

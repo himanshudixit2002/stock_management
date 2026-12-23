@@ -208,7 +208,7 @@ class RagApiService {
   }
 
   static const RagResponse _notReady = RagResponse(
-    "I'm still loading your workspace. Give it a second and try again.",
+    'I am still loading your business. Wait a moment and try again.',
     null,
   );
 
@@ -223,23 +223,20 @@ class RagApiService {
   /// guessed from the message.
   static String failureMessageFor(int? status) {
     if (status == null) {
-      return "I couldn't reach the assistant. Check your connection and try "
-          'again.';
+      return 'I could not connect. Check your internet and try again.';
     }
     if (status == 401 || status == 403) {
-      return "I'm not allowed to answer for this workspace. Ask an admin to "
-          'check your access, then try again.';
+      return 'I am not allowed to answer for this business. Ask an admin to '
+          'check, then try again.';
     }
     if (status == 429) {
-      return 'The assistant is handling too many requests right now. Give it a '
-          'moment and try again.';
+      return 'Too many people are asking me now. Wait a moment and try again.';
     }
     if (status >= 500) {
-      return 'The assistant service is unavailable right now — this is not your '
-          'connection. An administrator needs to check the backend.';
+      return 'I am not working right now. This is not your internet. Please '
+          'tell support.';
     }
-    return 'The assistant refused that request (error $status). Please try '
-        'again.';
+    return 'I could not do that (error $status). Please try again.';
   }
 
   /// Whether another attempt could plausibly succeed.

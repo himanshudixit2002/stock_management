@@ -147,10 +147,9 @@ class _RoleListBody extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'Roles define what users can see and do in the app. '
-                'System roles (Owner, Admin, Manager, Staff, Viewer) are built-in and '
-                'cover common use cases. You can create custom roles with specific '
-                'permission combinations for your team.',
+                'A role decides what a person can see and do. Owner, Admin, '
+                'Manager, Staff and Viewer are ready to use. You can also make '
+                'your own roles.',
                 style: TextStyle(
                   fontSize: 14,
                   color: AppTheme.textTer(context),
@@ -159,7 +158,7 @@ class _RoleListBody extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'Users can also have per-user permission overrides on top of their role.',
+                'You can also give special permissions to one person.',
                 style: TextStyle(
                   fontSize: 14,
                   color: AppTheme.textTer(context),
@@ -265,7 +264,7 @@ class _RoleCard extends StatelessWidget {
       itemBuilder: (_) => [
         if (!isOwnerRole)
           const PopupMenuItem(value: 'edit', child: Text('Edit')),
-        const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+        const PopupMenuItem(value: 'duplicate', child: Text('Copy')),
         if (!role.isSystem)
           const PopupMenuItem(
             value: 'delete',
@@ -320,8 +319,7 @@ class _RoleCard extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Role'),
         content: Text(
-          'Are you sure you want to delete "${role.name}"? '
-          'Users with this role will need to be reassigned.',
+          'Delete "${role.name}"? You must give a new role to the people who have it.',
         ),
         actions: [
           TextButton(
@@ -421,7 +419,7 @@ class _DuplicateRoleDialogState extends State<_DuplicateRoleDialog> {
     return AlertDialog(
       scrollable: true,
       constraints: const BoxConstraints(maxWidth: 440),
-      title: const Text('Duplicate Role'),
+      title: const Text('Copy role'),
       content: TextField(
         controller: _nameController,
         decoration: const InputDecoration(labelText: 'New Role Name'),

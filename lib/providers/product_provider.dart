@@ -861,7 +861,7 @@ class ProductProvider extends ChangeNotifier {
       await _insertProductById(id);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to add product.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add product.');
       notifyListeners();
       return false;
     }
@@ -879,7 +879,7 @@ class ProductProvider extends ChangeNotifier {
       await refreshProductsByIds([product.id]);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to update product.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update product.');
       notifyListeners();
       return false;
     }
@@ -892,7 +892,7 @@ class ProductProvider extends ChangeNotifier {
       _removeProductLocally(productId);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to delete product.');
+      _errorMessage = friendlyError(e, fallback: 'Could not delete product.');
       notifyListeners();
       return false;
     }
@@ -914,7 +914,7 @@ class ProductProvider extends ChangeNotifier {
       await refreshProducts();
       return count;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to import products.');
+      _errorMessage = friendlyError(e, fallback: 'Could not import products.');
       notifyListeners();
       rethrow;
     }
@@ -951,7 +951,7 @@ class ProductProvider extends ChangeNotifier {
       await refreshProducts();
       return count;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to update products.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update products.');
       notifyListeners();
       rethrow;
     }
@@ -979,7 +979,7 @@ class ProductProvider extends ChangeNotifier {
       await refreshProducts();
       return count;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to update products.');
+      _errorMessage = friendlyError(e, fallback: 'Could not update products.');
       notifyListeners();
       rethrow;
     }
@@ -1017,7 +1017,7 @@ class ProductProvider extends ChangeNotifier {
     }
     final map = <String, List<ProductModel>>{};
     for (final p in _analyticsSource) {
-      final cat = p.categoryName.isNotEmpty ? p.categoryName : 'Uncategorized';
+      final cat = p.categoryName.isNotEmpty ? p.categoryName : 'No category';
       map.putIfAbsent(cat, () => []).add(p);
     }
     _cachedProductsByCategory = map;
@@ -1130,6 +1130,6 @@ class ProductProvider extends ChangeNotifier {
     final score = inventoryHealthScore;
     if (score >= 80) return 'Good';
     if (score >= 50) return 'Warning';
-    return 'Critical';
+    return 'Very low';
   }
 }

@@ -55,7 +55,7 @@ class FeatureGateState {
   static String labelOf(HomeActionFeatureGate gate) => switch (gate) {
     HomeActionFeatureGate.billing => 'Billing',
     HomeActionFeatureGate.barcode => 'Barcode',
-    HomeActionFeatureGate.vendors => 'Vendors',
+    HomeActionFeatureGate.vendors => 'Suppliers',
     HomeActionFeatureGate.pricing => 'Pricing',
   };
 

@@ -354,7 +354,7 @@ void main() {
           isA<CounterSaleException>().having(
             (e) => e.message,
             'message',
-            contains('changed since you opened it'),
+            contains('changed after you opened it'),
           ),
         ),
       );

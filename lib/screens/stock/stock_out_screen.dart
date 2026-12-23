@@ -122,8 +122,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
     return showConfirmDialog(
       context,
       title: 'Large Quantity',
-      message:
-          'Are you sure you want to remove $qty items? Please confirm this is correct.',
+      message: 'Remove $qty items? Please check that this is right.',
       confirmLabel: 'Confirm',
       iconColor: AppTheme.warningColor,
     );
@@ -148,7 +147,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
       if (qty > _fromHold!.remainingQuantity) {
         showErrorSnackBar(
           context,
-          'Cannot despatch more than held qty (${_fromHold!.remainingQuantity}).',
+          'You cannot send more than what is kept aside (${_fromHold!.remainingQuantity}).',
         );
         return;
       }
@@ -187,8 +186,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
         location: _selectedLocation,
         reason: _reasonController.text.trim().isNotEmpty
             ? _reasonController.text.trim()
-            : 'Despatched from held stock'
-                  '${_fromHold!.challanNumber.isNotEmpty ? ' (Challan ${_fromHold!.challanNumber})' : ''}',
+            : 'Sent from kept-aside stock${_fromHold!.challanNumber.isNotEmpty ? ' (Challan ${_fromHold!.challanNumber})' : ''}',
       );
     } else {
       success = await stockProvider.removeStock(
@@ -228,14 +226,14 @@ class _StockOutScreenState extends State<StockOutScreen> {
         _fromHold = null;
         _formKey = GlobalKey<FormState>();
       });
-      showSuccessOverlay(context, message: 'Stock removed successfully');
+      showSuccessOverlay(context, message: 'Stock removed');
       if (mounted && newQuantity < threshold) {
         _showLowStockBanner(context, productName);
       }
     } else {
       showErrorSnackBar(
         context,
-        context.read<StockProvider>().errorMessage ?? 'Failed to remove stock',
+        context.read<StockProvider>().errorMessage ?? 'Could not remove stock',
       );
     }
   }
@@ -316,10 +314,9 @@ class _StockOutScreenState extends State<StockOutScreen> {
     );
     final yes = await showConfirmDialog(
       context,
-      title: 'Despatch from held stock?',
+      title: 'Send from kept-aside stock?',
       message:
-          '${product.name} has $totalHeld unit(s) on manual hold across '
-          '${manualHolds.length} challan(s). Despatch from held stock?',
+          '${product.name} has $totalHeld unit(s) kept aside on ${manualHolds.length} challan(s). Send from those?',
       confirmLabel: 'Yes, from held',
       cancelLabel: 'No, normal',
       icon: Icons.lock_clock_rounded,
@@ -470,7 +467,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
         body: EmptyStateWidget(
           icon: Icons.inventory_2_rounded,
           title: 'No Products Yet',
-          subtitle: 'Add your first product to start dispatching stock.',
+          subtitle: 'Add your first product to start sending stock.',
           buttonText: 'Add Product',
           onButtonPressed: () {
             Navigator.pushNamed(context, AppRoutes.addProduct);
@@ -491,8 +488,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
         body: EmptyStateWidget(
           icon: Icons.inventory_2_outlined,
           title: 'No Stock Available',
-          subtitle:
-              'All products are out of stock. Add stock before dispatching.',
+          subtitle: 'You have no stock. Add stock first.',
           buttonText: 'Go to Stock In',
           onButtonPressed: () =>
               Navigator.pushReplacementNamed(context, AppRoutes.stockIn),
@@ -605,7 +601,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Despatching from held stock',
+                                            'Sending from kept-aside stock',
                                             style: TextStyle(
                                               fontWeight: FontWeight.w700,
                                               color: AppTheme.warningColor,
@@ -745,7 +741,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                     final result = await showSearchablePicker(
                                       context: context,
                                       title: holdMode
-                                          ? 'Despatch From'
+                                          ? 'Send from'
                                           : 'Location',
                                       selectedValue: _selectedLocation.isEmpty
                                           ? null
@@ -800,7 +796,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                   child: InputDecorator(
                                     decoration: InputDecoration(
                                       labelText: holdMode
-                                          ? 'Despatch From *'
+                                          ? 'Send from *'
                                           : 'Location *',
                                       prefixIcon: const Icon(
                                         Icons.location_on_rounded,
@@ -825,7 +821,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                     child: Text(
                                       _selectedLocation.isEmpty
                                           ? (holdMode
-                                                ? 'Select despatch location'
+                                                ? 'Choose the place to send from'
                                                 : 'Select location')
                                           : _selectedLocation,
                                       style: TextStyle(
@@ -856,7 +852,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                 padding: const EdgeInsets.only(bottom: 16),
                                 child: Text(
                                   _fromHold != null
-                                      ? 'Despatching up to $_maxQty of ${_fromHold!.remainingQuantity} held from $_selectedLocation'
+                                      ? 'Sending up to $_maxQty of ${_fromHold!.remainingQuantity} kept aside from $_selectedLocation'
                                       : 'Available at $_selectedLocation: ${_selectedProduct?.formatQuantity(_availableAtLocation) ?? "$_availableAtLocation pcs"}',
                                   style: TextStyle(
                                     fontSize: 13,
@@ -882,8 +878,8 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                 }
                                 if (qty > _maxQty) {
                                   return _fromHold != null
-                                      ? 'Exceeds held qty ($_maxQty)'
-                                      : 'Exceeds stock at $_selectedLocation ($_maxQty)';
+                                      ? 'More than what is kept aside ($_maxQty)'
+                                      : 'More than the stock at $_selectedLocation ($_maxQty)';
                                 }
                                 return null;
                               },
@@ -917,7 +913,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                     onTap: () async {
                                       final result = await showSearchablePicker(
                                         context: context,
-                                        title: 'Vendor',
+                                        title: 'Supplier',
                                         selectedValue: _selectedVendorId.isEmpty
                                             ? null
                                             : _selectedVendorId,
@@ -944,7 +940,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                     },
                                     child: InputDecorator(
                                       decoration: InputDecoration(
-                                        labelText: 'Vendor (optional)',
+                                        labelText: 'Supplier (optional)',
                                         prefixIcon: const Icon(
                                           Icons.local_shipping_rounded,
                                         ),
@@ -963,7 +959,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                       ),
                                       child: Text(
                                         _selectedVendorName.isEmpty
-                                            ? 'Select vendor'
+                                            ? 'Select supplier'
                                             : _selectedVendorName,
                                         style: TextStyle(
                                           color: _selectedVendorName.isNotEmpty
@@ -1004,7 +1000,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
                                         ),
                                   label: Text(
                                     _fromHold != null
-                                        ? 'Despatch from Hold'
+                                        ? 'Send kept-aside stock'
                                         : 'Remove Stock',
                                   ),
                                 );

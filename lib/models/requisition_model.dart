@@ -170,7 +170,7 @@ class RequisitionModel {
 
   static String statusLabelOf(RequisitionStatus s) => switch (s) {
     RequisitionStatus.draft => 'Draft',
-    RequisitionStatus.submitted => 'Awaiting approval',
+    RequisitionStatus.submitted => 'Waiting for approval',
     RequisitionStatus.approved => 'Approved',
     RequisitionStatus.rejected => 'Rejected',
     RequisitionStatus.converted => 'Ordered',
@@ -201,7 +201,7 @@ class RequisitionModel {
     RequisitionUrgency.low => 'Low',
     RequisitionUrgency.normal => 'Normal',
     RequisitionUrgency.high => 'High',
-    RequisitionUrgency.critical => 'Critical',
+    RequisitionUrgency.critical => 'Very low',
   };
 
   static RequisitionUrgency urgencyFromString(String s) => switch (s) {

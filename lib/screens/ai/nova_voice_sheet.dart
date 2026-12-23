@@ -188,7 +188,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     if (_voice.error != null) return _voice.error!;
     // The breath between her question and the mic opening for the reply.
     if (_replyTimer?.isActive ?? false) return '';
-    if (_quickCmdMode) return 'Quick Cmd · say add, deduct, or audit';
+    if (_quickCmdMode) return 'Quick work · say add, remove or count';
     return 'Hold anywhere to talk';
   }
 
@@ -748,7 +748,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
 
     final text =
         result?['audio_response_text']?.toString() ??
-        'Could not reach the stock command service. Try again or switch to Ask AI.';
+        'Could not connect. Try again, or use Ask AI.';
     final ok = result?['status'] == 'success';
     final reply = ChatMessage(
       text: text,
@@ -973,8 +973,8 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       speaking: _voice.isAudible,
       soundLevel: _voice.soundLevel,
       hint: _quickCmdMode
-          ? 'Changes stock straight away.\n'
-                'Try: “Add 20 units of Fresh Apples” or “Deduct 5 milk damaged”'
+          ? 'This changes stock right away.\nTry: “Add 20 units of Fresh '
+                'Apples” or “Remove 5 milk, damaged”'
           : fresh && !_isThinking
           ? 'Boliye: “Kya khatam ho raha hai?” ya “20 Maggi add karo”'
           : '',
@@ -1247,7 +1247,7 @@ class _VoiceDockMic extends StatelessWidget {
     final label = isListening
         ? 'Stop listening and send'
         : isThinking
-        ? 'Stop generating'
+        ? 'Stop'
         : 'Talk to Nova. Tap or hold to speak.';
     final grad = isListening
         ? const LinearGradient(

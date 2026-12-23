@@ -158,7 +158,7 @@ class LandingScreen extends StatelessWidget {
   Widget _buildCapabilitiesStrip(BuildContext context) {
     const items = <(IconData, String)>[
       (Icons.shield_outlined, 'Role security'),
-      (Icons.speed_rounded, 'Real-time sync'),
+      (Icons.speed_rounded, 'Always up to date'),
       (Icons.devices_rounded, 'Web & mobile'),
       (Icons.business_outlined, 'Multi-company'),
     ];
@@ -194,7 +194,7 @@ class LandingScreen extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            'One workspace. Every stock workflow.',
+            'One app for all your stock work.',
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w800,
@@ -207,7 +207,7 @@ class LandingScreen extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Text(
-              'Inventory moves, orders, billing, analytics, and team permissions aligned in one fast interface.',
+              'Stock, orders, bills, reports and staff, all in one fast app.',
               style: TextStyle(
                 fontSize: 14.5,
                 color: AppTheme.textTer(context),
@@ -263,8 +263,8 @@ class LandingScreen extends StatelessWidget {
       (Icons.business_rounded, 'Multi-Company', 'Manage multiple businesses'),
       (Icons.upload_file_rounded, 'Excel Import/Export', 'Bulk data anytime'),
       (Icons.notifications_outlined, 'Smart Alerts', 'Low stock & expiry'),
-      (Icons.favorite_rounded, 'Favorites', 'Pin high-turnover SKUs'),
-      (Icons.history_rounded, 'Audit Log', 'Full change traceability'),
+      (Icons.favorite_rounded, 'Favorites', 'Pin the products you sell most'),
+      (Icons.history_rounded, 'Audit Log', 'See every change'),
     ];
     final hPad = Responsive.horizontalPadding(context);
 
@@ -273,7 +273,7 @@ class LandingScreen extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            'Built for daily operations',
+            'Made for daily work',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
@@ -336,7 +336,7 @@ class LandingScreen extends StatelessWidget {
         child: Column(
           children: [
             const Text(
-              'Ready to take control of your inventory?',
+              'Ready to manage your stock?',
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.w800,
@@ -528,7 +528,7 @@ class _HeroCopyColumn extends StatelessWidget {
               const SizedBox(width: 5),
               Flexible(
                 child: Text(
-                  'Stock, billing & analytics',
+                  'Stock, bills and reports',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -544,8 +544,8 @@ class _HeroCopyColumn extends StatelessWidget {
         const SizedBox(height: 16),
         Text(
           centered
-              ? 'Inventory built for clarity and speed.'
-              : 'Inventory management built for clarity and speed.',
+              ? 'Stock work, made simple and fast.'
+              : 'Stock management made simple and fast.',
           textAlign: textAlign,
           style: TextStyle(
             fontSize: centered ? 26 : 40,
@@ -559,7 +559,8 @@ class _HeroCopyColumn extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Text(
-            'Track stock across locations, raise purchase and sales orders, run fast POS billing, and catch low stock before it costs a sale.',
+            'Follow stock in every place, make orders, make bills fast, and '
+            'know when stock is low.',
             textAlign: textAlign,
             style: TextStyle(
               fontSize: centered ? 14 : 15.5,
@@ -636,7 +637,7 @@ class _HeroControlPreview extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                'Operations overview',
+                'Your work today',
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -711,7 +712,7 @@ class _HeroControlPreview extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Stock velocity',
+                  'How fast stock sells',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -987,9 +988,9 @@ class _FeatureGroup {
 }
 
 const _featureGroups = <_FeatureGroup>[
-  _FeatureGroup(Icons.inventory_2_outlined, 'Stock Operations', [
+  _FeatureGroup(Icons.inventory_2_outlined, 'Stock work', [
     'Stock In / Out / Transfer',
-    'Adjustments & counting',
+    'Corrections and counting',
     'Multi-location tracking',
     'Warehouse zones',
   ]),
@@ -999,19 +1000,19 @@ const _featureGroups = <_FeatureGroup>[
     'Returns management',
     'Customers & vendors',
   ]),
-  _FeatureGroup(Icons.analytics_outlined, 'Analytics & Reports', [
+  _FeatureGroup(Icons.analytics_outlined, 'Reports', [
     'Live KPI dashboard',
     'Profit & loss, ABC',
-    'Valuation & price history',
-    'Forecasting & alerts',
+    'Stock value & price history',
+    'Future sales and alerts',
   ]),
   _FeatureGroup(Icons.shield_outlined, 'Team & Security', [
     'Role-based access',
-    'Granular permissions',
+    'Choose what each person can do',
     'Multi-company support',
     'Full audit trail',
   ]),
-  _FeatureGroup(Icons.bolt_rounded, 'Productivity', [
+  _FeatureGroup(Icons.bolt_rounded, 'Work faster', [
     'Barcode scanner',
     'Excel import & export',
     'Bulk stock-in & edit',

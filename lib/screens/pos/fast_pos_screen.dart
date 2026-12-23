@@ -688,7 +688,7 @@ class _CounterState extends State<_Counter> {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) {
       throw const CounterSaleException(
-        'You have been signed out. Sign in again to finish this sale.',
+        'You were signed out. Sign in again to finish this sale.',
       );
     }
     final settings = context.read<BillingSettingsProvider>().settings;
@@ -737,9 +737,8 @@ class _CounterState extends State<_Counter> {
       // The same open bill was finished in another window, then changed here.
       _pos.renumber();
       throw CounterSaleException(
-        'This bill was already saved as ${outcome.invoice.invoiceNumber} for '
-        '${fullMoney(Money.symbolOrFallback(settings.currencySymbol), outcome.invoice.grandTotal)}. '
-        'What is on screen is now a separate bill. Check it before you finish.',
+        'This bill is already saved as ${outcome.invoice.invoiceNumber} for ${fullMoney(Money.symbolOrFallback(settings.currencySymbol), outcome.invoice.grandTotal)}. What you see now is a '
+        'new bill. Check it before you finish.',
       );
     }
     return outcome;
@@ -836,7 +835,7 @@ class _CounterState extends State<_Counter> {
   Future<void> _refund(InvoiceModel invoice) async {
     final sync = context.read<PosSyncProvider>();
     if (!sync.isOnline) {
-      _say('Refunds need a connection. Try again when you are back online.');
+      _say('A refund needs internet. Try again when it is back.');
       return;
     }
     final billing = context.read<BillingProvider>();
@@ -881,9 +880,8 @@ class _CounterState extends State<_Counter> {
                 .timeout(
                   const Duration(seconds: 20),
                   onTimeout: () => throw const CounterSaleException(
-                    'The connection is slow and the refund is not confirmed '
-                    'yet. Press Refund again to check. It will only happen '
-                    'once.',
+                    'The internet is slow and the refund is not sure yet. Press Refund '
+                    'again to check. It will happen only once.',
                   ),
                 ),
       ),
@@ -927,7 +925,7 @@ class _CounterState extends State<_Counter> {
                 const Padding(
                   padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: PosNotice(
-                    'Your role cannot take stock out, so sales cannot be saved. '
+                    'You are not allowed to take stock out, so you cannot save sales. '
                     'Ask an admin to turn on Stock Out for you.',
                     tone: PosTone.danger,
                   ),

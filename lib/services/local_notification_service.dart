@@ -20,7 +20,7 @@ class LocalNotificationService {
   static const String _channelId = 'stock_alerts';
   static const String _channelName = 'Stock alerts';
   static const String _channelDescription =
-      'Low stock, expiring batches, overdue invoices and late orders.';
+      'Low stock, batches about to expire, late invoices and late orders.';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();

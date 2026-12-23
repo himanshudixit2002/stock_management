@@ -93,7 +93,16 @@ class NovaOpen {
     'registerSessions': ['register', 'cash drawer', 'shift', 'shifts'],
     'transactionHistory': ['history', 'transactions', 'stock history'],
     'profitLoss': ['p and l', 'pnl', 'profit', 'profit and loss'],
-    'valuationTrends': ['valuation', 'stock value report'],
+    'valuationTrends': [
+      'valuation',
+      'inventory valuation',
+      'stock value report',
+    ],
+    'stockForecast': ['stock forecast', 'forecast', 'forecasts'],
+    'stockLedger': ['stock ledger', 'ledger'],
+    'requisitions': ['requisitions', 'requisition'],
+    'vendorScorecard': ['vendor scorecard', 'supplier scorecard'],
+    'variantGenerator': ['variants', 'product variants'],
     'aging': ['aging', 'ageing', 'aging report'],
     'fastPos': ['pos', 'counter', 'fast billing'],
     'barcodeScanner': ['scanner', 'scan'],
@@ -194,7 +203,7 @@ class NovaOpen {
       final needed = screen.permission;
       return needed == null || who.has(needed)
           ? null
-          : "You don't have access to **${screen.label}**. An admin can give "
+          : "You cannot open **${screen.label}**. An admin can give "
                 'it to you.';
     }
     return switch (resolveFeatureAccess(
@@ -205,12 +214,12 @@ class NovaOpen {
     )) {
       FeatureAccess.available => null,
       FeatureAccess.needsPermission =>
-        "You don't have access to **${screen.label}**. An admin can give it "
+        "You cannot open **${screen.label}**. An admin can give it "
             'to you.',
       FeatureAccess.featureOff =>
-        '**${screen.label}** is switched off for this workspace.',
+        '**${screen.label}** is turned off for this business.',
       FeatureAccess.needsPlan =>
-        "**${screen.label}** isn't part of this workspace's plan.",
+        "**${screen.label}** is not in this business's plan.",
     };
   }
 }

@@ -92,7 +92,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
         title: const AppBarTitleRow(
           icon: Icons.play_circle_rounded,
           color: AppTheme.successColor,
-          title: 'Unhold / Dispatch',
+          title: 'Free or send',
         ),
       ),
       body: AnimatedGradientBackground(
@@ -168,7 +168,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
                                 holds.where((h) => h.isManual).toList(),
                               ),
                         icon: const Icon(Icons.playlist_remove_rounded),
-                        label: Text('Unhold all in $_challanFilter'),
+                        label: Text('Free all in $_challanFilter'),
                       ),
                     ),
                   ),
@@ -363,8 +363,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
                                           ),
                                           const SizedBox(height: 6),
                                           Text(
-                                            'Dispatches only this product line. '
-                                            'Other items on the order stay reserved.',
+                                            'This sends only this product. Other items on the order stay kept aside.',
                                             style: TextStyle(
                                               fontSize: 12,
                                               color: AppTheme.textSec(context),
@@ -420,7 +419,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
                                                   icon: const Icon(
                                                     Icons.lock_open_rounded,
                                                   ),
-                                                  label: const Text('Unhold'),
+                                                  label: const Text('Free'),
                                                 ),
                                               ),
                                             ],
@@ -443,7 +442,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
                                                 size: 16,
                                               ),
                                               label: const Text(
-                                                'Despatch (pick location)',
+                                                'Send (choose place)',
                                               ),
                                             ),
                                           ),
@@ -452,8 +451,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
                                             children: [
                                               Expanded(
                                                 child: Text(
-                                                  'Reserved by sales order. '
-                                                  'Cancel the order to release this hold.',
+                                                  'Kept aside for a sales order. Cancel the order to free it.',
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     color: AppTheme.textSec(
@@ -534,7 +532,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
     if (qty > hold.remainingQuantity) {
       showErrorSnackBar(
         context,
-        'Cannot exceed held qty (${hold.remainingQuantity}).',
+        'Cannot be more than what is kept aside (${hold.remainingQuantity}).',
       );
       return;
     }
@@ -546,8 +544,8 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
       userId: user.uid,
       userName: user.name,
       reason: hold.challanNumber.isEmpty
-          ? 'Manual unhold'
-          : 'Unhold challan ${hold.challanNumber}',
+          ? 'Freed by hand'
+          : 'Free challan ${hold.challanNumber}',
     );
     if (!mounted) return;
     setState(() => _isLoading = false);
@@ -558,7 +556,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
     } else {
       showErrorSnackBar(
         context,
-        stockProvider.errorMessage ?? 'Could not unhold.',
+        stockProvider.errorMessage ?? 'Could not free the stock.',
       );
     }
   }
@@ -568,11 +566,11 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
     if (user == null) return;
     final confirm = await showConfirmDialog(
       context,
-      title: 'Unhold entire challan?',
+      title: 'Free the whole challan?',
       message:
-          'Release all ${holds.length} held items for challan $_challanFilter? '
-          'Use this when the order is cancelled.',
-      confirmLabel: 'Unhold All',
+          'Free all ${holds.length} kept-aside items on challan $_challanFilter? Do this when the '
+          'order is cancelled.',
+      confirmLabel: 'Free all',
     );
     if (!confirm || !mounted) return;
     final stockProvider = context.read<StockProvider>();
@@ -584,7 +582,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
         quantity: hold.remainingQuantity,
         userId: user.uid,
         userName: user.name,
-        reason: 'Unhold challan ${hold.challanNumber} (cancelled)',
+        reason: 'Freed challan ${hold.challanNumber} (cancelled)',
       );
       if (!ok) failures++;
     }
@@ -643,7 +641,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
     if (qty > hold.remainingQuantity) {
       showErrorSnackBar(
         context,
-        'Cannot exceed held qty (${hold.remainingQuantity}).',
+        'Cannot be more than what is kept aside (${hold.remainingQuantity}).',
       );
       return;
     }
@@ -672,7 +670,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
 
     final locations = context.read<SettingsProvider>().locations;
     if (locations.isEmpty) {
-      showErrorSnackBar(context, 'Configure locations in Settings first.');
+      showErrorSnackBar(context, 'Add places in Settings first.');
       return;
     }
     String? selectedLocation;
@@ -762,7 +760,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
       context.read<ProductProvider>().refreshProductsByIds([hold.productId]);
       showSuccessSnackBar(
         context,
-        'Dispatched $qty ${hold.productName}. Hold consumed automatically.',
+        'Sent $qty ${hold.productName} from kept-aside stock.',
       );
       return;
     }

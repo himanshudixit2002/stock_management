@@ -143,9 +143,9 @@ void main() {
         'Unit',
         'Cost Price',
         'Selling Price',
-        'Low Stock Threshold',
+        'Low stock limit',
         'Description',
-        'Preferred Vendor',
+        'Preferred Supplier',
       ]);
       expect(match.preset, CompetitorImportPreset.smartShelfKart);
       expect(match.sheetKind, ImportSheetKind.products);
@@ -184,7 +184,7 @@ void main() {
         'Category',
         'Cost Price',
         'Selling Price',
-        'Low Stock Threshold',
+        'Low stock limit',
         'Purchase Price',
         'Quantity',
       ]);
@@ -435,9 +435,9 @@ void main() {
         'Unit',
         'Cost Price',
         'Selling Price',
-        'Low Stock Threshold',
+        'Low stock limit',
         'Description',
-        'Preferred Vendor',
+        'Preferred Supplier',
       ];
       final columnMap = columnMapForPreset(
         preset: CompetitorImportPreset.smartShelfKart,

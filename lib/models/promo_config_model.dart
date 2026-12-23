@@ -17,13 +17,13 @@ import 'company_plan_model.dart';
 class PromoConfig {
   const PromoConfig({
     this.enabled = false,
-    this.headline = 'Founding member offer',
+    this.headline = 'Offer for the first members',
     this.subtext =
-        'The first 1000 workspaces get the full MAX plan — every feature, '
-        'no limits — free.',
-    this.fullHeadline = 'The founding cohort is full',
+        'The first 1000 businesses get the full MAX plan free. Every '
+        'feature, no limits.',
+    this.fullHeadline = 'All the first 1000 places are taken',
     this.fullSubtext =
-        'Signing up still gets you the full MAX plan while it lasts.',
+        'You still get the full MAX plan if you sign up now, while it lasts.',
     this.capCount = 1000,
     this.claimedCount = 0,
     this.grantPlanId = PlanCatalog.maxId,

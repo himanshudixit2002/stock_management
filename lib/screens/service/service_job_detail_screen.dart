@@ -111,7 +111,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
                 onChanged: (value) => setSheet(() => chargeable = value),
                 title: const Text('Charge the customer'),
                 subtitle: const Text(
-                  'A warranty part still leaves stock, but nobody pays for it',
+                  'Stock still goes out for a warranty part, but nobody pays for it',
                 ),
               ),
               SizedBox(
@@ -361,7 +361,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, controller.text),
-              child: const Text('Resolve'),
+              child: const Text('Finish'),
             ),
           ],
         ),
@@ -483,7 +483,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
                 if (job.faultDescription.isNotEmpty)
                   _Row(label: 'Fault', value: job.faultDescription),
                 if (job.resolution.isNotEmpty)
-                  _Row(label: 'Resolution', value: job.resolution),
+                  _Row(label: 'What was done', value: job.resolution),
               ],
             ),
           ),
@@ -611,7 +611,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
               job.status == ServiceJobStatus.received)
             _ActionButton(
               icon: Icons.search_rounded,
-              label: 'Mark diagnosed',
+              label: 'Problem found',
               onPressed: busy
                   ? null
                   : () => _setStatus(job, ServiceJobStatus.diagnosed),
@@ -630,7 +630,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
           if (canManage && job.canResolve)
             _ActionButton(
               icon: Icons.done_all_rounded,
-              label: 'Resolve',
+              label: 'Finish',
               color: AppTheme.successColor,
               onPressed: busy
                   ? null
@@ -660,9 +660,8 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
             ),
           if (job.isOpen && job.hasUnissuedParts)
             Text(
-              'Parts have to be issued before a job can be resolved — that is '
-              'what keeps the stock on the shelf and the stock in the app the '
-              'same number.',
+              'Issue the parts before you finish the job. This keeps your stock '
+              'numbers right.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textSec(context),

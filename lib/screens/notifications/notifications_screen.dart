@@ -191,9 +191,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         buttonText: 'Check now',
         onButtonPressed: _rescan,
         subtitle:
-            'Alerts appear here when stock runs low or runs out, batches near '
-            'expiry, invoices fall overdue, or a purchase order is late. '
-            'Choose which of those you want in Settings.',
+            'You see alerts here when stock is low or finished, a batch is '
+            'about to expire, an invoice is late or an order is late. Choose '
+            'the ones you want in Settings.',
       ),
       actions: [
         IconButton(

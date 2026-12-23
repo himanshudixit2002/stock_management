@@ -63,8 +63,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         appBar: AppBar(title: const Text('Product Details')),
         body: NotFoundState(
           title: 'Product Not Found',
-          message:
-              'This product may have been deleted or is no longer available.',
+          message: 'This product is not here. Someone may have deleted it.',
           icon: Icons.inventory_2_outlined,
           onGoBack: () => Navigator.of(context).pop(),
         ),
@@ -106,7 +105,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   child: ListTile(
                     dense: true,
                     leading: Icon(Icons.content_copy_rounded),
-                    title: Text('Duplicate Product'),
+                    title: Text('Product already there'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -929,7 +928,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                               ),
                                               if (t.vendorName.isNotEmpty)
                                                 Text(
-                                                  'Vendor: ${t.vendorName}',
+                                                  'Supplier: ${t.vendorName}',
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     color: AppTheme.indigo(
@@ -1052,7 +1051,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Delete Product'),
           content: Text(
-            'Are you sure you want to delete "${product.name}"? This will also delete all stock history. This cannot be undone.',
+            'Delete "${product.name}"? Its stock history will also be deleted. You cannot '
+            'undo this.',
           ),
           actions: [
             TextButton(
@@ -1210,7 +1210,7 @@ class _BarcodeCardState extends State<_BarcodeCard> {
       );
     } catch (e) {
       if (mounted) {
-        showErrorSnackBar(context, 'Failed to save barcode: $e');
+        showErrorSnackBar(context, 'Could not save barcode: $e');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
