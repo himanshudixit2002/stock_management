@@ -2,7 +2,7 @@
 ///
 /// The hub trades a long flat list for nine category rows, which only works if
 /// a row says what is currently configured behind it. "Dark · 6 quick actions"
-/// answers the question most people open Settings to ask; "Appearance & home"
+/// answers the question most people open Settings to ask; "Look and home screen"
 /// alone would force a tap to find out.
 ///
 /// Every builder is a pure function of plain values — no `BuildContext`, no
@@ -65,34 +65,17 @@ String notificationsSummary({
   return _join(['$enabled of $total alerts', scope]);
 }
 
+/// "Medical store · 12 things on": what the owner said this is, and how much
+/// of the app that leaves showing.
 String featuresSummary({
-  required bool pricing,
-  required bool vendors,
-  required bool barcode,
-  required bool billing,
+  required String businessLabel,
+  required int on,
   required bool loaded,
-  int hiddenModules = 0,
 }) {
-  if (!loaded) return 'Pricing, vendors, barcode and billing';
-  const names = ['Pricing', 'Vendors', 'Barcode', 'Billing'];
-  final states = [pricing, vendors, barcode, billing];
-
-  final on = <String>[];
-  final off = <String>[];
-  for (var i = 0; i < names.length; i++) {
-    (states[i] ? on : off).add(names[i]);
-  }
-  final switches = off.isEmpty
-      ? 'All four features on'
-      : on.isEmpty
-      ? 'All four features off'
-      : '${on.join(', ')} on · ${off.join(', ')} off';
-  // Modules switched off for the workspace are the other thing this page
-  // controls; saying how many keeps them from being forgotten.
-  if (hiddenModules == 0) return switches;
+  if (!loaded) return 'Choose what your business needs';
   return _join([
-    switches,
-    hiddenModules == 1 ? '1 module hidden' : '$hiddenModules modules hidden',
+    businessLabel.trim(),
+    on == 1 ? '1 thing on' : '$on things on',
   ]);
 }
 
@@ -105,10 +88,8 @@ String billingSummary({
   required String invoicePrefix,
   required int nextInvoiceNumber,
 }) {
-  if (!loaded) return 'Company profile, tax and numbering';
-  final tax = enableTax
-      ? '$taxLabel ${formatRate(taxRate)}%'
-      : 'no tax';
+  if (!loaded) return 'Business name, GST, bill numbers and UPI';
+  final tax = enableTax ? '$taxLabel ${formatRate(taxRate)}%' : 'no tax';
   return _join([
     currencySymbol,
     tax,
@@ -142,7 +123,7 @@ String teamSummary({
   required bool canManageUsers,
   required bool vendorsOn,
 }) {
-  if (!rolesLoaded) return 'Users, roles, vendors and customers';
+  if (!rolesLoaded) return 'Who works here and who you trade with';
   final roles = switch (roleCount) {
     0 => 'No custom roles',
     1 => '1 role',
@@ -150,8 +131,8 @@ String teamSummary({
   };
   return _join([
     roles,
-    if (canManageUsers) 'users & overrides',
-    if (vendorsOn) 'vendors',
+    if (canManageUsers) 'staff access',
+    if (vendorsOn) 'suppliers',
   ]);
 }
 

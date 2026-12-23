@@ -1,3 +1,5 @@
+import '../services/nova_voices.dart';
+
 /// How a message ended up on screen.
 enum ChatRole { user, assistant }
 
@@ -30,9 +32,18 @@ class ChatMessage {
     this.answeredBy,
     this.suggestions,
     this.nudge,
+    this.visual,
+    this.trace,
+    this.sections,
+    this.evidence,
+    this.actions,
+    this.latencyMs,
+    this.intent,
+    this.speech,
+    this.expectsReply = false,
     this.isActionExecuted = false,
-  })  : id = id ?? '${DateTime.now().microsecondsSinceEpoch}-${role.name}',
-        createdAt = createdAt ?? DateTime.now();
+  }) : id = id ?? '${DateTime.now().microsecondsSinceEpoch}-${role.name}',
+       createdAt = createdAt ?? DateTime.now();
 
   final String id;
   final String text;
@@ -75,6 +86,35 @@ class ChatMessage {
   /// history can restore it if a future client wants to render it separately.
   final String? nudge;
 
+  /// Intent-matched structured visual (`bar_chart`, `metrics`, `product_card`,
+  /// `comparison`).
+  final Map<String, dynamic>? visual;
+
+  /// Real execution trace steps from the backend (or received SSE status lines).
+  final List<Map<String, dynamic>>? trace;
+
+  /// One entry per question when the message held several:
+  /// `{title, text, visual, items}`. [text] carries the same content as prose.
+  final List<Map<String, dynamic>>? sections;
+
+  /// What the answer rests on: `{as_of, records: [{kind, count}]}`.
+  final Map<String, dynamic>? evidence;
+
+  /// Next steps offered with the answer: `{label, icon, prompt | open}`.
+  final List<Map<String, dynamic>>? actions;
+
+  /// End-to-end backend latency in milliseconds, when reported.
+  final int? latencyMs;
+
+  /// Backend intent (`ANALYTICS`, `EXECUTION`, `KNOWLEDGE`).
+  final String? intent;
+
+  /// How the message is said aloud, in its own script and accent.
+  final NovaSpeech? speech;
+
+  /// Nova asked something in it, so a spoken "haan" is an answer.
+  final bool expectsReply;
+
   final bool isActionExecuted;
 
   bool get isUser => role == ChatRole.user;
@@ -93,6 +133,15 @@ class ChatMessage {
     String? answeredBy,
     List<Map<String, dynamic>>? suggestions,
     String? nudge,
+    Map<String, dynamic>? visual,
+    List<Map<String, dynamic>>? trace,
+    List<Map<String, dynamic>>? sections,
+    Map<String, dynamic>? evidence,
+    List<Map<String, dynamic>>? actions,
+    int? latencyMs,
+    String? intent,
+    NovaSpeech? speech,
+    bool? expectsReply,
     bool? isActionExecuted,
   }) {
     return ChatMessage(
@@ -110,31 +159,48 @@ class ChatMessage {
       answeredBy: answeredBy ?? this.answeredBy,
       suggestions: suggestions ?? this.suggestions,
       nudge: nudge ?? this.nudge,
+      visual: visual ?? this.visual,
+      trace: trace ?? this.trace,
+      sections: sections ?? this.sections,
+      evidence: evidence ?? this.evidence,
+      actions: actions ?? this.actions,
+      latencyMs: latencyMs ?? this.latencyMs,
+      intent: intent ?? this.intent,
+      speech: speech ?? this.speech,
+      expectsReply: expectsReply ?? this.expectsReply,
       isActionExecuted: isActionExecuted ?? this.isActionExecuted,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'text': text,
-        'role': role.name,
-        'createdAt': createdAt.toIso8601String(),
-        // A half-streamed message is restored as complete: there is no stream
-        // left to resume, and restoring it as `streaming` would show a cursor
-        // that never stops blinking.
-        'status': (status == ChatStatus.streaming ? ChatStatus.complete : status)
-            .name,
-        'actionPayload': actionPayload,
-        'statsPayload': statsPayload,
-        'itemsPayload': itemsPayload,
-        'clarificationOptions': clarificationOptions,
-        'pendingAction': pendingAction,
-        'responseKind': responseKind,
-        'answeredBy': answeredBy,
-        'suggestions': suggestions,
-        'nudge': nudge,
-        'isActionExecuted': isActionExecuted,
-      };
+    'id': id,
+    'text': text,
+    'role': role.name,
+    'createdAt': createdAt.toIso8601String(),
+    // A half-streamed message is restored as complete: there is no stream
+    // left to resume, and restoring it as `streaming` would show a cursor
+    // that never stops blinking.
+    'status':
+        (status == ChatStatus.streaming ? ChatStatus.complete : status).name,
+    'actionPayload': actionPayload,
+    'statsPayload': statsPayload,
+    'itemsPayload': itemsPayload,
+    'clarificationOptions': clarificationOptions,
+    'pendingAction': pendingAction,
+    'responseKind': responseKind,
+    'answeredBy': answeredBy,
+    'suggestions': suggestions,
+    'nudge': nudge,
+    'visual': visual,
+    'trace': trace,
+    'sections': sections,
+    'evidence': evidence,
+    'actions': actions,
+    'latencyMs': latencyMs,
+    'intent': intent,
+    'speech': speech?.toJson(),
+    'isActionExecuted': isActionExecuted,
+  };
 
   /// Tolerant of every shape this has ever been stored in — including the old
   /// `isUser` boolean and records with no id, timestamp or status.
@@ -165,14 +231,25 @@ class ChatMessage {
       statsPayload: _map(json['statsPayload']),
       // `lowStockItemsPayload` is the name this was stored under before it
       // carried reorder plans and bulk targets too.
-      itemsPayload:
-          _list(json['itemsPayload'] ?? json['lowStockItemsPayload']),
+      itemsPayload: _list(json['itemsPayload'] ?? json['lowStockItemsPayload']),
       clarificationOptions: _list(json['clarificationOptions']),
       pendingAction: _map(json['pendingAction']),
       responseKind: json['responseKind'] as String?,
       answeredBy: json['answeredBy'] as String?,
       suggestions: _list(json['suggestions']),
       nudge: json['nudge'] as String?,
+      visual: _map(json['visual']),
+      trace: _list(json['trace']),
+      sections: _list(json['sections']),
+      evidence: _map(json['evidence']),
+      actions: _list(json['actions']),
+      latencyMs: json['latencyMs'] is num
+          ? (json['latencyMs'] as num).toInt()
+          : (json['latency_ms'] is num
+                ? (json['latency_ms'] as num).toInt()
+                : null),
+      intent: json['intent'] as String?,
+      speech: NovaSpeech.fromJson(json['speech']),
       isActionExecuted: json['isActionExecuted'] == true,
     );
   }

@@ -1,6 +1,23 @@
 {
   "components": {
     "schemas": {
+      "ActionDoneRequest": {
+        "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "title": "ActionDoneRequest",
+        "type": "object"
+      },
       "BillCandidateModel": {
         "properties": {
           "barcode": {
@@ -770,6 +787,20 @@
             ],
             "title": "Action Id"
           },
+          "alternatives": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternatives"
+          },
           "business_type": {
             "anyOf": [
               {
@@ -781,6 +812,11 @@
             ],
             "default": "retail_store",
             "title": "Business Type"
+          },
+          "client_actions": {
+            "default": false,
+            "title": "Client Actions",
+            "type": "boolean"
           },
           "company_id": {
             "anyOf": [
@@ -833,6 +869,22 @@
               }
             ],
             "title": "Session Id"
+          },
+          "spoken": {
+            "default": false,
+            "title": "Spoken",
+            "type": "boolean"
+          },
+          "user_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Name"
           }
         },
         "required": [
@@ -843,6 +895,21 @@
       },
       "QueryResponse": {
         "properties": {
+          "actions": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actions"
+          },
           "analytics_data": {
             "anyOf": [
               {
@@ -885,6 +952,18 @@
             ],
             "title": "Clarification Options"
           },
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
           "executed_actions": {
             "anyOf": [
               {
@@ -900,6 +979,17 @@
             ],
             "default": [],
             "title": "Executed Actions"
+          },
+          "expects_reply": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expects Reply"
           },
           "intent": {
             "anyOf": [
@@ -927,6 +1017,17 @@
               }
             ],
             "title": "Items"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
           },
           "nudge": {
             "anyOf": [
@@ -968,6 +1069,33 @@
             "title": "Retries",
             "type": "integer"
           },
+          "sections": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sections"
+          },
+          "speech": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speech"
+          },
           "suggestions": {
             "anyOf": [
               {
@@ -983,6 +1111,21 @@
             ],
             "title": "Suggestions"
           },
+          "trace": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace"
+          },
           "updated_catalog": {
             "anyOf": [
               {
@@ -997,12 +1140,266 @@
               }
             ],
             "title": "Updated Catalog"
+          },
+          "visual": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual"
           }
         },
         "required": [
           "answer"
         ],
         "title": "QueryResponse",
+        "type": "object"
+      },
+      "SetupDetailsModel": {
+        "properties": {
+          "address": {
+            "default": "",
+            "title": "Address",
+            "type": "string"
+          },
+          "business_name": {
+            "default": "",
+            "title": "Business Name",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "title": "Email",
+            "type": "string"
+          },
+          "gstin": {
+            "default": "",
+            "title": "Gstin",
+            "type": "string"
+          },
+          "owner_name": {
+            "default": "",
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
+          },
+          "state": {
+            "default": "",
+            "title": "State",
+            "type": "string"
+          },
+          "upi_id": {
+            "default": "",
+            "title": "Upi Id",
+            "type": "string"
+          }
+        },
+        "title": "SetupDetailsModel",
+        "type": "object"
+      },
+      "SetupItemModel": {
+        "properties": {
+          "category": {
+            "default": "",
+            "title": "Category",
+            "type": "string"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "default": "",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SetupItemModel",
+        "type": "object"
+      },
+      "SetupPlanRequest": {
+        "properties": {
+          "business_name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Business Name",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "title": "SetupPlanRequest",
+        "type": "object"
+      },
+      "SetupPlanResponse": {
+        "properties": {
+          "brands": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Brands",
+            "type": "array"
+          },
+          "business_label": {
+            "default": "",
+            "title": "Business Label",
+            "type": "string"
+          },
+          "business_type": {
+            "title": "Business Type",
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "details": {
+            "$ref": "#/components/schemas/SetupDetailsModel"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SetupItemModel"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "locations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Locations",
+            "type": "array"
+          },
+          "needs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Needs",
+            "type": "array"
+          },
+          "sizes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sizes",
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Units",
+            "type": "array"
+          },
+          "unsure": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsure",
+            "type": "array"
+          }
+        },
+        "required": [
+          "business_type",
+          "details",
+          "needs",
+          "unsure",
+          "categories",
+          "units",
+          "sizes",
+          "locations",
+          "brands",
+          "items"
+        ],
+        "title": "SetupPlanResponse",
+        "type": "object"
+      },
+      "SpeakRequest": {
+        "properties": {
+          "lang": {
+            "default": "hi-IN",
+            "title": "Lang",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SpeakRequest",
         "type": "object"
       },
       "SwarmEventRequest": {
@@ -1133,6 +1530,77 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/actions/done": {
+      "post": {
+        "description": "The app carried out (or dropped) a card, so what is known here is stale.\n\nWithout this the next answer could be up to a snapshot old: \"how much does\nSharma owe\" straight after recording their payment.",
+        "operationId": "action_done_api_actions_done_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionDoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Action Done"
+      }
+    },
     "/api/agent/anomalies": {
       "get": {
         "operationId": "detect_anomalies_api_agent_anomalies_get",
@@ -2423,6 +2891,151 @@
         "summary": "Observability Summary"
       }
     },
+    "/api/setup/plan": {
+      "post": {
+        "description": "Propose how the app should be set up for this business. Writes nothing.",
+        "operationId": "plan_workspace_setup_api_setup_plan_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Plan Workspace Setup"
+      }
+    },
+    "/api/speak": {
+      "post": {
+        "description": "One line in the natural voice, or 204 to say it with the phone's own.",
+        "operationId": "speak_api_speak_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/mpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Speak"
+      }
+    },
     "/api/swarm/approve_po": {
       "post": {
         "operationId": "approve_pending_po_endpoint_api_swarm_approve_po_post",
@@ -2751,6 +3364,67 @@
           }
         },
         "summary": "Trigger Swarm Event"
+      }
+    },
+    "/api/warm": {
+      "post": {
+        "description": "Load the shop before the question arrives.\n\nThe app calls this when someone presses the mic. Reading a whole shop is the\nslowest part of most answers, and it can happen while they are still\nspeaking. A snapshot that is already fresh costs nothing to ask for again.",
+        "operationId": "warm_api_warm_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Warm"
       }
     },
     "/health": {

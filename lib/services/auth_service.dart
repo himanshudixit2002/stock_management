@@ -657,6 +657,28 @@ class AuthService {
     }
   }
 
+  /// Gives the workspace [companyId] its real name.
+  ///
+  /// The name is copied onto the owner's user doc and membership, which is
+  /// where the app reads it from, so both change together or not at all.
+  Future<void> renameWorkspace({
+    required String uid,
+    required String companyId,
+    required String name,
+    required List<CompanyMembership> memberships,
+  }) async {
+    final batch = _firestore.batch()
+      ..update(_firestore.collection('companies').doc(companyId), {
+        'companyName': name,
+      })
+      ..update(_firestore.collection('users').doc(uid), {
+        'companyName': name,
+        if (memberships.isNotEmpty)
+          'companyMemberships': [for (final m in memberships) m.toMap()],
+      });
+    await batch.commit();
+  }
+
   Future<void> deleteAccount(String password) async {
     final user = _auth.currentUser;
     if (user == null || user.email == null) {

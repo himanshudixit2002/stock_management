@@ -146,10 +146,7 @@ class _RegisterSessionDetailScreenState
     }
   }
 
-  Future<void> _close(
-    RegisterSessionModel session,
-    RegisterTally tally,
-  ) async {
+  Future<void> _close(RegisterSessionModel session, RegisterTally tally) async {
     final counted = _counted;
     if (counted == null) return;
 
@@ -193,6 +190,8 @@ class _RegisterSessionDetailScreenState
     final entered = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
+        constraints: const BoxConstraints(maxWidth: 440),
         title: const Text('Count the drawer'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -201,15 +200,15 @@ class _RegisterSessionDetailScreenState
             Text(
               'Enter what is physically in the drawer, notes and coins. The '
               'expected figure is revealed only after you commit to a number.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textSec(ctx),
-              ),
+              style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(ctx)),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: controller,
               autofocus: true,
+              textInputAction: TextInputAction.done,
+              scrollPadding: const EdgeInsets.only(bottom: 100),
+              onSubmitted: (_) => Navigator.pop(ctx, controller.text),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -490,10 +489,7 @@ class _RegisterSessionDetailScreenState
             Text(
               'Closed ${_timeFormat.format(session.closedAt!)} by '
               '${session.closedByName.isEmpty ? 'someone' : session.closedByName}.',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
             ),
         ],
       ),
@@ -532,7 +528,8 @@ class _Line extends StatelessWidget {
                   style: TextStyle(
                     fontSize: emphasise ? 13.5 : 12.5,
                     fontWeight: emphasise ? FontWeight.w700 : FontWeight.w500,
-                    color: color ?? (emphasise ? null : AppTheme.textSec(context)),
+                    color:
+                        color ?? (emphasise ? null : AppTheme.textSec(context)),
                   ),
                 ),
                 if (caption != null)

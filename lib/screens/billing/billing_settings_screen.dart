@@ -359,6 +359,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                           // Stacked on phones: side by side, each field was about
                           // 86 px wide and its label was cut off.
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _businessPhoneCtrl,
@@ -427,6 +428,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         AppTheme.warningColor,
                         [
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _taxLabelCtrl,
@@ -484,6 +486,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         AppTheme.indigoColor,
                         [
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _prefixCtrl,
@@ -499,6 +502,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                             ],
                           ),
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _currencyCtrl,
@@ -546,6 +550,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                         AppTheme.warningColor,
                         [
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _purchasePrefixCtrl,
@@ -561,6 +566,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                             ],
                           ),
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _challanPrefixCtrl,
@@ -576,6 +582,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                             ],
                           ),
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _proformaPrefixCtrl,
@@ -591,6 +598,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                             ],
                           ),
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _debitNotePrefixCtrl,
@@ -624,6 +632,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                             helperText: 'Optional. Example: shop@okaxis',
                           ),
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _bankNameCtrl,
@@ -638,6 +647,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                             ],
                           ),
                           ResponsiveFormRow(
+                            stackedSpacing: 0,
                             children: [
                               _field(
                                 _bankAccountNumberCtrl,

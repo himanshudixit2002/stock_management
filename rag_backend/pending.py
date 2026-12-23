@@ -36,74 +36,87 @@ _EDIT_RE = re.compile(
     re.IGNORECASE,
 )
 
-CONFIRM_WORDS = {
-    "confirm", "yes", "yeah", "yep", "y", "ok", "okay", "sure", "proceed",
-    "do it", "apply", "approve", "go ahead", "confirmed", "please do",
-    "yes please", "yes do it", "correct", "right",
-    "haan", "han", "ji haan", "theek hai", "thik hai", "kar do",
-    "haan kar do", "yes kar do",
-}
+# Yes and no, as people say them. Hindi comes in many spellings, and Hindi script
+# in one more; ``hearing.plain`` has already folded script and numbers.
+_YES = frozenset(
+    """
+    yes yeah yep yup ya yah y yess ok okay okey okk k sure confirm confirmed proceed apply approve approved done correct
+    right perfect haan han ha haa hn hanji haanji haji ji theek thik thek tik sahi bilkul bilkool pakka zaroor jarur chalega
+    chalo karo kardo kariye kijiye absolutely definitely great good accha acha achha badhiya
+    """.split()
+)
+# Neither yes nor no, but fine to say next to one.
+_WITH_YES = frozenset(
+    """
+    it that this the do de dena dijiye kar karna please pls bhai boss hai h na naa sir madam yaar nova ab abhi jaldi to toh
+    go ahead then now also and thanks thank you ho jaye jao hi haina well so us isko isse usko all bhaiya didi of course my
+    for me i am with same ekdum
+    """.split()
+)
+_NO = frozenset(
+    """
+    no nope nahi nahin nai nahee cancel cancelled stop abort nevermind dont mat rehne rahne chhodo chodo chhod chod chhoro
+    band ruk ruko rukko galat wrong skip leave
+    """.split()
+)
+_NO_PHRASES = re.compile(
+    r"^(?:bas(?: karo)?|(?:aur )?kuch nahi|nothing(?: else)?)$|\b(?:never mind|forget it|do not|don t|jaane do|jane do|rehne do|rehne de|mat kar\w*|kar\w* mat|abhi nahi|not now)\b"
+)
+_WITH_NO = _WITH_YES | frozenset(
+    """
+    chahiye chaiye chahie karna karo kardo de dijiye arre are oh oops sorry thanks thank you ji it that wait hold on
+    this yaar bas baad mein me later kuch bhi a chance way leave order
+    """.split()
+)
+# "Haan" in the middle of something longer is not a yes to a card.
+_MOST_WORDS = 7
 
-# Exact-only short/ambiguous tokens stay out of prefix/suffix matching.
-_CONFIRM_AFFIX_WORDS = CONFIRM_WORDS - {"y", "right", "correct"}
 
-CANCEL_WORDS = {
-    "no", "nope", "cancel", "stop", "abort", "nevermind", "never mind",
-    "don't", "dont", "forget it", "no thanks",
-    "nahi", "nahin", "mat karo", "karo mat", "rehne do", "rehne de",
-    "cancel karo", "band karo", "mat kar", "ruk jao",
-}
-
-# Suffix-safe cancel phrases (excludes bare "no" so "invoice no" never cancels).
-_CANCEL_SUFFIX_WORDS = CANCEL_WORDS - {"no", "nope", "don't", "dont"}
-
-_CONFIRM_BLOCKERS = frozenset({
-    "mat", "nahi", "nahin", "cancel", "band", "rehne", "lekin", "par",
-    "but", "baad", "later", "delete", "no", "nope", "don't", "dont",
-    "stop", "abort", "skip", "wait", "never", "nevermind", "instead",
-    "actually", "ruk", "ruko", "change", "edit", "kya", "kitna", "kitne",
-    "price", "stock", "how", "what", "why", "when", "kaun", "kaunsa",
-})
-
-
-def _norm(text: str) -> str:
+def _tokens(text: str) -> list:
     # Commas are ordinary in a spoken cancel — "no, cancel that" — and leaving
     # them in made the phrase miss every cancel word, so the preview stayed
     # armed and the next turn went to the model.
-    cleaned = (text or "").lower()
-    for mark in ("!", ".", ",", "?", ";", ":"):
-        cleaned = cleaned.replace(mark, " ")
-    return " ".join(cleaned.split())
+    from hearing import plain
+
+    return plain(text).split()
 
 
 def is_cancellation(text: str) -> bool:
-    t = _norm(text)
-    if not t or len(t) > 40:
+    """A no, with nothing in it that says what to do instead.
+
+    "Nahi, tees" is a correction and "maggi nahi, parle g" is another: both
+    start with a no, and dropping the card on either loses what was asked for.
+    """
+    t = _tokens(text)
+    if not t or len(t) > _MOST_WORDS or any(w.isdigit() for w in t):
         return False
-    return (
-        t in CANCEL_WORDS
-        or any(t.startswith(w + " ") for w in CANCEL_WORDS)
-        or any(t.endswith(" " + w) for w in _CANCEL_SUFFIX_WORDS)
-    )
+    if not (_NO & set(t) or _NO_PHRASES.search(" ".join(t))):
+        return False
+    t = _NO_PHRASES.sub(" ", " ".join(t)).split()
+    return all(w in _NO or w in _WITH_NO or w in _YES for w in t)
 
 
 def is_confirmation(text: str) -> bool:
-    t = _norm(text)
-    if not t or len(t) > 40:
+    """A yes, and only a yes.
+
+    This is the last gate before stock moves, so every word has to belong to
+    one. "Tees kar do" ends like a yes and is really "make it thirty"; reading
+    only the ending applied the number that was being corrected.
+    """
+    t = _tokens(text)
+    if not t or len(t) > _MOST_WORDS or is_cancellation(text):
         return False
-    if is_cancellation(t):
+    said = set(t)
+    if said & _NO:
         return False
-    tokens = t.split()
-    if any(tok in _CONFIRM_BLOCKERS or any(ch.isdigit() for ch in tok) for tok in tokens):
-        return False
-    return t in CONFIRM_WORDS or any(
-        t.startswith(w + " ") or t.endswith(" " + w) for w in _CONFIRM_AFFIX_WORDS
-    )
+    phrase = " ".join(t)
+    yes = bool(said & _YES) or bool(re.search(r"\b(?:do it|go ahead|kar (?:do|de|dena|dijiye)|ho jaye)\b", phrase))
+    return yes and all(w in _YES or w in _WITH_YES for w in t)
 
 
 def preview_edit_quantity(text: str) -> Optional[int]:
     """The new quantity in a follow-up like ``make it 20``, or None."""
-    t = _norm(text)
+    t = " ".join(_tokens(text))
     if not t or len(t) > 40:
         return None
     if is_confirmation(t) or is_cancellation(t):

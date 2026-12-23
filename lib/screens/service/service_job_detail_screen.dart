@@ -152,7 +152,10 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     );
     if (!mounted) return;
     if (ok) {
-      showSuccessSnackBar(context, 'Part added. Issue it to take it out of stock.');
+      showSuccessSnackBar(
+        context,
+        'Part added. Issue it to take it out of stock.',
+      );
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Could not add.');
     }
@@ -165,18 +168,25 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
+        constraints: const BoxConstraints(maxWidth: 440),
         title: const Text('Add a charge'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: labelController,
+              textInputAction: TextInputAction.next,
+              scrollPadding: const EdgeInsets.only(bottom: 100),
               decoration: const InputDecoration(labelText: 'What for'),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: amountController,
               autofocus: true,
+              textInputAction: TextInputAction.done,
+              scrollPadding: const EdgeInsets.only(bottom: 100),
+              onSubmitted: (_) => Navigator.pop(ctx, true),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -208,7 +218,10 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
       job.copyWith(
         charges: [
           ...job.charges,
-          ServiceCharge(label: label.isEmpty ? 'Charge' : label, amount: amount),
+          ServiceCharge(
+            label: label.isEmpty ? 'Charge' : label,
+            amount: amount,
+          ),
         ],
         updatedAt: DateTime.now(),
       ),
@@ -227,47 +240,71 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
 
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) => Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Issue parts from stock',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${job.unissuedParts.length} part line(s) will come out of '
-                'stock for good.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(sheetCtx),
+        builder: (sheetCtx, setSheet) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              16,
+              20,
+              MediaQuery.viewInsetsOf(sheetCtx).bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: AppTheme.dividerStrongC(sheetCtx),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
-                initialValue: locations.contains(location) ? location : null,
-                decoration: const InputDecoration(labelText: 'Take from'),
-                items: [
-                  for (final l in locations)
-                    DropdownMenuItem(value: l, child: Text(l)),
-                ],
-                onChanged: (value) {
-                  if (value != null) setSheet(() => location = value);
-                },
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(sheetCtx, true),
-                  child: const Text('Issue parts'),
+                const Text(
+                  'Issue parts from stock',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
-              ),
-            ],
+                const SizedBox(height: 4),
+                Text(
+                  '${job.unissuedParts.length} part line(s) will come out of '
+                  'stock for good.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSec(sheetCtx),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: locations.contains(location) ? location : null,
+                  decoration: const InputDecoration(labelText: 'Take from'),
+                  items: [
+                    for (final l in locations)
+                      DropdownMenuItem(value: l, child: Text(l)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setSheet(() => location = value);
+                  },
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 48),
+                    ),
+                    onPressed: () => Navigator.pop(sheetCtx, true),
+                    child: const Text('Issue parts'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -305,11 +342,14 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
       final entered = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
+          scrollable: true,
+          constraints: const BoxConstraints(maxWidth: 440),
           title: const Text('What was done?'),
           content: TextField(
             controller: controller,
             autofocus: true,
             maxLines: 3,
+            scrollPadding: const EdgeInsets.only(bottom: 100),
             decoration: const InputDecoration(
               hintText: 'Replaced the board, cleaned the heads…',
             ),
@@ -549,9 +589,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
                           Expanded(child: Text(charge.label)),
                           Text(
                             Money.withSymbol(symbol, charge.amount),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
@@ -563,7 +601,8 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
           if (canManage && job.canIssueParts)
             _ActionButton(
               icon: Icons.outbox_rounded,
-              label: 'Issue ${job.unissuedParts.length} part line(s) from stock',
+              label:
+                  'Issue ${job.unissuedParts.length} part line(s) from stock',
               color: AppTheme.warningColor,
               onPressed: busy ? null : () => _issueParts(job),
             ),

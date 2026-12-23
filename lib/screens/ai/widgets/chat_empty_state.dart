@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../config/theme.dart';
 import '../../../widgets/animations.dart';
+import 'nova_orb.dart';
 
 /// One thing the assistant can do, offered before the conversation starts.
 class ChatSuggestion {
@@ -16,14 +18,14 @@ class ChatSuggestion {
 
 const chatSuggestions = <ChatSuggestion>[
   ChatSuggestion(
-    Icons.inventory_2_rounded,
-    'Stock snapshot',
-    'Give me a stock snapshot',
+    Icons.trending_down_rounded,
+    'Kya khatam ho raha hai?',
+    'kya khatam ho raha hai',
   ),
   ChatSuggestion(
-    Icons.trending_down_rounded,
-    "What's running low?",
-    'Which products are running low on stock?',
+    Icons.payments_outlined,
+    'Who still owes me?',
+    'Which customers have overdue payments today?',
   ),
   ChatSuggestion(
     Icons.shopping_cart_checkout_rounded,
@@ -35,8 +37,6 @@ const chatSuggestions = <ChatSuggestion>[
     'Which items sell fastest?',
     'Which products are my best sellers?',
   ),
-  // The assistant can change many products at once, and nobody discovers that
-  // by guessing — every change it previews first, so trying it is safe.
   ChatSuggestion(
     Icons.layers_rounded,
     'Top up everything low',
@@ -48,19 +48,14 @@ const chatSuggestions = <ChatSuggestion>[
     'How is my inventory configured?',
   ),
   ChatSuggestion(
-    Icons.translate_rounded,
-    'Low stock dikhao',
-    'low stock dikhao',
+    Icons.inventory_2_rounded,
+    'Stock snapshot',
+    'Give me a stock snapshot',
   ),
   ChatSuggestion(
     Icons.receipt_long_rounded,
     'Kya order karna hai?',
     'kya order karna hai',
-  ),
-  ChatSuggestion(
-    Icons.payments_outlined,
-    'Who still owes me?',
-    'Which customers have overdue payments today?',
   ),
   ChatSuggestion(
     Icons.event_busy_rounded,
@@ -79,101 +74,137 @@ const chatSuggestions = <ChatSuggestion>[
   ),
 ];
 
-/// The greeting shown on an empty conversation.
+/// Playful companion greeting shown before a conversation starts.
 ///
-/// Replaces a greeting that was seeded into the message list as a markdown
-/// **table** of commands — so the very first thing a new user saw was a table
-/// rendered through the table container. Suggestions live here rather than in a
-/// permanent chip strip above the composer, so they disappear once there is a
-/// conversation to read.
+/// Features the living [NovaOrb], a quick-launch Voice pill, and a compact
+/// responsive 2-column grid of starter cards so users feel invited to type or
+/// talk right away.
 class ChatEmptyState extends StatelessWidget {
-  const ChatEmptyState({super.key, required this.onPick});
+  const ChatEmptyState({
+    super.key,
+    required this.onPick,
+    this.onOpenVoice,
+    this.name,
+  });
+
+  /// Who Nova is greeting, if she knows.
+  final String? name;
 
   final ValueChanged<String> onPick;
+  final VoidCallback? onOpenVoice;
+
+  Color _accentForIndex(BuildContext context, int index) {
+    return switch (index % 4) {
+      0 => AppTheme.primary(context),
+      1 => AppTheme.violet(context),
+      2 => AppTheme.accent(context),
+      _ => AppTheme.success(context),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final accent = AppTheme.primary(context);
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingXL),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ScaleFadeIn(
-              child: Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGrad(context),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final useTwoCols = constraints.maxWidth >= 360 && textScale <= 1.25;
+        const gap = AppTheme.spacingSM;
+        final tileWidth = useTwoCols
+            ? (constraints.maxWidth - gap) / 2
+            : constraints.maxWidth;
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingLG),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Playful living hero header
+              ScaleFadeIn(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const NovaOrb(size: 68, mood: NovaMood.idle),
+                    const SizedBox(width: AppTheme.spacingMD),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              name == null
+                                  ? 'Namaste ji!'
+                                  : 'Namaste $name ji!',
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            "I'm Nova, your dukaan ki saathi. Hindi, English "
+                            'or Hinglish, say it your way. Half a sentence is '
+                            "fine too, I'll ask for the rest.",
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: AppTheme.textSec(context),
+                                  height: 1.4,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: AppTheme.onGradient,
-                  size: 23,
-                ),
               ),
-            ),
-            const SizedBox(height: AppTheme.spacingLG),
-            FadeSlideIn(
-              child: Text(
-                'Ask about your inventory',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-            ),
-            const SizedBox(height: AppTheme.spacingXS),
-            FadeSlideIn(
-              index: 1,
-              child: Text(
-                'I\'m Nova — your shop co-pilot. Ask in English or Hinglish. '
-                'Answers come from your live stock, so the numbers match Reports.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-            const SizedBox(height: AppTheme.spacingXL),
-            for (var i = 0; i < chatSuggestions.length; i++)
-              FadeSlideIn(
-                index: i + 2,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
+              if (onOpenVoice != null) ...[
+                const SizedBox(height: AppTheme.spacingMD),
+                FadeSlideIn(
+                  index: 1,
                   child: Material(
-                    color: AppTheme.surface(context),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                    color: AppTheme.tint(context, accent),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                     child: InkWell(
-                      onTap: () => onPick(chatSuggestions[i].prompt),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        onOpenVoice!();
+                      },
                       child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: AppTheme.spacingLG,
-                          vertical: 14,
+                          horizontal: 14,
+                          vertical: 10,
                         ),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(
-                            AppTheme.radiusMD,
+                            AppTheme.radiusPill,
                           ),
-                          border: Border.all(color: AppTheme.dividerC(context)),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.30),
+                          ),
                         ),
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              chatSuggestions[i].icon,
+                              Icons.graphic_eq_rounded,
                               size: 18,
                               color: accent,
                             ),
-                            const SizedBox(width: AppTheme.spacingMD),
-                            Expanded(
+                            const SizedBox(width: 8),
+                            Flexible(
                               child: Text(
-                                chatSuggestions[i].title,
-                                style: Theme.of(context).textTheme.titleMedium,
+                                'Talk to Nova · or hold mic below',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      color: AppTheme.textPri(context),
+                                      fontWeight: FontWeight.w700,
+                                    ),
                               ),
-                            ),
-                            Icon(
-                              Icons.arrow_outward_rounded,
-                              size: 15,
-                              color: AppTheme.iconMute(context),
                             ),
                           ],
                         ),
@@ -181,8 +212,93 @@ class ChatEmptyState extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
+              const SizedBox(height: AppTheme.spacingLG),
+              Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (var i = 0; i < chatSuggestions.length; i++)
+                    FadeSlideIn(
+                      index: i + 2,
+                      child: SizedBox(
+                        width: tileWidth,
+                        child: _StarterCard(
+                          suggestion: chatSuggestions[i],
+                          color: _accentForIndex(context, i),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            onPick(chatSuggestions[i].prompt);
+                          },
+                        ),
+                      ),
+                    ),
+                ],
               ),
-          ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StarterCard extends StatelessWidget {
+  const _StarterCard({
+    required this.suggestion,
+    required this.color,
+    required this.onTap,
+  });
+
+  final ChatSuggestion suggestion;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.card(context),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 62),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTheme.spacingMD,
+            vertical: 12,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+            border: Border.all(color: AppTheme.dividerC(context)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: AppTheme.tint(context, color),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                ),
+                child: Icon(suggestion.icon, size: 17, color: color),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  suggestion.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppTheme.textPri(context),
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

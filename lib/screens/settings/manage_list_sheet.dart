@@ -87,9 +87,7 @@ void showManageListSheet(
             snap: true,
             snapSizes: const [0.7, 0.95],
             builder: (sheetContext, scrollController) {
-              final keyboardHeight = MediaQuery.viewInsetsOf(
-                sheetCtx,
-              ).bottom;
+              final keyboardHeight = MediaQuery.viewInsetsOf(sheetCtx).bottom;
               if (keyboardHeight > 0 && sheetController.isAttached) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (sheetController.isAttached &&
@@ -241,9 +239,7 @@ void showManageListSheet(
                                       ),
                                       minimumSize: const Size(0, 36),
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          8,
-                                        ),
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
                                     ),
                                     child: const Text('Add'),
@@ -383,46 +379,138 @@ Future<void> _showRenameSheet(
   required Future<bool> Function(String oldName, String newName) onRename,
   required VoidCallback onSuccess,
 }) async {
-  final nameCtrl = TextEditingController(text: currentName);
-  nameCtrl.selection = TextSelection(
-    baseOffset: 0,
-    extentOffset: currentName.length,
-  );
-  String? errorText;
-  var isLoading = false;
-
   await showModalBottomSheet<void>(
     context: context,
     constraints: Responsive.sheetConstraints(context),
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+    builder: (_) => _RenameItemSheet(
+      currentName: currentName,
+      onRename: onRename,
+      onSuccess: onSuccess,
+    ),
+  );
+}
+
+class _RenameItemSheet extends StatefulWidget {
+  final String currentName;
+  final Future<bool> Function(String oldName, String newName) onRename;
+  final VoidCallback onSuccess;
+
+  const _RenameItemSheet({
+    required this.currentName,
+    required this.onRename,
+    required this.onSuccess,
+  });
+
+  @override
+  State<_RenameItemSheet> createState() => _RenameItemSheetState();
+}
+
+class _RenameItemSheetState extends State<_RenameItemSheet> {
+  late final TextEditingController _nameCtrl;
+  String? _errorText;
+  var _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.currentName)
+      ..selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: widget.currentName.length,
+      );
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isLoading) return;
+    final newName = _nameCtrl.text.trim();
+    if (newName.isEmpty) {
+      setState(() => _errorText = 'Enter a name');
+      return;
+    }
+    if (newName == widget.currentName) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _errorText = null;
+      _isLoading = true;
+    });
+    final ok = await widget.onRename(widget.currentName, newName);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    if (ok) {
+      Navigator.pop(context);
+      widget.onSuccess();
+    } else {
+      final msg =
+          context.read<SettingsProvider>().errorMessage ??
+          'Name already exists or rename failed.';
+      setState(() => _errorText = msg);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.surface(context),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusXL),
           ),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-            decoration: BoxDecoration(
-              color: AppTheme.surface(context),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
-              ),
-            ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Rename',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPri(context),
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTheme.dividerStrongC(context),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Rename',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: _isLoading
+                          ? null
+                          : () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
                 Text(
                   'New name will update everywhere (products, transactions).',
                   style: TextStyle(
@@ -432,61 +520,31 @@ Future<void> _showRenameSheet(
                 ),
                 const SizedBox(height: 16),
                 TextField(
-                  controller: nameCtrl,
-                  enabled: !isLoading,
+                  controller: _nameCtrl,
+                  enabled: !_isLoading,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  scrollPadding: const EdgeInsets.only(bottom: 100),
                   decoration: InputDecoration(
                     labelText: 'Name',
-                    hintText: currentName,
-                    errorText: errorText,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    hintText: widget.currentName,
+                    errorText: _errorText,
                   ),
                   textCapitalization: TextCapitalization.words,
-                  onSubmitted: (_) async {
-                    if (isLoading) return;
-                    final newName = nameCtrl.text.trim();
-                    if (newName.isEmpty) {
-                      setState(() => errorText = 'Enter a name');
-                      return;
-                    }
-                    if (newName == currentName) {
-                      Navigator.pop(ctx);
-                      return;
-                    }
-                    setState(() {
-                      errorText = null;
-                      isLoading = true;
-                    });
-                    final ok = await onRename(currentName, newName);
-                    if (!ctx.mounted) return;
-                    setState(() => isLoading = false);
-                    if (ok) {
-                      Navigator.pop(ctx);
-                      onSuccess();
-                    } else {
-                      final msg =
-                          context.read<SettingsProvider>().errorMessage ??
-                          'Name already exists or rename failed.';
-                      setState(() => errorText = msg);
-                    }
-                  },
+                  onSubmitted: (_) => _submit(),
                 ),
                 const SizedBox(height: 20),
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: isLoading
+                        onPressed: _isLoading
                             ? null
-                            : () => Navigator.pop(ctx),
+                            : () => Navigator.pop(context),
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          minimumSize: const Size(0, 48),
                           side: BorderSide(
                             color: AppTheme.dividerStrongC(context),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: const Text('Cancel'),
@@ -495,53 +553,16 @@ Future<void> _showRenameSheet(
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: isLoading
-                            ? null
-                            : () async {
-                                final newName = nameCtrl.text.trim();
-                                if (newName.isEmpty) {
-                                  setState(() => errorText = 'Enter a name');
-                                  return;
-                                }
-                                if (newName == currentName) {
-                                  Navigator.pop(ctx);
-                                  return;
-                                }
-                                setState(() {
-                                  errorText = null;
-                                  isLoading = true;
-                                });
-                                final ok = await onRename(
-                                  currentName,
-                                  newName,
-                                );
-                                if (!ctx.mounted) return;
-                                setState(() => isLoading = false);
-                                if (ok) {
-                                  Navigator.pop(ctx);
-                                  onSuccess();
-                                } else {
-                                  final msg =
-                                      context
-                                          .read<SettingsProvider>()
-                                          .errorMessage ??
-                                      'Name already exists or rename failed.';
-                                  setState(() => errorText = msg);
-                                }
-                              },
+                        onPressed: _isLoading ? null : _submit,
                         style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                          minimumSize: const Size(0, 48),
                         ),
-                        child: isLoading
-                            ? SizedBox(
+                        child: _isLoading
+                            ? const SizedBox(
                                 height: 20,
                                 width: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: AppTheme.primaryColor,
                                 ),
                               )
                             : const Text('Rename'),
@@ -552,10 +573,10 @@ Future<void> _showRenameSheet(
               ],
             ),
           ),
-        );
-      },
-    ),
-  ).whenComplete(nameCtrl.dispose);
+        ),
+      ),
+    );
+  }
 }
 
 Future<bool> _showRemoveConfirmation(
@@ -570,9 +591,7 @@ Future<bool> _showRemoveConfirmation(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
           decoration: BoxDecoration(
             color: AppTheme.surface(context),
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(20),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

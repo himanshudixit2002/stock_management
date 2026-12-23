@@ -3,19 +3,13 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../config/motion.dart';
 import '../../../config/theme.dart';
+import 'hold_to_talk.dart';
+import 'nova_waveform.dart';
 
-/// The message box.
-///
-/// Three fixes over the previous composer:
-///
-/// * it was **single-line** — no `maxLines`, no `minLines` — so a long question
-///   scrolled sideways in a one-line field while being typed;
-/// * the send button's callback went null during generation but kept its full
-///   gradient and shadow, so it still looked tappable. There is now a real
-///   **stop** button in its place;
-/// * Enter sends on desktop and web, where Enter is the expected send key,
-///   while Shift+Enter always makes a newline.
+/// The message composer for Nova — supports multiline typing, bill scanning,
+/// tap-to-dictate, and hold-to-talk push-to-send with slide-to-cancel.
 class ChatComposer extends StatefulWidget {
   const ChatComposer({
     super.key,
@@ -24,7 +18,14 @@ class ChatComposer extends StatefulWidget {
     required this.onStop,
     required this.isGenerating,
     this.onMicPressed,
+    this.onMicHoldStart,
+    this.onMicHoldCancelChanged,
+    this.onMicHoldEnd,
     this.isListening = false,
+    this.isHoldRecording = false,
+    this.isCancellingHold = false,
+    this.soundLevel = 0,
+    this.liveTranscript = '',
     this.onScanBill,
   });
 
@@ -33,7 +34,14 @@ class ChatComposer extends StatefulWidget {
   final VoidCallback onStop;
   final bool isGenerating;
   final VoidCallback? onMicPressed;
+  final VoidCallback? onMicHoldStart;
+  final ValueChanged<bool>? onMicHoldCancelChanged;
+  final ValueChanged<bool>? onMicHoldEnd;
   final bool isListening;
+  final bool isHoldRecording;
+  final bool isCancellingHold;
+  final double soundLevel;
+  final String liveTranscript;
   final VoidCallback? onScanBill;
 
   @override
@@ -42,23 +50,34 @@ class ChatComposer extends StatefulWidget {
 
 class _ChatComposerState extends State<ChatComposer> {
   final FocusNode _focus = FocusNode();
+  bool _focused = false;
 
   @override
   void initState() {
     super.initState();
-    // Redraws the send button as text is typed, so it can be disabled while the
-    // field is empty.
     widget.controller.addListener(_onTextChanged);
+    _focus.addListener(_onFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(ChatComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onTextChanged);
+      widget.controller.addListener(_onTextChanged);
+    }
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_onTextChanged);
+    _focus.removeListener(_onFocusChanged);
     _focus.dispose();
     super.dispose();
   }
 
   void _onTextChanged() => setState(() {});
+  void _onFocusChanged() => setState(() => _focused = _focus.hasFocus);
 
   bool get _canSend =>
       !widget.isGenerating && widget.controller.text.trim().isNotEmpty;
@@ -68,15 +87,24 @@ class _ChatComposerState extends State<ChatComposer> {
     widget.onSend(widget.controller.text.trim());
   }
 
-  /// Enter sends where a hardware keyboard is the norm. On a phone Enter has to
-  /// stay a newline, or a multiline composer is unusable.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    final desktop = kIsWeb ||
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        widget.isGenerating) {
+      widget.onStop();
+      return KeyEventResult.handled;
+    }
+    final desktop =
+        kIsWeb ||
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux;
     if (!desktop || event is! KeyDownEvent) return KeyEventResult.ignored;
     if (event.logicalKey != LogicalKeyboardKey.enter) {
+      return KeyEventResult.ignored;
+    }
+    // Never hijack Enter while Hindi/Hinglish/CJK IME composition is active.
+    if (!widget.controller.value.composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
     if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
@@ -87,76 +115,110 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   Widget build(BuildContext context) {
     final accent = AppTheme.primary(context);
+    final danger = AppTheme.danger(context);
+    final reduce = reduceMotion(context);
+    final narrow = MediaQuery.sizeOf(context).width < 360;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        AppTheme.spacingSM,
-        AppTheme.spacingSM,
-        AppTheme.spacingSM,
-        AppTheme.spacingSM,
-      ),
+    final borderColor = widget.isCancellingHold
+        ? danger
+        : (widget.isListening || widget.isHoldRecording || _focused)
+        ? accent
+        : AppTheme.dividerC(context);
+
+    final hint = widget.isListening
+        ? 'Listening… speak now'
+        : narrow
+        ? 'Ask Nova…'
+        : 'Ask or hold mic to talk…';
+
+    return AnimatedContainer(
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: AppTheme.surface(context),
         borderRadius: BorderRadius.circular(AppTheme.radiusXL),
-        border: Border.all(color: AppTheme.dividerC(context)),
-        boxShadow: AppTheme.shadowFor(context),
+        border: Border.all(
+          color: borderColor,
+          width: (widget.isListening || _focused) ? 1.8 : 1.0,
+        ),
+        boxShadow: (widget.isListening || widget.isHoldRecording)
+            ? [
+                BoxShadow(
+                  color: (widget.isCancellingHold ? danger : accent).withValues(
+                    alpha: 0.18,
+                  ),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : AppTheme.shadowFor(context),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          // Stays put during a hold: removing it slid the mic out from under
+          // the finger.
           if (widget.onScanBill != null)
             IconButton(
               tooltip: 'Scan Supplier Bill',
-              onPressed: widget.isGenerating ? null : widget.onScanBill,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              onPressed: widget.isGenerating || widget.isHoldRecording
+                  ? null
+                  : widget.onScanBill,
               icon: Icon(
                 Icons.document_scanner_outlined,
                 size: 21,
                 color: AppTheme.textTer(context),
               ),
             ),
-          if (widget.onMicPressed != null)
-            IconButton(
-              tooltip: widget.isListening ? 'Stop listening' : 'Speak',
-              onPressed: widget.onMicPressed,
-              icon: Icon(
-                widget.isListening
-                    ? Icons.mic_rounded
-                    : Icons.mic_none_rounded,
-                size: 21,
-                color: widget.isListening
-                    ? AppTheme.danger(context)
-                    : AppTheme.textTer(context),
-              ),
+          if (widget.onMicPressed != null || widget.onMicHoldStart != null)
+            _HoldMicButton(
+              isListening: widget.isListening,
+              isHoldRecording: widget.isHoldRecording,
+              isCancelling: widget.isCancellingHold,
+              disabled: widget.isGenerating,
+              onTap: widget.onMicPressed,
+              onHoldStart: widget.onMicHoldStart,
+              onHoldCancelChanged: widget.onMicHoldCancelChanged,
+              onHoldEnd: widget.onMicHoldEnd,
             ),
           Expanded(
-            child: Focus(
-              onKeyEvent: _onKey,
-              child: TextField(
-                controller: widget.controller,
-                focusNode: _focus,
-                // Grows with the question instead of scrolling sideways.
-                minLines: 1,
-                maxLines: 6,
-                textInputAction: TextInputAction.newline,
-                keyboardType: TextInputType.multiline,
-                style: Theme.of(context).textTheme.bodyLarge,
-                decoration: InputDecoration(
-                  hintText: 'Ask about your stock…',
-                  hintStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: AppTheme.textMute(context),
+            child: widget.isHoldRecording
+                ? _HoldStatusStrip(
+                    listening: widget.isListening,
+                    soundLevel: widget.soundLevel,
+                    liveTranscript: widget.liveTranscript,
+                    cancelling: widget.isCancellingHold,
+                  )
+                : Semantics(
+                    label: 'Message to Nova',
+                    child: Focus(
+                      onKeyEvent: _onKey,
+                      child: TextField(
+                        controller: widget.controller,
+                        focusNode: _focus,
+                        minLines: 1,
+                        maxLines: 6,
+                        textInputAction: TextInputAction.newline,
+                        keyboardType: TextInputType.multiline,
+                        style: Theme.of(context).textTheme.bodyLarge,
+                        decoration: InputDecoration(
+                          hintText: hint,
+                          hintStyle: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(color: AppTheme.textTer(context)),
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTheme.spacingSM,
+                            vertical: 12,
+                          ),
+                        ),
                       ),
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppTheme.spacingSM,
-                    vertical: 12,
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
           const SizedBox(width: AppTheme.spacingXS),
           widget.isGenerating
@@ -170,17 +232,166 @@ class _ChatComposerState extends State<ChatComposer> {
               : _RoundButton(
                   tooltip: 'Send',
                   icon: Icons.arrow_upward_rounded,
-                  // Visibly inert when there is nothing to send, rather than
-                  // fully saturated with a null callback.
                   background: _canSend
                       ? accent
                       : AppTheme.dividerStrongC(context),
                   foreground: _canSend
-                      ? AppTheme.onGradient
-                      : AppTheme.textMute(context),
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : AppTheme.textTer(context),
                   onPressed: _canSend ? _send : null,
                 ),
         ],
+      ),
+    );
+  }
+}
+
+class _HoldMicButton extends StatelessWidget {
+  const _HoldMicButton({
+    required this.isListening,
+    required this.isHoldRecording,
+    required this.isCancelling,
+    required this.disabled,
+    this.onTap,
+    this.onHoldStart,
+    this.onHoldCancelChanged,
+    this.onHoldEnd,
+  });
+
+  final bool isListening;
+  final bool isHoldRecording;
+  final bool isCancelling;
+  final bool disabled;
+  final VoidCallback? onTap;
+  final VoidCallback? onHoldStart;
+  final ValueChanged<bool>? onHoldCancelChanged;
+  final ValueChanged<bool>? onHoldEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = reduceMotion(context);
+    final dark = AppTheme.isDark(context);
+    final danger = AppTheme.danger(context);
+    final onDanger = dark ? const Color(0xFF0B0F14) : Colors.white;
+    final active = isListening || isHoldRecording;
+    final bg = isCancelling
+        ? danger
+        : active
+        ? AppTheme.tint(context, danger)
+        : Colors.transparent;
+    final fg = isCancelling
+        ? onDanger
+        : active
+        ? danger
+        : AppTheme.textTer(context);
+    final label = disabled
+        ? 'Microphone unavailable while generating'
+        : isListening
+        ? 'Stop listening'
+        : 'Tap or hold to speak';
+
+    return Semantics(
+      button: true,
+      enabled: !disabled,
+      toggled: active,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: HoldToTalk(
+            onHoldStart: disabled ? null : onHoldStart,
+            onCancelChanged: onHoldCancelChanged,
+            onHoldEnd: onHoldEnd,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: disabled ? null : onTap,
+              child: AnimatedContainer(
+                duration: reduce
+                    ? Duration.zero
+                    : const Duration(milliseconds: 140),
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+                child: Icon(
+                  isCancelling
+                      ? Icons.delete_outline_rounded
+                      : active
+                      ? Icons.mic_rounded
+                      : Icons.mic_none_rounded,
+                  size: active ? 22 : 21,
+                  color: fg,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HoldStatusStrip extends StatelessWidget {
+  const _HoldStatusStrip({
+    required this.listening,
+    required this.soundLevel,
+    required this.liveTranscript,
+    required this.cancelling,
+  });
+
+  /// False while the mic is opening, and while the last words come through.
+  final bool listening;
+  final double soundLevel;
+  final String liveTranscript;
+  final bool cancelling;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = cancelling
+        ? AppTheme.danger(context)
+        : AppTheme.primary(context);
+    final label = cancelling
+        ? 'Let go to cancel'
+        : liveTranscript.isNotEmpty
+        ? liveTranscript
+        : listening
+        ? 'Let go to send · slide away to cancel'
+        : 'One moment…';
+
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Row(
+          children: [
+            NovaWaveform(
+              active: listening && !cancelling,
+              soundLevel: soundLevel.clamp(0.28, 1.0),
+              barCount: 7,
+              height: 20,
+              barWidth: 2.8,
+              spacing: 2.8,
+              color: accent,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: cancelling
+                      ? AppTheme.danger(context)
+                      : AppTheme.textPri(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -212,8 +423,8 @@ class _RoundButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: onPressed,
           child: SizedBox(
-            width: 40,
-            height: 40,
+            width: 44,
+            height: 44,
             child: Icon(icon, size: 20, color: foreground),
           ),
         ),

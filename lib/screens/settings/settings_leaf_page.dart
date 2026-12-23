@@ -125,18 +125,19 @@ class SettingsTeamScreen extends StatelessWidget {
   Widget build(BuildContext context) => SettingsLeafPage(
     focusId: focusId,
     icon: Icons.groups_rounded,
-    title: 'Team & partners',
-    subtitle: 'Who has access, and who you trade with',
+    title: 'Staff, customers and suppliers',
+    subtitle: 'Who works here and who you trade with',
     accent: AppTheme.primaryColor,
     emptyMessage: 'Ask an admin for permission to manage people.',
     groups: const [
       SettingsLeafGroup(
-        title: 'People',
-        subtitle: 'Roles set the baseline; overrides handle the exceptions',
+        title: 'Staff',
+        subtitle:
+            'A role decides what someone can do. Overrides are for one person.',
         leafIds: ['team.users', 'team.roles', 'team.overrides'],
       ),
       SettingsLeafGroup(
-        title: 'Partners',
+        title: 'Customers and suppliers',
         leafIds: ['team.vendors', 'team.customers'],
       ),
     ],
@@ -153,24 +154,21 @@ class SettingsDataScreen extends StatelessWidget {
   Widget build(BuildContext context) => SettingsLeafPage(
     focusId: focusId,
     icon: Icons.dataset_rounded,
-    title: 'Data & tools',
-    subtitle: 'Move data in and out, and fix it in bulk',
+    title: 'Import, export and tools',
+    subtitle: 'Excel files and changes in bulk',
     accent: AppTheme.violetColor,
     emptyMessage: 'Ask an admin for import or export permission.',
     groups: const [
       SettingsLeafGroup(
-        title: 'Spreadsheets',
+        title: 'Excel files',
         leafIds: ['data.import', 'data.update', 'data.export'],
       ),
-      SettingsLeafGroup(title: 'Maintenance', leafIds: ['data.health']),
+      SettingsLeafGroup(title: 'Check for mistakes', leafIds: ['data.health']),
       SettingsLeafGroup(
-        title: 'Bulk actions',
+        title: 'Many products at once',
         leafIds: ['data.bulkStockIn', 'data.bulkEdit'],
       ),
-      SettingsLeafGroup(
-        title: 'Workspace',
-        leafIds: ['data.companySwitcher', 'data.onboarding'],
-      ),
+      SettingsLeafGroup(title: 'Workspace', leafIds: ['data.companySwitcher']),
     ],
   );
 }
@@ -185,7 +183,7 @@ class SettingsHelpScreen extends StatelessWidget {
   Widget build(BuildContext context) => SettingsLeafPage(
     focusId: focusId,
     icon: Icons.help_outline_rounded,
-    title: 'Help, legal & about',
+    title: 'Help and about',
     subtitle: 'Guides, policies and app info',
     accent: AppTheme.cyanColor,
     groups: const [

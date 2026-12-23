@@ -15,7 +15,15 @@ try:
     from firebase_admin import firestore
     if not firebase_admin._apps:
         firebase_admin.initialize_app(options={'projectId': _GCP_PROJECT})
-    db_firestore = firestore.client()
+    if os.environ.get("FIRESTORE_EMULATOR_HOST"):
+        # The emulator takes no credentials, but the admin client insists on
+        # finding some before it will look at where it is pointed.
+        from google.auth.credentials import AnonymousCredentials
+        from google.cloud.firestore import Client
+
+        db_firestore = Client(project=_GCP_PROJECT, credentials=AnonymousCredentials())
+    else:
+        db_firestore = firestore.client()
     print(f"[Firestore Native Client] Connected to project '{_GCP_PROJECT}'")
 except Exception as e:
     db_firestore = None
@@ -274,6 +282,12 @@ class InventoryDB:
                 "pack_unit": item.get("pack_unit", item.get("packUnit", "")),
                 "units_per_pack": int(
                     item.get("units_per_pack", item.get("unitsPerPack", 1)) or 1
+                ),
+                # Who supplies it and which shelves hold it, as Firestore has them.
+                "vendor_id": item.get("vendor_id", item.get("preferredVendorId", "")),
+                "vendor_name": item.get("vendor_name", item.get("preferredVendorName", "")),
+                "location_quantities": dict(
+                    item.get("location_quantities") or item.get("locationQuantities") or {}
                 ),
             }
                 

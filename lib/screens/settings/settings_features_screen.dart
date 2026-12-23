@@ -1,25 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/business_needs.dart';
 import '../../config/feature_access.dart';
 import '../../config/feature_map.dart';
-import '../../config/home_actions.dart' show HomeActionFeatureGate;
+import '../../config/settings_catalog.dart';
 import '../../config/theme.dart';
 import '../../models/company_plan_model.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/workspace_needs.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import 'settings_context.dart';
 import 'settings_focus.dart';
 import 'settings_page_shell.dart';
+import 'settings_search_field.dart';
 
-/// The four company-wide feature switches, and the per-module switches.
+/// What this business does, one plain switch per answer.
 ///
-/// Each one hides or reveals whole areas of the app for everybody in the
-/// workspace, so each row names what it actually controls. Turning Vendors off
-/// removes six destinations; the old screen said only "Enable Vendors" and left
-/// people to discover the rest by their absence.
+/// This page used to open with switches named after parts of the app, over a
+/// list of about fifty more. Now each switch is something an owner can answer
+/// about their own business and brings along every screen that goes with it;
+/// see [BusinessNeeds]. Choosing single screens is still possible, folded away
+/// at the end.
 class SettingsFeaturesScreen extends StatefulWidget {
   const SettingsFeaturesScreen({super.key, this.focusId});
 
@@ -33,20 +37,12 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
     with SettingsFocusMixin {
   bool _resolvedFocus = false;
 
-  /// Destinations that disappear when [gate] is switched off, so the row can
-  /// say so before it is flipped rather than after.
-  String? _affects(HomeActionFeatureGate gate) {
-    final labels = FeatureMap.all
-        .where((e) => e.featureGates.contains(gate))
-        .map((e) => e.label)
-        .toList();
-    // Null, not '': an empty string still renders a blank second line and
-    // leaves the row taller than its neighbours for no reason.
-    if (labels.isEmpty) return null;
-    if (labels.length <= 3) return 'Controls ${labels.join(', ')}.';
-    return 'Controls ${labels.take(3).join(', ')} '
-        'and ${labels.length - 3} more.';
-  }
+  /// Needs a settings search can land on, by the anchor it uses.
+  static const _anchors = {
+    'billing': 'features.billing',
+    'suppliers': 'features.vendors',
+    'barcode': 'features.barcode',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -56,16 +52,21 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
     }
 
     final settings = context.watch<SettingsProvider>();
-    final billing = context.watch<BillingSettingsProvider>();
+    final needs = WorkspaceNeeds(
+      settings,
+      context.watch<BillingSettingsProvider>(),
+    );
+    final active = needs.active;
     final ctx = settingsVisibilityContext(context);
     final readOnly = isInspectingWorkspace(context);
+    final setup = SettingsCatalog.leafById('features.setup')!;
 
-    String error() => settings.errorMessage ?? 'Failed to update setting';
+    String error() => needs.errorMessage ?? 'Could not save that';
 
     return AppScreenScaffold(
       icon: Icons.toggle_on_rounded,
-      title: 'Workspace features',
-      subtitle: 'Applies to everyone in this workspace',
+      title: 'What the app shows',
+      subtitle: 'For everyone who works here',
       iconColor: AppTheme.infoColor,
       body: SettingsPageBody(
         children: [
@@ -75,76 +76,52 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
               icon: Icons.visibility_rounded,
               color: AppTheme.warningColor,
             ),
-          SettingsGroup(
-            title: 'Workspace switches',
-            subtitle: 'Turning one off hides it for every member',
-            children: [
-              if (canSee('features.pricing', ctx))
-                KeyedSubtree(
-                  key: keyFor('features.pricing'),
-                  child: AppSwitchRow(
-                    icon: Icons.attach_money_rounded,
-                    accent: AppTheme.successColor,
-                    title: 'Pricing',
-                    subtitle:
-                        'Show cost and selling prices on products and reports',
-                    value: settings.pricingEnabled,
-                    enabled: !readOnly,
-                    highlighted: isFlashing('features.pricing'),
-                    errorText: error,
-                    onChanged: settings.togglePricing,
-                  ),
-                ),
-              if (canSee('features.vendors', ctx))
-                KeyedSubtree(
-                  key: keyFor('features.vendors'),
-                  child: AppSwitchRow(
-                    index: 1,
-                    icon: Icons.local_shipping_rounded,
-                    accent: AppTheme.indigoColor,
-                    title: 'Vendors',
-                    subtitle: _affects(HomeActionFeatureGate.vendors),
-                    value: settings.vendorsEnabled,
-                    enabled: !readOnly,
-                    highlighted: isFlashing('features.vendors'),
-                    errorText: error,
-                    onChanged: settings.toggleVendors,
-                  ),
-                ),
-              if (canSee('features.barcode', ctx))
-                KeyedSubtree(
-                  key: keyFor('features.barcode'),
-                  child: AppSwitchRow(
-                    index: 2,
-                    icon: Icons.qr_code_scanner_rounded,
-                    accent: AppTheme.infoColor,
-                    title: 'Barcode scanner',
-                    subtitle: _affects(HomeActionFeatureGate.barcode),
-                    value: settings.barcodeEnabled,
-                    enabled: !readOnly,
-                    highlighted: isFlashing('features.barcode'),
-                    errorText: error,
-                    onChanged: settings.toggleBarcode,
-                  ),
-                ),
-              if (canSee('features.billing', ctx))
-                KeyedSubtree(
-                  key: keyFor('features.billing'),
-                  child: AppSwitchRow(
-                    index: 3,
-                    icon: Icons.point_of_sale_rounded,
-                    accent: AppTheme.successColor,
-                    title: 'Billing',
-                    subtitle: _affects(HomeActionFeatureGate.billing),
-                    value: billing.billingEnabled,
-                    enabled: !readOnly,
-                    highlighted: isFlashing('features.billing'),
-                    errorText: () => 'Failed to update setting',
-                    onChanged: billing.toggleBilling,
-                  ),
-                ),
-            ],
+          if (!readOnly && isSettingVisible(setup, ctx))
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
+              child: AppListRow(
+                icon: setup.icon,
+                accent: setup.accent,
+                title: 'Choose for me',
+                subtitle: setup.subtitle,
+                onTap: () => openSetting(context, setup),
+              ),
+            ),
+          const SettingsNote(
+            text:
+                'Switch on what your business does. Switching something off '
+                'only hides it. Nothing is deleted.',
           ),
+          if (canSee('features.modules', ctx))
+            for (final group in NeedGroup.values)
+              SettingsGroup(
+                title: group.title,
+                children: [
+                  for (final need in BusinessNeeds.all)
+                    if (need.group == group &&
+                        need.features.any(
+                          (id) => ctx.plan?.allowsFeature(id) ?? true,
+                        ))
+                      _needRow(need, active, needs, readOnly, error),
+                  if (group == NeedGroup.money &&
+                      canSee('features.pricing', ctx))
+                    KeyedSubtree(
+                      key: keyFor('features.pricing'),
+                      child: AppSwitchRow(
+                        icon: Icons.currency_rupee_rounded,
+                        accent: AppTheme.successColor,
+                        title: 'Show prices',
+                        subtitle:
+                            'Cost and selling prices on products and reports',
+                        value: settings.pricingEnabled,
+                        enabled: !readOnly,
+                        highlighted: isFlashing('features.pricing'),
+                        errorText: error,
+                        onChanged: settings.togglePricing,
+                      ),
+                    ),
+                ],
+              ),
           if (canSee('features.modules', ctx))
             KeyedSubtree(
               key: keyFor('features.modules'),
@@ -161,12 +138,36 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
       ),
     );
   }
+
+  Widget _needRow(
+    BusinessNeed need,
+    Set<String> active,
+    WorkspaceNeeds needs,
+    bool readOnly,
+    String Function() error,
+  ) {
+    final anchor = _anchors[need.id];
+    final row = AppSwitchRow(
+      icon: need.icon,
+      accent: AppTheme.primaryColor,
+      title: need.title,
+      subtitle: [
+        for (final id in need.features) FeatureMap.getById(id)!.label,
+      ].join(', '),
+      value: active.contains(need.id),
+      enabled: !readOnly,
+      highlighted: anchor != null && isFlashing(anchor),
+      errorText: error,
+      onChanged: (on) => needs.set(need.id, on),
+    );
+    return anchor == null ? row : KeyedSubtree(key: keyFor(anchor), child: row);
+  }
 }
 
 /// Per-feature switches, grouped by area, for hiding what a workspace does not
 /// use. Hidden features drop out of Home, the Quick Actions sheet, tab
 /// shortcuts, search and tips for every member; nothing is deleted.
-class _ModulesGroup extends StatelessWidget {
+class _ModulesGroup extends StatefulWidget {
   const _ModulesGroup({
     required this.gates,
     required this.plan,
@@ -184,28 +185,63 @@ class _ModulesGroup extends StatelessWidget {
   final Future<bool> Function(String featureId, bool hidden) onChanged;
 
   @override
+  State<_ModulesGroup> createState() => _ModulesGroupState();
+}
+
+class _ModulesGroupState extends State<_ModulesGroup> {
+  late bool _open = widget.highlighted;
+
+  @override
+  void didUpdateWidget(_ModulesGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Arrived at from search: open, and stay open once the highlight fades.
+    if (widget.highlighted) _open = true;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _ModulesGroup(
+      :gates,
+      :plan,
+      :readOnly,
+      :highlighted,
+      :errorText,
+      :onChanged,
+    ) = widget;
+    final open = _open;
     final byCategory = <FeatureCategory, List<FeatureEntry>>{};
     for (final e in FeatureMap.switchable) {
       // A feature the plan does not include cannot be switched on here, and
       // Plan & features already explains it.
-      if (plan != null && !plan!.allowsFeature(e.id)) continue;
+      if (plan != null && !plan.allowsFeature(e.id)) continue;
       byCategory.putIfAbsent(e.category, () => []).add(e);
     }
     if (byCategory.isEmpty) return const SizedBox.shrink();
 
     return SettingsGroup(
-      title: 'Modules',
-      subtitle: 'Hide what this workspace does not use. Nothing is deleted.',
+      title: 'One by one',
       children: [
+        AppListRow(
+          icon: Icons.tune_rounded,
+          accent: AppTheme.accentColor,
+          title: 'Choose features one by one',
+          subtitle: 'Show or hide a single screen',
+          highlighted: highlighted,
+          semanticLabel: open ? 'Collapse' : 'Expand',
+          trailing: Icon(
+            open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+            color: AppTheme.iconMute(context),
+          ),
+          onTap: () => setState(() => _open = !_open),
+        ),
         for (final category in FeatureCategory.values)
-          if (byCategory[category] case final entries?)
+          if (byCategory[category] case final entries? when open)
             _ModuleCategory(
               category: category,
               entries: entries,
               gates: gates,
               readOnly: readOnly,
-              initiallyExpanded: highlighted,
+              initiallyExpanded: false,
               errorText: errorText,
               onChanged: onChanged,
             ),
@@ -215,7 +251,7 @@ class _ModulesGroup extends StatelessWidget {
 }
 
 /// One collapsible area of [_ModulesGroup]. Collapsed by default: the full
-/// list is about fifty switches, which buried the four workspace switches.
+/// list is about fifty switches.
 class _ModuleCategory extends StatefulWidget {
   const _ModuleCategory({
     required this.category,
@@ -270,9 +306,7 @@ class _ModuleCategoryState extends State<_ModuleCategory> {
             padding: const EdgeInsets.only(left: AppTheme.spacingMD),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final e in widget.entries) _buildRow(e),
-              ],
+              children: [for (final e in widget.entries) _buildRow(e)],
             ),
           ),
       ],
@@ -290,7 +324,7 @@ class _ModuleCategoryState extends State<_ModuleCategory> {
       enabled: !widget.readOnly && blocked.isEmpty,
       disabledReason: blocked.isEmpty
           ? null
-          : 'Needs ${FeatureGateState.labelOf(blocked.first)} switched on above',
+          : 'Needs ${FeatureGateState.labelOf(blocked.first)} switched on',
       errorText: widget.errorText,
       onChanged: (show) => widget.onChanged(e.id, !show),
     );

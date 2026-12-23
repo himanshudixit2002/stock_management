@@ -502,7 +502,7 @@ class _DamageTile extends StatelessWidget {
 
   const _DamageTile({required this.txn, required this.dateFormat});
 
-  void _showChangeLocationSheet(BuildContext context) {
+  Future<void> _showChangeLocationSheet(BuildContext context) async {
     final stockProvider = context.read<StockProvider>();
     final settingsProvider = context.read<SettingsProvider>();
     final productProvider = context.read<ProductProvider>();
@@ -515,232 +515,28 @@ class _DamageTile extends StatelessWidget {
       if (txn.location.isNotEmpty) txn.location,
     }.toList()..sort();
 
-    final customController = TextEditingController();
-
-    showModalBottomSheet(
+    final loc = await showModalBottomSheet<String>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          color: AppTheme.surface(context),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: DraggableScrollableSheet(
-          initialChildSize: 0.45,
-          minChildSize: 0.3,
-          maxChildSize: 0.7,
-          expand: false,
-          builder: (ctx2, scrollController) => Column(
-            children: [
-              const SizedBox(height: 8),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.emptyIcon(context),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.edit_location_alt_rounded,
-                      color: AppTheme.primaryColor,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Change Damage Location',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                          Text(
-                            txn.productName,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textSec(context),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (txn.location.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      Text(
-                        'Current: ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textTer(context),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          txn.location,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.primaryColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 8),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-                  children: [
-                    ...allLocations.map((loc) {
-                      final isCurrent = loc == txn.location;
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          isCurrent
-                              ? Icons.location_on_rounded
-                              : Icons.location_on_outlined,
-                          color: isCurrent
-                              ? AppTheme.primaryColor
-                              : AppTheme.textTer(context),
-                          size: 22,
-                        ),
-                        title: Text(
-                          loc,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: isCurrent
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: isCurrent
-                                ? AppTheme.primaryColor
-                                : AppTheme.textPri(context),
-                          ),
-                        ),
-                        trailing: isCurrent
-                            ? const Icon(
-                                Icons.check_rounded,
-                                color: AppTheme.primaryColor,
-                                size: 20,
-                              )
-                            : null,
-                        onTap: isCurrent
-                            ? null
-                            : () async {
-                                Navigator.pop(ctx);
-                                final ok = await stockProvider
-                                    .updateTransactionLocation(txn.id, loc);
-                                if (context.mounted && !ok) {
-                                  showInfoSnackBar(
-                                    context,
-                                    stockProvider.errorMessage ??
-                                        'Failed to update location',
-                                  );
-                                }
-                              },
-                      );
-                    }),
-                    const Divider(height: 16),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        'Or enter a new location:',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: customController,
-                            decoration: InputDecoration(
-                              hintText: 'New location name',
-                              hintStyle: TextStyle(
-                                fontSize: 14,
-                                color: AppTheme.textTer(context),
-                              ),
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            textCapitalization: TextCapitalization.words,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          onPressed: () async {
-                            final loc = customController.text.trim();
-                            if (loc.isEmpty || loc == txn.location) return;
-                            Navigator.pop(ctx);
-                            final ok = await stockProvider
-                                .updateTransactionLocation(txn.id, loc);
-                            if (context.mounted && !ok) {
-                              showInfoSnackBar(
-                                context,
-                                stockProvider.errorMessage ??
-                                    'Failed to update location',
-                              );
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          child: const Text('Set'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+      builder: (_) => _DamageLocationSheet(
+        productName: txn.productName,
+        currentLocation: txn.location,
+        allLocations: allLocations,
       ),
-    ).whenComplete(customController.dispose);
+    );
+    if (loc == null || loc.isEmpty || loc == txn.location || !context.mounted) {
+      return;
+    }
+    final ok = await stockProvider.updateTransactionLocation(txn.id, loc);
+    if (context.mounted && !ok) {
+      showInfoSnackBar(
+        context,
+        stockProvider.errorMessage ?? 'Failed to update location',
+      );
+    }
   }
 
   @override
@@ -960,6 +756,234 @@ class _DetailRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DamageLocationSheet extends StatefulWidget {
+  final String productName;
+  final String currentLocation;
+  final List<String> allLocations;
+
+  const _DamageLocationSheet({
+    required this.productName,
+    required this.currentLocation,
+    required this.allLocations,
+  });
+
+  @override
+  State<_DamageLocationSheet> createState() => _DamageLocationSheetState();
+}
+
+class _DamageLocationSheetState extends State<_DamageLocationSheet> {
+  final _customController = TextEditingController();
+
+  @override
+  void dispose() {
+    _customController.dispose();
+    super.dispose();
+  }
+
+  void _submitCustom() {
+    final loc = _customController.text.trim();
+    if (loc.isEmpty || loc == widget.currentLocation) return;
+    Navigator.pop(context, loc);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.surface(context),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusXL),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.5,
+            minChildSize: 0.35,
+            maxChildSize: 0.85,
+            expand: false,
+            builder: (_, scrollController) => Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTheme.dividerStrongC(context),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 10, 8),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.edit_location_alt_rounded,
+                        color: AppTheme.primaryColor,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Change Damage Location',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textPri(context),
+                              ),
+                            ),
+                            Text(
+                              widget.productName,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textSec(context),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.currentLocation.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Current: ',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textTer(context),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            widget.currentLocation,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primaryColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView(
+                    controller: scrollController,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                    children: [
+                      ...widget.allLocations.map((loc) {
+                        final isCurrent = loc == widget.currentLocation;
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            isCurrent
+                                ? Icons.location_on_rounded
+                                : Icons.location_on_outlined,
+                            color: isCurrent
+                                ? AppTheme.primaryColor
+                                : AppTheme.textTer(context),
+                            size: 22,
+                          ),
+                          title: Text(
+                            loc,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: isCurrent
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isCurrent
+                                  ? AppTheme.primaryColor
+                                  : AppTheme.textPri(context),
+                            ),
+                          ),
+                          trailing: isCurrent
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  color: AppTheme.primaryColor,
+                                  size: 20,
+                                )
+                              : null,
+                          onTap: isCurrent
+                              ? null
+                              : () => Navigator.pop(context, loc),
+                        );
+                      }),
+                      const Divider(height: 16),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'Or enter a new location:',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textSec(context),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _customController,
+                              textInputAction: TextInputAction.done,
+                              scrollPadding: const EdgeInsets.only(bottom: 100),
+                              onSubmitted: (_) => _submitCustom(),
+                              decoration: const InputDecoration(
+                                hintText: 'New location name',
+                                isDense: true,
+                              ),
+                              textCapitalization: TextCapitalization.words,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: _submitCustom,
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(72, 48),
+                            ),
+                            child: const Text('Set'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

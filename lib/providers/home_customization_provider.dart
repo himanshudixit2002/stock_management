@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/business_needs.dart';
 import '../config/feature_map.dart';
 import '../config/feature_visibility.dart';
 import '../config/home_actions.dart';
+import '../services/feature_usage.dart';
 
 /// The blocks Home is built from, in display order.
 enum HomeSection {
@@ -28,6 +32,10 @@ class HomeCustomizationProvider extends ChangeNotifier {
   List<String> _selectedIds = List.from(HomeActionsRegistry.defaultActionIds);
   Set<HomeSection> _hiddenSections = Set.of(defaultHiddenSections);
   bool _loaded = false;
+
+  /// Someone has chosen the shortcuts on this device. Until then they follow
+  /// what the business does.
+  bool _actionsChosen = false;
 
   /// Sections Home starts without. The AI panel makes several backend calls
   /// on every visit and fills most of a phone screen, so it is opt-in.
@@ -58,12 +66,12 @@ class HomeCustomizationProvider extends ChangeNotifier {
     ),
     HomeSection.favoritesAndTips: HomeSectionInfo(
       'Favorites and tips',
-      'Pinned products and a daily tip, under "Show more"',
+      'Your pinned products, once you have some',
       Icons.favorite_rounded,
     ),
     HomeSection.featureShortcuts: HomeSectionInfo(
-      'Feature shortcuts',
-      'Orders, billing, inventory and report tiles',
+      'Your tools',
+      'The tools you use most, and All features',
       Icons.grid_view_rounded,
     ),
     HomeSection.recentActivity: HomeSectionInfo(
@@ -74,6 +82,19 @@ class HomeCustomizationProvider extends ChangeNotifier {
   };
 
   List<String> get selectedIds => List.unmodifiable(_selectedIds);
+
+  /// The shortcut ids in effect for [vis]: the ones chosen here, or those that
+  /// suit the business when nobody has chosen.
+  List<String> idsFor(FeatureVisibility vis) =>
+      _actionsChosen ? selectedIds : defaultIdsFor(vis);
+
+  /// The shortcuts Home has when nobody has chosen any.
+  static List<String> defaultIdsFor(FeatureVisibility vis) => vis.tailored
+      ? BusinessNeeds.homeActionsFor(BusinessNeeds.activeIn(vis.gates))
+      : HomeActionsRegistry.defaultActionIds;
+
+  /// Features opened most on this device; see [FeatureUsage.mostUsed].
+  List<String> get mostUsedFeatures => FeatureUsage.instance.mostUsed;
   bool get isLoaded => _loaded;
 
   bool isSectionVisible(HomeSection section) =>
@@ -91,11 +112,14 @@ class HomeCustomizationProvider extends ChangeNotifier {
     _loaded = false;
     _selectedIds = List.from(HomeActionsRegistry.defaultActionIds);
     _hiddenSections = Set.of(defaultHiddenSections);
+    _actionsChosen = false;
     notifyListeners();
 
+    await FeatureUsage.instance.load(companyId);
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getStringList(_prefsKey(companyId));
     if (saved != null) {
+      _actionsChosen = true;
       // A saved list is the user's own choice and is used exactly as saved.
       // Missing defaults used to be appended back up to six on every cold
       // start, so an action someone removed reappeared the next day.
@@ -119,6 +143,7 @@ class HomeCustomizationProvider extends ChangeNotifier {
   Future<void> saveActions(List<String> ids) async {
     if (_companyId.isEmpty) return;
     _selectedIds = ids.take(HomeActionsRegistry.maxActions).toList();
+    _actionsChosen = true;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_prefsKey(_companyId), _selectedIds);
@@ -141,6 +166,7 @@ class HomeCustomizationProvider extends ChangeNotifier {
     if (_companyId.isEmpty) return;
     _selectedIds = List.from(HomeActionsRegistry.defaultActionIds);
     _hiddenSections = Set.of(defaultHiddenSections);
+    _actionsChosen = false;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefsKey(_companyId));
@@ -151,7 +177,9 @@ class HomeCustomizationProvider extends ChangeNotifier {
     _companyId = '';
     _selectedIds = List.from(HomeActionsRegistry.defaultActionIds);
     _hiddenSections = Set.of(defaultHiddenSections);
+    _actionsChosen = false;
     _loaded = false;
+    unawaited(FeatureUsage.instance.load(''));
     notifyListeners();
   }
 
@@ -221,10 +249,10 @@ class HomeCustomizationProvider extends ChangeNotifier {
     return entry == null || vis.allows(entry);
   }
 
-  /// The selected actions the user can actually use, in their saved order.
+  /// The shortcuts in effect that the user can actually use, in order.
   List<HomeAction> visibleActions(FeatureVisibility vis) => [
-    for (final id in _selectedIds)
+    for (final id in idsFor(vis))
       if (HomeActionsRegistry.getById(id) case final action?)
         if (isActionAvailable(action, vis)) action,
-  ];
+  ].take(HomeActionsRegistry.maxActions).toList();
 }

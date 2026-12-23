@@ -42,6 +42,24 @@ _PUNCT = re.compile(r"[^\w\s]")
 _WS = re.compile(r"\s+")
 
 
+def _code_version() -> str:
+    """A stamp that changes whenever the code that writes answers does.
+
+    The store is a file, so it can outlive the build that filled it. Without
+    this, a corrected answer is served in its old form until it expires.
+    """
+    digest = hashlib.sha256()
+    folder = os.path.dirname(os.path.abspath(__file__))
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".py") and not name.startswith("test_"):
+            with open(os.path.join(folder, name), "rb") as source:
+                digest.update(source.read())
+    return digest.hexdigest()[:12]
+
+
+CODE_VERSION = _code_version()
+
+
 def normalize_question(question: str) -> str:
     text = _PUNCT.sub(" ", (question or "").lower())
     return _WS.sub(" ", text).strip()
@@ -100,7 +118,7 @@ class AnswerCache:
     ) -> str:
         raw = (
             f"{self._cid(company_id)}|{business_type}|{scope}|"
-            f"{normalize_question(question)}|{fingerprint}"
+            f"{normalize_question(question)}|{fingerprint}|{CODE_VERSION}"
         )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 

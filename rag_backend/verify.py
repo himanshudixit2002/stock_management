@@ -149,6 +149,42 @@ def check_answer(answer: str, facts: Any) -> Tuple[str, List[Issue]]:
     return corrected, issues
 
 
+_FIGURE = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w])")
+
+
+def ungrounded_figures(answer: str, sources: List[str]) -> List[str]:
+    """Figures in [answer] that appear nowhere in what the model was given.
+
+    Only figures big or precise enough to be a claim are looked at: three digits
+    or more, or a decimal. "3 things to try" and "a 10% discount" are advice, and
+    flagging them would train everyone to ignore the flag. A figure may be
+    rounded from its source, so 24.0 matches 23.96 and 1,200 matches 1200.4.
+    """
+    known = set()
+    for source in sources:
+        for text in _FIGURE.findall(source or ""):
+            try:
+                known.add(float(text.replace(",", "")))
+            except ValueError:
+                continue
+    missing = []
+    for text in _FIGURE.findall(answer or ""):
+        plain = text.replace(",", "")
+        whole, _, decimals = plain.partition(".")
+        if len(whole.lstrip("0")) < 3 and not decimals:
+            continue
+        try:
+            value = float(plain)
+        except ValueError:
+            continue
+        # A year is a date, not a figure.
+        if not decimals and "," not in text and 1990 <= value <= 2100:
+            continue
+        if not any(value == round(k, len(decimals)) or abs(value - k) < 0.005 for k in known):
+            missing.append(text)
+    return list(dict.fromkeys(missing))
+
+
 def describe(issues: List[Issue]) -> str:
     return "; ".join(
         f"{i.kind}: {i.detail} claimed {i.claimed}, actual {i.actual}" for i in issues

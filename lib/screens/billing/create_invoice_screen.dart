@@ -66,6 +66,12 @@ class _LineItem {
   }
 }
 
+/// A product and how many of it, in base units, to start a bill with.
+///
+/// Pass a list of these as `items` in the route's arguments and each becomes a
+/// line, as if it had been picked by hand.
+typedef InvoiceStartItem = ({String productId, String name, int quantity});
+
 class CreateInvoiceScreen extends StatefulWidget {
   final String? salesOrderId;
   final String? purchaseOrderId;
@@ -200,6 +206,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       if (widget.preselectedCustomerId != null) {
         _selectedCustomerId = widget.preselectedCustomerId;
         _selectedCustomerName = widget.preselectedCustomerName ?? '';
+        _fillCustomerDetails();
       }
       if (widget.preselectedVendorId != null) {
         _selectedVendorId = widget.preselectedVendorId;
@@ -207,6 +214,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       }
       if (widget.salesOrderId != null) _prefillFromSalesOrder();
       if (widget.purchaseOrderId != null) _prefillFromPurchaseOrder();
+      final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is Map && args['items'] is List<InvoiceStartItem>) {
+        _prefillItems(args['items'] as List<InvoiceStartItem>);
+      }
       setState(() {});
     });
   }
@@ -250,6 +261,49 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       li.pieceCtrl.text = '0';
     }
     return li;
+  }
+
+  /// The state decides whether GST is split, so a customer chosen for this
+  /// screen has to bring theirs, just as one picked from the list does.
+  void _fillCustomerDetails() {
+    final customer = context
+        .read<CustomerProvider>()
+        .customers
+        .where((c) => c.id == _selectedCustomerId)
+        .firstOrNull;
+    if (customer == null) return;
+    _selectedCustomerPhone = customer.phone;
+    _selectedCustomerAddress = customer.address;
+    _selectedCustomerGstin = customer.gstin;
+    _selectedCustomerState = customer.state;
+    _placeOfSupply = GstHelpers.stateCodeOf(
+      customer.state.isNotEmpty ? customer.state : customer.gstin,
+    );
+  }
+
+  void _prefillItems(List<InvoiceStartItem> items) {
+    final catalog = context.read<ProductProvider>().analyticsProducts;
+    final tax = context
+        .read<BillingSettingsProvider>()
+        .settings
+        .defaultTaxRate
+        .toString();
+    final lines = <_LineItem>[];
+    for (final item in items) {
+      final product = catalog.where((p) => p.id == item.productId).firstOrNull;
+      if (product == null) continue;
+      final line = _prefilledLine(item.productId, item.name, item.quantity)
+        ..taxCtrl.text = tax;
+      _applyProductToLine(line, product);
+      lines.add(line);
+    }
+    if (lines.isEmpty) return;
+    for (final old in _items) {
+      old.dispose();
+    }
+    _items
+      ..clear()
+      ..addAll(lines);
   }
 
   void _prefillFromSalesOrder() {
@@ -586,7 +640,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'An admin can turn it on in Settings → Workspace features.',
+                  'An admin can turn it on in Settings → What the app shows.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,

@@ -104,10 +104,7 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
     );
     final (billingEnabled, billingProfileDone) = context
         .select<BillingSettingsProvider, (bool, bool)>(
-          (b) => (
-            b.billingEnabled,
-            b.settings.businessName.trim().isNotEmpty,
-          ),
+          (b) => (b.billingEnabled, b.settings.businessName.trim().isNotEmpty),
         );
 
     _usersStream ??= context.read<AuthProvider>().getAllUsers();
@@ -152,36 +149,47 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
         return Padding(
           padding: EdgeInsets.only(top: widget.topGap),
           child: FadeSlideIn(
-          child: GlassPanel(
-            borderRadius: 16,
-            padding: const EdgeInsets.fromLTRB(14, 6, 6, 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeader(context, completed, steps.length, user.companyId),
-                AnimatedCrossFade(
-                  firstChild: const SizedBox(width: double.infinity, height: 0),
-                  secondChild: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final step in steps) _StepRow(step: step),
-                      ],
-                    ),
+            child: GlassPanel(
+              borderRadius: 16,
+              padding: const EdgeInsets.fromLTRB(14, 6, 6, 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeader(
+                    context,
+                    completed,
+                    steps.length,
+                    user.companyId,
                   ),
-                  crossFadeState: _expanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  duration: reduceMotion(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  sizeCurve: Curves.easeOutCubic,
-                ),
-              ],
+                  AnimatedCrossFade(
+                    firstChild: const SizedBox(
+                      width: double.infinity,
+                      height: 0,
+                    ),
+                    secondChild: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // What is done needs no more attention; the count
+                          // above already gives the credit for it.
+                          for (final step in steps)
+                            if (!step.done) _StepRow(step: step),
+                        ],
+                      ),
+                    ),
+                    crossFadeState: _expanded
+                        ? CrossFadeState.showSecond
+                        : CrossFadeState.showFirst,
+                    duration: reduceMotion(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    sizeCurve: Curves.easeOutCubic,
+                  ),
+                ],
+              ),
             ),
-          ),
           ),
         );
       },
@@ -276,53 +284,13 @@ class _ChecklistStep {
   });
 }
 
+/// One step still to do.
 class _StepRow extends StatelessWidget {
   final _ChecklistStep step;
   const _StepRow({required this.step});
 
   @override
   Widget build(BuildContext context) {
-    final done = step.done;
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-      child: Row(
-        children: [
-          Icon(
-            done
-                ? Icons.check_circle_rounded
-                : Icons.radio_button_unchecked_rounded,
-            size: 20,
-            color: done ? AppTheme.successColor : AppTheme.iconMute(context),
-          ),
-          const SizedBox(width: 12),
-          Icon(
-            step.icon,
-            size: 18,
-            color: done ? AppTheme.textTer(context) : AppTheme.primaryColor,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              step.label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: done ? AppTheme.textTer(context) : AppTheme.textPri(context),
-                decoration: done ? TextDecoration.lineThrough : null,
-              ),
-            ),
-          ),
-          if (!done)
-            Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 13,
-              color: AppTheme.iconMute(context),
-            ),
-        ],
-      ),
-    );
-
-    if (done) return row;
     return Semantics(
       button: true,
       label: step.label,
@@ -331,7 +299,30 @@ class _StepRow extends StatelessWidget {
         child: InkWell(
           onTap: () => Navigator.pushNamed(context, step.route),
           borderRadius: BorderRadius.circular(10),
-          child: row,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            child: Row(
+              children: [
+                Icon(step.icon, size: 20, color: AppTheme.primary(context)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    step.label,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPri(context),
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 13,
+                  color: AppTheme.iconMute(context),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

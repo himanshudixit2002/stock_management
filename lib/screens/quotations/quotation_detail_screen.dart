@@ -65,11 +65,14 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
+        constraints: const BoxConstraints(maxWidth: 440),
         title: Text(title),
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLines: 3,
+          scrollPadding: const EdgeInsets.only(bottom: 100),
           decoration: InputDecoration(hintText: hint),
         ),
         actions: [

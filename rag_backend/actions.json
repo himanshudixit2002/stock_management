@@ -1,0 +1,86 @@
+[
+  {
+    "name": "add_category",
+    "permission": "canManageCategories",
+    "feature": "categories",
+    "confirm": "Add category",
+    "example": "add a category called Frozen"
+  },
+  {
+    "name": "add_customer",
+    "permission": "canAddCustomers",
+    "feature": "customers",
+    "confirm": "Add customer",
+    "example": "add customer Ravi 98765 43210"
+  },
+  {
+    "name": "add_expense",
+    "permission": "canManageExpenses",
+    "feature": "expenses",
+    "confirm": "Add expense",
+    "example": "add expense 500 for tea"
+  },
+  {
+    "name": "add_supplier",
+    "permission": "canAddVendors",
+    "feature": "",
+    "confirm": "Add supplier",
+    "example": "add supplier Metro Wholesale 98200 11111"
+  },
+  {
+    "name": "change_price",
+    "permission": "canEditProducts",
+    "feature": "",
+    "confirm": "Change price",
+    "example": "increase Dairy prices by 5%"
+  },
+  {
+    "name": "record_payment",
+    "permission": "canRecordPayments",
+    "feature": "paymentsLedger",
+    "confirm": "Record payment",
+    "example": "Sharma paid 5000 by UPI"
+  },
+  {
+    "name": "remind_customer",
+    "permission": "canViewInvoices",
+    "feature": "invoices",
+    "confirm": "Open WhatsApp",
+    "example": "remind Sharma to pay"
+  },
+  {
+    "name": "report_damage",
+    "permission": "canDamage",
+    "feature": "damage",
+    "confirm": "Report damage",
+    "example": "2 Tata Salt damaged"
+  },
+  {
+    "name": "set_category",
+    "permission": "canEditProducts",
+    "feature": "",
+    "confirm": "Move",
+    "example": "move Parle-G to the Snacks category"
+  },
+  {
+    "name": "set_credit",
+    "permission": "canManageCreditLimits",
+    "feature": "creditControl",
+    "confirm": "Save",
+    "example": "set credit limit of Sharma to 20000"
+  },
+  {
+    "name": "set_supplier",
+    "permission": "canEditProducts",
+    "feature": "",
+    "confirm": "Set supplier",
+    "example": "set supplier of Tata Salt to Metro"
+  },
+  {
+    "name": "start_bill",
+    "permission": "canCreateInvoices",
+    "feature": "invoices",
+    "confirm": "Open the bill",
+    "example": "bill Sharma for 2 milk and 3 salt"
+  }
+]

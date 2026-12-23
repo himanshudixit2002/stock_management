@@ -158,7 +158,7 @@ cases:
     expect:
       answered_by: [deterministic]
       max_llm_calls: 0
-      must_contain: ["can't tell you what isn't selling"]
+      must_contain: ["isn't being tracked, not that they aren't selling"]
       must_not_contain: ["Pro Laptops 15-inch haven't"]
 
   - id: low_margin_english

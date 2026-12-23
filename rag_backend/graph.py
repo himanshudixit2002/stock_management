@@ -11,10 +11,18 @@ and written back afterwards, keyed by the verified company and the session.
 """
 
 import asyncio
+import re
 from typing import Any, Dict
 
 from langgraph.graph import END, StateGraph
 
+import hearing
+import language
+import money
+import offers
+import persona
+import voice_text
+from actions import next_steps
 from nodes import (
     analytics_agent_node,
     execution_agent_node,
@@ -22,6 +30,7 @@ from nodes import (
     retrieve_node,
     router_node,
 )
+from pending import is_cancellation, pending_actions
 from state import GraphState
 from suggestions import decorate_turn
 
@@ -61,6 +70,9 @@ workflow.add_edge("knowledge_agent", END)
 _compiled = workflow.compile()
 
 
+_REMIND = re.compile(r"\b(?:remind\w*|yaad dila\w*)\b", re.IGNORECASE)
+
+
 def _prepare(inputs: Dict[str, Any]) -> Dict[str, Any]:
     """Load session memory and resolve pronouns before routing."""
     from memory import resolve_pronoun, rewrite_with_product, session_memory
@@ -72,7 +84,31 @@ def _prepare(inputs: Dict[str, Any]) -> Dict[str, Any]:
     payload["memory"] = memory
     question = payload.get("question") or ""
     payload["original_question"] = question
+    if memory.offer and not pending_actions.get(company_id, session_id):
+        # "34 mangwa loon?" "Haan." The yes stands for the whole request.
+        if offers.accepted(question, memory.offer):
+            payload["accepted"] = question
+            question = payload["question"] = memory.offer
+        elif is_cancellation(question):
+            payload["declined"] = True
     facts = payload.get("facts")
+    money.use(getattr(facts, "currency", ""))
+    persona.meet(memory.turn, payload.get("user_name") or "")
+    if facts is not None:
+        heard = hearing.listen(question, facts, payload.get("alternatives") or ())
+        payload["heard"] = heard
+        # The language someone chats in does not change because one reply was
+        # just "20" or a product's name.
+        own = language.read(payload.get("accepted") or heard.said)
+        brief = (len(heard.tokens) <= 3 or "accepted" in payload) and memory.turn > 0
+        language.use("hinglish" if own == "hinglish" or brief and memory.language == "hinglish" else "english")
+        if heard.changed:
+            question = payload["question"] = heard.text
+            payload["original_question"] = heard.said
+        if memory.customer and _REMIND.search(question) and not hearing.graph_for(facts).link(
+            hearing.words(question), ["customer"]
+        ):
+            question = payload["question"] = f"{question} {memory.customer}"
     resolved = resolve_pronoun(question, memory, facts)
     payload["pronoun_status"] = resolved.get("status") or "none"
     if resolved.get("status") == "resolved" and resolved.get("product") is not None:
@@ -95,7 +131,24 @@ def _decorate(state: Any, inputs: Any) -> Any:
         or ""
     )
     memory = payload.get("memory")
+    offered = offers.make(state, facts, memory)
+    if offered is not None:
+        state["generation"] = offers.add_to(state.get("generation") or "", offered[0])
+        state["offer"] = offered[1]
+    if facts is not None and state.get("generation"):
+        state["generation"] = persona.naturally(state["generation"], facts)
     decorate_turn(state, facts, question, memory=memory)
+    hinglish = language.is_hinglish(question)
+    state["speech"] = voice_text.speech(state.get("generation") or "", hinglish, state.get("sections"))
+    # Whether the mic should open by itself once this has been said.
+    state["expects_reply"] = bool(
+        state.get("offer") or (state.get("response_kind") or "") in {"clarification", "preview", "bulk_preview"}
+    )
+    if facts is not None and not state.get("pending_action") and state.get("response_kind") != "clarification":
+        try:
+            state["actions"] = next_steps(state.get("plan"), facts, state.get("permissions")) or None
+        except Exception as exc:
+            print(f"[actions] no next steps: {exc!r}")
     try:
         from memory import observe_turn, session_memory
 

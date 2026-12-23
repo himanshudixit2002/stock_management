@@ -22,6 +22,9 @@ class AppDates {
   /// `12 Mar 2025, 04:30 PM` — date with time of day.
   static DateFormat get dayTime => of('dd MMM yyyy, hh:mm a');
 
+  /// `4:30 PM` — time of day alone.
+  static DateFormat get time => of('h:mm a');
+
   /// `12 Mar` — compact axis/label form.
   static DateFormat get shortDay => of('dd MMM');
 

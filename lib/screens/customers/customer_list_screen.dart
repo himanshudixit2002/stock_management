@@ -106,6 +106,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
 
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: AppTheme.surface(context),
       shape: const RoundedRectangleBorder(
@@ -115,6 +117,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             return SafeArea(
+              top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 child: Column(
@@ -298,191 +301,180 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         ),
       ],
       body: Column(
-              children: [
-                if (customerProvider.errorMessage != null)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      Responsive.horizontalPadding(context),
-                      8,
-                      Responsive.horizontalPadding(context),
-                      0,
-                    ),
-                    child: ProviderErrorBanner(
-                      message: customerProvider.errorMessage!,
-                      onDismiss: () =>
-                          context.read<CustomerProvider>().clearError(),
-                      onRetry: () =>
-                          context.read<CustomerProvider>().initialize(
-                            companyId: context
-                                .read<AuthProvider>()
-                                .currentUser!
-                                .companyId,
-                          ),
-                    ),
-                  ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    Responsive.horizontalPadding(context),
-                    12,
-                    Responsive.horizontalPadding(context),
-                    8,
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search customers...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: AppTheme.inputFill(context),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                  ),
+        children: [
+          if (customerProvider.errorMessage != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                8,
+                Responsive.horizontalPadding(context),
+                0,
+              ),
+              child: ProviderErrorBanner(
+                message: customerProvider.errorMessage!,
+                onDismiss: () => context.read<CustomerProvider>().clearError(),
+                onRetry: () => context.read<CustomerProvider>().initialize(
+                  companyId: context
+                      .read<AuthProvider>()
+                      .currentUser!
+                      .companyId,
                 ),
-                if (_hasActiveFilters || _sort != _CustomerSort.nameAsc)
-                  _ActiveFilterChips(
-                    statusFilter: _statusFilter,
-                    hasOrdersOnly: _hasOrdersOnly,
-                    sort: _sort,
-                    onClearStatus: () =>
-                        setState(() => _statusFilter = _StatusFilter.all),
-                    onClearHasOrders: () =>
-                        setState(() => _hasOrdersOnly = false),
-                    onClearSort: () =>
-                        setState(() => _sort = _CustomerSort.nameAsc),
-                    onClearAll: () => setState(() {
-                      _statusFilter = _StatusFilter.all;
-                      _hasOrdersOnly = false;
-                      _sort = _CustomerSort.nameAsc;
-                    }),
-                  ),
-                Expanded(
-                  child: customerProvider.isLoading && allCustomers.isEmpty
-                      ? const ShimmerLoading(layout: ShimmerLayout.listTile)
-                      : filtered.isEmpty
-                      ? EmptyStateWidget(
-                          icon: Icons.people_outline_rounded,
-                          title: _searchQuery.isEmpty && !_hasActiveFilters
-                              ? 'No Customers'
-                              : 'No matching customers',
-                          subtitle: _searchQuery.isEmpty && !_hasActiveFilters
-                              ? 'Add your first customer to get started.'
-                              : 'Try different search terms or filters',
-                          buttonText:
-                              _searchQuery.isEmpty &&
-                                  !_hasActiveFilters &&
-                                  (user?.hasPermission(
-                                        AppPermissions.addCustomers,
-                                      ) ??
-                                      false)
-                              ? 'Add Customer'
-                              : null,
-                          onButtonPressed:
-                              _searchQuery.isEmpty &&
-                                  !_hasActiveFilters &&
-                                  (user?.hasPermission(
-                                        AppPermissions.addCustomers,
-                                      ) ??
-                                      false)
-                              ? () =>
-                                    context.pushAppRoute(AppRoutes.addCustomer)
-                              : null,
-                        )
-                      : RefreshIndicator(
-                          color: AppTheme.primaryColor,
-                          onRefresh: () async {
-                            context.read<CustomerProvider>().initialize(
-                              companyId: context
-                                  .read<AuthProvider>()
-                                  .currentUser!
-                                  .companyId,
-                            );
-                          },
-                          child: Responsive.listGridColumns(context) > 1
-                              ? GridView.builder(
-                                  controller: _scrollController,
-                                  padding: EdgeInsets.fromLTRB(
-                                    Responsive.horizontalPadding(context),
-                                    Responsive.horizontalPadding(context),
-                                    Responsive.horizontalPadding(context),
-                                    96,
-                                  ),
-                                  gridDelegate:
-                                      SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount:
-                                            Responsive.listGridColumns(context),
-                                        crossAxisSpacing: 12,
-                                        mainAxisSpacing: 0,
-                                        // Taller with larger text, which the
-                                        // fixed height used to clip.
-                                        mainAxisExtent:
-                                            (Responsive.listGridColumns(
-                                                      context,
-                                                    ) >=
-                                                    3
-                                                ? 110
-                                                : 100) *
-                                            (MediaQuery.textScalerOf(
-                                                      context,
-                                                    ).scale(10) /
-                                                    10)
-                                                .clamp(1.0, 2.0),
-                                      ),
-                                  itemCount: filtered.length,
-                                  itemBuilder: (context, index) {
-                                    final customer = filtered[index];
-                                    return AnimatedListItem(
-                                      index: index,
-                                      child: _buildCustomerCard(
-                                        context,
-                                        customer,
-                                        currencyFormat,
-                                      ),
-                                    );
-                                  },
-                                )
-                              : ListView.separated(
-                                  controller: _scrollController,
-                                  // Bottom room for the Add Customer button,
-                                  // which otherwise covered the last card.
-                                  padding: EdgeInsets.fromLTRB(
-                                    Responsive.horizontalPadding(context),
-                                    Responsive.horizontalPadding(context),
-                                    Responsive.horizontalPadding(context),
-                                    96,
-                                  ),
-                                  itemCount: filtered.length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(height: 10),
-                                  itemBuilder: (context, index) {
-                                    final customer = filtered[index];
-                                    return AnimatedListItem(
-                                      index: index,
-                                      child: _buildCustomerCard(
-                                        context,
-                                        customer,
-                                        currencyFormat,
-                                      ),
-                                    );
-                                  },
-                                ),
-                        ),
-                ),
-              ],
+              ),
             ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Responsive.horizontalPadding(context),
+              12,
+              Responsive.horizontalPadding(context),
+              8,
+            ),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search customers...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: AppTheme.inputFill(context),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v),
+            ),
+          ),
+          if (_hasActiveFilters || _sort != _CustomerSort.nameAsc)
+            _ActiveFilterChips(
+              statusFilter: _statusFilter,
+              hasOrdersOnly: _hasOrdersOnly,
+              sort: _sort,
+              onClearStatus: () =>
+                  setState(() => _statusFilter = _StatusFilter.all),
+              onClearHasOrders: () => setState(() => _hasOrdersOnly = false),
+              onClearSort: () => setState(() => _sort = _CustomerSort.nameAsc),
+              onClearAll: () => setState(() {
+                _statusFilter = _StatusFilter.all;
+                _hasOrdersOnly = false;
+                _sort = _CustomerSort.nameAsc;
+              }),
+            ),
+          Expanded(
+            child: customerProvider.isLoading && allCustomers.isEmpty
+                ? const ShimmerLoading(layout: ShimmerLayout.listTile)
+                : filtered.isEmpty
+                ? EmptyStateWidget(
+                    icon: Icons.people_outline_rounded,
+                    title: _searchQuery.isEmpty && !_hasActiveFilters
+                        ? 'No Customers'
+                        : 'No matching customers',
+                    subtitle: _searchQuery.isEmpty && !_hasActiveFilters
+                        ? 'Add your first customer to get started.'
+                        : 'Try different search terms or filters',
+                    buttonText:
+                        _searchQuery.isEmpty &&
+                            !_hasActiveFilters &&
+                            (user?.hasPermission(AppPermissions.addCustomers) ??
+                                false)
+                        ? 'Add Customer'
+                        : null,
+                    onButtonPressed:
+                        _searchQuery.isEmpty &&
+                            !_hasActiveFilters &&
+                            (user?.hasPermission(AppPermissions.addCustomers) ??
+                                false)
+                        ? () => context.pushAppRoute(AppRoutes.addCustomer)
+                        : null,
+                  )
+                : RefreshIndicator(
+                    color: AppTheme.primaryColor,
+                    onRefresh: () async {
+                      context.read<CustomerProvider>().initialize(
+                        companyId: context
+                            .read<AuthProvider>()
+                            .currentUser!
+                            .companyId,
+                      );
+                    },
+                    child: Responsive.listGridColumns(context) > 1
+                        ? GridView.builder(
+                            controller: _scrollController,
+                            padding: EdgeInsets.fromLTRB(
+                              Responsive.horizontalPadding(context),
+                              Responsive.horizontalPadding(context),
+                              Responsive.horizontalPadding(context),
+                              96,
+                            ),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: Responsive.listGridColumns(
+                                    context,
+                                  ),
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 0,
+                                  // Taller with larger text, which the
+                                  // fixed height used to clip.
+                                  mainAxisExtent:
+                                      (Responsive.listGridColumns(context) >= 3
+                                          ? 110
+                                          : 100) *
+                                      (MediaQuery.textScalerOf(
+                                                context,
+                                              ).scale(10) /
+                                              10)
+                                          .clamp(1.0, 2.0),
+                                ),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final customer = filtered[index];
+                              return AnimatedListItem(
+                                index: index,
+                                child: _buildCustomerCard(
+                                  context,
+                                  customer,
+                                  currencyFormat,
+                                ),
+                              );
+                            },
+                          )
+                        : ListView.separated(
+                            controller: _scrollController,
+                            // Bottom room for the Add Customer button,
+                            // which otherwise covered the last card.
+                            padding: EdgeInsets.fromLTRB(
+                              Responsive.horizontalPadding(context),
+                              Responsive.horizontalPadding(context),
+                              Responsive.horizontalPadding(context),
+                              96,
+                            ),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final customer = filtered[index];
+                              return AnimatedListItem(
+                                index: index,
+                                child: _buildCustomerCard(
+                                  context,
+                                  customer,
+                                  currencyFormat,
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

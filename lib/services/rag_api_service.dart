@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show Uint8List, debugPrint;
 import 'package:http/http.dart' as http;
 
-import 'database_service.dart';
 import 'ai_backend.dart';
+import 'database_service.dart';
+import 'nova_voices.dart';
 
 class RagResponse {
   final String text;
@@ -39,6 +41,31 @@ class RagResponse {
   /// A short proactive heads-up from the backend.
   final String? nudge;
 
+  /// Intent-matched structured visual (`bar_chart`, `metrics`, `product_card`).
+  final Map<String, dynamic>? visual;
+
+  /// Real execution trace steps reported by the backend.
+  final List<Map<String, dynamic>>? trace;
+
+  /// One entry per question when the message held several:
+  /// `{title, text, visual, items}`.
+  final List<Map<String, dynamic>>? sections;
+
+  /// What the answer rests on: `{as_of, records: [{kind, count}]}`.
+  final Map<String, dynamic>? evidence;
+
+  /// Next steps offered with the answer: `{label, icon, prompt | open}`.
+  final List<Map<String, dynamic>>? actions;
+
+  /// Measured backend latency in milliseconds.
+  final int? latencyMs;
+
+  /// The answer as it should be spoken, or null from an older backend.
+  final NovaSpeech? speech;
+
+  /// Nova asked something back, so the mic can open for the reply.
+  final bool expectsReply;
+
   /// True when this is not an answer but a report that the request failed.
   ///
   /// Without it the chat screen rendered a transport failure as an ordinary
@@ -59,6 +86,14 @@ class RagResponse {
     this.items,
     this.suggestions,
     this.nudge,
+    this.visual,
+    this.trace,
+    this.sections,
+    this.evidence,
+    this.actions,
+    this.latencyMs,
+    this.speech,
+    this.expectsReply = false,
     this.failed = false,
   });
 }
@@ -108,6 +143,70 @@ class RagApiService {
   /// sending so the user gets a "still loading" state instead of an error.
   static bool get isWorkspaceReady => DatabaseService().companyId.isNotEmpty;
 
+  /// Kept open between requests, so a question does not start by negotiating a
+  /// new connection to the server that was just warmed up.
+  static final http.Client _client = http.Client();
+
+  static DateTime? _warmedAt;
+
+  /// Whether the server offers the natural voice (voice_cloud.py).
+  static bool _naturalVoice = false;
+
+  /// [speech] in the natural voice, or null to say it with the device's own:
+  /// when it is switched off, over its monthly limit, or simply too slow.
+  static Future<Uint8List?> voiceClip(NovaSpeech speech) async {
+    if (!_naturalVoice || !isWorkspaceReady) return null;
+    try {
+      final response = await _client
+          .post(
+            Uri.parse('${AiBackend.baseUrl}/api/speak'),
+            headers: await AiBackend.headers(),
+            body: jsonEncode(speech.toJson()),
+          )
+          .timeout(const Duration(milliseconds: 1800));
+      if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+        return response.bodyBytes;
+      }
+      if (response.statusCode != 204) _naturalVoice = false;
+    } catch (e) {
+      debugPrint('Ask AI: natural voice skipped: $e');
+    }
+    return null;
+  }
+
+  /// Wakes the assistant and has it read the shop before the question arrives.
+  ///
+  /// The server sleeps when nobody is using it, and reading a whole shop is the
+  /// slowest part of most answers. Called as someone starts to speak, both are
+  /// over by the time they finish. Never fails: a question asked without it
+  /// only takes longer.
+  static Future<void> warmUp() async {
+    final now = DateTime.now();
+    final last = _warmedAt;
+    // The server keeps what it read for a little longer than this.
+    if (last != null && now.difference(last) < const Duration(seconds: 30)) {
+      return;
+    }
+    _warmedAt = now;
+    try {
+      if (!isWorkspaceReady) {
+        _warmedAt = null;
+        return;
+      }
+      final response = await _client.post(
+        Uri.parse('${AiBackend.baseUrl}/api/warm'),
+        headers: await AiBackend.headers(),
+      );
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        _naturalVoice = body is Map && body['natural_voice'] == true;
+      }
+    } catch (e) {
+      _warmedAt = null;
+      debugPrint('Ask AI: warm-up skipped: $e');
+    }
+  }
+
   static const RagResponse _notReady = RagResponse(
     "I'm still loading your workspace. Give it a second and try again.",
     null,
@@ -154,14 +253,32 @@ class RagApiService {
     String? context,
     List<Map<String, String>>? history, {
     String? actionId,
+    List<String>? alternatives,
+    bool spoken = false,
   }) {
     return {
       'question': question,
+      if (spoken) 'spoken': true,
+      if (alternatives != null && alternatives.isNotEmpty)
+        'alternatives': alternatives,
+      'user_name': ?firstName,
       'session_id': _sessionId,
+      // This app carries out cards marked `runs: app` itself (nova_actions.dart).
+      'client_actions': true,
       'context': ?context,
       'history': ?history,
       'action_id': ?actionId,
     };
+  }
+
+  /// So Nova can say "Done Asha ji!" now and then.
+  static String? get firstName {
+    try {
+      final name = FirebaseAuth.instance.currentUser?.displayName?.trim();
+      return name == null || name.isEmpty ? null : name.split(' ').first;
+    } catch (_) {
+      return null;
+    }
   }
 
   static final RegExp _actionTag = RegExp(
@@ -234,6 +351,12 @@ class RagApiService {
     final rawOptions = data['clarification_options'] as List<dynamic>?;
     final rawItems = data['items'] as List<dynamic>?;
     final rawSuggestions = data['suggestions'] as List<dynamic>?;
+    final rawVisual = data['visual'];
+    final rawTrace = data['trace'];
+    final rawSections = data['sections'];
+    final rawEvidence = data['evidence'];
+    final rawActions = data['actions'];
+    final rawLatency = data['latency_ms'];
 
     return RagResponse(
       answer,
@@ -246,7 +369,9 @@ class RagApiService {
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
       answeredBy: data['answered_by'] as String?,
-      pendingAction: data['pending_action'] as Map<String, dynamic>?,
+      pendingAction: data['pending_action'] is Map
+          ? Map<String, dynamic>.from(data['pending_action'] as Map)
+          : null,
       responseKind: data['response_kind'] as String?,
       items: rawItems
           ?.whereType<Map>()
@@ -257,6 +382,31 @@ class RagApiService {
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
       nudge: data['nudge'] as String?,
+      visual: rawVisual is Map ? Map<String, dynamic>.from(rawVisual) : null,
+      trace: rawTrace is List
+          ? rawTrace
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : null,
+      sections: rawSections is List
+          ? rawSections
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : null,
+      evidence: rawEvidence is Map
+          ? Map<String, dynamic>.from(rawEvidence)
+          : null,
+      actions: rawActions is List
+          ? rawActions
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : null,
+      latencyMs: rawLatency is num ? rawLatency.toInt() : null,
+      speech: NovaSpeech.fromJson(data['speech']),
+      expectsReply: data['expects_reply'] == true,
     );
   }
 
@@ -266,6 +416,7 @@ class RagApiService {
     String? context,
     List<Map<String, String>>? history,
     String? actionId,
+    List<String>? alternatives,
   }) async {
     if (!isWorkspaceReady) return _notReady;
     final url = Uri.parse('${AiBackend.baseUrl}/api/chat');
@@ -276,11 +427,17 @@ class RagApiService {
 
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        final response = await http.post(
+        final response = await _client.post(
           url,
           headers: await AiBackend.headers(),
           body: jsonEncode(
-            _body(question, context, history, actionId: actionId),
+            _body(
+              question,
+              context,
+              history,
+              actionId: actionId,
+              alternatives: alternatives,
+            ),
           ),
         );
         if (response.statusCode == 200) {
@@ -309,7 +466,9 @@ class RagApiService {
 
   /// Asks the assistant, streaming the answer when the transport allows it.
   ///
-  /// Events are `{'type': 'status'|'delta'|'reset'|'done', ...}`. The `done`
+  /// Events are `{'type': 'step'|'status'|'delta'|'reset'|'done', ...}`. A
+  /// `step` is one real operation (`{id, step, detail, kind, status}`), sent as
+  /// it happens; `status` is the plain line older backends send. The `done`
   /// event carries a fully parsed [RagResponse] under `response`.
   ///
   /// Streaming is treated as an optimisation, never a requirement. Server-sent
@@ -324,6 +483,8 @@ class RagApiService {
     String? context,
     List<Map<String, String>>? history,
     String? actionId,
+    List<String>? alternatives,
+    bool spoken = false,
   }) async* {
     if (!isWorkspaceReady) {
       yield {'type': 'done', 'response': _notReady};
@@ -340,6 +501,8 @@ class RagApiService {
         context,
         history,
         actionId: actionId,
+        alternatives: alternatives,
+        spoken: spoken,
       )) {
         if (event['type'] == 'delta') sawPartialText = true;
         if (event['type'] == 'done') delivered = true;
@@ -368,6 +531,7 @@ class RagApiService {
       context: context,
       history: history,
       actionId: actionId,
+      alternatives: alternatives,
     );
     yield {'type': 'done', 'response': response};
   }
@@ -378,56 +542,51 @@ class RagApiService {
     String? context,
     List<Map<String, String>>? history, {
     String? actionId,
+    List<String>? alternatives,
+    bool spoken = false,
   }) async* {
     final url = Uri.parse('${AiBackend.baseUrl}/api/chat/stream');
-    final client = http.Client();
-    var responseComplete = false;
+    final request = http.Request('POST', url);
+    (await AiBackend.headers()).forEach((k, v) => request.headers[k] = v);
+    request.body = jsonEncode(
+      _body(
+        question,
+        context,
+        history,
+        actionId: actionId,
+        alternatives: alternatives,
+        spoken: spoken,
+      ),
+    );
 
-    try {
-      final request = http.Request('POST', url);
-      (await AiBackend.headers()).forEach((k, v) => request.headers[k] = v);
-      request.body = jsonEncode(
-        _body(question, context, history, actionId: actionId),
+    final response = await _client.send(request);
+    if (response.statusCode != 200) {
+      throw http.ClientException(
+        'stream endpoint returned ${response.statusCode}',
+        url,
       );
+    }
 
-      final response = await client.send(request);
-      if (response.statusCode != 200) {
-        throw http.ClientException(
-          'stream endpoint returned ${response.statusCode}',
-          url,
-        );
-      }
+    await for (final line
+        in response.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
+      if (!line.startsWith('data: ')) continue;
+      final payload = line.substring(6).trim();
+      if (payload.isEmpty) continue;
 
-      await for (final line
-          in response.stream
-              .transform(utf8.decoder)
-              .transform(const LineSplitter())) {
-        if (!line.startsWith('data: ')) continue;
-        final payload = line.substring(6).trim();
-        if (payload.isEmpty) continue;
-
-        Map<String, dynamic> event;
-        try {
-          event = jsonDecode(payload) as Map<String, dynamic>;
-        } catch (e) {
-          debugPrint('Ask AI: skipping malformed stream frame: $e');
-          continue;
-        }
-
-        if (event['type'] == 'done') {
-          yield {'type': 'done', 'response': _parse(event)};
-        } else {
-          yield event;
-        }
-      }
-      responseComplete = true;
-    } finally {
-      // close() aborts anything still in flight, so only reach for it once the
-      // body is done — and never let a close error mask the real one.
+      Map<String, dynamic> event;
       try {
-        client.close();
+        event = jsonDecode(payload) as Map<String, dynamic>;
       } catch (e) {
-        if (responseComplete) debugPrint('Ask AI: client close: $e');
+        debugPrint('Ask AI: skipping malformed stream frame: $e');
+        continue;
+      }
+
+      if (event['type'] == 'done') {
+        yield {'type': 'done', 'response': _parse(event)};
+      } else {
+        yield event;
       }
     }
   }
@@ -447,6 +606,20 @@ class RagApiService {
     } catch (e) {
       debugPrint('Ask AI: catalog sync failed: $e');
       return false;
+    }
+  }
+
+  /// Tells the assistant that a card was carried out here, or dropped, so its
+  /// next answer is read from fresh data.
+  static Future<void> actionDone() async {
+    try {
+      await http.post(
+        Uri.parse('${AiBackend.baseUrl}/api/actions/done'),
+        headers: await AiBackend.headers(),
+        body: jsonEncode({'session_id': _sessionId}),
+      );
+    } catch (e) {
+      debugPrint('Ask AI: could not refresh after an action: $e');
     }
   }
 

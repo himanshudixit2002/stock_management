@@ -252,7 +252,7 @@ contains("and offers to do it", grow_again.text, "draft all")
 
 
 print("\n== It admits it has no window on the outside world, up front ==")
-contains("the capability card says so", first.text, "not**: a window on the outside world")
+contains("the capability card says so", first.text, "not market prices or the web")
 
 
 print("\n== A complaint about the data is not a complaint about me ==")

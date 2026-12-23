@@ -39,7 +39,12 @@ class FeatureTour extends StatefulWidget {
     return prefs.getBool(_prefKey) ?? false;
   }
 
+  /// True once the tour is over in this run of the app, so a shell that had
+  /// already decided to show it can take it down.
+  static final ValueNotifier<bool> finished = ValueNotifier(false);
+
   static Future<void> markCompleted() async {
+    finished.value = true;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefKey, true);
   }
@@ -78,8 +83,8 @@ class _FeatureTourState extends State<FeatureTour>
           title: 'Quick Actions',
           description:
               'The cards at the top of Home are your shortcuts. Choose them, '
-              'and which sections Home shows, in Settings → Appearance & '
-              'home → Customize Home.',
+              'and which sections Home shows, in Settings → Look and '
+              'home screen → Customize Home.',
           alignment: Alignment(0, 0.35),
         ),
       if (nav.hasFeatureShortcuts)
@@ -87,8 +92,8 @@ class _FeatureTourState extends State<FeatureTour>
           icon: Icons.dashboard_customize_rounded,
           title: 'Find Everything',
           description:
-              'Further down, Home groups the features you can use by area, '
-              'such as Orders, Billing and Inventory.',
+              'Home shows the tools you use most. Tap All features to see '
+              'everything the app can do.',
           alignment: Alignment(0, -0.1),
         ),
       if (tabs.length > 1)
@@ -193,113 +198,115 @@ class _FeatureTourState extends State<FeatureTour>
                     ? const AlwaysStoppedAnimation<double>(1.0)
                     : Tween<double>(begin: 0.9, end: 1.0).animate(_scaleAnim),
                 child: Container(
-                width: size.width * 0.85,
-                constraints: const BoxConstraints(maxWidth: 380),
-                margin: const EdgeInsets.symmetric(horizontal: 24),
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppTheme.surface(context),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryColor.withValues(alpha: 0.2),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildSpotlight(context, step),
-                    const SizedBox(height: 16),
-                    Text(
-                      step.title,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textPri(context),
+                  width: size.width * 0.85,
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  margin: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface(context),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primaryColor.withValues(alpha: 0.2),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      step.description,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.5,
-                        color: AppTheme.textSec(context),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildSpotlight(context, step),
+                      const SizedBox(height: 16),
+                      Text(
+                        step.title,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPri(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: List.generate(
-                        steps.length,
-                        (i) => Expanded(
-                          child: Container(
-                            height: 4,
-                            margin: EdgeInsets.only(
-                              right: i < steps.length - 1 ? 4 : 0,
-                            ),
-                            decoration: BoxDecoration(
-                              color: i <= _step
-                                  ? AppTheme.primaryColor
-                                  : AppTheme.primaryColor.withValues(
-                                      alpha: 0.15,
-                                    ),
-                              borderRadius: BorderRadius.circular(2),
+                      const SizedBox(height: 8),
+                      Text(
+                        step.description,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.5,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: List.generate(
+                          steps.length,
+                          (i) => Expanded(
+                            child: Container(
+                              height: 4,
+                              margin: EdgeInsets.only(
+                                right: i < steps.length - 1 ? 4 : 0,
+                              ),
+                              decoration: BoxDecoration(
+                                color: i <= _step
+                                    ? AppTheme.primaryColor
+                                    : AppTheme.primaryColor.withValues(
+                                        alpha: 0.15,
+                                      ),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        if (!isLast)
-                          TextButton(
-                            onPressed: _finish,
-                            child: Text(
-                              'Skip',
-                              style: TextStyle(
-                                color: AppTheme.textTer(context),
-                                fontWeight: FontWeight.w600,
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          if (!isLast)
+                            TextButton(
+                              onPressed: _finish,
+                              child: Text(
+                                'Skip',
+                                style: TextStyle(
+                                  color: AppTheme.textTer(context),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          const Spacer(),
+                          // "Next", not "Next (1/5)": the bar above already
+                          // counts the steps, and the longer label pushed the
+                          // row past a 360 px card at larger text sizes.
+                          Flexible(
+                            child: FilledButton(
+                              onPressed: _next,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppTheme.primaryColor,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: Text(
+                                isLast ? 'Got it!' : 'Next',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                semanticsLabel: isLast
+                                    ? 'Got it'
+                                    : 'Next, step ${_step + 1} of ${steps.length}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
-                        const Spacer(),
-                        // "Next", not "Next (1/5)": the bar above already
-                        // counts the steps, and the longer label pushed the
-                        // row past a 360 px card at larger text sizes.
-                        Flexible(
-                          child: FilledButton(
-                            onPressed: _next,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppTheme.primaryColor,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                                vertical: 12,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: Text(
-                              isLast ? 'Got it!' : 'Next',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              semanticsLabel: isLast
-                                  ? 'Got it'
-                                  : 'Next, step ${_step + 1} of ${steps.length}',
-                              style: const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               ),
             ),
           ),

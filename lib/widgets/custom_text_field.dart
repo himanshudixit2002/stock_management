@@ -127,16 +127,19 @@ class _CustomTextFieldState extends State<CustomTextField> {
   InputBorder? _buildBorder(
     BuildContext context, {
     required Color color,
-    double width = 1.6,
+    double width = 1.8,
   }) {
     return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
       borderSide: BorderSide(color: color, width: width),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final iconColor = _hasFocus
+        ? AppTheme.primary(context)
+        : AppTheme.textSec(context);
     final decoration = InputDecoration(
       labelText: widget.label,
       floatingLabelBehavior: FloatingLabelBehavior.auto,
@@ -144,8 +147,9 @@ class _CustomTextFieldState extends State<CustomTextField> {
       hintStyle: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
       helperText: widget.helperText,
       helperMaxLines: 2,
+      errorMaxLines: 2,
       prefixIcon: widget.prefixIcon != null
-          ? Icon(widget.prefixIcon, color: AppTheme.textSec(context))
+          ? Icon(widget.prefixIcon, color: iconColor, size: 20)
           : null,
       suffix: widget.suffix,
       suffixIcon: _buildSuffixIcon(context),
@@ -167,6 +171,8 @@ class _CustomTextFieldState extends State<CustomTextField> {
       obscureText: widget.obscureText,
       keyboardType: widget.keyboardType,
       textInputAction: widget.textInputAction,
+      scrollPadding: const EdgeInsets.only(bottom: 120),
+      enableInteractiveSelection: true,
       onFieldSubmitted: widget.onSubmitted == null
           ? null
           : (value) => widget.onSubmitted!(value),

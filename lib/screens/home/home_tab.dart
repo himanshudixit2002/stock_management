@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
+import '../../config/home_tools.dart';
 import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
@@ -22,6 +23,7 @@ import '../../widgets/neumorphic.dart';
 import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'getting_started_card.dart';
 import 'home_sections.dart';
+import 'setup_invite_card.dart';
 
 /// The Home tab body, built from [HomeSection]s the user can switch on and off
 /// in Home customization.
@@ -71,6 +73,8 @@ class HomeTab extends StatelessWidget {
     // fixed gap left an empty band where they rendered nothing.
     const gap = 16.0;
     final sections = <(Widget, bool)>[
+      if (vis.has(AppPermissions.manageCompanySettings) && !vis.tailored)
+        (const SetupInviteCard(bottomGap: gap), true),
       if (actions.isNotEmpty)
         (
           _QuickActionsSection(
@@ -86,7 +90,8 @@ class HomeTab extends StatelessWidget {
           ),
           false,
         ),
-      if (layout.isSectionVisible(HomeSection.stats)) (const QuickStats(), false),
+      if (layout.isSectionVisible(HomeSection.stats))
+        (const QuickStats(), false),
       // The checklist is an admin's setup list.
       if (user.isAdmin && layout.isSectionVisible(HomeSection.gettingStarted))
         (const GettingStartedCard(topGap: gap), true),
@@ -94,14 +99,15 @@ class HomeTab extends StatelessWidget {
       if (layout.isSectionVisible(HomeSection.favoritesAndTips))
         (const _HomeMoreSection(topGap: gap), true),
       if (layout.isSectionVisible(HomeSection.featureShortcuts))
-        for (final grid in _buildCategoryGrids(
-          context,
-          vis,
-          // A feature already pinned as a quick action is not repeated as a
-          // tile further down.
-          quickActionRoutes: {for (final a in actions) a.route},
-        ))
-          (grid, false),
+        (
+          _YourTools(
+            vis: vis,
+            mostUsed: layout.mostUsedFeatures,
+            // A feature already pinned as a quick action is not repeated.
+            quickActionRoutes: {for (final a in actions) a.route},
+          ),
+          false,
+        ),
       if (layout.isSectionVisible(HomeSection.recentActivity))
         (
           RecentActivity(
@@ -145,7 +151,10 @@ class HomeTab extends StatelessWidget {
                 // spacers around each block left double gaps where a block was
                 // hidden or rendered nothing.
                 for (var i = 0; i < sections.length; i++) ...[
-                  if (i > 0 && !sections[i].$2) const SizedBox(height: gap),
+                  if (i > 0 &&
+                      !sections[i].$2 &&
+                      sections[i - 1].$1 is! SetupInviteCard)
+                    const SizedBox(height: gap),
                   sections[i].$1,
                 ],
                 const FloatingNavPadding(),
@@ -213,9 +222,7 @@ class HomeTab extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: AppTheme.surface(context),
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppTheme.dividerC(context),
-                          ),
+                          border: Border.all(color: AppTheme.dividerC(context)),
                         ),
                         child: Icon(
                           Icons.unfold_more_rounded,
@@ -259,14 +266,11 @@ class HomeTab extends StatelessWidget {
               ],
             ),
           ),
-          if (!Responsive.isWide(context)) ...[
-            const NeumorphicThemeToggle(width: 52, height: 30),
-            const SizedBox(width: 6),
-          ],
           NeumorphicCircleButton(
             size: 38,
             tooltip: 'Search',
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.globalSearch),
+            onPressed: () =>
+                Navigator.pushNamed(context, AppRoutes.globalSearch),
             child: Icon(
               Icons.search_rounded,
               size: 19,
@@ -311,106 +315,95 @@ class HomeTab extends StatelessWidget {
       builder: (context, fetchedAt, _) {
         if (fetchedAt == null) return const SizedBox.shrink();
         final ago = DateTime.now().difference(fetchedAt);
-        String label;
-        if (ago.inSeconds < 60) {
-          label = 'Updated just now';
-        } else if (ago.inMinutes < 60) {
-          label = 'Updated ${ago.inMinutes}m ago';
-        } else {
-          label = 'Updated ${DateFormat.jm().format(fetchedAt)}';
-        }
+        // Fresh numbers need no caption; only say so when they may be old.
+        if (ago.inMinutes < 10) return const SizedBox.shrink();
+        final label = ago.inMinutes < 60
+            ? 'Updated ${ago.inMinutes}m ago'
+            : 'Updated ${DateFormat.jm().format(fetchedAt)}';
         return Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 2),
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textTer(context),
-            ),
+            style: TextStyle(fontSize: 12, color: AppTheme.textTer(context)),
           ),
         );
       },
     );
   }
+}
 
-  // ---------------------------------------------------------------------------
-  // Categorized discovery grid (single source of truth via FeatureMap)
-  // ---------------------------------------------------------------------------
-  List<Widget> _buildCategoryGrids(
-    BuildContext context,
-    FeatureVisibility vis, {
-    required Set<String> quickActionRoutes,
-  }) {
-    final widgets = <Widget>[];
-    for (final category in FeatureMap.homeGridCategories(
-      vis.permissions,
-      billingEnabled: vis.gates.billing,
-      barcodeEnabled: vis.gates.barcode,
-      vendorsEnabled: vis.gates.vendors,
-      pricingEnabled: vis.gates.pricing,
-      plan: vis.plan,
-      hiddenFeatures: vis.gates.hiddenFeatures,
-    )) {
-      final entries =
-          FeatureMap.entriesByCategory(
-                category,
-                vis.permissions,
-                placement: FeaturePlacement.homeSecondary,
-                billingEnabled: vis.gates.billing,
-                barcodeEnabled: vis.gates.barcode,
-                vendorsEnabled: vis.gates.vendors,
-                pricingEnabled: vis.gates.pricing,
-                plan: vis.plan,
-                hiddenFeatures: vis.gates.hiddenFeatures,
-              )
-              .where((e) => !quickActionRoutes.contains(e.route))
-              .toList();
-      if (entries.isEmpty) continue;
-      final meta = FeatureMap.categoryMeta[category]!;
-      final accent = FeatureMap.categoryColor(category, context);
+/// The few features this workspace uses most, and the way to all the others.
+///
+/// This was four sections listing everything the user could open, which on a
+/// workspace with every feature on meant scrolling past thirty-odd tiles to
+/// reach the end of Home. See [pickHomeTools] for how the few are chosen.
+class _YourTools extends StatelessWidget {
+  const _YourTools({
+    required this.vis,
+    required this.mostUsed,
+    required this.quickActionRoutes,
+  });
 
-      widgets.add(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SectionHeader(title: meta.title, subtitle: meta.subtitle, animate: false),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final cols = width >= 1000
-                    ? 4
-                    : width >= 640
-                    ? 3
-                    : 2;
-                const spacing = 10.0;
-                final cardWidth = (width - spacing * (cols - 1)) / cols;
-                return Wrap(
-                  spacing: spacing,
-                  runSpacing: spacing,
-                  children: [
-                    for (final e in entries)
-                      SizedBox(
-                        width: cardWidth,
-                        child: HomeNavTile(
-                          icon: e.icon,
-                          label: e.label,
-                          // A two-column phone tile has room for the name and
-                          // nothing else; the description only cut it short.
-                          subtitle: cardWidth >= 220 ? e.subtitle : null,
-                          color: accent,
-                          onTap: () => Navigator.pushNamed(context, e.route),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ],
+  final FeatureVisibility vis;
+  final List<String> mostUsed;
+  final Set<String> quickActionRoutes;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(title: 'Your tools', animate: false),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final cols = width >= 1000
+                ? 4
+                : width >= 640
+                ? 3
+                : 2;
+            const spacing = 10.0;
+            final cardWidth = (width - spacing * (cols - 1)) / cols;
+            final tools = pickHomeTools(
+              vis,
+              mostUsed: mostUsed,
+              alreadyShown: quickActionRoutes,
+              limit: cols == 4 ? 8 : 6,
+            );
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (final e in tools)
+                  SizedBox(
+                    width: cardWidth,
+                    child: HomeNavTile(
+                      icon: e.icon,
+                      label: e.label,
+                      // A two-column phone tile has room for the name and
+                      // nothing else; the description only cut it short.
+                      subtitle: cardWidth >= 220 ? e.subtitle : null,
+                      color: FeatureMap.categoryColor(e.category, context),
+                      onTap: () => Navigator.pushNamed(context, e.route),
+                    ),
+                  ),
+                SizedBox(
+                  width: width,
+                  child: HomeNavTile(
+                    icon: Icons.apps_rounded,
+                    label: 'All features',
+                    subtitle: 'Everything the app can do, in one place',
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.allFeatures),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-      );
-    }
-    return widgets;
+      ],
+    );
   }
 }
 
@@ -466,8 +459,8 @@ class _QuickActionsSection extends StatelessWidget {
 /// "Show more" expander so they don't push primary content below the fold.
 /// Honors reduce-motion via the zero-duration [AnimatedCrossFade].
 ///
-/// Renders nothing at all when there are no favorites and today's tip has been
-/// dismissed: the expander used to stay on screen and open onto nothing.
+/// Renders nothing at all until something is pinned: a tip on its own is not
+/// worth a row on Home.
 class _HomeMoreSection extends StatefulWidget {
   const _HomeMoreSection({this.topGap = 0});
 
@@ -505,83 +498,87 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
     final tipPending =
         _tipDismissed == false &&
         TipOfTheDay.tipFor(FeatureVisibility.watch(context)) != null;
-    if (!hasFavorites && !tipPending) return const SizedBox.shrink();
+    if (!hasFavorites) return const SizedBox.shrink();
 
     final reduce = reduceMotion(context);
     return Padding(
       padding: EdgeInsets.only(top: widget.topGap),
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: _toggle,
-              borderRadius: BorderRadius.circular(10),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _expanded ? 'Show less' : 'Show more',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryText(context),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: _toggle,
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _expanded ? 'Hide favorites' : 'Show favorites',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primaryText(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 2),
-                    AnimatedRotation(
-                      turns: _expanded ? 0.5 : 0,
-                      duration: reduce
-                          ? Duration.zero
-                          : const Duration(milliseconds: 200),
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 20,
-                        color: AppTheme.primaryText(context),
+                      const SizedBox(width: 2),
+                      AnimatedRotation(
+                        turns: _expanded ? 0.5 : 0,
+                        duration: reduce
+                            ? Duration.zero
+                            : const Duration(milliseconds: 200),
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 20,
+                          color: AppTheme.primaryText(context),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        AnimatedCrossFade(
-          firstChild: const SizedBox(width: double.infinity, height: 0),
-          secondChild: !_expanded
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (hasFavorites)
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity, height: 0),
+            secondChild: !_expanded
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         const FadeSlideIn(child: FavoritesSection()),
-                      if (hasFavorites && tipPending) const SizedBox(height: 16),
-                      if (tipPending)
-                        FadeSlideIn(
-                          child: TipOfTheDay(
-                            onDismissed: () =>
-                                setState(() => _tipDismissed = true),
+                        if (tipPending) const SizedBox(height: 16),
+                        if (tipPending)
+                          FadeSlideIn(
+                            child: TipOfTheDay(
+                              onDismissed: () =>
+                                  setState(() => _tipDismissed = true),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-          crossFadeState: _expanded
-              ? CrossFadeState.showSecond
-              : CrossFadeState.showFirst,
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
-          sizeCurve: Curves.easeOutCubic,
-        ),
-      ],
+            crossFadeState: _expanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: reduce
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            sizeCurve: Curves.easeOutCubic,
+          ),
+        ],
       ),
     );
   }

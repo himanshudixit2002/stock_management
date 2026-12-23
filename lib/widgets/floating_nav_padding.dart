@@ -19,7 +19,7 @@ const double kFloatingNavExtraGap = 32;
 const double kAskAiButtonHeight = 46;
 
 /// Gap above and below the Ask-AI button.
-const double kAskAiButtonGap = 10;
+const double kAskAiButtonGap = 14;
 
 /// Tells the tab bodies whether the shell is showing its floating Ask-AI
 /// button, so their bottom inset can clear it as well as the pill.
@@ -69,8 +69,8 @@ class FloatingNavExtras extends InheritedWidget {
 double floatingNavContentInset(BuildContext context) {
   final askAi = FloatingNavExtras.askAiVisibleOf(context);
   if (Responsive.isWide(context)) {
-    // No pill here; only the Ask-AI button in the corner, 16 px from the edge.
-    return askAi ? 16 + kAskAiButtonHeight + kAskAiButtonGap : 0;
+    // No pill here; clear the wide Ask-Nova pill plus comfortable breathing room.
+    return askAi ? 24 + kAskAiButtonHeight + 20 : 0;
   }
   if (floatingNavHidden(context)) return 0;
   return MediaQuery.viewPaddingOf(context).bottom +

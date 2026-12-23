@@ -3334,6 +3334,23 @@ class DatabaseService {
     await _customers.doc(c.id).update(c.toMap());
   }
 
+  /// Changes only a customer's credit terms.
+  ///
+  /// Someone granted credit control but not customer editing may write these
+  /// fields and nothing else (see `customers` in firestore.rules), so saving
+  /// the whole record would be refused for them.
+  Future<void> updateCustomerCredit(
+    String id, {
+    double? creditLimit,
+    bool? creditHold,
+  }) async {
+    await _customers.doc(id).update({
+      'creditLimit': ?creditLimit,
+      'creditHold': ?creditHold,
+      'updatedAt': Timestamp.now(),
+    });
+  }
+
   Future<void> deleteCustomer(String id) async {
     await _customers.doc(id).delete();
   }

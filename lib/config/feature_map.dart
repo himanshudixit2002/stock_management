@@ -893,7 +893,7 @@ class FeatureMap {
   /// stayed listed and fully usable everywhere it actually mattered.
   ///
   /// [hiddenFeatures] are the features an admin switched off for the whole
-  /// workspace (Settings → Workspace features → Modules). They are hidden for
+  /// workspace (Settings → What the app shows). They are hidden for
   /// everyone, exactly like a feature the plan does not include.
   static bool isVisible(
     FeatureEntry entry,
@@ -1048,7 +1048,7 @@ class FeatureMap {
   /// A new workspace is on the top plan with every switch on, so its owner
   /// used to land on 34 Home tiles, most of them for workflows a small shop
   /// never uses. These are the specialised modules: anyone who needs one turns
-  /// it on in Workspace features. Existing workspaces keep what they have; this
+  /// it on in What the app shows. Existing workspaces keep what they have; this
   /// only seeds `settings.hiddenFeatures` at signup.
   static const Set<String> hiddenForNewWorkspaces = {
     'boms',

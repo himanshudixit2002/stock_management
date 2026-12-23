@@ -103,6 +103,8 @@ class _VendorListScreenState extends State<VendorListScreen> {
 
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: AppTheme.surface(context),
       shape: const RoundedRectangleBorder(
@@ -112,6 +114,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             return SafeArea(
+              top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 child: Column(
@@ -320,155 +323,147 @@ class _VendorListScreenState extends State<VendorListScreen> {
           ),
       ],
       body: Column(
-              children: [
-                if (vendorProvider.errorMessage != null)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      Responsive.horizontalPadding(context),
-                      8,
-                      Responsive.horizontalPadding(context),
-                      0,
-                    ),
-                    child: ProviderErrorBanner(
-                      message: vendorProvider.errorMessage!,
-                      onDismiss: () =>
-                          context.read<VendorProvider>().clearError(),
-                      onRetry: () => context.read<VendorProvider>().initialize(
+        children: [
+          if (vendorProvider.errorMessage != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                8,
+                Responsive.horizontalPadding(context),
+                0,
+              ),
+              child: ProviderErrorBanner(
+                message: vendorProvider.errorMessage!,
+                onDismiss: () => context.read<VendorProvider>().clearError(),
+                onRetry: () => context.read<VendorProvider>().initialize(
+                  companyId: context
+                      .read<AuthProvider>()
+                      .currentUser!
+                      .companyId,
+                ),
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Responsive.horizontalPadding(context),
+              12,
+              Responsive.horizontalPadding(context),
+              8,
+            ),
+            child: TextField(
+              decoration: InputDecoration(
+                hintText: 'Search vendors...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                filled: true,
+                fillColor: AppTheme.inputFill(context),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v),
+            ),
+          ),
+          if (_hasActiveFilters || _sort != _VendorSort.nameAsc)
+            _ActiveFilterChips(
+              statusFilter: _statusFilter,
+              minRating: _minRating,
+              sort: _sort,
+              onClearStatus: () =>
+                  setState(() => _statusFilter = _StatusFilter.all),
+              onClearRating: () => setState(() => _minRating = 0),
+              onClearSort: () => setState(() => _sort = _VendorSort.nameAsc),
+              onClearAll: () => setState(() {
+                _statusFilter = _StatusFilter.all;
+                _minRating = 0;
+                _sort = _VendorSort.nameAsc;
+              }),
+            ),
+          Expanded(
+            child: vendorProvider.isLoading
+                ? const ShimmerLoading(layout: ShimmerLayout.listTile)
+                : filtered.isEmpty
+                ? EmptyStateWidget(
+                    icon: Icons.local_shipping_outlined,
+                    title: _searchQuery.isEmpty && !_hasActiveFilters
+                        ? 'No vendors added yet'
+                        : 'No matching vendors',
+                    subtitle: _searchQuery.isEmpty && !_hasActiveFilters
+                        ? 'Add your first vendor to get started'
+                        : 'Try different search terms or filters',
+                    buttonText:
+                        _searchQuery.isEmpty &&
+                            !_hasActiveFilters &&
+                            (user?.hasPermission(AppPermissions.addVendors) ??
+                                false)
+                        ? 'Add Vendor'
+                        : null,
+                    onButtonPressed:
+                        _searchQuery.isEmpty &&
+                            !_hasActiveFilters &&
+                            (user?.hasPermission(AppPermissions.addVendors) ??
+                                false)
+                        ? () => context.pushAppRoute(AppRoutes.addVendor)
+                        : null,
+                  )
+                : RefreshIndicator(
+                    color: AppTheme.primaryColor,
+                    onRefresh: () async {
+                      context.read<VendorProvider>().initialize(
                         companyId: context
                             .read<AuthProvider>()
                             .currentUser!
                             .companyId,
-                      ),
-                    ),
-                  ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    Responsive.horizontalPadding(context),
-                    12,
-                    Responsive.horizontalPadding(context),
-                    8,
-                  ),
-                  child: TextField(
-                    decoration: InputDecoration(
-                      hintText: 'Search vendors...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      filled: true,
-                      fillColor: AppTheme.inputFill(context),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                  ),
-                ),
-                if (_hasActiveFilters || _sort != _VendorSort.nameAsc)
-                  _ActiveFilterChips(
-                    statusFilter: _statusFilter,
-                    minRating: _minRating,
-                    sort: _sort,
-                    onClearStatus: () =>
-                        setState(() => _statusFilter = _StatusFilter.all),
-                    onClearRating: () => setState(() => _minRating = 0),
-                    onClearSort: () =>
-                        setState(() => _sort = _VendorSort.nameAsc),
-                    onClearAll: () => setState(() {
-                      _statusFilter = _StatusFilter.all;
-                      _minRating = 0;
-                      _sort = _VendorSort.nameAsc;
-                    }),
-                  ),
-                Expanded(
-                  child: vendorProvider.isLoading
-                      ? const ShimmerLoading(layout: ShimmerLayout.listTile)
-                      : filtered.isEmpty
-                      ? EmptyStateWidget(
-                          icon: Icons.local_shipping_outlined,
-                          title: _searchQuery.isEmpty && !_hasActiveFilters
-                              ? 'No vendors added yet'
-                              : 'No matching vendors',
-                          subtitle: _searchQuery.isEmpty && !_hasActiveFilters
-                              ? 'Add your first vendor to get started'
-                              : 'Try different search terms or filters',
-                          buttonText:
-                              _searchQuery.isEmpty &&
-                                  !_hasActiveFilters &&
-                                  (user?.hasPermission(
-                                        AppPermissions.addVendors,
-                                      ) ??
-                                      false)
-                              ? 'Add Vendor'
-                              : null,
-                          onButtonPressed:
-                              _searchQuery.isEmpty &&
-                                  !_hasActiveFilters &&
-                                  (user?.hasPermission(
-                                        AppPermissions.addVendors,
-                                      ) ??
-                                      false)
-                              ? () => context.pushAppRoute(AppRoutes.addVendor)
-                              : null,
-                        )
-                      : RefreshIndicator(
-                          color: AppTheme.primaryColor,
-                          onRefresh: () async {
-                            context.read<VendorProvider>().initialize(
-                              companyId: context
-                                  .read<AuthProvider>()
-                                  .currentUser!
-                                  .companyId,
-                            );
-                          },
-                          child: Responsive.listGridColumns(context) > 1
-                              ? GridView.builder(
-                                  controller: _scrollController,
-                                  padding: EdgeInsets.all(
-                                    Responsive.horizontalPadding(context),
+                      );
+                    },
+                    child: Responsive.listGridColumns(context) > 1
+                        ? GridView.builder(
+                            controller: _scrollController,
+                            padding: EdgeInsets.all(
+                              Responsive.horizontalPadding(context),
+                            ),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: Responsive.listGridColumns(
+                                    context,
                                   ),
-                                  gridDelegate:
-                                      SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount:
-                                            Responsive.listGridColumns(context),
-                                        crossAxisSpacing: 12,
-                                        mainAxisSpacing: 0,
-                                        mainAxisExtent:
-                                            Responsive.listGridColumns(
-                                                  context,
-                                                ) >=
-                                                3
-                                            ? 110
-                                            : 100,
-                                      ),
-                                  itemCount: filtered.length,
-                                  itemBuilder: (context, index) {
-                                    final vendor = filtered[index];
-                                    return AnimatedListItem(
-                                      index: index,
-                                      child: _VendorCard(vendor: vendor),
-                                    );
-                                  },
-                                )
-                              : ListView.separated(
-                                  controller: _scrollController,
-                                  padding: EdgeInsets.all(
-                                    Responsive.horizontalPadding(context),
-                                  ),
-                                  itemCount: filtered.length,
-                                  separatorBuilder: (_, index) =>
-                                      const SizedBox(height: 10),
-                                  itemBuilder: (context, index) {
-                                    final vendor = filtered[index];
-                                    return AnimatedListItem(
-                                      index: index,
-                                      child: _VendorCard(vendor: vendor),
-                                    );
-                                  },
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 0,
+                                  mainAxisExtent:
+                                      Responsive.listGridColumns(context) >= 3
+                                      ? 110
+                                      : 100,
                                 ),
-                        ),
-                ),
-              ],
-            ),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final vendor = filtered[index];
+                              return AnimatedListItem(
+                                index: index,
+                                child: _VendorCard(vendor: vendor),
+                              );
+                            },
+                          )
+                        : ListView.separated(
+                            controller: _scrollController,
+                            padding: EdgeInsets.all(
+                              Responsive.horizontalPadding(context),
+                            ),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, index) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final vendor = filtered[index];
+                              return AnimatedListItem(
+                                index: index,
+                                child: _VendorCard(vendor: vendor),
+                              );
+                            },
+                          ),
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

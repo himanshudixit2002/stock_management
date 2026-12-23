@@ -47,7 +47,7 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen>
 
     return AppScreenScaffold(
       icon: Icons.palette_rounded,
-      title: 'Appearance & home',
+      title: 'Look and home screen',
       subtitle: 'Applies to this device',
       iconColor: AppTheme.accentColor,
       body: SettingsPageBody(
@@ -76,10 +76,8 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen>
                             'choose sections and shortcuts'
                       : 'Choose the sections and shortcuts on Home',
                   highlighted: isFlashing('appearance.home'),
-                  onTap: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.homeCustomization,
-                  ),
+                  onTap: () =>
+                      Navigator.pushNamed(context, AppRoutes.homeCustomization),
                 ),
               ],
             ),

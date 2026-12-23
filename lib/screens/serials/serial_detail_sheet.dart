@@ -42,12 +42,17 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
+        constraints: const BoxConstraints(maxWidth: 440),
         title: Text(
           'Mark as ${SerialModel.statusLabelOf(status).toLowerCase()}',
         ),
         content: TextField(
           controller: controller,
           autofocus: true,
+          textInputAction: TextInputAction.done,
+          scrollPadding: const EdgeInsets.only(bottom: 100),
+          onSubmitted: (_) => Navigator.pop(ctx, controller.text.trim()),
           decoration: const InputDecoration(
             labelText: 'Note',
             hintText: 'Reason or reference (optional)',
@@ -287,8 +292,7 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
 extension _SerialServiceSection on _SerialDetailSheetState {
   Widget _serviceSection(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
-    if (user == null ||
-        !user.hasPermission(AppPermissions.viewServiceJobs)) {
+    if (user == null || !user.hasPermission(AppPermissions.viewServiceJobs)) {
       return const SizedBox.shrink();
     }
     final jobs = context.watch<ServiceJobProvider>().forSerial(_serial.id);
@@ -328,10 +332,7 @@ extension _SerialServiceSection on _SerialDetailSheetState {
             padding: const EdgeInsets.only(bottom: 6),
             child: Text(
               'This unit has never been back.',
-              style: TextStyle(
-                fontSize: 13,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
           )
         else
