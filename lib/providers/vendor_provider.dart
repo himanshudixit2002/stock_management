@@ -262,8 +262,7 @@ class VendorProvider extends ChangeNotifier {
   ) {
     final items = <Map<String, dynamic>>[];
     for (final p in allProducts) {
-      if (p.preferredVendorId == vendorId &&
-          p.needsReorder) {
+      if (p.preferredVendorId == vendorId && p.needsReorder) {
         final suggestedQty = (p.lowStockThreshold * 2) - p.quantity;
         items.add({
           'productId': p.id,

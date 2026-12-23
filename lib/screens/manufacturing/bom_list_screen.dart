@@ -179,10 +179,8 @@ class _BomListScreenState extends State<BomListScreen> {
                   index: i,
                   canManage: canManage,
                   canBuild: canBuild,
-                  onEdit: () => context.pushAppRoute(
-                    AppRoutes.bomEditor,
-                    extra: boms[i],
-                  ),
+                  onEdit: () =>
+                      context.pushAppRoute(AppRoutes.bomEditor, extra: boms[i]),
                   onDelete: () => _delete(boms[i]),
                   onBuild: () => _build(boms[i]),
                   onUnbuild: () => _build(boms[i], reverse: true),
@@ -321,8 +319,10 @@ class _BomCard extends StatelessWidget {
                 if (canBuild && bom.isBuildable) ...[
                   FilledButton.icon(
                     onPressed: maxRuns > 0 ? onBuild : null,
-                    icon: const Icon(Icons.precision_manufacturing_rounded,
-                        size: 16),
+                    icon: const Icon(
+                      Icons.precision_manufacturing_rounded,
+                      size: 16,
+                    ),
                     label: const Text('Build'),
                   ),
                   const SizedBox(width: 8),

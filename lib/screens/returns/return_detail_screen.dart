@@ -76,89 +76,89 @@ class ReturnDetailScreen extends StatelessWidget {
               children: [
                 ScaleFadeIn(
                   child: GlassPanel(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.all(20),
-                  useContentVariant: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  partyName,
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPri(context),
+                    borderRadius: 20,
+                    padding: const EdgeInsets.all(20),
+                    useContentVariant: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    partyName,
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.textPri(context),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  ret.typeLabel,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: AppTheme.textSec(context),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    ret.typeLabel,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppTheme.textSec(context),
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              ret.statusLabel,
-                              style: TextStyle(
-                                color: statusColor,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
+                                ],
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      _detailRow(
-                        context,
-                        'Created',
-                        dateFormat.format(ret.createdAt),
-                      ),
-                      _detailRow(context, 'Created By', ret.createdByName),
-                      if (ret.relatedOrderId.isNotEmpty) ...[
-                        if (ret.relatedOrderSummary.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                ret.statusLabel,
+                                style: TextStyle(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        _detailRow(
+                          context,
+                          'Created',
+                          dateFormat.format(ret.createdAt),
+                        ),
+                        _detailRow(context, 'Created By', ret.createdByName),
+                        if (ret.relatedOrderId.isNotEmpty) ...[
+                          if (ret.relatedOrderSummary.isNotEmpty)
+                            _detailRow(
+                              context,
+                              'Related order',
+                              ret.relatedOrderSummary,
+                            ),
                           _detailRow(
                             context,
-                            'Related order',
-                            ret.relatedOrderSummary,
+                            'Order document ID',
+                            ret.relatedOrderId,
                           ),
-                        _detailRow(
-                          context,
-                          'Order document ID',
-                          ret.relatedOrderId,
-                        ),
+                        ],
+                        if (ret.notes.isNotEmpty)
+                          _detailRow(context, 'Notes', ret.notes),
+                        if (ret.refundAmount > 0)
+                          _detailRow(
+                            context,
+                            'Refund Amount',
+                            NumberFormat.currency(
+                              symbol: Money.symbolOf(context),
+                            ).format(ret.refundAmount),
+                          ),
                       ],
-                      if (ret.notes.isNotEmpty)
-                        _detailRow(context, 'Notes', ret.notes),
-                      if (ret.refundAmount > 0)
-                        _detailRow(
-                          context,
-                          'Refund Amount',
-                          NumberFormat.currency(
-                            symbol: Money.symbolOf(context),
-                          ).format(ret.refundAmount),
-                        ),
-                    ],
-                  ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

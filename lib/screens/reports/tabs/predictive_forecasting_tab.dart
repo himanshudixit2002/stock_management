@@ -17,7 +17,8 @@ class PredictiveForecastingTab extends StatefulWidget {
   const PredictiveForecastingTab({super.key});
 
   @override
-  State<PredictiveForecastingTab> createState() => _PredictiveForecastingTabState();
+  State<PredictiveForecastingTab> createState() =>
+      _PredictiveForecastingTabState();
 }
 
 class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
@@ -71,8 +72,13 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
     final transactions = stockProvider.recentTransactions;
     final products = productProvider.analyticsProducts;
 
-    final range = stockProvider.filterStartDate != null && stockProvider.filterEndDate != null
-        ? stockProvider.filterEndDate!.difference(stockProvider.filterStartDate!).inDays.abs()
+    final range =
+        stockProvider.filterStartDate != null &&
+            stockProvider.filterEndDate != null
+        ? stockProvider.filterEndDate!
+              .difference(stockProvider.filterStartDate!)
+              .inDays
+              .abs()
         : 30;
     final periodDays = range > 0 ? range : 30;
 
@@ -84,7 +90,8 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
     final optimalCount = _memoCounts[HealthQuadrant.optimal] ?? 0;
 
     final filteredForecasts = forecasts.where((f) {
-      if (_selectedQuadrantFilter != null && f.quadrant != _selectedQuadrantFilter) {
+      if (_selectedQuadrantFilter != null &&
+          f.quadrant != _selectedQuadrantFilter) {
         return false;
       }
       if (_searchQuery.isNotEmpty &&
@@ -119,7 +126,10 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                   const SizedBox(height: 2),
                   Text(
                     'Predictive run-rate analytics estimating remaining days of supply',
-                    style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppTheme.textSec(context),
+                    ),
                   ),
                   const SizedBox(height: 10),
 
@@ -132,7 +142,10 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                     GestureDetector(
                       onTap: () => openAskAi(context),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [
@@ -142,7 +155,9 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                           ),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppTheme.primaryColor.withValues(alpha: 0.22),
+                            color: AppTheme.primaryColor.withValues(
+                              alpha: 0.22,
+                            ),
                           ),
                         ),
                         child: Row(
@@ -150,7 +165,9 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                             Container(
                               padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
-                                color: AppTheme.primaryColor.withValues(alpha: 0.2),
+                                color: AppTheme.primaryColor.withValues(
+                                  alpha: 0.2,
+                                ),
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
@@ -187,10 +204,14 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                               icon: const Icon(Icons.close_rounded, size: 16),
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                              constraints: const BoxConstraints(
+                                minWidth: 24,
+                                minHeight: 24,
+                              ),
                               color: AppTheme.iconMute(context),
                               tooltip: 'Dismiss',
-                              onPressed: () => setState(() => _showAiBanner = false),
+                              onPressed: () =>
+                                  setState(() => _showAiBanner = false),
                             ),
                           ],
                         ),
@@ -272,23 +293,44 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                   style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
                     hintText: 'Search forecast catalog...',
-                    hintStyle: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
-                    prefixIcon: Icon(Icons.search_rounded, size: 17, color: AppTheme.iconMute(context)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    hintStyle: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textTer(context),
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 17,
+                      color: AppTheme.iconMute(context),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     isDense: true,
                     filled: true,
                     fillColor: AppTheme.surface(context),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: AppTheme.dividerC(context).withValues(alpha: 0.4)),
+                      borderSide: BorderSide(
+                        color: AppTheme.dividerC(
+                          context,
+                        ).withValues(alpha: 0.4),
+                      ),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: AppTheme.dividerC(context).withValues(alpha: 0.4)),
+                      borderSide: BorderSide(
+                        color: AppTheme.dividerC(
+                          context,
+                        ).withValues(alpha: 0.4),
+                      ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: AppTheme.primaryColor, width: 1.5),
+                      borderSide: const BorderSide(
+                        color: AppTheme.primaryColor,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                 ),
@@ -304,7 +346,10 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                 alignment: Alignment.center,
                 child: Text(
                   'No inventory items match this matrix filter',
-                  style: TextStyle(color: AppTheme.textSec(context), fontSize: 13),
+                  style: TextStyle(
+                    color: AppTheme.textSec(context),
+                    fontSize: 13,
+                  ),
                 ),
               ),
             )
@@ -349,7 +394,10 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                   return Container(
                     margin: const EdgeInsets.only(bottom: 6),
                     child: GlassPanel(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                       borderRadius: 10,
                       child: Row(
                         children: [
@@ -359,7 +407,11 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                               color: badgeColor.withValues(alpha: 0.14),
                               shape: BoxShape.circle,
                             ),
-                            child: Icon(Icons.speed_rounded, color: badgeColor, size: 17),
+                            child: Icon(
+                              Icons.speed_rounded,
+                              color: badgeColor,
+                              size: 17,
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -393,7 +445,10 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: badgeColor.withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(5),
@@ -452,7 +507,9 @@ class _PredictiveForecastingTabState extends State<PredictiveForecastingTab> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: isSelected ? color.withValues(alpha: 0.22) : AppTheme.card(context),
+          color: isSelected
+              ? color.withValues(alpha: 0.22)
+              : AppTheme.card(context),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isSelected ? color : color.withValues(alpha: 0.25),
@@ -507,7 +564,11 @@ class _SearchHeaderDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
     return Container(
       height: height,
       color: AppTheme.bg(context),

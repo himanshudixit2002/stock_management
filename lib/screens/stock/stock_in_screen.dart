@@ -251,7 +251,6 @@ class _StockInScreenState extends State<StockInScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final products = context.watch<ProductProvider>().allProducts;
     final settingsLocations = context.watch<SettingsProvider>().locations;
 
@@ -418,8 +417,7 @@ class _StockInScreenState extends State<StockInScreen> {
                             QuantityStepper(
                               controller: _quantityController,
                               label: 'Quantity to Add *',
-                              unitsPerPack:
-                                  _selectedProduct?.unitsPerPack ?? 1,
+                              unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
                               packUnit: _selectedProduct?.packUnit ?? 'box',
                               baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
                               validator: (value) {
@@ -554,8 +552,9 @@ class _StockInScreenState extends State<StockInScreen> {
             final result = await showSearchablePicker(
               context: context,
               title: 'Vendor',
-              selectedValue:
-                  _selectedVendorId.isEmpty ? null : _selectedVendorId,
+              selectedValue: _selectedVendorId.isEmpty
+                  ? null
+                  : _selectedVendorId,
               items: activeVendors
                   .map(
                     (v) => PickerItem(
@@ -604,5 +603,4 @@ class _StockInScreenState extends State<StockInScreen> {
       },
     );
   }
-
 }

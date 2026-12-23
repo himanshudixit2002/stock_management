@@ -116,11 +116,7 @@ class _PriceListScreenState extends State<PriceListScreen> {
 }
 
 class _PriceListCard extends StatelessWidget {
-  const _PriceListCard({
-    required this.list,
-    required this.index,
-    this.onTap,
-  });
+  const _PriceListCard({required this.list, required this.index, this.onTap});
 
   final PriceListModel list;
   final int index;

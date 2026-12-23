@@ -66,8 +66,10 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
       // reason a quote can lapse at all: a quote with no date is a price
       // promised forever.
       _validUntil = DateTime.now().add(const Duration(days: 14));
-      _terms.text =
-          context.read<BillingSettingsProvider>().settings.invoiceFooter;
+      _terms.text = context
+          .read<BillingSettingsProvider>()
+          .settings
+          .invoiceFooter;
     }
   }
 
@@ -304,8 +306,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
                         ),
                         if (_validUntil != null)
                           IconButton(
-                            onPressed: () =>
-                                setState(() => _validUntil = null),
+                            onPressed: () => setState(() => _validUntil = null),
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
                       ],

@@ -25,8 +25,7 @@ class NotificationSettingsScreen extends StatefulWidget {
       _NotificationSettingsScreenState();
 }
 
-class _NotificationSettingsScreenState
-    extends State<NotificationSettingsScreen>
+class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     with SettingsFocusMixin {
   bool _systemPermitted = true;
   bool _checkedPermission = false;
@@ -80,9 +79,8 @@ class _NotificationSettingsScreenState
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: prefs.systemEnabled,
-                    onChanged: (v) => provider.updatePrefs(
-                      prefs.copyWith(systemEnabled: v),
-                    ),
+                    onChanged: (v) =>
+                        provider.updatePrefs(prefs.copyWith(systemEnabled: v)),
                     title: const Text('Show alerts in the notification tray'),
                     subtitle: const Text(
                       'Important alerts also appear on your phone outside the '
@@ -108,20 +106,22 @@ class _NotificationSettingsScreenState
                 for (final type in AlertType.all)
                   if (provider.isTypeRelevant(type))
                     SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: prefs.isEnabled(type),
-                    onChanged: (v) {
-                      final next = Set<String>.from(prefs.enabledTypes);
-                      if (v) {
-                        next.add(type);
-                      } else {
-                        next.remove(type);
-                      }
-                      provider.updatePrefs(prefs.copyWith(enabledTypes: next));
-                    },
-                    title: Text(AlertType.label(type)),
-                    subtitle: Text(AlertType.description(type)),
-                  ),
+                      contentPadding: EdgeInsets.zero,
+                      value: prefs.isEnabled(type),
+                      onChanged: (v) {
+                        final next = Set<String>.from(prefs.enabledTypes);
+                        if (v) {
+                          next.add(type);
+                        } else {
+                          next.remove(type);
+                        }
+                        provider.updatePrefs(
+                          prefs.copyWith(enabledTypes: next),
+                        );
+                      },
+                      title: Text(AlertType.label(type)),
+                      subtitle: Text(AlertType.description(type)),
+                    ),
               ],
             ),
           ),

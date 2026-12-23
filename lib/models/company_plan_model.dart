@@ -191,7 +191,8 @@ class PlanCatalog {
   static const PlanDefinition growth = PlanDefinition(
     id: growthId,
     label: 'Growth',
-    description: 'A growing team with real order volume and multiple locations.',
+    description:
+        'A growing team with real order volume and multiple locations.',
     nominalPrice: 2999,
     promotionalPrice: 0,
     limits: {
@@ -220,10 +221,7 @@ class PlanCatalog {
     description: 'Full operations suite with generous headroom.',
     nominalPrice: 5999,
     promotionalPrice: 0,
-    limits: {
-      PlanLimitKeys.users: 50,
-      PlanLimitKeys.products: 20000,
-    },
+    limits: {PlanLimitKeys.users: 50, PlanLimitKeys.products: 20000},
   );
 
   static const PlanDefinition maxTier = PlanDefinition(

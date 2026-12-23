@@ -66,8 +66,9 @@ class _DataHealthScreenState extends State<DataHealthScreen> {
             onPressed: ready ? () => _load(force: true) : null,
           ),
         ],
-        body: ready ? _Results(products: productProvider.analyticsProducts)
-                    : const SizedBox.shrink(),
+        body: ready
+            ? _Results(products: productProvider.analyticsProducts)
+            : const SizedBox.shrink(),
       ),
     );
   }
@@ -91,9 +92,8 @@ class _Results extends StatelessWidget {
       salesOrders: orders,
     );
 
-    final findings = [
-      for (final c in checks) ...c.findings,
-    ]..sort((a, b) => a.severity.index.compareTo(b.severity.index));
+    final findings = [for (final c in checks) ...c.findings]
+      ..sort((a, b) => a.severity.index.compareTo(b.severity.index));
 
     final critical = findings
         .where((f) => f.severity == DataHealthSeverity.critical)
@@ -106,28 +106,28 @@ class _Results extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: Responsive.formMaxWidth(context)),
         child: ListView(
-      padding: EdgeInsets.fromLTRB(horizontal, 16, horizontal, 16),
-      children: [
-        _Summary(
-          total: findings.length,
-          critical: critical,
-          scanned: products.length,
-        ),
-        const SizedBox(height: 16),
-        if (findings.isNotEmpty) ...[
-          ...findings.map((f) => _FindingCard(finding: f)),
-          const SizedBox(height: 24),
-        ],
-        Text(
-          'Checks run',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ...checks.map((c) => _CheckRow(check: c)),
-        const SizedBox(height: 32),
-      ],
+          padding: EdgeInsets.fromLTRB(horizontal, 16, horizontal, 16),
+          children: [
+            _Summary(
+              total: findings.length,
+              critical: critical,
+              scanned: products.length,
+            ),
+            const SizedBox(height: 16),
+            if (findings.isNotEmpty) ...[
+              ...findings.map((f) => _FindingCard(finding: f)),
+              const SizedBox(height: 24),
+            ],
+            Text(
+              'Checks run',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            ...checks.map((c) => _CheckRow(check: c)),
+            const SizedBox(height: 32),
+          ],
         ),
       ),
     );
@@ -302,9 +302,9 @@ class _CheckRow extends StatelessWidget {
               children: [
                 Text(
                   check.label,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
                   check.passed

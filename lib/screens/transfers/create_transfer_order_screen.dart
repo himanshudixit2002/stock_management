@@ -265,8 +265,7 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
                         ),
                         if (_expectedAt != null)
                           IconButton(
-                            onPressed: () =>
-                                setState(() => _expectedAt = null),
+                            onPressed: () => setState(() => _expectedAt = null),
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
                       ],
@@ -396,8 +395,9 @@ class _LineEditor extends StatefulWidget {
 }
 
 class _LineEditorState extends State<_LineEditor> {
-  late final TextEditingController _quantity =
-      TextEditingController(text: '${widget.line.quantity}');
+  late final TextEditingController _quantity = TextEditingController(
+    text: '${widget.line.quantity}',
+  );
 
   @override
   void dispose() {
@@ -423,60 +423,62 @@ class _LineEditorState extends State<_LineEditor> {
         padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
         child: Column(
           children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.line.productName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.line.productName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        available == null
+                            ? 'Availability unknown'
+                            : '${product?.formatQuantity(available) ?? available} '
+                                  'available at source',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: over
+                              ? AppTheme.dangerColor
+                              : AppTheme.textSec(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!packed)
+                  SizedBox(
+                    width: 88,
+                    child: TextField(
+                      controller: _quantity,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      textAlign: TextAlign.center,
+                      decoration: const InputDecoration(
+                        labelText: 'Qty',
+                        isDense: true,
+                      ),
+                      onChanged: (value) => widget.onChanged(
+                        widget.line.copyWith(
+                          quantity: int.tryParse(value) ?? 0,
+                        ),
+                      ),
                     ),
                   ),
-                  Text(
-                    available == null
-                        ? 'Availability unknown'
-                        : '${product?.formatQuantity(available) ?? available} '
-                              'available at source',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: over
-                          ? AppTheme.dangerColor
-                          : AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (!packed)
-            SizedBox(
-              width: 88,
-              child: TextField(
-                controller: _quantity,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(
-                  labelText: 'Qty',
-                  isDense: true,
+                IconButton(
+                  onPressed: widget.onRemove,
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  tooltip: 'Remove',
                 ),
-                onChanged: (value) => widget.onChanged(
-                  widget.line.copyWith(quantity: int.tryParse(value) ?? 0),
-                ),
-              ),
+              ],
             ),
-            IconButton(
-              onPressed: widget.onRemove,
-              icon: const Icon(Icons.close_rounded, size: 18),
-              tooltip: 'Remove',
-            ),
-          ],
-        ),
             if (packed)
               Padding(
                 padding: const EdgeInsets.only(right: 8, top: 6),

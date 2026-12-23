@@ -112,8 +112,7 @@ class PlanLimits {
     Map<String, int> usage,
   ) {
     return [
-      for (final key in PlanLimitKeys.all)
-        check(plan, key, usage[key] ?? 0),
+      for (final key in PlanLimitKeys.all) check(plan, key, usage[key] ?? 0),
     ];
   }
 

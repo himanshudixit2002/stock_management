@@ -119,10 +119,9 @@ class _Ledger extends StatelessWidget {
   Widget build(BuildContext context) {
     // The catalogue copy can be stale relative to the stream; prefer the live
     // one so the closing balance matches what the rest of the app shows.
-    final live = context
-        .watch<ProductProvider>()
-        .analyticsProducts
-        .where((p) => p.id == product.id);
+    final live = context.watch<ProductProvider>().analyticsProducts.where(
+      (p) => p.id == product.id,
+    );
     final current = live.isNotEmpty ? live.first : product;
 
     return StreamBuilder<List<StockTransactionModel>>(
@@ -259,9 +258,9 @@ class _BalanceCard extends StatelessWidget {
                 Text(
                   'Some older adjustments were saved without a direction, so '
                   'the opening balance is approximate.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppTheme.warningColor,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: AppTheme.warningColor),
                 ),
               ],
             ],
@@ -284,7 +283,9 @@ class _LedgerRowTile extends StatelessWidget {
         ? AppTheme.warningColor
         : (effect > 0
               ? AppTheme.successColor
-              : (effect < 0 ? AppTheme.dangerColor : AppTheme.textSec(context)));
+              : (effect < 0
+                    ? AppTheme.dangerColor
+                    : AppTheme.textSec(context)));
     final conversion = row.transaction.conversionSummary;
     final effectLabel = conversion.isNotEmpty
         ? '×${row.transaction.factor}'
@@ -305,9 +306,9 @@ class _LedgerRowTile extends StatelessWidget {
               children: [
                 Text(
                   row.transaction.typeLabel,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
                   [

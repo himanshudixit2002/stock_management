@@ -59,7 +59,8 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     final expenses = context.watch<ExpenseProvider>().expenses;
     final symbol = Money.symbolOf(context);
     final canManage = context.select<AuthProvider, bool>(
-      (a) => a.currentUser?.hasPermission(AppPermissions.manageBudgets) ?? false,
+      (a) =>
+          a.currentUser?.hasPermission(AppPermissions.manageBudgets) ?? false,
     );
 
     return AppScreenScaffold(

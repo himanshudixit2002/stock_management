@@ -24,29 +24,22 @@ void main() {
 
   group('bulkEditMissingValues', () {
     test('a field nobody selected is never missing', () {
-      expect(
-        bulkEditMissingValues(selectedFields: const {}),
-        isEmpty,
-      );
+      expect(bulkEditMissingValues(selectedFields: const {}), isEmpty);
     });
 
     test('a selected field with no value is reported', () {
-      expect(
-        bulkEditMissingValues(selectedFields: {BulkEditField.category}),
-        ['Category'],
-      );
-      expect(
-        bulkEditMissingValues(selectedFields: {BulkEditField.company}),
-        ['Company / Brand'],
-      );
-      expect(
-        bulkEditMissingValues(selectedFields: {BulkEditField.size}),
-        ['Sub-Category'],
-      );
-      expect(
-        bulkEditMissingValues(selectedFields: {BulkEditField.threshold}),
-        ['Low Stock Threshold'],
-      );
+      expect(bulkEditMissingValues(selectedFields: {BulkEditField.category}), [
+        'Category',
+      ]);
+      expect(bulkEditMissingValues(selectedFields: {BulkEditField.company}), [
+        'Company / Brand',
+      ]);
+      expect(bulkEditMissingValues(selectedFields: {BulkEditField.size}), [
+        'Sub-Category',
+      ]);
+      expect(bulkEditMissingValues(selectedFields: {BulkEditField.threshold}), [
+        'Low Stock Threshold',
+      ]);
     });
 
     test('a selected field with a value is not reported', () {

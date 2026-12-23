@@ -171,7 +171,8 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this expense?',
-      message: 'It disappears from the month totals and any budget built on '
+      message:
+          'It disappears from the month totals and any budget built on '
           'them.',
     );
     if (!confirmed || !mounted) return;

@@ -204,7 +204,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
     if (lowStockProducts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('🤖 AI Audit: All products are at healthy stock levels! No items low.'),
+          content: Text(
+            '🤖 AI Audit: All products are at healthy stock levels! No items low.',
+          ),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -223,14 +225,14 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
         row.productName = p.name;
         row.baseUnit = p.baseUnit;
         row.unitsPerPack = p.unitsPerPack > 0 ? p.unitsPerPack : 1;
-        
+
         final neededBase = (p.lowStockThreshold * 2 - p.quantity).clamp(5, 500);
         final packs = (neededBase / row.unitsPerPack).ceil();
 
         row.qtyController.text = packs.toString();
         row.pieceController.text = '0';
         row.priceController.text = p.costPrice.toStringAsFixed(2);
-        
+
         _items.add(row);
       }
 
@@ -242,7 +244,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
     HapticFeedback.heavyImpact();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('🤖 AI RAG Auto-Filled ${_items.length} low stock items with optimal reorder quantities!'),
+        content: Text(
+          '🤖 AI RAG Auto-Filled ${_items.length} low stock items with optimal reorder quantities!',
+        ),
         backgroundColor: AppTheme.primaryColor,
         behavior: SnackBarBehavior.floating,
       ),
@@ -259,7 +263,6 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final vendors = context.watch<VendorProvider>().activeVendors;
     final dateFormat = AppDates.day;
     final currencyFormat = NumberFormat.currency(
@@ -419,26 +422,44 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                               children: [
                                 TextButton.icon(
                                   onPressed: _aiAutoFillLowStock,
-                                  icon: const Icon(Icons.bolt_rounded, size: 16, color: AppTheme.primaryColor),
+                                  icon: const Icon(
+                                    Icons.bolt_rounded,
+                                    size: 16,
+                                    color: AppTheme.primaryColor,
+                                  ),
                                   label: const Text(
                                     'Auto-Fill Low Stock',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                   style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
                                     minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                   ),
                                 ),
                                 const SizedBox(width: 6),
                                 TextButton.icon(
                                   onPressed: _addItem,
                                   icon: const Icon(Icons.add_rounded, size: 16),
-                                  label: const Text('Add Item', style: TextStyle(fontSize: 12)),
+                                  label: const Text(
+                                    'Add Item',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
                                   style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
                                     minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                   ),
                                 ),
                               ],
@@ -448,7 +469,8 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                         const SizedBox(height: 10),
                         ...List.generate(_items.length, (index) {
                           final item = _items[index];
-                          final isMobile = MediaQuery.sizeOf(context).width < 500;
+                          final isMobile =
+                              MediaQuery.sizeOf(context).width < 500;
 
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 10),
@@ -514,7 +536,10 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                                             size: 20,
                                           ),
                                           padding: EdgeInsets.zero,
-                                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                          constraints: const BoxConstraints(
+                                            minWidth: 32,
+                                            minHeight: 32,
+                                          ),
                                           onPressed: () => _removeItem(index),
                                         ),
                                       ],
@@ -530,24 +555,38 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                                             decoration: InputDecoration(
                                               labelText: '${item.packUnit} *',
                                               isDense: true,
-                                              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                              contentPadding:
+                                                  EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 8,
+                                                  ),
                                             ),
-                                            style: const TextStyle(fontSize: 13),
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                            ),
                                             keyboardType: TextInputType.number,
                                             inputFormatters: [
-                                              FilteringTextInputFormatter.digitsOnly,
+                                              FilteringTextInputFormatter
+                                                  .digitsOnly,
                                             ],
                                             onChanged: (_) => setState(() {}),
                                             validator: (v) {
-                                              if (item.productId == null) return null;
-                                              final packs = int.tryParse(v ?? '') ?? 0;
-                                              final pieces = int.tryParse(item.pieceController.text) ?? 0;
+                                              if (item.productId == null)
+                                                return null;
+                                              final packs =
+                                                  int.tryParse(v ?? '') ?? 0;
+                                              final pieces =
+                                                  int.tryParse(
+                                                    item.pieceController.text,
+                                                  ) ??
+                                                  0;
                                               final baseQty = toBaseQuantity(
                                                 packs: packs,
                                                 pieces: pieces,
                                                 unitsPerPack: item.unitsPerPack,
                                               );
-                                              if (baseQty <= 0) return 'Required';
+                                              if (baseQty <= 0)
+                                                return 'Required';
                                               return null;
                                             },
                                           ),
@@ -557,14 +596,22 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                                           child: TextFormField(
                                             controller: item.pieceController,
                                             decoration: InputDecoration(
-                                              labelText: 'Loose (${item.baseUnit})',
+                                              labelText:
+                                                  'Loose (${item.baseUnit})',
                                               isDense: true,
-                                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                              contentPadding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 8,
+                                                  ),
                                             ),
-                                            style: const TextStyle(fontSize: 13),
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                            ),
                                             keyboardType: TextInputType.number,
                                             inputFormatters: [
-                                              FilteringTextInputFormatter.digitsOnly,
+                                              FilteringTextInputFormatter
+                                                  .digitsOnly,
                                             ],
                                             onChanged: (_) => setState(() {}),
                                           ),
@@ -577,11 +624,19 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                                       decoration: InputDecoration(
                                         labelText: 'Unit Cost',
                                         isDense: true,
-                                        prefixText: '${Money.symbolOf(context)} ',
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                        prefixText:
+                                            '${Money.symbolOf(context)} ',
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 8,
+                                            ),
                                       ),
                                       style: const TextStyle(fontSize: 13),
-                                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
                                       onChanged: (_) => setState(() {}),
                                     ),
                                   ] else ...[
@@ -596,19 +651,27 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                                             ),
                                             keyboardType: TextInputType.number,
                                             inputFormatters: [
-                                              FilteringTextInputFormatter.digitsOnly,
+                                              FilteringTextInputFormatter
+                                                  .digitsOnly,
                                             ],
                                             onChanged: (_) => setState(() {}),
                                             validator: (v) {
-                                              if (item.productId == null) return null;
-                                              final packs = int.tryParse(v ?? '') ?? 0;
-                                              final pieces = int.tryParse(item.pieceController.text) ?? 0;
+                                              if (item.productId == null)
+                                                return null;
+                                              final packs =
+                                                  int.tryParse(v ?? '') ?? 0;
+                                              final pieces =
+                                                  int.tryParse(
+                                                    item.pieceController.text,
+                                                  ) ??
+                                                  0;
                                               final baseQty = toBaseQuantity(
                                                 packs: packs,
                                                 pieces: pieces,
                                                 unitsPerPack: item.unitsPerPack,
                                               );
-                                              if (baseQty <= 0) return 'Required';
+                                              if (baseQty <= 0)
+                                                return 'Required';
                                               return null;
                                             },
                                           ),
@@ -624,7 +687,8 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                                             ),
                                             keyboardType: TextInputType.number,
                                             inputFormatters: [
-                                              FilteringTextInputFormatter.digitsOnly,
+                                              FilteringTextInputFormatter
+                                                  .digitsOnly,
                                             ],
                                             onChanged: (_) => setState(() {}),
                                           ),
@@ -636,9 +700,13 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                                             decoration: InputDecoration(
                                               labelText: 'Unit Price',
                                               isDense: true,
-                                              prefixText: '${Money.symbolOf(context)} ',
+                                              prefixText:
+                                                  '${Money.symbolOf(context)} ',
                                             ),
-                                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
                                             onChanged: (_) => setState(() {}),
                                           ),
                                         ),

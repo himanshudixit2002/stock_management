@@ -123,7 +123,10 @@ class _RecurringInvoiceEditorScreenState
       title: 'Add a line',
     );
     if (picked == null || !mounted) return;
-    final defaultTax = context.read<BillingSettingsProvider>().settings.defaultTaxRate;
+    final defaultTax = context
+        .read<BillingSettingsProvider>()
+        .settings
+        .defaultTaxRate;
     setState(() {
       _items = [
         ..._items,
@@ -155,8 +158,7 @@ class _RecurringInvoiceEditorScreenState
         _startDate = picked;
         // A schedule that has never run bills first on its start date. One
         // that has already issued invoices keeps its place in the cycle.
-        if (widget.schedule == null ||
-            widget.schedule!.generatedCount == 0) {
+        if (widget.schedule == null || widget.schedule!.generatedCount == 0) {
           _nextRunAt = picked;
         }
       } else {
@@ -299,9 +301,8 @@ class _RecurringInvoiceEditorScreenState
                   controller: _title,
                   label: 'Schedule name',
                   hint: 'e.g. Acme — monthly retainer',
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Name the schedule'
-                      : null,
+                  validator: (value) =>
+                      (value ?? '').trim().isEmpty ? 'Name the schedule' : null,
                 ),
                 const SizedBox(height: 12),
                 EntityPickerField(
@@ -523,9 +524,7 @@ class _DateRow extends StatelessWidget {
               color: AppTheme.textSec(context),
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(label, style: const TextStyle(fontSize: 14)),
-            ),
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
             Text(
               value,
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),

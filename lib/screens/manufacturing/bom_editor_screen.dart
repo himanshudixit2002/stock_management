@@ -139,7 +139,10 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       return;
     }
     if (_components.any((c) => c.quantity <= 0)) {
-      showErrorSnackBar(context, 'Every component needs a quantity above zero.');
+      showErrorSnackBar(
+        context,
+        'Every component needs a quantity above zero.',
+      );
       return;
     }
 
@@ -436,8 +439,9 @@ class _NumberField extends StatefulWidget {
 }
 
 class _NumberFieldState extends State<_NumberField> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initial);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
 
   @override
   void dispose() {
@@ -458,10 +462,7 @@ class _NumberFieldState extends State<_NumberField> {
         else
           FilteringTextInputFormatter.digitsOnly,
       ],
-      decoration: InputDecoration(
-        labelText: widget.label,
-        isDense: true,
-      ),
+      decoration: InputDecoration(labelText: widget.label, isDense: true),
       onChanged: widget.onChanged,
     );
   }

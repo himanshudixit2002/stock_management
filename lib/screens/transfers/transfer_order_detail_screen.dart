@@ -162,10 +162,7 @@ class _Summary extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               order.notes,
-              style: TextStyle(
-                fontSize: 13,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
           ],
         ],
@@ -263,10 +260,7 @@ class _Lines extends StatelessWidget {
           Text(
             'Received / dispatched of ordered. Stock sits in '
             '"${DatabaseService.inTransitLocation}" between the two.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: AppTheme.textSec(context),
-            ),
+            style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
           ),
         ],
       ),
@@ -322,11 +316,8 @@ class _Actions extends StatelessWidget {
     await showResponsiveBottomSheet<void>(
       context: context,
       maxHeightFactor: 0.9,
-      builder: (_) => _ReceiveSheet(
-        order: order,
-        userId: user.uid,
-        userName: user.name,
-      ),
+      builder: (_) =>
+          _ReceiveSheet(order: order, userId: user.uid, userName: user.name),
     );
   }
 

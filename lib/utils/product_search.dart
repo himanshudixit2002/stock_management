@@ -56,9 +56,11 @@ List<ProductModel> rankedProductsByBarcodeOrName(
   final trimmed = query.trim();
   if (trimmed.isEmpty) return const [];
   final exact = productsMatchingBarcodeOrName(products, trimmed);
-  final ranked = searchProductsRanked(products, trimmed, limit: limit)
-      .map((e) => e.product)
-      .toList();
+  final ranked = searchProductsRanked(
+    products,
+    trimmed,
+    limit: limit,
+  ).map((e) => e.product).toList();
   final merged = <ProductModel>[];
   final seen = <String>{};
   for (final p in [...exact, ...ranked]) {

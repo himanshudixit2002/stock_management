@@ -26,7 +26,7 @@ class _HoldLine {
   final TextEditingController qtyController;
 
   _HoldLine({required this.product})
-      : qtyController = TextEditingController(text: '1');
+    : qtyController = TextEditingController(text: '1');
 
   void dispose() => qtyController.dispose();
 }
@@ -68,8 +68,8 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
   }
 
   int get _totalQty => _lines.fold<int>(0, (sum, line) {
-        return sum + (int.tryParse(line.qtyController.text.trim()) ?? 0);
-      });
+    return sum + (int.tryParse(line.qtyController.text.trim()) ?? 0);
+  });
 
   /// Latest version of a product from the provider (stock can change live).
   ProductModel _liveProduct(ProductModel product) {
@@ -82,8 +82,9 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
 
   Future<void> _addLine(List<ProductModel> products) async {
     final alreadyAdded = _lines.map((l) => l.product.id).toSet();
-    final selectable =
-        products.where((p) => !alreadyAdded.contains(p.id)).toList();
+    final selectable = products
+        .where((p) => !alreadyAdded.contains(p.id))
+        .toList();
     if (selectable.isEmpty) {
       showInfoSnackBar(context, 'All products are already in the list.');
       return;
@@ -135,20 +136,20 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
 
     setState(() => _isLoading = true);
     final ok = await context.read<StockProvider>().createStockHoldsBatch(
-          items: items,
-          userId: user.uid,
-          userName: user.name,
-          challanNumber: _challanController.text.trim(),
-          reason: _reasonController.text.trim(),
-          notes: _notesController.text.trim(),
-          expiresAt: _expiresAt,
-        );
+      items: items,
+      userId: user.uid,
+      userName: user.name,
+      challanNumber: _challanController.text.trim(),
+      reason: _reasonController.text.trim(),
+      notes: _notesController.text.trim(),
+      expiresAt: _expiresAt,
+    );
     if (!mounted) return;
     setState(() => _isLoading = false);
     if (ok) {
-      context
-          .read<ProductProvider>()
-          .refreshProductsByIds(items.map((e) => e.productId));
+      context.read<ProductProvider>().refreshProductsByIds(
+        items.map((e) => e.productId),
+      );
       HapticFeedback.mediumImpact();
       showSuccessOverlay(
         context,
@@ -216,8 +217,7 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
         actions: [
           IconButton(
             tooltip: 'View Holds',
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.stockHolds),
+            onPressed: () => Navigator.pushNamed(context, AppRoutes.stockHolds),
             icon: const Icon(Icons.lock_clock_rounded),
           ),
         ],
@@ -246,8 +246,8 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
                     ),
                     validator: (value) =>
                         (value == null || value.trim().isEmpty)
-                            ? 'Challan number is required'
-                            : null,
+                        ? 'Challan number is required'
+                        : null,
                   ),
                   const SizedBox(height: 16),
                   _itemsHeader(products),
@@ -284,9 +284,7 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
                       final picked = await showDatePicker(
                         context: context,
                         firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(
-                          const Duration(days: 365),
-                        ),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
                         initialDate: _expiresAt ?? DateTime.now(),
                       );
                       if (picked != null && mounted) {
@@ -309,8 +307,7 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.pause_circle_rounded),
                       label: Text(
@@ -324,10 +321,8 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: () => Navigator.pushNamed(
-                        context,
-                        AppRoutes.stockRelease,
-                      ),
+                      onPressed: () =>
+                          Navigator.pushNamed(context, AppRoutes.stockRelease),
                       icon: const Icon(Icons.play_circle_rounded),
                       label: const Text('Release / Dispatch'),
                     ),
@@ -358,10 +353,7 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
               'Reserve stock for one or more products under a single challan. '
               'No location is needed now \u2014 pick the despatch location when '
               'you release the stock.',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
             ),
           ),
         ],

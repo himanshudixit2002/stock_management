@@ -212,16 +212,16 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
             label: _dayLabel(dayKey),
             isFirst: index == 0,
             children: transactions
-              .map(
-                (tx) => _TransactionTile(
-                  transaction: tx,
-                  icon: _iconForType(tx.type),
-                  color: _colorForType(tx.type),
-                  timeAgo: _timeAgo(tx.date),
-                  qtyPrefix: _qtyPrefix(tx.type),
-                ),
-              )
-              .toList(),
+                .map(
+                  (tx) => _TransactionTile(
+                    transaction: tx,
+                    icon: _iconForType(tx.type),
+                    color: _colorForType(tx.type),
+                    timeAgo: _timeAgo(tx.date),
+                    qtyPrefix: _qtyPrefix(tx.type),
+                  ),
+                )
+                .toList(),
           ),
         );
       },

@@ -59,7 +59,8 @@ class AlertType {
     batchExpired => 'An active batch is past its expiry date.',
     batchExpiring => 'An active batch expires within the warning window.',
     invoiceOverdue => 'An invoice is unpaid past its due date.',
-    purchaseOrderOverdue => 'A sent order has not arrived by its expected date.',
+    purchaseOrderOverdue =>
+      'A sent order has not arrived by its expected date.',
     _ => '',
   };
 }
@@ -164,9 +165,11 @@ class NotificationEngine {
   /// produce identical candidate ids, so the second one writes nothing.
   static int _bucket(String type, DateTime now) {
     final cooldown = _cooldownDays[type] ?? 1;
-    final days = DateTime.utc(now.year, now.month, now.day)
-        .difference(DateTime.utc(1970))
-        .inDays;
+    final days = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(1970)).inDays;
     return days ~/ cooldown;
   }
 
@@ -342,7 +345,8 @@ class NotificationEngine {
           active
               .where(
                 (b) =>
-                    !b.expiryDate.isBefore(now) && b.expiryDate.isBefore(cutoff),
+                    !b.expiryDate.isBefore(now) &&
+                    b.expiryDate.isBefore(cutoff),
               )
               .toList()
             ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
@@ -370,7 +374,8 @@ class NotificationEngine {
           summaryBuilder: (count) => NotificationCandidate(
             id: _summaryId(AlertType.batchExpiring, now),
             type: AlertType.batchExpiring,
-            title: '$count batches expire within '
+            title:
+                '$count batches expire within '
                 '${config.expiryWarningDays} days',
             message: 'Tap to plan sell-through or returns.',
             severity: AlertSeverity.warning,
@@ -479,7 +484,8 @@ class NotificationEngine {
         return NotificationCandidate(
           id: _id(AlertType.purchaseOrderOverdue, o.id, now),
           type: AlertType.purchaseOrderOverdue,
-          title: 'Order from ${o.vendorName.isEmpty ? 'vendor' : o.vendorName} '
+          title:
+              'Order from ${o.vendorName.isEmpty ? 'vendor' : o.vendorName} '
               'is late',
           message: days <= 0
               ? 'Expected today'

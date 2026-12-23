@@ -37,9 +37,7 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
           : customer.creditLimit.toStringAsFixed(0),
     );
     final termsController = TextEditingController(
-      text: customer.paymentTermDays == 0
-          ? ''
-          : '${customer.paymentTermDays}',
+      text: customer.paymentTermDays == 0 ? '' : '${customer.paymentTermDays}',
     );
     var hold = customer.creditHold;
 
@@ -97,7 +95,9 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
                 value: hold,
                 onChanged: (value) => setSheet(() => hold = value),
                 title: const Text('Credit hold'),
-                subtitle: const Text('Refuses further credit whatever the limit'),
+                subtitle: const Text(
+                  'Refuses further credit whatever the limit',
+                ),
               ),
               const SizedBox(height: 8),
               SizedBox(

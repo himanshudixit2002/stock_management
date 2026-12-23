@@ -171,9 +171,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
         ),
       ),
       body: Container(
-        decoration: BoxDecoration(
-          gradient: AppTheme.scaffoldGrad(context),
-        ),
+        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -236,10 +234,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
                           ),
                         ),
                         const SizedBox(height: 20),
-                        FadeSlideIn(
-                          index: 3,
-                          child: _buildProductTable(items),
-                        ),
+                        FadeSlideIn(index: 3, child: _buildProductTable(items)),
                       ],
                     ),
                   ),

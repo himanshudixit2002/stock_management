@@ -104,9 +104,7 @@ class ValuationTrendsScreen extends StatelessWidget {
         ),
       ),
       body: Container(
-        decoration: BoxDecoration(
-          gradient: AppTheme.scaffoldGrad(context),
-        ),
+        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -120,51 +118,51 @@ class ValuationTrendsScreen extends StatelessWidget {
                         'Add products with pricing to see valuation trends.',
                   )
                 : SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-                vertical: 16,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FadeSlideIn(
-                    child: _buildSummaryCards(
-                      totalCost,
-                      totalSelling,
-                      potentialProfit,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: Responsive.horizontalPadding(context),
+                      vertical: 16,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FadeSlideIn(
+                          child: _buildSummaryCards(
+                            totalCost,
+                            totalSelling,
+                            potentialProfit,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        FadeSlideIn(
+                          index: 1,
+                          child: _buildPeriodComparison(
+                            context,
+                            thisMonthRev,
+                            lastMonthRev,
+                            revChange,
+                            now,
+                            lastMonthStart,
+                            lastMonthEnd,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        FadeSlideIn(
+                          index: 2,
+                          child: _buildCategoryChart(context, byCategoryVal),
+                        ),
+                        const SizedBox(height: 20),
+                        FadeSlideIn(
+                          index: 3,
+                          child: _buildLocationChart(context, byLocation),
+                        ),
+                        const SizedBox(height: 20),
+                        FadeSlideIn(
+                          index: 4,
+                          child: _buildTop10List(context, top10),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  FadeSlideIn(
-                    index: 1,
-                    child: _buildPeriodComparison(
-                      context,
-                      thisMonthRev,
-                      lastMonthRev,
-                      revChange,
-                      now,
-                      lastMonthStart,
-                      lastMonthEnd,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  FadeSlideIn(
-                    index: 2,
-                    child: _buildCategoryChart(context, byCategoryVal),
-                  ),
-                  const SizedBox(height: 20),
-                  FadeSlideIn(
-                    index: 3,
-                    child: _buildLocationChart(context, byLocation),
-                  ),
-                  const SizedBox(height: 20),
-                  FadeSlideIn(
-                    index: 4,
-                    child: _buildTop10List(context, top10),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ),

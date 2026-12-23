@@ -171,7 +171,6 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final productProvider = context.watch<ProductProvider>();
     final products = productProvider.analyticsProducts;
     final isLoading = productProvider.isLoadingAnalytics;

@@ -128,10 +128,7 @@ class CommissionPlanModel {
 
   static String basisToString(CommissionBasis b) => b.name;
 
-  factory CommissionPlanModel.fromMap(
-    Map<String, dynamic> map,
-    String docId,
-  ) {
+  factory CommissionPlanModel.fromMap(Map<String, dynamic> map, String docId) {
     final rawRates = map['categoryRates'];
     final rawUsers = map['userIds'];
     return CommissionPlanModel(
@@ -148,7 +145,10 @@ class CommissionPlanModel {
                 .toList()
           : const [],
       userIds: rawUsers is List
-          ? rawUsers.map((e) => safeString(e)).where((e) => e.isNotEmpty).toList()
+          ? rawUsers
+                .map((e) => safeString(e))
+                .where((e) => e.isNotEmpty)
+                .toList()
           : const [],
       includeUnpaid: safeBool(map['includeUnpaid']),
       minimumSaleValue: safeDouble(map['minimumSaleValue']),

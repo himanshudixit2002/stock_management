@@ -185,8 +185,7 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
     );
     final bool loading = gate == BulkStockInGate.loading;
     final bool noLocations = gate == BulkStockInGate.noLocations;
-    final bool isEmpty =
-        gate == BulkStockInGate.noProducts || noLocations;
+    final bool isEmpty = gate == BulkStockInGate.noProducts || noLocations;
 
     return AppScreenScaffold(
       icon: Icons.playlist_add_rounded,
@@ -233,156 +232,153 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
                   borderRadius: 16,
                   padding: const EdgeInsets.all(16),
                   child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'Item ${index + 1}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: AppTheme.textPri(context),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (_rows.length > 1)
+                            IconButton(
+                              icon: const Icon(
+                                Icons.remove_circle_outline_rounded,
+                                color: AppTheme.dangerColor,
+                                size: 20,
+                              ),
+                              onPressed: () => _removeRow(index),
+                              tooltip: 'Remove row',
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Material(
+                        color: AppTheme.inputFill(context),
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          onTap: () => _showProductPicker(index),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: AppTheme.inputBorder(context),
+                              ),
+                            ),
+                            child: Row(
                               children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Item ${index + 1}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                        color: AppTheme.textPri(context),
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    if (_rows.length > 1)
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.remove_circle_outline_rounded,
-                                          color: AppTheme.dangerColor,
-                                          size: 20,
-                                        ),
-                                        onPressed: () => _removeRow(index),
-                                        tooltip: 'Remove row',
-                                      ),
-                                  ],
+                                Icon(
+                                  Icons.inventory_2_rounded,
+                                  color: row.product != null
+                                      ? AppTheme.primaryColor
+                                      : AppTheme.textSec(context),
+                                  size: 20,
                                 ),
-                                const SizedBox(height: 8),
-                                Material(
-                                  color: AppTheme.inputFill(context),
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: InkWell(
-                                    onTap: () => _showProductPicker(index),
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 14,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: AppTheme.inputBorder(context),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.inventory_2_rounded,
-                                            color: row.product != null
-                                                ? AppTheme.primaryColor
-                                                : AppTheme.textSec(context),
-                                            size: 20,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              row.product?.name ??
-                                                  'Select product...',
-                                              style: TextStyle(
-                                                fontWeight: row.product != null
-                                                    ? FontWeight.w600
-                                                    : FontWeight.normal,
-                                                color: row.product != null
-                                                    ? AppTheme.textPri(context)
-                                                    : AppTheme.textSec(context),
-                                                fontSize: 14,
-                                              ),
-                                            ),
-                                          ),
-                                          Icon(
-                                            Icons.arrow_drop_down_rounded,
-                                            color: AppTheme.textSec(context),
-                                          ),
-                                        ],
-                                      ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    row.product?.name ?? 'Select product...',
+                                    style: TextStyle(
+                                      fontWeight: row.product != null
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
+                                      color: row.product != null
+                                          ? AppTheme.textPri(context)
+                                          : AppTheme.textSec(context),
+                                      fontSize: 14,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                if (row.product?.hasPackUnit ?? false) ...[
-                                  PackQuantityField(
-                                    controller: row.qtyController,
-                                    unitsPerPack: row.product!.unitsPerPack,
-                                    packUnit: row.product!.packUnit,
-                                    baseUnit: row.product!.baseUnit,
-                                    label: 'Qty *',
-                                    dense: true,
-                                    validator: (v) =>
-                                        (int.tryParse(v ?? '') ?? 0) <= 0
-                                        ? 'Required'
-                                        : null,
-                                  ),
-                                  const SizedBox(height: 12),
+                                Icon(
+                                  Icons.arrow_drop_down_rounded,
+                                  color: AppTheme.textSec(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (row.product?.hasPackUnit ?? false) ...[
+                        PackQuantityField(
+                          controller: row.qtyController,
+                          unitsPerPack: row.product!.unitsPerPack,
+                          packUnit: row.product!.packUnit,
+                          baseUnit: row.product!.baseUnit,
+                          label: 'Qty *',
+                          dense: true,
+                          validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0
+                              ? 'Required'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Row(
+                        children: [
+                          if (!(row.product?.hasPackUnit ?? false))
+                            Expanded(
+                              child: TextFormField(
+                                controller: row.qtyController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Qty *',
+                                  prefixIcon: Icon(Icons.add_rounded),
+                                  isDense: true,
+                                ),
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
                                 ],
-                                Row(
-                                  children: [
-                                    if (!(row.product?.hasPackUnit ?? false))
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller: row.qtyController,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Qty *',
-                                          prefixIcon: Icon(Icons.add_rounded),
-                                          isDense: true,
-                                        ),
-                                        keyboardType: TextInputType.number,
-                                        inputFormatters: [
-                                          FilteringTextInputFormatter
-                                              .digitsOnly,
-                                        ],
-                                        validator: (v) {
-                                          if (v == null || v.isEmpty) {
-                                            return 'Required';
-                                          }
-                                          final qty = int.tryParse(v);
-                                          if (qty == null || qty <= 0) {
-                                            return 'Invalid';
-                                          }
-                                          return null;
-                                        },
-                                      ),
+                                validator: (v) {
+                                  if (v == null || v.isEmpty) {
+                                    return 'Required';
+                                  }
+                                  final qty = int.tryParse(v);
+                                  if (qty == null || qty <= 0) {
+                                    return 'Invalid';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                          if (!(row.product?.hasPackUnit ?? false))
+                            const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: row.location,
+                              decoration: const InputDecoration(
+                                labelText: 'Location *',
+                                isDense: true,
+                              ),
+                              items: locations
+                                  .map(
+                                    (l) => DropdownMenuItem(
+                                      value: l,
+                                      child: Text(l),
                                     ),
-                                    if (!(row.product?.hasPackUnit ?? false))
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: DropdownButtonFormField<String>(
-                                        initialValue: row.location,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Location *',
-                                          isDense: true,
-                                        ),
-                                        items: locations
-                                            .map(
-                                              (l) => DropdownMenuItem(
-                                                value: l,
-                                                child: Text(l),
-                                              ),
-                                            )
-                                            .toList(),
-                                        onChanged: (v) =>
-                                            setState(() => row.location = v),
-                                        validator: (v) {
-                                          if (v == null || v.isEmpty) {
-                                            return 'Required';
-                                          }
-                                          return null;
-                                        },
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => row.location = v),
+                              validator: (v) {
+                                if (v == null || v.isEmpty) {
+                                  return 'Required';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

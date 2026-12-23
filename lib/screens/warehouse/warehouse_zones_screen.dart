@@ -31,7 +31,6 @@ class WarehouseZonesScreen extends StatelessWidget {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final zones = context.watch<WarehouseZoneProvider>().zones;
     final isLoading = context.watch<WarehouseZoneProvider>().isLoading;
     final locations = context.watch<SettingsProvider>().locations;
@@ -79,7 +78,10 @@ class WarehouseZonesScreen extends StatelessWidget {
                     onRefresh: () async {
                       context.read<WarehouseZoneProvider>().initialize(
                         companyId:
-                            context.read<AuthProvider>().currentUser?.companyId ??
+                            context
+                                .read<AuthProvider>()
+                                .currentUser
+                                ?.companyId ??
                             '',
                       );
                       await Future<void>.delayed(
@@ -512,9 +514,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
         color: AppTheme.surface(context),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Form(
@@ -693,11 +693,7 @@ WarehouseCapacity warehouseCapacityOf(List<WarehouseZoneModel> zones) {
     used += z.currentStock;
     if (z.capacity > 0 && z.currentStock > z.capacity) over++;
   }
-  return WarehouseCapacity(
-    capacity: capacity,
-    used: used,
-    overCapacity: over,
-  );
+  return WarehouseCapacity(capacity: capacity, used: used, overCapacity: over);
 }
 
 /// Overview of the whole warehouse: how many zones, how full, and whether
@@ -817,11 +813,7 @@ class _WarehouseSummary extends StatelessWidget {
 }
 
 class _SummaryStat extends StatelessWidget {
-  const _SummaryStat({
-    required this.label,
-    required this.value,
-    this.color,
-  });
+  const _SummaryStat({required this.label, required this.value, this.color});
 
   final String label;
   final String value;

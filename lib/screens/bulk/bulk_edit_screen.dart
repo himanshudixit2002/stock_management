@@ -231,7 +231,8 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
     // Opening this screen before the catalog arrives used to render "No
     // Products — add products first", which is a different and alarming claim
     // from "still loading".
-    final bool loading = !productProvider.isFullCatalogLoaded &&
+    final bool loading =
+        !productProvider.isFullCatalogLoaded &&
         products.isEmpty &&
         (productProvider.isLoadingAnalytics || productProvider.isLoading);
     final bool isEmpty = !loading && products.isEmpty;
@@ -466,31 +467,31 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
             child: FadeSlideIn(
               index: i,
               child: GlassPanel(
-              useContentVariant: true,
-              borderRadius: 14,
-              child: CheckboxListTile(
-                value: selected,
-                onChanged: (v) {
-                  setState(() {
-                    if (v == true) {
-                      _selectedFields.add(f.$1);
-                    } else {
-                      _selectedFields.remove(f.$1);
-                    }
-                  });
-                },
-                title: Row(
-                  children: [
-                    Icon(f.$3, size: 20, color: AppTheme.primaryColor),
-                    const SizedBox(width: 10),
-                    Text(
-                      f.$2,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ],
+                useContentVariant: true,
+                borderRadius: 14,
+                child: CheckboxListTile(
+                  value: selected,
+                  onChanged: (v) {
+                    setState(() {
+                      if (v == true) {
+                        _selectedFields.add(f.$1);
+                      } else {
+                        _selectedFields.remove(f.$1);
+                      }
+                    });
+                  },
+                  title: Row(
+                    children: [
+                      Icon(f.$3, size: 20, color: AppTheme.primaryColor),
+                      const SizedBox(width: 10),
+                      Text(
+                        f.$2,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  activeColor: AppTheme.primaryColor,
                 ),
-                activeColor: AppTheme.primaryColor,
-              ),
               ),
             ),
           );
@@ -618,10 +619,8 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
             current: _newSize,
             onPicked: (v) => setState(() => _newSize = v),
             emptyMessage: 'No sub-categories yet — tap to add one',
-            onConfigure: () => context.pushAppRoute(
-              AppRoutes.settingsCatalog,
-              extra: 'sizes',
-            ),
+            onConfigure: () =>
+                context.pushAppRoute(AppRoutes.settingsCatalog, extra: 'sizes'),
           ),
           const SizedBox(height: 16),
         ],

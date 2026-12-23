@@ -37,7 +37,11 @@ class AiInsightsCard extends StatelessWidget {
                     gradient: AppTheme.primaryGrad(context),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(Icons.auto_awesome_rounded, color: AppTheme.onPrimary(context), size: 18),
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    color: AppTheme.onPrimary(context),
+                    size: 18,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -67,36 +71,40 @@ class AiInsightsCard extends StatelessWidget {
             const SizedBox(height: 14),
 
             if (anomalies.isNotEmpty) ...[
-              ...anomalies.map((anomaly) => _buildAnomalyTile(context, anomaly)),
+              ...anomalies.map(
+                (anomaly) => _buildAnomalyTile(context, anomaly),
+              ),
               const SizedBox(height: 10),
             ],
 
-            ...insights.map((insight) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2, right: 8),
-                        child: Icon(
-                          Icons.insights_rounded,
-                          size: 15,
-                          color: AppTheme.primary(context),
+            ...insights.map(
+              (insight) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, right: 8),
+                      child: Icon(
+                        Icons.insights_rounded,
+                        size: 15,
+                        color: AppTheme.primary(context),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        insight,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.35,
+                          color: AppTheme.textPri(context),
                         ),
                       ),
-                      Expanded(
-                        child: Text(
-                          insight,
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.35,
-                            color: AppTheme.textPri(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                )),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -173,7 +181,10 @@ class AiInsightsCard extends StatelessWidget {
                 onTap: () => onAnomalyAction!(anomaly.id),
                 borderRadius: BorderRadius.circular(8),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                  constraints: const BoxConstraints(
+                    minHeight: 44,
+                    minWidth: 44,
+                  ),
                   child: Center(
                     widthFactor: 1,
                     heightFactor: 1,

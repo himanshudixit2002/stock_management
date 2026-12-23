@@ -23,41 +23,40 @@ class ProviderErrorBanner extends StatelessWidget {
       liveRegion: true,
       child: Material(
         color: danger.withValues(alpha: 0.12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.error_outline_rounded,
-              color: danger,
-              size: 22,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.textPri(context),
-                  height: 1.35,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.error_outline_rounded, color: danger, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textPri(context),
+                    height: 1.35,
+                  ),
                 ),
               ),
-            ),
-            if (onRetry != null)
-              TextButton(onPressed: onRetry, child: Text(retryLabel)),
-            if (onDismiss != null)
-              IconButton(
-                icon: const Icon(Icons.close_rounded, size: 20),
-                onPressed: onDismiss,
-                tooltip: 'Dismiss',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              ),
-          ],
+              if (onRetry != null)
+                TextButton(onPressed: onRetry, child: Text(retryLabel)),
+              if (onDismiss != null)
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: onDismiss,
+                  tooltip: 'Dismiss',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }

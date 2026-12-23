@@ -263,8 +263,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
                         ),
                         if (_validUntil != null)
                           IconButton(
-                            onPressed: () =>
-                                setState(() => _validUntil = null),
+                            onPressed: () => setState(() => _validUntil = null),
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
                       ],
@@ -475,7 +474,10 @@ class _EntryEditorState extends State<_EntryEditor> {
             ),
             DropdownButtonFormField<PriceListMode>(
               initialValue: widget.entry.mode,
-              decoration: const InputDecoration(labelText: 'How', isDense: true),
+              decoration: const InputDecoration(
+                labelText: 'How',
+                isDense: true,
+              ),
               items: [
                 for (final mode in PriceListMode.values)
                   DropdownMenuItem(
@@ -510,9 +512,7 @@ class _EntryEditorState extends State<_EntryEditor> {
                       isDense: true,
                     ),
                     onChanged: (value) => widget.onChanged(
-                      widget.entry.copyWith(
-                        value: double.tryParse(value) ?? 0,
-                      ),
+                      widget.entry.copyWith(value: double.tryParse(value) ?? 0),
                     ),
                   ),
                 ),

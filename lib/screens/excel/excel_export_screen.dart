@@ -70,11 +70,7 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
 
       {
         HapticFeedback.mediumImpact();
-        showSuccessOverlay(
-          context,
-          message: 'Report ready!',
-          popAfter: false,
-        );
+        showSuccessOverlay(context, message: 'Report ready!', popAfter: false);
       }
     } catch (e) {
       if (!mounted) return;
@@ -195,7 +191,6 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(

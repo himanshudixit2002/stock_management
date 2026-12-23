@@ -130,7 +130,10 @@ class BomProvider extends ChangeNotifier {
 
   /// Shared write wrapper. Returns a sentinel on success so callers can null-
   /// check without every method needing its own try/catch ladder.
-  Future<Object?> _run(Future<Object?> Function() action, String fallback) async {
+  Future<Object?> _run(
+    Future<Object?> Function() action,
+    String fallback,
+  ) async {
     if (_isBusy) return null;
     _isBusy = true;
     _errorMessage = null;

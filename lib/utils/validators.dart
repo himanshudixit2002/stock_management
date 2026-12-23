@@ -77,7 +77,12 @@ String? validateDropdown(String? value, [String fieldName = 'Selection']) {
 String? validateLocationName(String? value) {
   if (value == null || value.trim().isEmpty) return 'Location name is required';
   final v = value.trim();
-  if (v.contains('.') || v.contains('/') || v.contains('~') || v.contains('*') || v.contains('[') || v.contains(']')) {
+  if (v.contains('.') ||
+      v.contains('/') ||
+      v.contains('~') ||
+      v.contains('*') ||
+      v.contains('[') ||
+      v.contains(']')) {
     return 'Location name cannot contain ., /, ~, *, [, or ]';
   }
   if (RegExp(r'^__.*__$').hasMatch(v)) {

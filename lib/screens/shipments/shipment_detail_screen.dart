@@ -126,7 +126,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
           pickedQuantity: picks[i] ?? shipment.lines[i].pickedQuantity,
           // Packing a line you have not picked is not a thing, so packed
           // follows picked down but is set deliberately when packing.
-          packedQuantity: (picks[i] ?? shipment.lines[i].pickedQuantity) <
+          packedQuantity:
+              (picks[i] ?? shipment.lines[i].pickedQuantity) <
                   shipment.lines[i].packedQuantity
               ? (picks[i] ?? 0)
               : shipment.lines[i].packedQuantity,
@@ -485,10 +486,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
             Text(
               'This shipment is packed. Sending it out needs the Dispatch '
               'Shipments permission.',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
             ),
         ],
       ),

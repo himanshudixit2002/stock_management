@@ -56,7 +56,8 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
     final symbol = Money.symbolOf(context);
     final canManage = context.select<AuthProvider, bool>(
       (a) =>
-          a.currentUser?.hasPermission(AppPermissions.manageQuotations) ?? false,
+          a.currentUser?.hasPermission(AppPermissions.manageQuotations) ??
+          false,
     );
 
     final quotations = _filter == null

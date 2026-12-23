@@ -139,47 +139,44 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
         ),
       ],
       body: Column(
-            children: [
-              if (billing.errorMessage != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    Responsive.horizontalPadding(context),
-                    8,
-                    Responsive.horizontalPadding(context),
-                    0,
-                  ),
-                  child: ProviderErrorBanner(
-                    message: billing.errorMessage!,
-                    onDismiss: () =>
-                        context.read<BillingProvider>().clearError(),
-                    onRetry: () {
-                      final cid = context.read<ProductProvider>().companyId;
-                      if (cid.isNotEmpty) {
-                        context.read<BillingProvider>().initialize(
-                          companyId: cid,
-                        );
-                      }
-                    },
-                  ),
-                ),
-              _buildTypeToggle(),
-              _buildStatsBar(billing, sym),
-              _buildSearchAndFilters(),
-              Expanded(
-                child: RefreshIndicator(
-                  color: AppTheme.primary(context),
-                  onRefresh: _onRefreshInvoices,
-                  child: _buildInvoiceScrollable(
-                    context,
-                    billing: billing,
-                    invoices: invoices,
-                    sym: sym,
-                    user: user,
-                  ),
-                ),
+        children: [
+          if (billing.errorMessage != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                8,
+                Responsive.horizontalPadding(context),
+                0,
               ),
-            ],
+              child: ProviderErrorBanner(
+                message: billing.errorMessage!,
+                onDismiss: () => context.read<BillingProvider>().clearError(),
+                onRetry: () {
+                  final cid = context.read<ProductProvider>().companyId;
+                  if (cid.isNotEmpty) {
+                    context.read<BillingProvider>().initialize(companyId: cid);
+                  }
+                },
+              ),
+            ),
+          _buildTypeToggle(),
+          _buildStatsBar(billing, sym),
+          _buildSearchAndFilters(),
+          Expanded(
+            child: RefreshIndicator(
+              color: AppTheme.primary(context),
+              onRefresh: _onRefreshInvoices,
+              child: _buildInvoiceScrollable(
+                context,
+                billing: billing,
+                invoices: invoices,
+                sym: sym,
+                user: user,
+              ),
+            ),
           ),
+        ],
+      ),
       floatingActionButton:
           (user?.hasPermission(AppPermissions.createInvoices) ?? false)
           ? Semantics(
@@ -490,14 +487,15 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                    color: isSelected
-                        ? selectedFg
-                        : AppTheme.textPri(context),
+                    color: isSelected ? selectedFg : AppTheme.textPri(context),
                   ),
                 ),
                 selected: isSelected,
                 onSelected: (_) => setState(() => _statusFilter = s),
-                selectedColor: AppTheme.tint(context, AppTheme.primary(context)),
+                selectedColor: AppTheme.tint(
+                  context,
+                  AppTheme.primary(context),
+                ),
                 backgroundColor: AppTheme.card(context),
                 checkmarkColor: selectedFg,
                 side: BorderSide(

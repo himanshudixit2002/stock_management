@@ -93,7 +93,10 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
           onSelected: _export,
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'gstr1', child: Text('Export GSTR-1 (Excel)')),
-            PopupMenuItem(value: 'gstr3b', child: Text('Export GSTR-3B (Excel)')),
+            PopupMenuItem(
+              value: 'gstr3b',
+              child: Text('Export GSTR-3B (Excel)'),
+            ),
             PopupMenuItem(value: 'tally', child: Text('Export Tally XML')),
           ],
         ),

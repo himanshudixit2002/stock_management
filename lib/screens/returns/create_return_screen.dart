@@ -481,7 +481,6 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final customers = context.watch<CustomerProvider>().activeCustomers;
     final vendors = context.watch<VendorProvider>().activeVendors;
 
@@ -834,8 +833,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                                         child: TextFormField(
                                           controller: item.qtyController,
                                           decoration: InputDecoration(
-                                            labelText:
-                                                '${item.packUnit} Qty *',
+                                            labelText: '${item.packUnit} Qty *',
                                             isDense: true,
                                           ),
                                           keyboardType: TextInputType.number,
@@ -848,14 +846,13 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                                               return null;
                                             }
                                             final baseQty = toBaseQuantity(
-                                              packs:
-                                                  int.tryParse(v ?? '') ?? 0,
-                                              pieces: int.tryParse(
+                                              packs: int.tryParse(v ?? '') ?? 0,
+                                              pieces:
+                                                  int.tryParse(
                                                     item.pieceController.text,
                                                   ) ??
                                                   0,
-                                              unitsPerPack:
-                                                  item.unitsPerPack,
+                                              unitsPerPack: item.unitsPerPack,
                                             );
                                             if (baseQty <= 0) {
                                               return 'Required';
@@ -909,8 +906,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                                           'instead of returning to stock',
                                     ),
                                     items: [
-                                      for (final c
-                                          in _ReturnItemRow.conditions)
+                                      for (final c in _ReturnItemRow.conditions)
                                         DropdownMenuItem(
                                           value: c.value,
                                           child: Text(c.label),

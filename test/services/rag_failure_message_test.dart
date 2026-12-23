@@ -8,10 +8,13 @@ void main() {
   /// said billing was disabled for the project — nothing to do with the device,
   /// and invisible to anyone without access to the Cloud Run logs.
   group('failureMessageFor', () {
-    test('no response at all blames the connection, because that is the case', () {
-      final message = RagApiService.failureMessageFor(null);
-      expect(message, contains('connection'));
-    });
+    test(
+      'no response at all blames the connection, because that is the case',
+      () {
+        final message = RagApiService.failureMessageFor(null);
+        expect(message, contains('connection'));
+      },
+    );
 
     test('a server error says it is not the user', () {
       for (final status in [500, 502, 503, 504]) {
@@ -30,10 +33,7 @@ void main() {
     });
 
     test('throttling asks the user to wait rather than to check anything', () {
-      expect(
-        RagApiService.failureMessageFor(429),
-        contains('moment'),
-      );
+      expect(RagApiService.failureMessageFor(429), contains('moment'));
     });
 
     test('any other status is reported with its number', () {

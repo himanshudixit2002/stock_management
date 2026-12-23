@@ -120,9 +120,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
                 value: closeShort,
                 onChanged: (value) => setSheet(() => closeShort = value),
                 title: const Text('Close the job with this receipt'),
-                subtitle: const Text(
-                  'Use when the rest will never arrive',
-                ),
+                subtitle: const Text('Use when the rest will never arrive'),
               ),
               SizedBox(
                 width: double.infinity,
@@ -224,7 +222,8 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
     }
 
     final user = context.watch<AuthProvider>().currentUser;
-    final canManage = user?.hasPermission(AppPermissions.manageJobWork) ?? false;
+    final canManage =
+        user?.hasPermission(AppPermissions.manageJobWork) ?? false;
     final canIssue = user?.hasPermission(AppPermissions.issueJobWork) ?? false;
     final canReceive =
         user?.hasPermission(AppPermissions.receiveJobWork) ?? false;
@@ -398,10 +397,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
             Text(
               'This job is ready to go out. Issuing it needs the Issue Job '
               'Work permission.',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
             ),
         ],
       ),

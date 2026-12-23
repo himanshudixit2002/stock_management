@@ -46,7 +46,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final today = DateFormat('EEEE, d MMM').format(DateTime.now());
 
     return Scaffold(
@@ -121,69 +120,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             final timeGreeting = hour < 12
                                 ? 'Good morning'
                                 : (hour < 17
-                                    ? 'Good afternoon'
-                                    : 'Good evening');
+                                      ? 'Good afternoon'
+                                      : 'Good evening');
                             final timeIcon = hour < 12
                                 ? Icons.wb_sunny_rounded
                                 : (hour < 17
-                                    ? Icons.wb_sunny_outlined
-                                    : Icons.nights_stay_rounded);
+                                      ? Icons.wb_sunny_outlined
+                                      : Icons.nights_stay_rounded);
 
                             return GlassPanel(
-                                padding: const EdgeInsets.all(16),
-                                borderRadius: 18,
-                                useContentVariant: true,
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 48,
-                                      height: 48,
-                                      decoration: BoxDecoration(
-                                        gradient: AppTheme.heroGrad(context),
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      child: Icon(
-                                        timeIcon,
-                                        color: AppTheme.onGradient,
-                                        size: 24,
-                                      ),
+                              padding: const EdgeInsets.all(16),
+                              borderRadius: 18,
+                              useContentVariant: true,
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 48,
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                      gradient: AppTheme.heroGrad(context),
+                                      borderRadius: BorderRadius.circular(14),
                                     ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Selector<AuthProvider, String>(
-                                            selector: (_, auth) =>
-                                                auth.currentUser?.name ?? 'User',
-                                            builder: (context, name, _) => Text(
-                                              '$timeGreeting, $name',
-                                              style: Theme.of(
-                                                context,
-                                              ).textTheme.titleLarge?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                                letterSpacing: -0.3,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 3),
-                                          Text(
-                                            today,
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              color: AppTheme.textSec(context),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                    child: Icon(
+                                      timeIcon,
+                                      color: AppTheme.onGradient,
+                                      size: 24,
                                     ),
-                                  ],
-                                ),
-                              );
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Selector<AuthProvider, String>(
+                                          selector: (_, auth) =>
+                                              auth.currentUser?.name ?? 'User',
+                                          builder: (context, name, _) => Text(
+                                            '$timeGreeting, $name',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleLarge
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                  letterSpacing: -0.3,
+                                                ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          today,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: AppTheme.textSec(context),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
                           },
                         ),
                       ),
@@ -303,49 +303,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             builder: (context, constraints) {
                               final actions = <Widget>[
                                 if (can(AppPermissions.stockIn))
-                                _QuickActionCard(
-                                  icon: Icons.add_box_rounded,
-                                  label: 'Stock In',
-                                  subtitle: 'Add items',
-                                  color: AppTheme.successColor,
-                                  onTap: () => Navigator.pushNamed(
-                                    context,
-                                    AppRoutes.stockIn,
+                                  _QuickActionCard(
+                                    icon: Icons.add_box_rounded,
+                                    label: 'Stock In',
+                                    subtitle: 'Add items',
+                                    color: AppTheme.successColor,
+                                    onTap: () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.stockIn,
+                                    ),
                                   ),
-                                ),
                                 if (can(AppPermissions.stockOut))
-                                _QuickActionCard(
-                                  icon: Icons.outbox_rounded,
-                                  label: 'Stock Out',
-                                  subtitle: 'Remove',
-                                  color: AppTheme.primaryColor,
-                                  onTap: () => Navigator.pushNamed(
-                                    context,
-                                    AppRoutes.stockOut,
+                                  _QuickActionCard(
+                                    icon: Icons.outbox_rounded,
+                                    label: 'Stock Out',
+                                    subtitle: 'Remove',
+                                    color: AppTheme.primaryColor,
+                                    onTap: () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.stockOut,
+                                    ),
                                   ),
-                                ),
                                 if (can(AppPermissions.transfer))
-                                _QuickActionCard(
-                                  icon: Icons.swap_horiz_rounded,
-                                  label: 'Transfer',
-                                  subtitle: 'Move',
-                                  color: AppTheme.indigoColor,
-                                  onTap: () => Navigator.pushNamed(
-                                    context,
-                                    AppRoutes.stockTransfer,
+                                  _QuickActionCard(
+                                    icon: Icons.swap_horiz_rounded,
+                                    label: 'Transfer',
+                                    subtitle: 'Move',
+                                    color: AppTheme.indigoColor,
+                                    onTap: () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.stockTransfer,
+                                    ),
                                   ),
-                                ),
                                 if (can(AppPermissions.damage))
-                                _QuickActionCard(
-                                  icon: Icons.report_problem_rounded,
-                                  label: 'Damage',
-                                  subtitle: 'Report',
-                                  color: AppTheme.dangerColor,
-                                  onTap: () => Navigator.pushNamed(
-                                    context,
-                                    AppRoutes.damageReport,
+                                  _QuickActionCard(
+                                    icon: Icons.report_problem_rounded,
+                                    label: 'Damage',
+                                    subtitle: 'Report',
+                                    color: AppTheme.dangerColor,
+                                    onTap: () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.damageReport,
+                                    ),
                                   ),
-                                ),
                                 if (can(AppPermissions.addProducts))
                                   _QuickActionCard(
                                     icon: Icons.add_circle_rounded,
@@ -1341,7 +1341,9 @@ class _VendorToggleChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: isSelected
                 ? indigo
-                : indigo.withValues(alpha: AppTheme.isDark(context) ? 0.16 : 0.08),
+                : indigo.withValues(
+                    alpha: AppTheme.isDark(context) ? 0.16 : 0.08,
+                  ),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: isSelected ? indigo : indigo.withValues(alpha: 0.25),

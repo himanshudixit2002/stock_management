@@ -88,9 +88,10 @@ class TransferOrderProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateOrder(TransferOrderModel order) =>
-      _guard(() => _databaseService.updateTransferOrder(order),
-          'Failed to update the transfer order.');
+  Future<bool> updateOrder(TransferOrderModel order) => _guard(
+    () => _databaseService.updateTransferOrder(order),
+    'Failed to update the transfer order.',
+  );
 
   Future<bool> deleteOrder(String id) => _guard(
     () => _databaseService.deleteTransferOrder(id),

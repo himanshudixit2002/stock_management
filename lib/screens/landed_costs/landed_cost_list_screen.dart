@@ -68,8 +68,7 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
       isLoading: provider.isLoading && provider.sheets.isEmpty,
       floatingActionButton: canManage
           ? FloatingActionButton.extended(
-              onPressed: () =>
-                  context.pushAppRoute(AppRoutes.landedCostEditor),
+              onPressed: () => context.pushAppRoute(AppRoutes.landedCostEditor),
               icon: const Icon(Icons.add_rounded),
               label: const Text('New sheet'),
             )

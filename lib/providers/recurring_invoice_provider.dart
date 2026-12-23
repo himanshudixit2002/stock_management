@@ -98,7 +98,10 @@ class RecurringInvoiceProvider extends ChangeNotifier {
     try {
       return await _databaseService.addRecurringInvoice(schedule);
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Failed to save the schedule.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Failed to save the schedule.',
+      );
       return null;
     } finally {
       _isBusy = false;
@@ -163,11 +166,7 @@ class RecurringInvoiceProvider extends ChangeNotifier {
     required String userName,
   }) async {
     if (_isBusy) {
-      return const RecurringRunResult(
-        generated: [],
-        skipped: 0,
-        failures: {},
-      );
+      return const RecurringRunResult(generated: [], skipped: 0, failures: {});
     }
     _isBusy = true;
     _errorMessage = null;

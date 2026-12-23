@@ -181,7 +181,6 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {

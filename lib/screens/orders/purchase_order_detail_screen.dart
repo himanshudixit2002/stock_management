@@ -120,249 +120,252 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
               children: [
                 ScaleFadeIn(
                   child: Builder(
-                  builder: (context) {
-                    final section1 = GlassPanel(
-                      borderRadius: 20,
-                      padding: const EdgeInsets.all(20),
-                      useContentVariant: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  order.vendorName.isNotEmpty
-                                      ? order.vendorName
-                                      : 'Unknown Vendor',
+                    builder: (context) {
+                      final section1 = GlassPanel(
+                        borderRadius: 20,
+                        padding: const EdgeInsets.all(20),
+                        useContentVariant: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    order.vendorName.isNotEmpty
+                                        ? order.vendorName
+                                        : 'Unknown Vendor',
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.textPri(context),
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    order.statusLabel,
+                                    style: TextStyle(
+                                      color: statusColor,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            _detailRow(
+                              context,
+                              'Expected Date',
+                              dateFormat.format(order.expectedDate),
+                            ),
+                            if (order.receivedDate != null)
+                              _detailRow(
+                                context,
+                                'Received Date',
+                                dateFormat.format(order.receivedDate!),
+                              ),
+                            _detailRow(
+                              context,
+                              'Created',
+                              dateFormat.format(order.createdAt),
+                            ),
+                            _detailRow(
+                              context,
+                              'Created By',
+                              order.createdByName,
+                            ),
+                            if (order.notes.isNotEmpty)
+                              _detailRow(context, 'Notes', order.notes),
+                            if (order.invoiceId.isNotEmpty) ...[
+                              const Divider(height: 20),
+                              InkWell(
+                                onTap: () => Navigator.pushNamed(
+                                  context,
+                                  AppRoutes.invoiceDetail,
+                                  arguments: order.invoiceId,
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.successColor.withValues(
+                                      alpha: 0.1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.receipt_rounded,
+                                        size: 16,
+                                        color: AppTheme.successColor,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        linkedInvoice != null &&
+                                                linkedInvoice
+                                                    .invoiceNumber
+                                                    .isNotEmpty
+                                            ? 'Bill: ${linkedInvoice.invoiceNumber}'
+                                            : 'Bill linked',
+                                        style: TextStyle(
+                                          color: AppTheme.successColor,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.open_in_new_rounded,
+                                        size: 14,
+                                        color: AppTheme.successColor,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                      final section2 = GlassPanel(
+                        borderRadius: 20,
+                        padding: const EdgeInsets.all(20),
+                        useContentVariant: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Items',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textPri(context),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ...order.items.map(
+                              (item) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.inputFill(context),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 36,
+                                        height: 36,
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.primaryColor
+                                              .withValues(alpha: 0.1),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: const Icon(
+                                          Icons.inventory_2_rounded,
+                                          color: AppTheme.primaryColor,
+                                          size: 18,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              item.productName,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Qty: ${item.quantity} \u2022 Received: ${item.receivedQuantity}',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: AppTheme.textSec(
+                                                  context,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Text(
+                                        currencyFormat.format(
+                                          item.quantity * item.unitPrice,
+                                        ),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const Divider(height: 24),
+                            Row(
+                              children: [
+                                Text(
+                                  'Total',
                                   style: TextStyle(
-                                    fontSize: 20,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.w700,
                                     color: AppTheme.textPri(context),
                                   ),
                                 ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: statusColor.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  order.statusLabel,
-                                  style: TextStyle(
-                                    color: statusColor,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
+                                const Spacer(),
+                                Text(
+                                  currencyFormat.format(order.totalAmount),
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.primaryColor,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _detailRow(
-                            context,
-                            'Expected Date',
-                            dateFormat.format(order.expectedDate),
-                          ),
-                          if (order.receivedDate != null)
-                            _detailRow(
-                              context,
-                              'Received Date',
-                              dateFormat.format(order.receivedDate!),
-                            ),
-                          _detailRow(
-                            context,
-                            'Created',
-                            dateFormat.format(order.createdAt),
-                          ),
-                          _detailRow(
-                            context,
-                            'Created By',
-                            order.createdByName,
-                          ),
-                          if (order.notes.isNotEmpty)
-                            _detailRow(context, 'Notes', order.notes),
-                          if (order.invoiceId.isNotEmpty) ...[
-                            const Divider(height: 20),
-                            InkWell(
-                              onTap: () => Navigator.pushNamed(
-                                context,
-                                AppRoutes.invoiceDetail,
-                                arguments: order.invoiceId,
-                              ),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.successColor.withValues(
-                                    alpha: 0.1,
-                                  ),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.receipt_rounded,
-                                      size: 16,
-                                      color: AppTheme.successColor,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      linkedInvoice != null &&
-                                              linkedInvoice
-                                                  .invoiceNumber
-                                                  .isNotEmpty
-                                          ? 'Bill: ${linkedInvoice.invoiceNumber}'
-                                          : 'Bill linked',
-                                      style: TextStyle(
-                                        color: AppTheme.successColor,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(
-                                      Icons.open_in_new_rounded,
-                                      size: 14,
-                                      color: AppTheme.successColor,
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              ],
                             ),
                           ],
-                        ],
-                      ),
-                    );
-                    final section2 = GlassPanel(
-                      borderRadius: 20,
-                      padding: const EdgeInsets.all(20),
-                      useContentVariant: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        ),
+                      );
+                      if (Responsive.isDesktop(context)) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: section1),
+                            const SizedBox(width: 16),
+                            Expanded(child: section2),
+                          ],
+                        );
+                      }
+                      return Column(
                         children: [
-                          Text(
-                            'Items',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          ...order.items.map(
-                            (item) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.inputFill(context),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 36,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.primaryColor.withValues(
-                                          alpha: 0.1,
-                                        ),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Icon(
-                                        Icons.inventory_2_rounded,
-                                        color: AppTheme.primaryColor,
-                                        size: 18,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            item.productName,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                          Text(
-                                            'Qty: ${item.quantity} \u2022 Received: ${item.receivedQuantity}',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: AppTheme.textSec(context),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Text(
-                                      currencyFormat.format(
-                                        item.quantity * item.unitPrice,
-                                      ),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const Divider(height: 24),
-                          Row(
-                            children: [
-                              Text(
-                                'Total',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPri(context),
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                currencyFormat.format(order.totalAmount),
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.primaryColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                    if (Responsive.isDesktop(context)) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: section1),
-                          const SizedBox(width: 16),
-                          Expanded(child: section2),
+                          section1,
+                          const SizedBox(height: 16),
+                          section2,
                         ],
                       );
-                    }
-                    return Column(
-                      children: [
-                        section1,
-                        const SizedBox(height: 16),
-                        section2,
-                      ],
-                    );
-                  },
+                    },
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -542,125 +545,126 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
             child: SizedBox(
               width: double.maxFinite,
               child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Enter how many of each item arrived. Anything left over '
-                    'stays outstanding on the order.',
-                  ),
-                  const SizedBox(height: 16),
-                  GestureDetector(
-                    onTap: () async {
-                      final picked = await showSearchablePicker(
-                        context: context,
-                        title: 'Location',
-                        selectedValue: selectedLocation,
-                        items: locations
-                            .map(
-                              (l) => PickerItem(
-                                value: l,
-                                label: l,
-                                icon: Icons.location_on_rounded,
-                                iconColor: AppTheme.primaryColor,
-                              ),
-                            )
-                            .toList(),
-                      );
-                      if (picked != null) {
-                        setDialogState(() => selectedLocation = picked);
-                      }
-                    },
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Location',
-                        prefixIcon: Icon(Icons.location_on_rounded),
-                      ),
-                      child: Text(
-                        selectedLocation ?? 'Tap to select',
-                        style: TextStyle(
-                          color: selectedLocation != null
-                              ? null
-                              : AppTheme.textSec(context),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Enter how many of each item arrived. Anything left over '
+                      'stays outstanding on the order.',
+                    ),
+                    const SizedBox(height: 16),
+                    GestureDetector(
+                      onTap: () async {
+                        final picked = await showSearchablePicker(
+                          context: context,
+                          title: 'Location',
+                          selectedValue: selectedLocation,
+                          items: locations
+                              .map(
+                                (l) => PickerItem(
+                                  value: l,
+                                  label: l,
+                                  icon: Icons.location_on_rounded,
+                                  iconColor: AppTheme.primaryColor,
+                                ),
+                              )
+                              .toList(),
+                        );
+                        if (picked != null) {
+                          setDialogState(() => selectedLocation = picked);
+                        }
+                      },
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Location',
+                          prefixIcon: Icon(Icons.location_on_rounded),
+                        ),
+                        child: Text(
+                          selectedLocation ?? 'Tap to select',
+                          style: TextStyle(
+                            color: selectedLocation != null
+                                ? null
+                                : AppTheme.textSec(context),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  ...pending.map((i) {
-                    final item = order.items[i];
-                    final outstanding = item.quantity - item.receivedQuantity;
-                    final product = productsById[item.productId];
-                    if (product != null && product.hasPackUnit) {
+                    const SizedBox(height: 16),
+                    ...pending.map((i) {
+                      final item = order.items[i];
+                      final outstanding = item.quantity - item.receivedQuantity;
+                      final product = productsById[item.productId];
+                      if (product != null && product.hasPackUnit) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.productName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                'of ${product.formatQuantity(outstanding)} '
+                                'outstanding',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 6),
+                              PackQuantityField(
+                                controller: controllers[i]!,
+                                unitsPerPack: product.unitsPerPack,
+                                packUnit: product.packUnit,
+                                baseUnit: product.baseUnit,
+                                label: 'Received',
+                                dense: true,
+                              ),
+                            ],
+                          ),
+                        );
+                      }
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Row(
                           children: [
-                            Text(
-                              item.productName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.productName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    'of $outstanding outstanding',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ],
                               ),
                             ),
-                            Text(
-                              'of ${product.formatQuantity(outstanding)} '
-                              'outstanding',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 6),
-                            PackQuantityField(
-                              controller: controllers[i]!,
-                              unitsPerPack: product.unitsPerPack,
-                              packUnit: product.packUnit,
-                              baseUnit: product.baseUnit,
-                              label: 'Received',
-                              dense: true,
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              width: 84,
+                              child: TextField(
+                                controller: controllers[i],
+                                keyboardType: TextInputType.number,
+                                textAlign: TextAlign.end,
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       );
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.productName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  'of $outstanding outstanding',
-                                  style:
-                                      Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          SizedBox(
-                            width: 84,
-                            child: TextField(
-                              controller: controllers[i],
-                              keyboardType: TextInputType.number,
-                              textAlign: TextAlign.end,
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
+                    }),
                   ],
                 ),
               ),
@@ -678,13 +682,15 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
                   : () {
                       final quantities = <int, int>{};
                       for (final i in pending) {
-                        final outstanding = order.items[i].quantity -
+                        final outstanding =
+                            order.items[i].quantity -
                             order.items[i].receivedQuantity;
                         final entered =
                             int.tryParse(controllers[i]!.text.trim()) ?? 0;
                         if (entered <= 0) continue;
-                        quantities[i] =
-                            entered > outstanding ? outstanding : entered;
+                        quantities[i] = entered > outstanding
+                            ? outstanding
+                            : entered;
                       }
                       if (quantities.isEmpty) {
                         showErrorSnackBar(
@@ -736,8 +742,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
     } else {
       showErrorSnackBar(
         context,
-        context.read<PurchaseOrderProvider>().errorMessage ??
-            'Receive failed',
+        context.read<PurchaseOrderProvider>().errorMessage ?? 'Receive failed',
       );
     }
   }

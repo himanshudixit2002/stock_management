@@ -443,9 +443,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: isSelected
-                        ? selectedFg
-                        : AppTheme.textPri(context),
+                    color: isSelected ? selectedFg : AppTheme.textPri(context),
                   ),
                 ),
                 selected: isSelected,
@@ -534,7 +532,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         ),
       );
       children.add(const SizedBox(height: 8));
-      children.addAll(_productResults.map((p) => staggered(_buildProductTile(p))));
+      children.addAll(
+        _productResults.map((p) => staggered(_buildProductTile(p))),
+      );
       children.add(const SizedBox(height: 16));
     }
     if (showVendors && _vendorResults.isNotEmpty) {
@@ -548,7 +548,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         ),
       );
       children.add(const SizedBox(height: 8));
-      children.addAll(_vendorResults.map((v) => staggered(_buildVendorTile(v))));
+      children.addAll(
+        _vendorResults.map((v) => staggered(_buildVendorTile(v))),
+      );
       children.add(const SizedBox(height: 16));
     }
     if (showCustomers && _customerResults.isNotEmpty) {
@@ -578,7 +580,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         ),
       );
       children.add(const SizedBox(height: 8));
-      children.addAll(_invoiceResults.map((i) => staggered(_buildInvoiceTile(i))));
+      children.addAll(
+        _invoiceResults.map((i) => staggered(_buildInvoiceTile(i))),
+      );
     }
 
     return ListView(
@@ -601,13 +605,23 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     TextOverflow? overflow,
   }) {
     if (query.isEmpty) {
-      return Text(text, style: baseStyle, maxLines: maxLines, overflow: overflow);
+      return Text(
+        text,
+        style: baseStyle,
+        maxLines: maxLines,
+        overflow: overflow,
+      );
     }
     final lowerText = text.toLowerCase();
     final lowerQuery = query.toLowerCase();
     var idx = lowerText.indexOf(lowerQuery);
     if (idx < 0) {
-      return Text(text, style: baseStyle, maxLines: maxLines, overflow: overflow);
+      return Text(
+        text,
+        style: baseStyle,
+        maxLines: maxLines,
+        overflow: overflow,
+      );
     }
     final highlightStyle = baseStyle.copyWith(
       color: AppTheme.primaryText(context),
@@ -702,7 +716,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           subtitle: _highlightedText(
             subtitle,
             _query,
-            baseStyle: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+            baseStyle: TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSec(context),
+            ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -748,7 +765,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           subtitle: _highlightedText(
             entry.subtitle,
             _query,
-            baseStyle: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+            baseStyle: TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSec(context),
+            ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -801,7 +821,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           subtitle: _highlightedText(
             vendor.phone.isNotEmpty ? vendor.phone : vendor.email,
             _query,
-            baseStyle: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+            baseStyle: TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSec(context),
+            ),
           ),
           trailing: Icon(
             Icons.chevron_right_rounded,
@@ -856,7 +879,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           subtitle: _highlightedText(
             '${invoice.partyName.isNotEmpty ? invoice.partyName : "—"} • ${dateFmt.format(invoice.invoiceDate)} • $symUse${Money.number(invoice.grandTotal)}',
             _query,
-            baseStyle: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+            baseStyle: TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSec(context),
+            ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -909,7 +935,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           subtitle: _highlightedText(
             customer.phone.isNotEmpty ? customer.phone : customer.email,
             _query,
-            baseStyle: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+            baseStyle: TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSec(context),
+            ),
           ),
           trailing: Icon(
             Icons.chevron_right_rounded,

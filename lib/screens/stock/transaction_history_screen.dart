@@ -259,9 +259,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           ),
         ),
       ),
-      floatingActionButton: ScrollToTopButton(
-        controller: _scrollController,
-      ),
+      floatingActionButton: ScrollToTopButton(controller: _scrollController),
     );
   }
 
@@ -544,10 +542,10 @@ class _TransactionTile extends StatelessWidget {
                       transaction.type == TransactionType.unitConversion
                           ? transaction.conversionSummary
                           : '${switch (transaction.type) {
-                        TransactionType.stockIn => '+',
-                        TransactionType.stockOut || TransactionType.damage => '-',
-                        TransactionType.transfer || TransactionType.adjustment || TransactionType.hold || TransactionType.holdRelease || TransactionType.unitConversion => '',
-                      }}${transaction.quantity}',
+                              TransactionType.stockIn => '+',
+                              TransactionType.stockOut || TransactionType.damage => '-',
+                              TransactionType.transfer || TransactionType.adjustment || TransactionType.hold || TransactionType.holdRelease || TransactionType.unitConversion => '',
+                            }}${transaction.quantity}',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: color,

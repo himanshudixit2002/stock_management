@@ -6,7 +6,14 @@ import '../utils/parse_helpers.dart';
 /// Deliberately separate from a purchase order: asking for stock and committing
 /// company money are different acts, and until now the only way to do the first
 /// was to do the second.
-enum RequisitionStatus { draft, submitted, approved, rejected, converted, cancelled }
+enum RequisitionStatus {
+  draft,
+  submitted,
+  approved,
+  rejected,
+  converted,
+  cancelled,
+}
 
 /// How badly the requester needs it. Drives sorting on the approval queue.
 enum RequisitionUrgency { low, normal, high, critical }
@@ -139,8 +146,7 @@ class RequisitionModel {
   bool get canEdit =>
       status == RequisitionStatus.draft || status == RequisitionStatus.rejected;
 
-  bool get canSubmit =>
-      canEdit && lines.isNotEmpty && totalQuantity > 0;
+  bool get canSubmit => canEdit && lines.isNotEmpty && totalQuantity > 0;
 
   bool get canDecide => status == RequisitionStatus.submitted;
 

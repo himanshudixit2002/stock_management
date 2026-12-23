@@ -174,7 +174,8 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this budget?',
-      message: 'Nothing else changes — the actuals it measured stay where they '
+      message:
+          'Nothing else changes — the actuals it measured stay where they '
           'are.',
     );
     if (!confirmed || !mounted) return;

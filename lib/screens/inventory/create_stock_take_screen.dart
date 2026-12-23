@@ -113,7 +113,6 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final settings = context.watch<SettingsProvider>();
     final categories = context.watch<CategoryProvider>().categories;
     final locations = settings.locations.isNotEmpty

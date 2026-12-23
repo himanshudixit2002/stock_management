@@ -99,10 +99,8 @@ class StockProvider extends ChangeNotifier {
   /// Distinct challan numbers that still have active held stock.
   List<String> get activeChallans {
     _ensureHoldCaches();
-    return _cachedActiveChallans ??= (activeHoldsByChallan.keys
-        .where((c) => c.isNotEmpty)
-        .toList()
-      ..sort());
+    return _cachedActiveChallans ??=
+        (activeHoldsByChallan.keys.where((c) => c.isNotEmpty).toList()..sort());
   }
 
   /// Active holds (with remaining qty) for a given product.
@@ -785,8 +783,7 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -844,8 +841,7 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -901,8 +897,7 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -952,8 +947,7 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1020,8 +1014,7 @@ class StockProvider extends ChangeNotifier {
       return false;
     }
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1090,8 +1083,7 @@ class StockProvider extends ChangeNotifier {
     DateTime? expiresAt,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1154,8 +1146,7 @@ class StockProvider extends ChangeNotifier {
     DateTime? expiresAt,
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1201,8 +1192,7 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1238,8 +1228,7 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }
@@ -1282,8 +1271,7 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage =
-          'Another stock operation is still running. Please wait.';
+      _errorMessage = 'Another stock operation is still running. Please wait.';
       notifyListeners();
       return false;
     }

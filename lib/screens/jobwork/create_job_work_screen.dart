@@ -296,7 +296,9 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       Navigator.of(context).pop();
       showSuccessSnackBar(
         context,
-        _isEditing ? 'Job updated.' : 'Job drafted. Issue it to send the parts.',
+        _isEditing
+            ? 'Job updated.'
+            : 'Job drafted. Issue it to send the parts.',
       );
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Save failed.');
@@ -358,9 +360,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
                 EntityPickerField(
                   label: 'Finished product',
                   icon: Icons.inventory_2_rounded,
-                  value: _outputProductName.isEmpty
-                      ? null
-                      : _outputProductName,
+                  value: _outputProductName.isEmpty ? null : _outputProductName,
                   onTap: _pickOutput,
                 ),
                 const SizedBox(height: 12),
@@ -540,8 +540,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
                         ),
                         if (_expectedAt != null)
                           IconButton(
-                            onPressed: () =>
-                                setState(() => _expectedAt = null),
+                            onPressed: () => setState(() => _expectedAt = null),
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
                       ],

@@ -23,8 +23,7 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen>
-    with SettingsFocusMixin {
+class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
   bool _isEditingName = false;
   bool _resolvedFocus = false;
   late TextEditingController _nameCtrl;
@@ -85,36 +84,42 @@ class _ProfileScreenState extends State<ProfileScreen>
             maxWidth: Responsive.formMaxWidth(context),
           ),
           child: ListView(
-        padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 40),
-        children: [
-          KeyedSubtree(
-            key: keyFor('account.profile'),
-            child: FadeSlideIn(
-              index: 0,
-              child: _buildAvatarHeader(context, user),
-            ),
-          ),
-          const SizedBox(height: 24),
-          KeyedSubtree(
-            key: keyFor('account.info'),
-            child: FadeSlideIn(
-              index: 1,
-              child: _buildAccountInfoSection(context, user),
-            ),
-          ),
-          if (!inspecting) ...[
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: keyFor('account.security'),
-              child: FadeSlideIn(index: 2, child: _buildSecuritySection(context)),
-            ),
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: keyFor('account.danger'),
-              child: FadeSlideIn(index: 3, child: _buildDangerZone(context)),
-            ),
-          ],
-        ],
+            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 40),
+            children: [
+              KeyedSubtree(
+                key: keyFor('account.profile'),
+                child: FadeSlideIn(
+                  index: 0,
+                  child: _buildAvatarHeader(context, user),
+                ),
+              ),
+              const SizedBox(height: 24),
+              KeyedSubtree(
+                key: keyFor('account.info'),
+                child: FadeSlideIn(
+                  index: 1,
+                  child: _buildAccountInfoSection(context, user),
+                ),
+              ),
+              if (!inspecting) ...[
+                const SizedBox(height: 16),
+                KeyedSubtree(
+                  key: keyFor('account.security'),
+                  child: FadeSlideIn(
+                    index: 2,
+                    child: _buildSecuritySection(context),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                KeyedSubtree(
+                  key: keyFor('account.danger'),
+                  child: FadeSlideIn(
+                    index: 3,
+                    child: _buildDangerZone(context),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),

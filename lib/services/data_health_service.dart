@@ -435,7 +435,9 @@ class DataHealthService {
     for (final inv in invoices) {
       if (!inv.stockDeducted || inv.isCancelled) continue;
       final missing = inv.items
-          .where((i) => i.productId.isNotEmpty && !productIds.contains(i.productId))
+          .where(
+            (i) => i.productId.isNotEmpty && !productIds.contains(i.productId),
+          )
           .map((i) => i.productName.isNotEmpty ? i.productName : i.productId)
           .toSet();
       if (missing.isEmpty) continue;

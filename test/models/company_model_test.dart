@@ -5,23 +5,26 @@ import 'package:stock_management/models/company_plan_model.dart';
 
 void main() {
   group('CompanyModel.fromMap backwards compatibility', () {
-    test('a doc with no status and no plan reads as active on the MAX tier', () {
-      // This is exactly the shape of all 14 production company docs. If this
-      // ever regresses, every existing workspace reads as suspended or
-      // plan-less and the whole tenant base is locked out.
-      final company = CompanyModel.fromMap({
-        'companyName': 'Acme',
-        'adminUid': 'u1',
-        'permanentJoinCode': 'ABC123',
-        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
-      }, 'c1');
+    test(
+      'a doc with no status and no plan reads as active on the MAX tier',
+      () {
+        // This is exactly the shape of all 14 production company docs. If this
+        // ever regresses, every existing workspace reads as suspended or
+        // plan-less and the whole tenant base is locked out.
+        final company = CompanyModel.fromMap({
+          'companyName': 'Acme',
+          'adminUid': 'u1',
+          'permanentJoinCode': 'ABC123',
+          'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+        }, 'c1');
 
-      expect(company.status, CompanyStatus.active);
-      expect(company.isUsable, isTrue);
-      expect(company.plan.planId, PlanCatalog.maxId);
-      expect(company.plan.status, PlanStatus.active);
-      expect(company.plan.label, 'MAX Tier');
-    });
+        expect(company.status, CompanyStatus.active);
+        expect(company.isUsable, isTrue);
+        expect(company.plan.planId, PlanCatalog.maxId);
+        expect(company.plan.status, PlanStatus.active);
+        expect(company.plan.label, 'MAX Tier');
+      },
+    );
 
     test('an entirely empty doc still yields a usable company', () {
       final company = CompanyModel.fromMap({}, 'c1');
@@ -31,10 +34,11 @@ void main() {
     });
 
     test('reads an explicit suspended status', () {
-      final company = CompanyModel.fromMap(
-        {'companyName': 'Acme', 'status': 'suspended', 'statusNote': 'unpaid'},
-        'c1',
-      );
+      final company = CompanyModel.fromMap({
+        'companyName': 'Acme',
+        'status': 'suspended',
+        'statusNote': 'unpaid',
+      }, 'c1');
       expect(company.status, CompanyStatus.suspended);
       expect(company.isUsable, isFalse);
       expect(company.statusNote, 'unpaid');
@@ -70,8 +74,10 @@ void main() {
       // Company docs also hold a `settings` map owned by SettingsProvider and
       // BillingSettingsProvider. toMap must never claim to represent it, so
       // callers cannot accidentally clobber it with a whole-document write.
-      expect(CompanyModel.fromMap({}, 'c1').toMap().containsKey('settings'),
-          isFalse);
+      expect(
+        CompanyModel.fromMap({}, 'c1').toMap().containsKey('settings'),
+        isFalse,
+      );
     });
   });
 
@@ -233,7 +239,12 @@ void main() {
 
     test('archived tiers stay readable but are not assignable', () {
       PlanCatalog.hydrate(const [
-        PlanDefinition(id: 'old', label: 'Old', description: '', archived: true),
+        PlanDefinition(
+          id: 'old',
+          label: 'Old',
+          description: '',
+          archived: true,
+        ),
         PlanDefinition(id: 'new', label: 'New', description: ''),
       ]);
       expect(PlanCatalog.all, hasLength(2));

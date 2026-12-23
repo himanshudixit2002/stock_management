@@ -292,8 +292,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         ),
                       // User list
                       Expanded(
-                        child: filteredUsers.isEmpty &&
-                                filteredElsewhere.isEmpty
+                        child:
+                            filteredUsers.isEmpty && filteredElsewhere.isEmpty
                             ? EmptyStateWidget(
                                 icon: Icons.search_off_rounded,
                                 title: 'No matches',
@@ -340,203 +340,197 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                         : user.isOwner;
 
                                     final card = Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 8,
-                                      ),
+                                      padding: const EdgeInsets.only(bottom: 8),
                                       child: GlassCard(
-                                          borderRadius: 14,
-                                          child: ListTile(
-                                            leading: CircleAvatar(
-                                              backgroundColor: user.isAdmin
+                                        borderRadius: 14,
+                                        child: ListTile(
+                                          leading: CircleAvatar(
+                                            backgroundColor: user.isAdmin
+                                                ? AppTheme.primaryColor
+                                                      .withValues(alpha: 0.1)
+                                                : AppTheme.accentColor
+                                                      .withValues(alpha: 0.1),
+                                            child: Icon(
+                                              user.isAdmin
+                                                  ? Icons.admin_panel_settings
+                                                  : Icons.person,
+                                              color: user.isAdmin
                                                   ? AppTheme.primaryColor
-                                                        .withValues(alpha: 0.1)
-                                                  : AppTheme.accentColor
-                                                        .withValues(alpha: 0.1),
-                                              child: Icon(
-                                                user.isAdmin
-                                                    ? Icons.admin_panel_settings
-                                                    : Icons.person,
-                                                color: user.isAdmin
-                                                    ? AppTheme.primaryColor
-                                                    : AppTheme.accentColor,
-                                              ),
+                                                  : AppTheme.accentColor,
                                             ),
-                                            title: Row(
-                                              children: [
-                                                Text(
-                                                  user.name,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
+                                          ),
+                                          title: Row(
+                                            children: [
+                                              Text(
+                                                user.name,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              if (isCurrentUser) ...[
+                                                const SizedBox(width: 8),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 2,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        AppTheme.primaryColor,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          10,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    'You',
+                                                    style: TextStyle(
+                                                      color: AppTheme.surface(
+                                                        context,
+                                                      ),
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
                                                   ),
                                                 ),
-                                                if (isCurrentUser) ...[
-                                                  const SizedBox(width: 8),
-                                                  Container(
+                                              ],
+                                            ],
+                                          ),
+                                          subtitle: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(user.email),
+                                              Builder(
+                                                builder: (_) {
+                                                  final roleProvider = context
+                                                      .watch<RoleProvider>();
+                                                  final role = roleProvider
+                                                      .getRoleById(user.roleId);
+                                                  final roleName =
+                                                      role?.name ??
+                                                      user.role.toUpperCase();
+                                                  final isPrivileged =
+                                                      user.isAdmin ||
+                                                      user.roleId ==
+                                                          RoleModel
+                                                              .managerRoleId;
+                                                  return Container(
+                                                    margin:
+                                                        const EdgeInsets.only(
+                                                          top: 4,
+                                                        ),
                                                     padding:
                                                         const EdgeInsets.symmetric(
                                                           horizontal: 8,
                                                           vertical: 2,
                                                         ),
                                                     decoration: BoxDecoration(
-                                                      color:
-                                                          AppTheme.primaryColor,
+                                                      color: isPrivileged
+                                                          ? AppTheme
+                                                                .primaryColor
+                                                                .withValues(
+                                                                  alpha: 0.1,
+                                                                )
+                                                          : AppTheme.accentColor
+                                                                .withValues(
+                                                                  alpha: 0.1,
+                                                                ),
                                                       borderRadius:
                                                           BorderRadius.circular(
                                                             10,
                                                           ),
                                                     ),
                                                     child: Text(
-                                                      'You',
+                                                      roleName.toUpperCase(),
                                                       style: TextStyle(
-                                                        color: AppTheme.surface(
-                                                          context,
-                                                        ),
                                                         fontSize: 12,
                                                         fontWeight:
                                                             FontWeight.bold,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                            subtitle: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(user.email),
-                                                Builder(
-                                                  builder: (_) {
-                                                    final roleProvider = context
-                                                        .watch<RoleProvider>();
-                                                    final role = roleProvider
-                                                        .getRoleById(
-                                                          user.roleId,
-                                                        );
-                                                    final roleName =
-                                                        role?.name ??
-                                                        user.role.toUpperCase();
-                                                    final isPrivileged =
-                                                        user.isAdmin ||
-                                                        user.roleId ==
-                                                            RoleModel
-                                                                .managerRoleId;
-                                                    return Container(
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                            top: 4,
-                                                          ),
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 8,
-                                                            vertical: 2,
-                                                          ),
-                                                      decoration: BoxDecoration(
                                                         color: isPrivileged
                                                             ? AppTheme
                                                                   .primaryColor
-                                                                  .withValues(
-                                                                    alpha: 0.1,
-                                                                  )
                                                             : AppTheme
-                                                                  .accentColor
-                                                                  .withValues(
-                                                                    alpha: 0.1,
-                                                                  ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              10,
-                                                            ),
+                                                                  .accentColor,
                                                       ),
-                                                      child: Text(
-                                                        roleName.toUpperCase(),
-                                                        style: TextStyle(
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          color: isPrivileged
-                                                              ? AppTheme
-                                                                    .primaryColor
-                                                              : AppTheme
-                                                                    .accentColor,
-                                                        ),
-                                                      ),
-                                                    );
+                                                    ),
+                                                  );
+                                                },
+                                              ),
+                                            ],
+                                          ),
+                                          isThreeLine: true,
+                                          trailing:
+                                              !isCurrentUser &&
+                                                  !isWorkspaceOwner
+                                              ? PopupMenuButton<String>(
+                                                  onSelected: (value) {
+                                                    if (value == 'delete') {
+                                                      _confirmRemoveMember(
+                                                        context,
+                                                        uid: user.uid,
+                                                        name: user.name,
+                                                        email: user.email,
+                                                        companyName:
+                                                            companyName,
+                                                        activeHere: true,
+                                                      );
+                                                    } else if (value ==
+                                                        'assign_role') {
+                                                      _showRoleAssignSheet(
+                                                        context,
+                                                        user,
+                                                      );
+                                                    }
                                                   },
-                                                ),
-                                              ],
-                                            ),
-                                            isThreeLine: true,
-                                            trailing:
-                                                !isCurrentUser &&
-                                                    !isWorkspaceOwner
-                                                ? PopupMenuButton<String>(
-                                                    onSelected: (value) {
-                                                      if (value == 'delete') {
-                                                        _confirmRemoveMember(
-                                                          context,
-                                                          uid: user.uid,
-                                                          name: user.name,
-                                                          email: user.email,
-                                                          companyName:
-                                                              companyName,
-                                                          activeHere: true,
-                                                        );
-                                                      } else if (value ==
-                                                          'assign_role') {
-                                                        _showRoleAssignSheet(
-                                                          context,
-                                                          user,
-                                                        );
-                                                      }
-                                                    },
-                                                    itemBuilder: (context) => [
-                                                      const PopupMenuItem(
-                                                        value: 'assign_role',
+                                                  itemBuilder: (context) => [
+                                                    const PopupMenuItem(
+                                                      value: 'assign_role',
+                                                      child: Row(
+                                                        children: [
+                                                          Icon(
+                                                            Icons.badge_rounded,
+                                                            size: 20,
+                                                          ),
+                                                          SizedBox(width: 8),
+                                                          Text('Assign Role'),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    if (!user.isOwner) ...[
+                                                      const PopupMenuDivider(),
+                                                      PopupMenuItem(
+                                                        value: 'delete',
                                                         child: Row(
                                                           children: [
                                                             Icon(
                                                               Icons
-                                                                  .badge_rounded,
+                                                                  .delete_rounded,
+                                                              color: AppTheme
+                                                                  .dangerColor,
                                                               size: 20,
                                                             ),
-                                                            SizedBox(width: 8),
-                                                            Text('Assign Role'),
+                                                            const SizedBox(
+                                                              width: 8,
+                                                            ),
+                                                            Text(
+                                                              'Remove User',
+                                                              style: TextStyle(
+                                                                color: AppTheme
+                                                                    .dangerColor,
+                                                              ),
+                                                            ),
                                                           ],
                                                         ),
                                                       ),
-                                                      if (!user.isOwner) ...[
-                                                        const PopupMenuDivider(),
-                                                        PopupMenuItem(
-                                                          value: 'delete',
-                                                          child: Row(
-                                                            children: [
-                                                              Icon(
-                                                                Icons
-                                                                    .delete_rounded,
-                                                                color: AppTheme
-                                                                    .dangerColor,
-                                                                size: 20,
-                                                              ),
-                                                              const SizedBox(
-                                                                width: 8,
-                                                              ),
-                                                              Text(
-                                                                'Remove User',
-                                                                style: TextStyle(
-                                                                  color: AppTheme
-                                                                      .dangerColor,
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ],
                                                     ],
-                                                  )
-                                                : null,
-                                          ),
+                                                  ],
+                                                )
+                                              : null,
                                         ),
+                                      ),
                                     );
                                     // Cap entrance animations for large lists.
                                     return index < 15
@@ -650,32 +644,36 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   onChanged: (v) => setSheetState(() => selectedRoleId = v),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: roles.map(
-                      (role) => RadioListTile<String>(
-                        value: role.id,
-                        title: Text(
-                          role.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          role.description,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
+                    children: roles
+                        .map(
+                          (role) => RadioListTile<String>(
+                            value: role.id,
+                            title: Text(
+                              role.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              role.description,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textTer(context),
+                              ),
+                            ),
+                            secondary: Text(
+                              '${role.enabledCount}/${role.totalCount}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.primaryColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
-                        ),
-                        secondary: Text(
-                          '${role.enabledCount}/${role.totalCount}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.primaryColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ).toList(),
+                        )
+                        .toList(),
                   ),
                 ),
                 Padding(
@@ -1422,8 +1420,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 /// whose user doc is not readable here because they are not using this
 /// workspace right now.
 class _Roster {
-  const _Roster(this.users, List<WorkspaceMember> members)
-    : _members = members;
+  const _Roster(this.users, List<WorkspaceMember> members) : _members = members;
 
   final List<UserModel> users;
   final List<WorkspaceMember> _members;

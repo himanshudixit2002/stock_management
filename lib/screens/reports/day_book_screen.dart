@@ -268,9 +268,7 @@ class _EntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isIn = entry.inflow > 0;
     final amount = isIn ? entry.inflow : entry.outflow;
-    final color = isIn
-        ? AppTheme.success(context)
-        : AppTheme.danger(context);
+    final color = isIn ? AppTheme.success(context) : AppTheme.danger(context);
 
     return GlassPanel(
       borderRadius: 12,

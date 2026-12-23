@@ -110,94 +110,93 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
       // at a fixed 16 px on every width.
       body: SafeArea(
         child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: Column(
-          children: [
-            if (billing.errorMessage != null)
-              ProviderErrorBanner(message: billing.errorMessage!),
-            Padding(
-              padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 0),
-              child: GlassPanel(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: Responsive.formMaxWidth(context),
+            ),
+            child: Column(
+              children: [
+                if (billing.errorMessage != null)
+                  ProviderErrorBanner(message: billing.errorMessage!),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 0),
+                  child: GlassPanel(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _Total(
+                              label: 'Received',
+                              value: received,
+                              color: AppTheme.successColor,
+                            ),
+                          ),
+                          Expanded(
+                            child: _Total(
+                              label: 'Paid out',
+                              value: paidOut,
+                              color: AppTheme.warningColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
                   child: Row(
                     children: [
-                      Expanded(
-                        child: _Total(
-                          label: 'Received',
-                          value: received,
-                          color: AppTheme.successColor,
-                        ),
+                      _Chip(
+                        label: 'All',
+                        selected: _salesOnly == null,
+                        onTap: () => setState(() => _salesOnly = null),
                       ),
-                      Expanded(
-                        child: _Total(
-                          label: 'Paid out',
-                          value: paidOut,
-                          color: AppTheme.warningColor,
+                      _Chip(
+                        label: 'Received',
+                        selected: _salesOnly == true,
+                        onTap: () => setState(() => _salesOnly = true),
+                      ),
+                      _Chip(
+                        label: 'Paid out',
+                        selected: _salesOnly == false,
+                        onTap: () => setState(() => _salesOnly = false),
+                      ),
+                      const SizedBox(width: 8),
+                      ...methods.map(
+                        (m) => _Chip(
+                          label: m,
+                          selected: _method == m,
+                          onTap: () =>
+                              setState(() => _method = _method == m ? '' : m),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
+                Expanded(
+                  child: billing.isLoading && invoices.isEmpty
+                      ? const ShimmerLoading(itemCount: 6)
+                      : filtered.isEmpty
+                      ? const EmptyStateWidget(
+                          icon: Icons.payments_rounded,
+                          title: 'No payments',
+                          subtitle:
+                              'Nothing matches the current filters. Payments '
+                              'appear here as soon as they are recorded.',
+                        )
+                      : ListView.builder(
+                          padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 32),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, i) =>
+                              _PaymentTile(entry: filtered[i]),
+                        ),
+                ),
+              ],
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
-              child: Row(
-                children: [
-                  _Chip(
-                    label: 'All',
-                    selected: _salesOnly == null,
-                    onTap: () => setState(() => _salesOnly = null),
-                  ),
-                  _Chip(
-                    label: 'Received',
-                    selected: _salesOnly == true,
-                    onTap: () => setState(() => _salesOnly = true),
-                  ),
-                  _Chip(
-                    label: 'Paid out',
-                    selected: _salesOnly == false,
-                    onTap: () => setState(() => _salesOnly = false),
-                  ),
-                  const SizedBox(width: 8),
-                  ...methods.map(
-                    (m) => _Chip(
-                      label: m,
-                      selected: _method == m,
-                      onTap: () => setState(
-                        () => _method = _method == m ? '' : m,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: billing.isLoading && invoices.isEmpty
-                  ? const ShimmerLoading(itemCount: 6)
-                  : filtered.isEmpty
-                  ? const EmptyStateWidget(
-                      icon: Icons.payments_rounded,
-                      title: 'No payments',
-                      subtitle:
-                          'Nothing matches the current filters. Payments '
-                          'appear here as soon as they are recorded.',
-                    )
-                  : ListView.builder(
-                      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 32),
-                      itemCount: filtered.length,
-                      itemBuilder: (context, i) =>
-                          _PaymentTile(entry: filtered[i]),
-                    ),
-            ),
-          ],
-        ),
-        ),
+          ),
         ),
       ),
     );
@@ -205,11 +204,7 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
 }
 
 class _Total extends StatelessWidget {
-  const _Total({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+  const _Total({required this.label, required this.value, required this.color});
 
   final String label;
   final double value;
@@ -273,43 +268,43 @@ class _PaymentTile extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: ListTile(
-          leading: Icon(
-            inbound
-                ? Icons.arrow_downward_rounded
-                : Icons.arrow_upward_rounded,
-            color: inbound ? AppTheme.successColor : AppTheme.warningColor,
-          ),
-          title: Text(
-            entry.invoice.partyName.isNotEmpty
-                ? entry.invoice.partyName
-                : entry.invoice.invoiceNumber,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            [
-              entry.invoice.invoiceNumber,
-              AppDates.day.format(entry.payment.date),
-              entry.payment.methodLabel,
-              if (entry.payment.referenceNumber.isNotEmpty)
-                'Ref ${entry.payment.referenceNumber}',
-            ].join(' • '),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          trailing: Text(
-            Money.of(context, entry.payment.amount),
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
+            leading: Icon(
+              inbound
+                  ? Icons.arrow_downward_rounded
+                  : Icons.arrow_upward_rounded,
               color: inbound ? AppTheme.successColor : AppTheme.warningColor,
             ),
+            title: Text(
+              entry.invoice.partyName.isNotEmpty
+                  ? entry.invoice.partyName
+                  : entry.invoice.invoiceNumber,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              [
+                entry.invoice.invoiceNumber,
+                AppDates.day.format(entry.payment.date),
+                entry.payment.methodLabel,
+                if (entry.payment.referenceNumber.isNotEmpty)
+                  'Ref ${entry.payment.referenceNumber}',
+              ].join(' • '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            trailing: Text(
+              Money.of(context, entry.payment.amount),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: inbound ? AppTheme.successColor : AppTheme.warningColor,
+              ),
+            ),
+            // The route takes the invoice id. Passing the model made the route
+            // builder's `as String?` cast throw, so tapping a payment failed.
+            onTap: () => Navigator.pushNamed(
+              context,
+              AppRoutes.invoiceDetail,
+              arguments: entry.invoice.id,
+            ),
           ),
-          // The route takes the invoice id. Passing the model made the route
-          // builder's `as String?` cast throw, so tapping a payment failed.
-          onTap: () => Navigator.pushNamed(
-            context,
-            AppRoutes.invoiceDetail,
-            arguments: entry.invoice.id,
-          ),
-        ),
         ),
       ),
     );

@@ -68,7 +68,10 @@ class _RecurringInvoiceListScreenState
     );
     if (!confirmed || !mounted) return;
 
-    final prefix = context.read<BillingSettingsProvider>().settings.invoicePrefix;
+    final prefix = context
+        .read<BillingSettingsProvider>()
+        .settings
+        .invoicePrefix;
     final result = await provider.generateAllDue(
       invoicePrefix: prefix,
       userId: user.uid,
@@ -354,8 +357,7 @@ class _ScheduleCard extends StatelessWidget {
                             ? Icons.play_arrow_rounded
                             : Icons.pause_rounded,
                       ),
-                      tooltip:
-                          schedule.status == RecurringInvoiceStatus.paused
+                      tooltip: schedule.status == RecurringInvoiceStatus.paused
                           ? 'Resume'
                           : 'Pause',
                     ),

@@ -33,7 +33,9 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
       final companyName = settingsProvider.companyId.isNotEmpty
           ? settingsProvider.companyId
           : 'Stock Management';
-      final startDate = stockProvider.filterStartDate ?? DateTime.now().subtract(const Duration(days: 30));
+      final startDate =
+          stockProvider.filterStartDate ??
+          DateTime.now().subtract(const Duration(days: 30));
       final endDate = stockProvider.filterEndDate ?? DateTime.now();
 
       final pMap = {for (final p in productProvider.analyticsProducts) p.id: p};
@@ -45,12 +47,22 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
 
       final now = DateTime.now();
       final currentEnd = stockProvider.filterEndDate ?? now;
-      final currentStart = stockProvider.filterStartDate ?? currentEnd.subtract(const Duration(days: 30));
+      final currentStart =
+          stockProvider.filterStartDate ??
+          currentEnd.subtract(const Duration(days: 30));
       final duration = currentEnd.difference(currentStart);
       final prevEnd = currentStart.subtract(const Duration(days: 1));
       final prevStart = prevEnd.subtract(duration);
-      final prevStartDay = DateTime(prevStart.year, prevStart.month, prevStart.day);
-      final prevEndExcl = DateTime(prevEnd.year, prevEnd.month, prevEnd.day + 1);
+      final prevStartDay = DateTime(
+        prevStart.year,
+        prevStart.month,
+        prevStart.day,
+      );
+      final prevEndExcl = DateTime(
+        prevEnd.year,
+        prevEnd.month,
+        prevEnd.day + 1,
+      );
 
       final previousTx = stockProvider.allTransactions.where((t) {
         return !t.date.isBefore(prevStartDay) && t.date.isBefore(prevEndExcl);
@@ -155,9 +167,9 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
                 const SizedBox(width: 10),
                 Text(
                   'Export Executive Report',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -176,7 +188,9 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
               )
             else ...[
               ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 tileColor: AppTheme.primaryColor.withValues(alpha: 0.08),
                 leading: Container(
                   padding: const EdgeInsets.all(8),
@@ -184,16 +198,26 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
                     color: Colors.redAccent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.picture_as_pdf_rounded, color: Colors.redAccent),
+                  child: const Icon(
+                    Icons.picture_as_pdf_rounded,
+                    color: Colors.redAccent,
+                  ),
                 ),
-                title: const Text('PDF Executive Report', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Formatted multi-page document with header, charts & tables'),
+                title: const Text(
+                  'PDF Executive Report',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: const Text(
+                  'Formatted multi-page document with header, charts & tables',
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _exportPdf(context),
               ),
               const SizedBox(height: 10),
               ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 tileColor: AppTheme.primaryColor.withValues(alpha: 0.08),
                 leading: Container(
                   padding: const EdgeInsets.all(8),
@@ -201,10 +225,18 @@ class _ReportsExportSheetState extends State<ReportsExportSheet> {
                     color: Colors.green.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.table_chart_rounded, color: Colors.green),
+                  child: const Icon(
+                    Icons.table_chart_rounded,
+                    color: Colors.green,
+                  ),
                 ),
-                title: const Text('Excel Workbook (.xlsx)', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Raw transactions and calculated summary worksheets'),
+                title: const Text(
+                  'Excel Workbook (.xlsx)',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: const Text(
+                  'Raw transactions and calculated summary worksheets',
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _exportExcel(context),
               ),

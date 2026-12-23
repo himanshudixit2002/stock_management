@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/sales_order_model.dart';
 import '../utils/error_helpers.dart';
 import '../services/database_service.dart';
-import '../services/unit_conversion_service.dart'
-    show UnitConversionException;
+import '../services/unit_conversion_service.dart' show UnitConversionException;
 
 class SalesOrderProvider extends ChangeNotifier {
   final DatabaseService _databaseService = DatabaseService();
@@ -242,7 +241,9 @@ class SalesOrderProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      final shortId = order.id.length >= 6 ? order.id.substring(0, 6) : order.id;
+      final shortId = order.id.length >= 6
+          ? order.id.substring(0, 6)
+          : order.id;
       // addSalesOrder freezes cost onto the stored lines. Re-read so the
       // outbound ledger rows written below carry that snapshot even if the
       // caller still holds the pre-write model.
@@ -283,8 +284,7 @@ class SalesOrderProvider extends ChangeNotifier {
         try {
           for (final loc in heldByLocation.entries) {
             if (remainingQty <= 0) break;
-            final take =
-                loc.value < remainingQty ? loc.value : remainingQty;
+            final take = loc.value < remainingQty ? loc.value : remainingQty;
             final consumed = await db.consumeHeldStockForOutbound(
               productId: item.productId,
               productName: item.productName,
@@ -324,10 +324,7 @@ class SalesOrderProvider extends ChangeNotifier {
             lines[index] = item.copyWith(
               dispatchedQuantity: item.dispatchedQuantity + done,
             );
-            working = working.copyWith(
-              items: lines,
-              updatedAt: DateTime.now(),
-            );
+            working = working.copyWith(items: lines, updatedAt: DateTime.now());
             await _databaseService.updateSalesOrder(working);
             anyDispatched = true;
           }
@@ -343,7 +340,8 @@ class SalesOrderProvider extends ChangeNotifier {
       }
 
       final fullyDispatched =
-          newItems.isNotEmpty && newItems.every((i) => i.remainingToDispatch <= 0);
+          newItems.isNotEmpty &&
+          newItems.every((i) => i.remainingToDispatch <= 0);
       final updated = order.copyWith(
         status: fullyDispatched ? SOStatus.dispatched : SOStatus.confirmed,
         items: newItems,

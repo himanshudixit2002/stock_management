@@ -129,7 +129,9 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       paymentTermDays: canSetCredit
           ? (int.tryParse(_paymentTermsController.text.trim()) ?? 0)
           : (widget.customer?.paymentTermDays ?? 0),
-      creditHold: canSetCredit ? _creditHold : (widget.customer?.creditHold ?? false),
+      creditHold: canSetCredit
+          ? _creditHold
+          : (widget.customer?.creditHold ?? false),
       isActive: _isActive,
       createdAt: widget.customer?.createdAt ?? now,
       updatedAt: now,
@@ -179,7 +181,6 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
@@ -330,11 +331,11 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                         maxLines: 2,
                       ),
                       if (context
-                          .watch<AuthProvider>()
-                          .currentUser
-                          ?.hasPermission(
-                            AppPermissions.manageCreditLimits,
-                          ) ==
+                              .watch<AuthProvider>()
+                              .currentUser
+                              ?.hasPermission(
+                                AppPermissions.manageCreditLimits,
+                              ) ==
                           true) ...[
                         const SizedBox(height: 20),
                         Text(

@@ -127,7 +127,11 @@ class BudgetModel {
   /// Exclusive end of the period.
   DateTime get periodEnd => switch (period) {
     BudgetPeriod.month => DateTime(periodStart.year, periodStart.month + 1, 1),
-    BudgetPeriod.quarter => DateTime(periodStart.year, periodStart.month + 3, 1),
+    BudgetPeriod.quarter => DateTime(
+      periodStart.year,
+      periodStart.month + 3,
+      1,
+    ),
     BudgetPeriod.year => DateTime(periodStart.year + 1, periodStart.month, 1),
   };
 
@@ -155,8 +159,18 @@ class BudgetModel {
   }
 
   static const List<String> _monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   String get periodLabel => switch (period) {
@@ -186,8 +200,11 @@ class BudgetModel {
   static DateTime normalizeStart(DateTime date, BudgetPeriod period) =>
       switch (period) {
         BudgetPeriod.month => DateTime(date.year, date.month, 1),
-        BudgetPeriod.quarter =>
-          DateTime(date.year, (((date.month - 1) ~/ 3) * 3) + 1, 1),
+        BudgetPeriod.quarter => DateTime(
+          date.year,
+          (((date.month - 1) ~/ 3) * 3) + 1,
+          1,
+        ),
         BudgetPeriod.year => DateTime(date.year, 1, 1),
       };
 

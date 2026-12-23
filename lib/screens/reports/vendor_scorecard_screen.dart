@@ -133,10 +133,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
             'A supplier is graded once ${VendorScorecardService.minimumOrdersToRate} '
             'of their orders have been received. On-time delivery is worth the '
             'most, then fill rate, then price stability.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: AppTheme.textSec(context),
-            ),
+            style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
           ),
           const SizedBox(height: 12),
           for (var i = 0; i < card.scores.length; i++)
@@ -333,7 +330,9 @@ class _Metric extends StatelessWidget {
             caption!,
             style: TextStyle(
               fontSize: 11,
-              color: warn ? AppTheme.warning(context) : AppTheme.textSec(context),
+              color: warn
+                  ? AppTheme.warning(context)
+                  : AppTheme.textSec(context),
             ),
           ),
       ],

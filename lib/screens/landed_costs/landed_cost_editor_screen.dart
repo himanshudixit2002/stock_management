@@ -559,10 +559,7 @@ class _Row extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TextStyle(
-              fontSize: 13,
-              color: AppTheme.textSec(context),
-            ),
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
           Text(
             value,

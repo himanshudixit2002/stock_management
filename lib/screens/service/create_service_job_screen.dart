@@ -168,7 +168,10 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_productId.isEmpty && _serialId.isEmpty) {
-      showErrorSnackBar(context, 'Choose the unit or the product being repaired.');
+      showErrorSnackBar(
+        context,
+        'Choose the unit or the product being repaired.',
+      );
       return;
     }
 
@@ -324,8 +327,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
                         ),
                         if (_promisedAt != null)
                           IconButton(
-                            onPressed: () =>
-                                setState(() => _promisedAt = null),
+                            onPressed: () => setState(() => _promisedAt = null),
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
                       ],

@@ -329,8 +329,9 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen> {
                                 ? BoxDecoration(
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
-                                      color: AppTheme.primary(context)
-                                          .withValues(alpha: 0.55),
+                                      color: AppTheme.primary(
+                                        context,
+                                      ).withValues(alpha: 0.55),
                                       width: 1.5,
                                     ),
                                   )

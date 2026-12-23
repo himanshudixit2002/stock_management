@@ -17,6 +17,7 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/app_navigation.dart';
 import '../../widgets/scroll_to_top_button.dart';
+
 // Vendor routes registered in app.dart onGenerateRoute
 
 enum _VendorSort {

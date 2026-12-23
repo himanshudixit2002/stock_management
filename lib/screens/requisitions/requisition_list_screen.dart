@@ -43,8 +43,8 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
       }
       final canApprove =
           context.read<AuthProvider>().currentUser?.hasPermission(
-                AppPermissions.approveRequisitions,
-              ) ??
+            AppPermissions.approveRequisitions,
+          ) ??
           false;
       if (canApprove) setState(() => _queueOnly = true);
     });

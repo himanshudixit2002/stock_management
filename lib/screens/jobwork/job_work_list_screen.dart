@@ -53,7 +53,8 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<JobWorkProvider>();
     final canManage = context.select<AuthProvider, bool>(
-      (a) => a.currentUser?.hasPermission(AppPermissions.manageJobWork) ?? false,
+      (a) =>
+          a.currentUser?.hasPermission(AppPermissions.manageJobWork) ?? false,
     );
 
     final orders = _filter == null

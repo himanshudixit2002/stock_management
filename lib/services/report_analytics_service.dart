@@ -20,7 +20,9 @@ class MetricDelta {
 
   factory MetricDelta.compute(double current, double previous) {
     final diff = current - previous;
-    final pct = previous != 0 ? (diff / previous) * 100 : (current > 0 ? 100.0 : 0.0);
+    final pct = previous != 0
+        ? (diff / previous) * 100
+        : (current > 0 ? 100.0 : 0.0);
     return MetricDelta(
       current: current,
       previous: previous,
@@ -101,7 +103,8 @@ class CustomReportRow {
 /// High-performance analytics service for the Reports module.
 class ReportAnalyticsService {
   ReportAnalyticsService._internal();
-  static final ReportAnalyticsService _instance = ReportAnalyticsService._internal();
+  static final ReportAnalyticsService _instance =
+      ReportAnalyticsService._internal();
   factory ReportAnalyticsService() => _instance;
 
   /// Calculates Period-Over-Period deltas between [currentTx] and [previousTx].
@@ -177,11 +180,23 @@ class ReportAnalyticsService {
 
     return {
       'stockOutValue': MetricDelta.compute(currentOutVal, prevOutVal),
-      'stockOutQty': MetricDelta.compute(currentOutQty.toDouble(), prevOutQty.toDouble()),
-      'stockInQty': MetricDelta.compute(currentInQty.toDouble(), prevInQty.toDouble()),
-      'damageQty': MetricDelta.compute(currentDmgQty.toDouble(), prevDmgQty.toDouble()),
+      'stockOutQty': MetricDelta.compute(
+        currentOutQty.toDouble(),
+        prevOutQty.toDouble(),
+      ),
+      'stockInQty': MetricDelta.compute(
+        currentInQty.toDouble(),
+        prevInQty.toDouble(),
+      ),
+      'damageQty': MetricDelta.compute(
+        currentDmgQty.toDouble(),
+        prevDmgQty.toDouble(),
+      ),
       'damageValue': MetricDelta.compute(currentDmgVal, prevDmgVal),
-      'netMovement': MetricDelta.compute(netCurrentQty.toDouble(), netPrevQty.toDouble()),
+      'netMovement': MetricDelta.compute(
+        netCurrentQty.toDouble(),
+        netPrevQty.toDouble(),
+      ),
     };
   }
 
@@ -204,11 +219,15 @@ class ReportAnalyticsService {
           'Sales volume contracted by ${outValDelta.percentChange.abs().toStringAsFixed(1)}% compared to the prior period.',
         );
       } else {
-        insights.add('Outbound demand remained steady with minimal variance vs prior period.');
+        insights.add(
+          'Outbound demand remained steady with minimal variance vs prior period.',
+        );
       }
     }
 
-    final lowStockCount = products.where((p) => p.needsReorder && p.quantity > 0).length;
+    final lowStockCount = products
+        .where((p) => p.needsReorder && p.quantity > 0)
+        .length;
     final outCount = products.where((p) => p.quantity <= 0).length;
 
     if (outCount > 0 || lowStockCount > 0) {
@@ -216,7 +235,9 @@ class ReportAnalyticsService {
         '$outCount products are completely out of stock and $lowStockCount are below safety thresholds.',
       );
     } else {
-      insights.add('Healthy inventory levels across all registered catalog items.');
+      insights.add(
+        'Healthy inventory levels across all registered catalog items.',
+      );
     }
 
     final dmgDelta = deltas['damageQty'];
@@ -226,7 +247,9 @@ class ReportAnalyticsService {
           'Damaged stock items increased by ${dmgDelta.percentChange.toStringAsFixed(1)}%. Review handling procedures.',
         );
       } else {
-        insights.add('Damaged stock accounts for ${dmgDelta.current.toInt()} units in the current window.');
+        insights.add(
+          'Damaged stock accounts for ${dmgDelta.current.toInt()} units in the current window.',
+        );
       }
     }
 
@@ -266,7 +289,8 @@ class ReportAnalyticsService {
         AnomalyAlert(
           id: 'critical_stockout',
           title: 'Immediate Stockout Risk',
-          description: '$criticalSupplyCount fast-moving items will run out of stock in under 5 days.',
+          description:
+              '$criticalSupplyCount fast-moving items will run out of stock in under 5 days.',
           severity: AnomalySeverity.danger,
           actionLabel: 'View Forecast',
         ),
@@ -286,7 +310,8 @@ class ReportAnalyticsService {
         AnomalyAlert(
           id: 'high_damage_rate',
           title: 'Elevated Damage Ratio',
-          description: 'Damaged items account for $pct% of outbound volume in this date range.',
+          description:
+              'Damaged items account for $pct% of outbound volume in this date range.',
           severity: AnomalySeverity.warning,
           actionLabel: 'Inspect Damage',
         ),
@@ -306,7 +331,8 @@ class ReportAnalyticsService {
         AnomalyAlert(
           id: 'dead_stock_accumulation',
           title: 'Dead Stock Idle Inventory',
-          description: '$deadStockCount products have > 20 units with 0 sales movement in $periodDays days.',
+          description:
+              '$deadStockCount products have > 20 units with 0 sales movement in $periodDays days.',
           severity: AnomalySeverity.info,
           actionLabel: 'Review Matrix',
         ),
@@ -388,24 +414,31 @@ class ReportAnalyticsService {
       String key = 'Unassigned';
       if (groupBy == 'category') {
         final p = productMap[tx.productId];
-        key = (p != null && p.categoryName.isNotEmpty) ? p.categoryName : 'Uncategorized';
+        key = (p != null && p.categoryName.isNotEmpty)
+            ? p.categoryName
+            : 'Uncategorized';
       } else if (groupBy == 'user') {
-        key = tx.userName.isNotEmpty ? tx.userName : (tx.userId.isNotEmpty ? tx.userId : 'System');
+        key = tx.userName.isNotEmpty
+            ? tx.userName
+            : (tx.userId.isNotEmpty ? tx.userId : 'System');
       } else if (groupBy == 'vendor') {
         key = tx.vendorName.isNotEmpty ? tx.vendorName : 'No Vendor';
       } else if (groupBy == 'type') {
         key = tx.typeLabel;
       }
 
-      groupData.putIfAbsent(key, () => {
-        'salesRevenue': 0.0,
-        'cost': 0.0,
-        'stockInQty': 0.0,
-        'stockOutQty': 0.0,
-        'damageQty': 0.0,
-        'damageVal': 0.0,
-        'legacyExcluded': 0.0,
-      });
+      groupData.putIfAbsent(
+        key,
+        () => {
+          'salesRevenue': 0.0,
+          'cost': 0.0,
+          'stockInQty': 0.0,
+          'stockOutQty': 0.0,
+          'damageQty': 0.0,
+          'damageVal': 0.0,
+          'legacyExcluded': 0.0,
+        },
+      );
 
       final row = groupData[key]!;
       final p = productMap[tx.productId];
@@ -420,7 +453,8 @@ class ReportAnalyticsService {
         if (tx.unitCostAtSale != null) {
           final frozen = tx.unitCostAtSale!;
           row['salesRevenue'] =
-              row['salesRevenue']! + (tx.quantity * (price > 0 ? price : frozen));
+              row['salesRevenue']! +
+              (tx.quantity * (price > 0 ? price : frozen));
           row['cost'] = row['cost']! + (tx.quantity * frozen);
         } else {
           row['legacyExcluded'] = (row['legacyExcluded'] ?? 0) + 1;

@@ -172,7 +172,8 @@ class _Totals extends StatelessWidget {
             value: Money.withSymbol(symbol, atRisk),
             icon: Icons.savings_rounded,
             color: AppTheme.dangerColor,
-            caption: '${(report.problemShare * 100).toStringAsFixed(0)}% '
+            caption:
+                '${(report.problemShare * 100).toStringAsFixed(0)}% '
                 'of ${Money.compactWithSymbol(symbol, report.totalValueAtRest)}',
             index: 0,
           ),
@@ -265,10 +266,8 @@ class _DeadStockRow extends StatelessWidget {
     return AnimatedListItem(
       index: index,
       child: GlassCard(
-        onTap: () => context.pushAppRoute(
-          AppRoutes.productDetail,
-          extra: product,
-        ),
+        onTap: () =>
+            context.pushAppRoute(AppRoutes.productDetail, extra: product),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(

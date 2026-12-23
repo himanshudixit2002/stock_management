@@ -26,6 +26,7 @@ import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/whatsapp_share_ui.dart';
+
 // Vendor routes registered in app.dart onGenerateRoute
 
 class VendorDetailScreen extends StatefulWidget {

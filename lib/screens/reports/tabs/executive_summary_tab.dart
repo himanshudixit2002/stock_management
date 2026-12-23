@@ -94,12 +94,18 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
 
     final now = DateTime.now();
     final currentEnd = stockProvider.filterEndDate ?? now;
-    final currentStart = stockProvider.filterStartDate ?? currentEnd.subtract(const Duration(days: 30));
+    final currentStart =
+        stockProvider.filterStartDate ??
+        currentEnd.subtract(const Duration(days: 30));
     final duration = currentEnd.difference(currentStart);
     final periodDays = duration.inDays.abs();
     final prevEnd = currentStart.subtract(const Duration(days: 1));
     final prevStart = prevEnd.subtract(duration);
-    final prevStartDay = DateTime(prevStart.year, prevStart.month, prevStart.day);
+    final prevStartDay = DateTime(
+      prevStart.year,
+      prevStart.month,
+      prevStart.day,
+    );
     final prevEndExcl = DateTime(prevEnd.year, prevEnd.month, prevEnd.day + 1);
 
     final previousTx = stockProvider.allTransactions.where((t) {
@@ -199,156 +205,165 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
         // The page's own side padding, as the header and tabs above use; a
         // fixed 16 left the cards out of line with them on wider screens.
         padding: EdgeInsets.fromLTRB(
-          hPad, 16, hPad, 16 + floatingNavContentInset(context)),
+          hPad,
+          16,
+          hPad,
+          16 + floatingNavContentInset(context),
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: Responsive.contentMaxWidth(context),
             ),
             child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AiInsightsCard(
-              insights: aiInsights,
-              anomalies: anomalies,
-              onAnomalyAction: (anomalyId) {
-                if (anomalyId == 'critical_stockout' ||
-                    anomalyId == 'dead_stock_accumulation') {
-                  widget.onNavigateTab?.call(3);
-                } else if (anomalyId == 'high_damage_rate') {
-                  Navigator.pushNamed(context, AppRoutes.damageHistory);
-                }
-              },
-            ),
-
-            Text(
-              'Executive Metrics & Valuation',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textPri(context),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            if (showMoney) ...[
-            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: _buildMetricCard(
-                    context,
-                    title: 'Total Asset Valuation',
-                    value: currency.format(totalAssetValuation),
-                    icon: Icons.account_balance_wallet_rounded,
-                    gradientColors: const [
-                      Color(0xFF0F172A),
-                      Color(0xFF1E3A5F),
-                    ],
-                  ),
+                AiInsightsCard(
+                  insights: aiInsights,
+                  anomalies: anomalies,
+                  onAnomalyAction: (anomalyId) {
+                    if (anomalyId == 'critical_stockout' ||
+                        anomalyId == 'dead_stock_accumulation') {
+                      widget.onNavigateTab?.call(3);
+                    } else if (anomalyId == 'high_damage_rate') {
+                      Navigator.pushNamed(context, AppRoutes.damageHistory);
+                    }
+                  },
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildMetricCard(
-                    context,
-                    title: 'Est. Outbound Sales',
-                    value: currency.format(totalRevenue),
-                    icon: Icons.trending_up_rounded,
-                    gradientColors: AppTheme.primaryGrad(context).colors,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ],
 
-            Row(
-              children: [
-                Expanded(
-                  child: _buildSubStatCard(
-                    context,
-                    title: 'Stock In Units',
-                    value: '$totalIn',
-                    icon: Icons.download_rounded,
-                    color: AppTheme.success(context),
+                Text(
+                  'Executive Metrics & Valuation',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textPri(context),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildSubStatCard(
-                    context,
-                    title: 'Stock Out Units',
-                    value: '$totalOut',
-                    icon: Icons.upload_rounded,
-                    color: AppTheme.warning(context),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildSubStatCard(
-                    context,
-                    title: 'Damaged Units',
-                    value: '$totalDamage',
-                    icon: Icons.warning_rounded,
-                    color: AppTheme.danger(context),
-                  ),
-                ),
-              ],
-            ),
+                const SizedBox(height: 12),
 
-            const SizedBox(height: 24),
-
-            GlassPanel(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                if (showMoney) ...[
                   Row(
                     children: [
-                      // Expanded: with the button beside it, the title ran
-                      // 24 px past a 360 px screen.
                       Expanded(
-                        child: Text(
-                          'Top Moving Products',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textPri(context),
-                          ),
+                        child: _buildMetricCard(
+                          context,
+                          title: 'Total Asset Valuation',
+                          value: currency.format(totalAssetValuation),
+                          icon: Icons.account_balance_wallet_rounded,
+                          gradientColors: const [
+                            Color(0xFF0F172A),
+                            Color(0xFF1E3A5F),
+                          ],
                         ),
                       ),
-                      TextButton.icon(
-                        onPressed: () => widget.onNavigateTab?.call(1),
-                        icon: const Icon(Icons.table_chart_outlined, size: 16),
-                        label: const Text('Custom Builder'),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildMetricCard(
+                          context,
+                          title: 'Est. Outbound Sales',
+                          value: currency.format(totalRevenue),
+                          icon: Icons.trending_up_rounded,
+                          gradientColors: AppTheme.primaryGrad(context).colors,
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  if (transactions.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 20),
-                      child: Center(
-                        child: Text(
-                          'No transaction data in this period',
-                          style: TextStyle(color: AppTheme.textSec(context)),
-                        ),
-                      ),
-                    )
-                  else
-                    ..._buildTopProductsList(
-                      context,
-                      transactions,
-                      pMap,
-                      showMoney: showMoney,
-                    ),
+                  const SizedBox(height: 12),
                 ],
-              ),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSubStatCard(
+                        context,
+                        title: 'Stock In Units',
+                        value: '$totalIn',
+                        icon: Icons.download_rounded,
+                        color: AppTheme.success(context),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSubStatCard(
+                        context,
+                        title: 'Stock Out Units',
+                        value: '$totalOut',
+                        icon: Icons.upload_rounded,
+                        color: AppTheme.warning(context),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSubStatCard(
+                        context,
+                        title: 'Damaged Units',
+                        value: '$totalDamage',
+                        icon: Icons.warning_rounded,
+                        color: AppTheme.danger(context),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 24),
+
+                GlassPanel(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          // Expanded: with the button beside it, the title ran
+                          // 24 px past a 360 px screen.
+                          Expanded(
+                            child: Text(
+                              'Top Moving Products',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.textPri(context),
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => widget.onNavigateTab?.call(1),
+                            icon: const Icon(
+                              Icons.table_chart_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Custom Builder'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (transactions.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: Center(
+                            child: Text(
+                              'No transaction data in this period',
+                              style: TextStyle(
+                                color: AppTheme.textSec(context),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        ..._buildTopProductsList(
+                          context,
+                          transactions,
+                          pMap,
+                          showMoney: showMoney,
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 40),
+              ],
             ),
-            const SizedBox(height: 40),
-          ],
-        ),
           ),
         ),
       ),
@@ -451,10 +466,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
           ),
           Text(
             title,
-            style: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textSec(context),
-            ),
+            style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
           ),
         ],
       ),
@@ -483,8 +495,11 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
       return [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Text('No outbound sales recorded', style: TextStyle(color: AppTheme.textSec(context))),
-        )
+          child: Text(
+            'No outbound sales recorded',
+            style: TextStyle(color: AppTheme.textSec(context)),
+          ),
+        ),
       ];
     }
 
@@ -513,7 +528,10 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
         ),
-        subtitle: Text(category, style: TextStyle(fontSize: 12, color: AppTheme.textSec(context))),
+        subtitle: Text(
+          category,
+          style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+        ),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -529,7 +547,10 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
             if (showMoney && price > 0)
               Text(
                 Money.of(context, totalPrice, decimals: 0),
-                style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSec(context),
+                ),
               ),
           ],
         ),

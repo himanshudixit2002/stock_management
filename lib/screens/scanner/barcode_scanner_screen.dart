@@ -642,93 +642,93 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                 return FadeSlideIn(
                   index: entry.key,
                   child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: GlassCard(
-                    onTap: () => context.pushAppRoute(
-                      AppRoutes.productDetail,
-                      extra: product,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryTint(context),
-                              borderRadius: BorderRadius.circular(12),
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: GlassCard(
+                      onTap: () => context.pushAppRoute(
+                        AppRoutes.productDetail,
+                        extra: product,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryTint(context),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.inventory_2_rounded,
+                                color: AppTheme.primary(context),
+                                size: 22,
+                              ),
                             ),
-                            child: Icon(
-                              Icons.inventory_2_rounded,
-                              color: AppTheme.primary(context),
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  product.name,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                    color: AppTheme.textPri(context),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    product.name,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15,
+                                      color: AppTheme.textPri(context),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  [
-                                    if (product.categoryName.isNotEmpty)
-                                      product.categoryName,
-                                    if (product.barcode.isNotEmpty)
-                                      'Barcode: ${product.barcode}',
-                                    'Qty: ${product.formatQuantity(product.quantity)}',
-                                  ].join(' \u2022 '),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSec(context),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    [
+                                      if (product.categoryName.isNotEmpty)
+                                        product.categoryName,
+                                      if (product.barcode.isNotEmpty)
+                                        'Barcode: ${product.barcode}',
+                                      'Qty: ${product.formatQuantity(product.quantity)}',
+                                    ].join(' \u2022 '),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.textSec(context),
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.stockColorFor(
-                                context,
-                                product.quantity,
-                                threshold: product.lowStockThreshold,
-                              ).withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              product.stockStatus,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
                                 color: AppTheme.stockColorFor(
                                   context,
                                   product.quantity,
                                   threshold: product.lowStockThreshold,
+                                ).withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                product.stockStatus,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.stockColorFor(
+                                    context,
+                                    product.quantity,
+                                    threshold: product.lowStockThreshold,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 );
               }),
             ],
@@ -841,11 +841,7 @@ class _ViewfinderPainter extends CustomPainter {
           AppTheme.primaryLight.withValues(alpha: 0.0),
         ],
       ).createShader(Rect.fromLTWH(inset, y - 2, size.width - inset * 2, 4));
-    canvas.drawLine(
-      Offset(inset, y),
-      Offset(size.width - inset, y),
-      glowPaint,
-    );
+    canvas.drawLine(Offset(inset, y), Offset(size.width - inset, y), glowPaint);
 
     // Top-left corner
     canvas.drawPath(

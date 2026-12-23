@@ -142,7 +142,10 @@ class JobWorkProvider extends ChangeNotifier {
         closeShort: closeShort,
       );
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not receive the goods.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not receive the goods.',
+      );
       return null;
     } finally {
       _isBusy = false;

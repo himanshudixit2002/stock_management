@@ -190,7 +190,6 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final products = context.watch<ProductProvider>().allProducts;
     final settingsLocations = context.watch<SettingsProvider>().locations;
 
@@ -297,295 +296,300 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
                       padding: const EdgeInsets.all(20),
                       useContentVariant: true,
                       child: Form(
-                      key: _formKey,
-                      autovalidateMode: _submitted
-                          ? AutovalidateMode.onUserInteraction
-                          : AutovalidateMode.disabled,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Was a hand-built pseudo-field duplicated across the
-                          // stock screens; EntityPickerField also gives it a
-                          // validation error state, which it never had.
-                          EntityPickerField(
-                            label: 'Product *',
-                            icon: Icons.inventory_2_rounded,
-                            value: _selectedProduct?.name,
-                            placeholder: 'Tap to select a product',
-                            detail: _selectedProduct == null
-                                ? null
-                                : '${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)} '
-                                      'on hand',
-                            errorText: _submitted && _selectedProduct == null
-                                ? 'Choose the product being transferred'
-                                : null,
-                            onTap: () => _pickProduct(products),
-                          ),
+                        key: _formKey,
+                        autovalidateMode: _submitted
+                            ? AutovalidateMode.onUserInteraction
+                            : AutovalidateMode.disabled,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Was a hand-built pseudo-field duplicated across the
+                            // stock screens; EntityPickerField also gives it a
+                            // validation error state, which it never had.
+                            EntityPickerField(
+                              label: 'Product *',
+                              icon: Icons.inventory_2_rounded,
+                              value: _selectedProduct?.name,
+                              placeholder: 'Tap to select a product',
+                              detail: _selectedProduct == null
+                                  ? null
+                                  : '${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)} '
+                                        'on hand',
+                              errorText: _submitted && _selectedProduct == null
+                                  ? 'Choose the product being transferred'
+                                  : null,
+                              onTap: () => _pickProduct(products),
+                            ),
 
+                            const SizedBox(height: 20),
 
-                          const SizedBox(height: 20),
-
-                          // From location
-                          if (_selectedProduct != null &&
-                              productLocations.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: GestureDetector(
-                                onTap: () async {
-                                  final settingsProvider = context.read<SettingsProvider>();
-                                  final result = await showSearchablePicker(
-                                    context: context,
-                                    title: 'From Location',
-                                    selectedValue: _fromLocation.isEmpty
-                                        ? null
-                                        : _fromLocation,
-                                    addNewLabel: 'Add new location',
-                                    addNewValue: '__create_new__',
-                                    items: productLocations.map((e) {
-                                      final loc = e.key;
-                                      final qty = e.value;
-                                      return PickerItem(
-                                        value: loc,
-                                        label: loc,
-                                        subtitle:
-                                            _selectedProduct!.formatQuantity(qty),
-                                        icon: Icons.location_on_rounded,
-                                        iconColor: AppTheme.primaryColor,
-                                      );
-                                    }).toList(),
-                                  );
-                                  if (result == null || !context.mounted) return;
-                                  if (result == '__create_new__') {
-                                    final newName = await showAddNameDialog(
-                                      context,
-                                      title: 'Add new location',
-                                      labelText: 'Location name',
-                                      hint: 'e.g. Main Warehouse',
-                                  validator: validateLocationName,
-                                      onAdd: (name) =>
-                                          settingsProvider.addLocation(name),
+                            // From location
+                            if (_selectedProduct != null &&
+                                productLocations.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: GestureDetector(
+                                  onTap: () async {
+                                    final settingsProvider = context
+                                        .read<SettingsProvider>();
+                                    final result = await showSearchablePicker(
+                                      context: context,
+                                      title: 'From Location',
+                                      selectedValue: _fromLocation.isEmpty
+                                          ? null
+                                          : _fromLocation,
+                                      addNewLabel: 'Add new location',
+                                      addNewValue: '__create_new__',
+                                      items: productLocations.map((e) {
+                                        final loc = e.key;
+                                        final qty = e.value;
+                                        return PickerItem(
+                                          value: loc,
+                                          label: loc,
+                                          subtitle: _selectedProduct!
+                                              .formatQuantity(qty),
+                                          icon: Icons.location_on_rounded,
+                                          iconColor: AppTheme.primaryColor,
+                                        );
+                                      }).toList(),
                                     );
-                                    if (newName != null && context.mounted) {
+                                    if (result == null || !context.mounted)
+                                      return;
+                                    if (result == '__create_new__') {
+                                      final newName = await showAddNameDialog(
+                                        context,
+                                        title: 'Add new location',
+                                        labelText: 'Location name',
+                                        hint: 'e.g. Main Warehouse',
+                                        validator: validateLocationName,
+                                        onAdd: (name) =>
+                                            settingsProvider.addLocation(name),
+                                      );
+                                      if (newName != null && context.mounted) {
+                                        setState(() {
+                                          _fromLocation = newName;
+                                          if (_toLocation == newName) {
+                                            _toLocation = null;
+                                          }
+                                        });
+                                      }
+                                    } else {
                                       setState(() {
-                                        _fromLocation = newName;
-                                        if (_toLocation == newName) {
+                                        _fromLocation = result;
+                                        if (_toLocation == result) {
                                           _toLocation = null;
                                         }
                                       });
                                     }
-                                  } else {
-                                    setState(() {
-                                      _fromLocation = result;
-                                      if (_toLocation == result) {
-                                        _toLocation = null;
-                                      }
-                                    });
-                                  }
-                                },
-                                child: InputDecorator(
-                                  decoration: InputDecoration(
-                                    labelText: 'From Location *',
-                                    prefixIcon: const Icon(
-                                      Icons.location_on_rounded,
+                                  },
+                                  child: InputDecorator(
+                                    decoration: InputDecoration(
+                                      labelText: 'From Location *',
+                                      prefixIcon: const Icon(
+                                        Icons.location_on_rounded,
+                                      ),
+                                      suffixIcon: _fromLocation.isNotEmpty
+                                          ? IconButton(
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 18,
+                                              ),
+                                              onPressed: () => setState(
+                                                () => _fromLocation = '',
+                                              ),
+                                            )
+                                          : const Icon(Icons.arrow_drop_down),
+                                      errorText:
+                                          _submitted && _fromLocation.isEmpty
+                                          ? 'Select from location'
+                                          : null,
                                     ),
-                                    suffixIcon: _fromLocation.isNotEmpty
-                                        ? IconButton(
-                                            icon: const Icon(
-                                              Icons.close_rounded,
-                                              size: 18,
-                                            ),
-                                            onPressed: () => setState(
-                                              () => _fromLocation = '',
-                                            ),
-                                          )
-                                        : const Icon(Icons.arrow_drop_down),
-                                    errorText:
-                                        _submitted && _fromLocation.isEmpty
-                                        ? 'Select from location'
-                                        : null,
-                                  ),
-                                  child: Text(
-                                    _fromLocation.isEmpty
-                                        ? 'Select from location'
-                                        : _fromLocation,
-                                    style: TextStyle(
-                                      color: _fromLocation.isNotEmpty
-                                          ? AppTheme.textPri(context)
-                                          : AppTheme.textSec(context),
+                                    child: Text(
+                                      _fromLocation.isEmpty
+                                          ? 'Select from location'
+                                          : _fromLocation,
+                                      style: TextStyle(
+                                        color: _fromLocation.isNotEmpty
+                                            ? AppTheme.textPri(context)
+                                            : AppTheme.textSec(context),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
 
-                          if (_selectedProduct != null &&
-                              productLocations.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: Text(
-                                'No stock at any location for this product.',
-                                style: TextStyle(
-                                  color: AppTheme.dangerColor,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-
-                          // To location
-                          if (_fromLocation.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: GestureDetector(
-                                onTap: () async {
-                                  final settingsProvider = context.read<SettingsProvider>();
-                                  final toItems = settingsLocations
-                                      .where((l) => l != _fromLocation)
-                                      .map(
-                                        (loc) => PickerItem(
-                                          value: loc,
-                                          label: loc,
-                                          icon: Icons.location_on_rounded,
-                                          iconColor: AppTheme.warningColor,
-                                        ),
-                                      )
-                                      .toList();
-                                  final result = await showSearchablePicker(
-                                    context: context,
-                                    title: 'To Location',
-                                    selectedValue: _toLocation,
-                                    addNewLabel: 'Add new location',
-                                    addNewValue: '__create_new__',
-                                    items: toItems,
-                                  );
-                                  if (result == null || !context.mounted) return;
-                                  if (result == '__create_new__') {
-                                    final newName = await showAddNameDialog(
-                                      context,
-                                      title: 'Add new location',
-                                      labelText: 'Location name',
-                                      hint: 'e.g. Main Warehouse',
-                                  validator: validateLocationName,
-                                      onAdd: (name) =>
-                                          settingsProvider.addLocation(name),
-                                    );
-                                    if (newName != null && context.mounted) {
-                                      setState(() => _toLocation = newName);
-                                    }
-                                  } else {
-                                    setState(() => _toLocation = result);
-                                  }
-                                },
-                                child: InputDecorator(
-                                  decoration: InputDecoration(
-                                    labelText: 'To Location *',
-                                    prefixIcon: const Icon(
-                                      Icons.location_on_rounded,
-                                    ),
-                                    suffixIcon: _toLocation != null
-                                        ? IconButton(
-                                            icon: const Icon(
-                                              Icons.close_rounded,
-                                              size: 18,
-                                            ),
-                                            onPressed: () => setState(
-                                              () => _toLocation = null,
-                                            ),
-                                          )
-                                        : const Icon(Icons.arrow_drop_down),
-                                    errorText: _submitted && _toLocation == null
-                                        ? 'Select to location'
-                                        : null,
-                                  ),
-                                  child: Text(
-                                    _toLocation ?? 'Select to location',
-                                    style: TextStyle(
-                                      color: _toLocation != null
-                                          ? AppTheme.textPri(context)
-                                          : AppTheme.textSec(context),
-                                    ),
+                            if (_selectedProduct != null &&
+                                productLocations.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: Text(
+                                  'No stock at any location for this product.',
+                                  style: TextStyle(
+                                    color: AppTheme.dangerColor,
+                                    fontSize: 13,
                                   ),
                                 ),
                               ),
-                            ),
 
-                          if (_fromLocation.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text(
-                                'Available at $_fromLocation: ${_selectedProduct?.formatQuantity(_availableAtFrom) ?? "$_availableAtFrom pcs"}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppTheme.textSec(context),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-
-                          if (_fromLocation.isNotEmpty)
-                            QuantityStepper(
-                              controller: _quantityController,
-                              label: 'Quantity to Transfer *',
-                              unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
-                              packUnit: _selectedProduct?.packUnit ?? 'box',
-                              baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Enter quantity';
-                                }
-                                final qty = int.tryParse(value);
-                                if (qty == null || qty <= 0) {
-                                  return 'Enter a valid quantity';
-                                }
-                                if (qty > _availableAtFrom) {
-                                  return 'Exceeds stock at $_fromLocation ($_availableAtFrom)';
-                                }
-                                return null;
-                              },
-                            ),
-
-                          if (_fromLocation.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-
-                            TextFormField(
-                              controller: _reasonController,
-                              textInputAction: TextInputAction.done,
-                              decoration: const InputDecoration(
-                                labelText: 'Notes (optional)',
-                                prefixIcon: Icon(Icons.note_rounded),
-                                hintText: 'e.g., Restocking shop floor',
-                              ),
-                              maxLines: 2,
-                            ),
-                            const SizedBox(height: 32),
-
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _quantityController,
-                              builder: (context, value, _) {
-                                final qty = int.tryParse(value.text) ?? 0;
-                                final exceedsStock = qty > _availableAtFrom;
-                                return ElevatedButton.icon(
-                                  onPressed: _isLoading || exceedsStock
-                                      ? null
-                                      : _transfer,
-                                  icon: _isLoading
-                                      ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
+                            // To location
+                            if (_fromLocation.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: GestureDetector(
+                                  onTap: () async {
+                                    final settingsProvider = context
+                                        .read<SettingsProvider>();
+                                    final toItems = settingsLocations
+                                        .where((l) => l != _fromLocation)
+                                        .map(
+                                          (loc) => PickerItem(
+                                            value: loc,
+                                            label: loc,
+                                            icon: Icons.location_on_rounded,
+                                            iconColor: AppTheme.warningColor,
                                           ),
                                         )
-                                      : const Icon(Icons.swap_horiz_rounded),
-                                  label: const Text('Transfer Stock'),
-                                );
-                              },
-                            ),
+                                        .toList();
+                                    final result = await showSearchablePicker(
+                                      context: context,
+                                      title: 'To Location',
+                                      selectedValue: _toLocation,
+                                      addNewLabel: 'Add new location',
+                                      addNewValue: '__create_new__',
+                                      items: toItems,
+                                    );
+                                    if (result == null || !context.mounted)
+                                      return;
+                                    if (result == '__create_new__') {
+                                      final newName = await showAddNameDialog(
+                                        context,
+                                        title: 'Add new location',
+                                        labelText: 'Location name',
+                                        hint: 'e.g. Main Warehouse',
+                                        validator: validateLocationName,
+                                        onAdd: (name) =>
+                                            settingsProvider.addLocation(name),
+                                      );
+                                      if (newName != null && context.mounted) {
+                                        setState(() => _toLocation = newName);
+                                      }
+                                    } else {
+                                      setState(() => _toLocation = result);
+                                    }
+                                  },
+                                  child: InputDecorator(
+                                    decoration: InputDecoration(
+                                      labelText: 'To Location *',
+                                      prefixIcon: const Icon(
+                                        Icons.location_on_rounded,
+                                      ),
+                                      suffixIcon: _toLocation != null
+                                          ? IconButton(
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 18,
+                                              ),
+                                              onPressed: () => setState(
+                                                () => _toLocation = null,
+                                              ),
+                                            )
+                                          : const Icon(Icons.arrow_drop_down),
+                                      errorText:
+                                          _submitted && _toLocation == null
+                                          ? 'Select to location'
+                                          : null,
+                                    ),
+                                    child: Text(
+                                      _toLocation ?? 'Select to location',
+                                      style: TextStyle(
+                                        color: _toLocation != null
+                                            ? AppTheme.textPri(context)
+                                            : AppTheme.textSec(context),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                            if (_fromLocation.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  'Available at $_fromLocation: ${_selectedProduct?.formatQuantity(_availableAtFrom) ?? "$_availableAtFrom pcs"}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.textSec(context),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+
+                            if (_fromLocation.isNotEmpty)
+                              QuantityStepper(
+                                controller: _quantityController,
+                                label: 'Quantity to Transfer *',
+                                unitsPerPack:
+                                    _selectedProduct?.unitsPerPack ?? 1,
+                                packUnit: _selectedProduct?.packUnit ?? 'box',
+                                baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return 'Enter quantity';
+                                  }
+                                  final qty = int.tryParse(value);
+                                  if (qty == null || qty <= 0) {
+                                    return 'Enter a valid quantity';
+                                  }
+                                  if (qty > _availableAtFrom) {
+                                    return 'Exceeds stock at $_fromLocation ($_availableAtFrom)';
+                                  }
+                                  return null;
+                                },
+                              ),
+
+                            if (_fromLocation.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+
+                              TextFormField(
+                                controller: _reasonController,
+                                textInputAction: TextInputAction.done,
+                                decoration: const InputDecoration(
+                                  labelText: 'Notes (optional)',
+                                  prefixIcon: Icon(Icons.note_rounded),
+                                  hintText: 'e.g., Restocking shop floor',
+                                ),
+                                maxLines: 2,
+                              ),
+                              const SizedBox(height: 32),
+
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _quantityController,
+                                builder: (context, value, _) {
+                                  final qty = int.tryParse(value.text) ?? 0;
+                                  final exceedsStock = qty > _availableAtFrom;
+                                  return ElevatedButton.icon(
+                                    onPressed: _isLoading || exceedsStock
+                                        ? null
+                                        : _transfer,
+                                    icon: _isLoading
+                                        ? const SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Icon(Icons.swap_horiz_rounded),
+                                    label: const Text('Transfer Stock'),
+                                  );
+                                },
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                  ),
                   ),
                 ),
               ),

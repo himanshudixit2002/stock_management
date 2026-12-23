@@ -278,7 +278,9 @@ class LandedCostModel {
       shipmentDate: safeTimestamp(map['shipmentDate']),
       appliedBy: safeString(map['appliedBy']),
       appliedByName: safeString(map['appliedByName']),
-      appliedAt: map['appliedAt'] == null ? null : safeTimestamp(map['appliedAt']),
+      appliedAt: map['appliedAt'] == null
+          ? null
+          : safeTimestamp(map['appliedAt']),
       createdBy: safeString(map['createdBy']),
       createdByName: safeString(map['createdByName']),
       createdAt: safeTimestamp(map['createdAt']),

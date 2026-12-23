@@ -110,22 +110,22 @@ class HelpScreen extends StatelessWidget {
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
           child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.contentMaxWidth(context),
+            constraints: BoxConstraints(
+              maxWidth: Responsive.contentMaxWidth(context),
+            ),
+            child: ListView(
+              padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 16),
+              physics: Responsive.scrollPhysics(context),
+              children: [
+                FadeSlideIn(child: _buildQuickStartSection(context)),
+                const SizedBox(height: 24),
+                FadeSlideIn(index: 1, child: _buildFaqSection(context)),
+                const SizedBox(height: 24),
+                FadeSlideIn(index: 2, child: _buildContactSection(context)),
+                const SizedBox(height: 32),
+              ],
+            ),
           ),
-          child: ListView(
-            padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 16),
-            physics: Responsive.scrollPhysics(context),
-            children: [
-              FadeSlideIn(child: _buildQuickStartSection(context)),
-              const SizedBox(height: 24),
-              FadeSlideIn(index: 1, child: _buildFaqSection(context)),
-              const SizedBox(height: 24),
-              FadeSlideIn(index: 2, child: _buildContactSection(context)),
-              const SizedBox(height: 32),
-            ],
-          ),
-        ),
         ),
       ),
     );
@@ -319,7 +319,8 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                   maxLength: 1000,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
-                    hintText: 'Tell us what is working well or what we can improve…',
+                    hintText:
+                        'Tell us what is working well or what we can improve…',
                     border: OutlineInputBorder(),
                     alignLabelWithHint: true,
                   ),

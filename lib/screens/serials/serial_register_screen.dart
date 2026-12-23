@@ -201,8 +201,9 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
                         ),
                         selected: _statusFilter == status,
                         onSelected: (_) => setState(
-                          () => _statusFilter =
-                              _statusFilter == status ? null : status,
+                          () => _statusFilter = _statusFilter == status
+                              ? null
+                              : status,
                         ),
                       ),
                     ),

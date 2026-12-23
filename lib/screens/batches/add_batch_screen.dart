@@ -124,7 +124,6 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final products = context.watch<ProductProvider>().allProducts;
     final filtered = _productSearch.isEmpty
         ? products
@@ -353,10 +352,7 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
                             ),
                           ),
                         )
-                      : ShimmerButton(
-                          label: 'Save Batch',
-                          onPressed: _save,
-                        ),
+                      : ShimmerButton(label: 'Save Batch', onPressed: _save),
                   const SizedBox(height: 24),
                 ],
               ),
