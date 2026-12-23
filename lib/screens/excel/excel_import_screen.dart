@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../services/excel_service.dart';
 import '../../services/database_service.dart';
-import '../../services/file_helper.dart' as file_helper;
 import '../../services/unit_conversion_planner.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/category_provider.dart';
@@ -38,7 +37,6 @@ class ExcelImportScreen extends StatefulWidget {
 class _ExcelImportScreenState extends State<ExcelImportScreen> {
   final ExcelService _excelService = ExcelService();
 
-  String? _filePath;
   String? _fileName;
   List<Map<String, dynamic>>? _parsedData;
   bool _isLoading = false;
@@ -69,14 +67,13 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
 
   Future<void> _pickFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFile(
         type: kIsWeb ? FileType.any : FileType.custom,
         allowedExtensions: kIsWeb ? null : ['xlsx', 'csv'],
-        withData: kIsWeb,
       );
 
-      if (result != null && result.files.single.name.isNotEmpty) {
-        final pickedName = result.files.single.name.toLowerCase();
+      if (picked != null && picked.name.isNotEmpty) {
+        final pickedName = picked.name.toLowerCase();
         if (!pickedName.endsWith('.xlsx') && !pickedName.endsWith('.csv')) {
           setState(() {
             _error =
@@ -86,8 +83,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
         }
 
         setState(() {
-          _fileName = result.files.single.name;
-          _filePath = kIsWeb ? null : result.files.single.path;
+          _fileName = picked.name;
           _isLoading = true;
           _error = null;
           _parsedData = null;
@@ -99,19 +95,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
 
         try {
           final isCsv = _fileName!.toLowerCase().endsWith('.csv');
-          late final Uint8List bytes;
-          if (kIsWeb) {
-            final picked = result.files.single.bytes;
-            if (picked == null) {
-              throw Exception(
-                'Could not read file bytes on web. Please try again.',
-              );
-            }
-            bytes = picked;
-          } else {
-            if (_filePath == null) throw Exception('No file path available');
-            bytes = await file_helper.readFileBytes(_filePath!);
-          }
+          // Read through the picker, not a path: Android can hand back a
+          // content:// file that has none.
+          final bytes = await picked.readAsBytes();
 
           _isCsv = isCsv;
           _fileBytes = bytes;
@@ -624,7 +610,6 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
     setState(() {
       _parsedData = null;
       _fileName = null;
-      _filePath = null;
       _fileBytes = null;
       _rawSheet = null;
       _error = null;

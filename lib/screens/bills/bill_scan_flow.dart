@@ -105,16 +105,13 @@ class BillScanFlow {
       );
     }
 
-    final result = await FilePicker.platform.pickFiles(
+    final file = await FilePicker.pickFile(
       type: source == BillPickSource.pdf ? FileType.custom : FileType.image,
       allowedExtensions: source == BillPickSource.pdf ? const ['pdf'] : null,
-      withData: true,
     );
-    if (result == null || result.files.isEmpty) return null;
-    final file = result.files.first;
-    if (file.bytes == null) return null;
+    if (file == null) return null;
     return PickedBill(
-      bytes: file.bytes!,
+      bytes: await file.readAsBytes(),
       mimeType: BillScanService.mimeForFilename(
         file.name,
         fallback: source == BillPickSource.pdf

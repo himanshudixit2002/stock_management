@@ -107,15 +107,14 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
 
   Future<void> _pickAndParse() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFile(
         type: kIsWeb ? FileType.any : FileType.custom,
         allowedExtensions: kIsWeb ? null : ['xlsx'],
-        withData: true,
       );
 
-      if (result == null || result.files.single.name.isEmpty) return;
+      if (picked == null || picked.name.isEmpty) return;
 
-      final pickedName = result.files.single.name.toLowerCase();
+      final pickedName = picked.name.toLowerCase();
       if (!pickedName.endsWith('.xlsx')) {
         setState(() {
           _error =
@@ -125,7 +124,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
       }
 
       setState(() {
-        _fileName = result.files.single.name;
+        _fileName = picked.name;
         _isParsing = true;
         _error = null;
         _diffs = null;
@@ -133,10 +132,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
       });
 
       try {
-        final bytes = result.files.single.bytes;
-        if (bytes == null) {
-          throw Exception('Could not read file bytes. Please try again.');
-        }
+        final bytes = await picked.readAsBytes();
 
         final parseResult = _excelService.parseForUpdate(bytes);
         if (parseResult.data.isEmpty) {
@@ -450,7 +446,6 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-
     final hPad = Responsive.horizontalPadding(context);
 
     return Scaffold(
@@ -619,8 +614,10 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
   }
 
   Widget _buildStep1() {
-    final productCount =
-        context.watch<ProductProvider>().analyticsProducts.length;
+    final productCount = context
+        .watch<ProductProvider>()
+        .analyticsProducts
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

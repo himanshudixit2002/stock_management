@@ -1969,6 +1969,12 @@ class ExcelService {
     return parseCsvBytes(bytes);
   }
 
+  /// The converter splits on one exact line ending, CRLF by default, so a file
+  /// saved with LF or CR came back as a single row and read as empty.
+  static List<List<dynamic>> _csvRows(String csv) => const CsvToListConverter(
+    eol: '\n',
+  ).convert(csv.replaceAll('\r\n', '\n').replaceAll('\r', '\n'));
+
   ParseResult parseCsvBytes(Uint8List bytes) {
     late final String csvString;
     try {
@@ -1978,7 +1984,7 @@ class ExcelService {
         'Could not read the CSV file. It may be corrupted or use an unsupported encoding.',
       );
     }
-    final rows = const CsvToListConverter().convert(csvString);
+    final rows = _csvRows(csvString);
 
     if (rows.isEmpty) {
       throw Exception('The CSV file is empty');
@@ -2168,7 +2174,7 @@ class ExcelService {
     final decoded = csvString.startsWith('\uFEFF')
         ? csvString.substring(1)
         : csvString;
-    final table = const CsvToListConverter().convert(decoded);
+    final table = _csvRows(decoded);
     if (table.isEmpty) {
       throw Exception('The CSV file is empty');
     }

@@ -8,7 +8,7 @@
     "shoot": "node shoot.mjs"
   },
   "dependencies": {
-    "firebase": "11.9.1",
+    "firebase": "12.19.0",
     "firebase-admin": "^13.6.1"
   }
 }
