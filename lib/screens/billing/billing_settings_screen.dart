@@ -6,6 +6,8 @@ import '../../models/billing_settings_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../utils/responsive.dart';
+import '../pos/widgets/line_editor.dart' show posDecimalInput;
+import '../pos/widgets/pos_ui.dart' show plainNumber;
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/glass_panel.dart';
 import '../settings/settings_focus.dart';
@@ -69,6 +71,8 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
   late bool _enablePaymentTracking;
   late bool _autoCreateSoForStandaloneSales;
   late bool _autoCreatePoForStandaloneBills;
+  bool _allowSaleBeyondStock = false;
+  final _posMaxDiscountCtrl = TextEditingController();
   bool _isSaving = false;
   bool _loaded = false;
 
@@ -156,6 +160,10 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     _autoCreateSoForStandaloneSales = bs.autoCreateSalesOrderForStandaloneSales;
     _autoCreatePoForStandaloneBills =
         bs.autoCreatePurchaseOrderForStandaloneBills;
+    _allowSaleBeyondStock = bs.allowSaleBeyondStock;
+    _posMaxDiscountCtrl.text = bs.posMaxDiscountPercent > 0
+        ? plainNumber(bs.posMaxDiscountPercent)
+        : '';
     setState(() => _loaded = true);
   }
 
@@ -226,6 +234,11 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
       autoCreateSalesOrderForStandaloneSales: _autoCreateSoForStandaloneSales,
       autoCreatePurchaseOrderForStandaloneBills:
           _autoCreatePoForStandaloneBills,
+      allowSaleBeyondStock: _allowSaleBeyondStock,
+      posMaxDiscountPercent:
+          (double.tryParse(_posMaxDiscountCtrl.text.trim()) ?? 0)
+              .clamp(0, 100)
+              .toDouble(),
     );
     final ok = await context.read<BillingSettingsProvider>().updateSettings(
       updated,
@@ -241,6 +254,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
 
   @override
   void dispose() {
+    _posMaxDiscountCtrl.dispose();
     _businessNameCtrl.dispose();
     _businessAddressCtrl.dispose();
     _businessPhoneCtrl.dispose();
@@ -773,6 +787,44 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                               : null,
                           dense: true,
                           contentPadding: EdgeInsets.zero,
+                        ),
+                      ]),
+                      const SizedBox(height: 16),
+                      _section('Fast POS', AppTheme.primaryColor, [
+                        SwitchListTile(
+                          key: const Key('allow-sale-beyond-stock'),
+                          title: const Text(
+                            'Sell items your stock shows as finished',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                          subtitle: const Text(
+                            'The cashier is warned, and the missing pieces are '
+                            'entered as a stock correction',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          value: _allowSaleBeyondStock,
+                          onChanged: canEdit
+                              ? (v) => setState(() => _allowSaleBeyondStock = v)
+                              : null,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          key: const Key('pos-max-discount'),
+                          controller: _posMaxDiscountCtrl,
+                          enabled: canEdit,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: posDecimalInput,
+                          decoration: const InputDecoration(
+                            labelText: 'Most a cashier can take off a bill (%)',
+                            hintText: 'No limit',
+                            helperText:
+                                'Counts changed prices too. Admins are not '
+                                'limited.',
+                          ),
                         ),
                       ]),
                     ],

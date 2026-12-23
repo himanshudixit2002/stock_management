@@ -44,6 +44,7 @@ import 'providers/billing_provider.dart';
 import 'providers/billing_settings_provider.dart';
 import 'providers/role_provider.dart';
 import 'providers/connectivity_provider.dart';
+import 'providers/pos_sync_provider.dart';
 import 'providers/bom_provider.dart';
 import 'providers/serial_provider.dart';
 import 'providers/transfer_order_provider.dart';
@@ -159,6 +160,14 @@ class StockManagementApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => PromoProvider()),
         ChangeNotifierProvider(create: (_) => PlanCatalogProvider()),
         ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
+        // Created with the app, not with the counter: bills made offline have
+        // to be sent from whatever screen is open when the connection returns.
+        ChangeNotifierProxyProvider<ConnectivityProvider, PosSyncProvider>(
+          lazy: false,
+          create: (_) => PosSyncProvider(),
+          update: (_, connectivity, sync) =>
+              sync!..setOnline(connectivity.isOnline),
+        ),
         ChangeNotifierProvider(create: (_) => BomProvider()),
         ChangeNotifierProvider(create: (_) => SerialProvider()),
         ChangeNotifierProvider(create: (_) => TransferOrderProvider()),
@@ -609,6 +618,7 @@ class _AuthWrapperState extends State<AuthWrapper>
     context.read<BudgetProvider>().reset();
     context.read<ServiceJobProvider>().reset();
     context.read<JobWorkProvider>().reset();
+    context.read<PosSyncProvider>().reset();
     _providersInitializing = false;
   }
 
@@ -733,6 +743,19 @@ class _AuthWrapperState extends State<AuthWrapper>
       context.read<CustomerProvider>().initialize(companyId: companyId);
       context.read<BillingProvider>().initialize(companyId: companyId);
       context.read<PriceListProvider>().initialize(companyId: companyId);
+      final user = context.read<AuthProvider>().currentUser;
+      if (user != null) {
+        unawaited(
+          context.read<PosSyncProvider>().bind(
+            companyId: companyId,
+            userId: user.uid,
+            userName: user.name,
+            mayCreateOrders: user.hasPermission(
+              AppPermissions.createSalesOrders,
+            ),
+          ),
+        );
+      }
       // Secondary listeners and full-catalog analytics yield briefly so the
       // opening frame and first user interactions stay completely fluid.
       _backgroundProvidersTimer = Timer(const Duration(milliseconds: 250), () {

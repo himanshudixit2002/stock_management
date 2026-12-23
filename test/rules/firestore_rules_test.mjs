@@ -4,6 +4,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, setDoc, updateDoc, getDoc, collection, getDocs, deleteDoc, writeBatch, serverTimestamp,
+  runTransaction, increment,
 } from 'firebase/firestore';
 
 const RULES = new URL('../../firestore.rules', import.meta.url).pathname;
@@ -1180,6 +1181,111 @@ await check('billingSequences rejects poisoned create and float or extra-key upd
 await check('suspended workspace rejects creating auditLogs and priceHistory', async () => {
   await assertFails(setDoc(doc(as('staffS'),'companies/companyS/auditLogs/a1'),{userId:'staffS',action:'x'}));
   return assertFails(setDoc(doc(as('staffS'),'companies/companyS/priceHistory/h1'),{changedBy:'staffS',oldPrice:1,newPrice:2}));
+});
+
+// --- Fast POS: the single-step counter sale -------------------------------
+// CounterSaleService writes a whole sale in one transaction, so every document
+// in it must be allowed for the person at the till. These mirror its writes.
+const STAFF_ROLE = {
+  canViewDashboard:true, canViewProducts:true, canStockIn:true, canStockOut:true,
+  canDamage:true, canTransfer:true, canHoldStock:true, canViewPurchaseOrders:true,
+  canViewSalesOrders:true, canViewStockHolds:true, canViewReturns:true,
+  canViewCustomers:true, canViewVendors:true, canViewExpiryAlerts:true,
+  canViewInvoices:true, canCreateInvoices:true, canRecordPayments:true,
+  canUseFastPos:true, canExport:true,
+};
+async function seedCounter(lines = 1) {
+  await seed();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'companies/companyA'),{counts:{invoices:6}},{merge:true});
+    await setDoc(doc(db,'companies/companyA/roles/staff'),{name:'Staff',permissions:STAFF_ROLE});
+    await setDoc(doc(db,'companies/companyA/billingSequences/default'),{nextInvoiceNumber:7,nextPurchaseNumber:1});
+    for (let i = 0; i < lines; i++) {
+      await setDoc(doc(db,`companies/companyA/products/line${i}`),{name:`P${i}`,quantity:5,locationQuantities:{Main:5}});
+    }
+  });
+}
+function counterSale(uid, saleId, { lines = 1, order = false } = {}) {
+  const db = as(uid), c = 'companies/companyA';
+  return runTransaction(db, async (txn) => {
+    const marker = await txn.get(doc(db,`${c}/auditLogs/sale_${saleId}`));
+    if (marker.exists()) return 'already saved';
+    const seq = await txn.get(doc(db,`${c}/billingSequences/default`));
+    const next = seq.data().nextInvoiceNumber;
+    const refs = Array.from({ length: lines }, (_, i) => doc(db,`${c}/products/line${i}`));
+    await Promise.all(refs.map((r) => txn.get(r)));
+    txn.set(seq.ref,{nextInvoiceNumber:next+1,nextPurchaseNumber:1,updatedAt:serverTimestamp()},{merge:true});
+    txn.set(doc(db,`${c}/invoices/${saleId}`),{status:'paid',invoiceNumber:`INV-${next}`,grandTotal:100,createdBy:uid});
+    if (order) txn.set(doc(db,`${c}/salesOrders/${saleId}`),{status:'dispatched'});
+    refs.forEach((r, i) => {
+      txn.update(r,{quantity:4,locationQuantities:{Main:4},updatedAt:new Date()});
+      txn.set(doc(db,`${c}/transactions/${saleId}_${i}`),{type:'stock_out',quantity:1,userId:uid});
+    });
+    txn.update(doc(db,c), order ? {'counts.invoices':increment(1),'counts.salesOrders':increment(1)} : {'counts.invoices':increment(1)});
+    txn.set(marker.ref,{action:'counter_sale',userId:uid});
+    return 'saved';
+  });
+}
+await check('default Staff completes a counter sale in one transaction', async () => {
+  await seedCounter();
+  return assertSucceeds(counterSale('staffA','s1'));
+});
+await check('default Staff cannot attach a sales order to it', async () => {
+  await seedCounter();
+  return assertFails(counterSale('staffA','s1',{order:true}));
+});
+await check('the owner can attach a sales order to it', async () => {
+  await seedCounter();
+  return assertSucceeds(counterSale('ownerA','s1',{order:true}));
+});
+await check('a 100-line counter sale stays inside the rules limits', async () => {
+  await seedCounter(100);
+  return assertSucceeds(counterSale('staffA','s1',{lines:100}));
+});
+await check('the sale record cannot be rewritten, so a bill posts once', async () => {
+  await seedCounter();
+  await assertSucceeds(counterSale('staffA','s1'));
+  if (await counterSale('staffA','s1') !== 'already saved') throw new Error('posted twice');
+  return assertFails(setDoc(doc(as('staffA'),'companies/companyA/auditLogs/sale_s1'),{action:'counter_sale',userId:'staffA'}));
+});
+await check('a role that cannot take stock out cannot sell', async () => {
+  await seedCounter();
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'companies/companyA/roles/staff'),{name:'Staff',permissions:{canUseFastPos:true,canCreateInvoices:true}}));
+  return assertFails(counterSale('staffA','s1'));
+});
+
+// The refund side: a credit note, the balance of the bill it is for, the stock
+// going back and the drawer's money, again in one transaction.
+function counterRefund(uid, refundId, { order = false } = {}) {
+  const db = as(uid), c = 'companies/companyA';
+  return runTransaction(db, async (txn) => {
+    const marker = await txn.get(doc(db,`${c}/auditLogs/refund_${refundId}`));
+    if (marker.exists()) return 'already saved';
+    await txn.get(doc(db,`${c}/invoices/s1`));
+    const seq = await txn.get(doc(db,`${c}/billingSequences/default`));
+    await txn.get(doc(db,`${c}/products/line0`));
+    txn.update(seq.ref,{nextCreditNoteNumber:(seq.data().nextCreditNoteNumber ?? 1)+1,updatedAt:serverTimestamp()});
+    txn.set(doc(db,`${c}/invoices/${refundId}`),{invoiceType:'creditNote',status:'sent',invoiceNumber:'CN-0001',grandTotal:100,linkedSalesOrderId:'s1',createdBy:uid});
+    txn.update(doc(db,`${c}/invoices/s1`),{creditedAmount:100,amountDue:0,status:'paid',linkedCreditNoteId:refundId,updatedAt:new Date()});
+    txn.set(doc(db,`${c}/transactions/${refundId}_0`),{type:'stock_in',quantity:1,userId:uid});
+    txn.update(doc(db,`${c}/products/line0`),{quantity:5,locationQuantities:{Main:5},updatedAt:new Date()});
+    if (order) txn.update(doc(db,`${c}/salesOrders/s1`),{items:[]});
+    txn.update(doc(db,c),{'counts.invoices':increment(1)});
+    txn.set(marker.ref,{action:'counter_refund',userId:uid});
+    return 'saved';
+  });
+}
+await check('the owner refunds a paid bill, order included', async () => {
+  await seedCounter();
+  await assertSucceeds(counterSale('ownerA','s1',{order:true}));
+  return assertSucceeds(counterRefund('ownerA','r1',{order:true}));
+});
+await check('a cashier allowed to process returns can refund a paid bill', async () => {
+  await seedCounter();
+  await assertSucceeds(counterSale('staffA','s1'));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'companies/companyA/roles/staff'),{name:'Staff',permissions:{...STAFF_ROLE,canProcessReturns:true}}));
+  return assertSucceeds(counterRefund('staffA','r1'));
 });
 
 await env.cleanup();

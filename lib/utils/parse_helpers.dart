@@ -43,6 +43,10 @@ bool safeBool(dynamic v, [bool fallback = false]) {
   return fallback;
 }
 
+/// A nested map field, or an empty map when it is missing or malformed.
+Map<String, dynamic> safeMap(dynamic v) =>
+    v is Map ? Map<String, dynamic>.from(v) : const {};
+
 DateTime safeTimestamp(dynamic v, [DateTime? fallback]) {
   if (v is Timestamp) return v.toDate();
   if (v is DateTime) return v;
