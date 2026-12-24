@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -183,6 +184,38 @@ function builtFileFor(urlPath) {
   return candidates.find((c) => fs.existsSync(c));
 }
 
+/**
+ * The copy the browser keeps must be this very build. The worker compares every
+ * file with these hashes and keeps nothing when one differs, so a step that
+ * touches build/web after the packing would switch offline opening off without
+ * a word.
+ */
+function checkOfflineCopy(out) {
+  const worker = fs.readFileSync(path.join(out, 'app_worker.js'), 'utf8');
+  const field = (name) => (worker.match(new RegExp(`^  ${name}: '([^']+)'`, 'm')) || [])[1];
+  if (!field('id')) {
+    fail('build/web/app_worker.js is not filled in — run scripts/build_offline_app.mjs last');
+    return;
+  }
+  const sha = (rel) =>
+    createHash('sha256').update(fs.readFileSync(path.join(out, rel))).digest('hex');
+  const home = field('home') === '/' ? 'index.html' : 'app.html';
+  const expected = { [home]: field('homeHash'), [field('pack').slice(1)]: field('packHash') };
+  const files = JSON.parse(worker.match(/^  files: (\{[\s\S]*?^  \})/m)[1]);
+  for (const [p, hash] of Object.entries(files)) expected[p.slice(1)] = hash;
+  for (const [rel, hash] of Object.entries(expected)) {
+    if (!fs.existsSync(path.join(out, rel))) fail(`offline copy: build/web/${rel} missing`);
+    else if (sha(rel) !== hash) fail(`offline copy: build/web/${rel} changed after it was packed`);
+  }
+  const pack = JSON.parse(fs.readFileSync(path.join(out, field('pack').slice(1)), 'utf8'));
+  const chunks = fs.readdirSync(out).filter((f) => /^main\.dart\.js(_\d+\.part\.js)?$/.test(f));
+  for (const f of chunks) {
+    if (pack[`/${f}`] !== fs.readFileSync(path.join(out, f), 'utf8')) {
+      fail(`offline copy: ${f} is missing from the pack or differs`);
+    }
+  }
+}
+
 function builtChecks() {
   const out = path.join(ROOT, 'build', 'web');
   if (!fs.existsSync(path.join(out, 'index.html'))) {
@@ -193,6 +226,8 @@ function builtChecks() {
   for (const required of ['app.html', 'sitemap.xml', 'robots.txt', 'llms.txt', 'feed.xml']) {
     if (!fs.existsSync(path.join(out, required))) fail(`build/web/${required} missing`);
   }
+
+  checkOfflineCopy(out);
 
   const htmlFiles = walk(out, (p) => p.endsWith('.html'));
   const marketing = htmlFiles.filter((f) => {

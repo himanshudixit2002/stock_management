@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html>
+<!-- data-release is filled in by scripts/build_offline_app.mjs -->
+<html data-release="">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -201,29 +202,118 @@
       // Deliberately NO serviceWorkerSettings here. Passing it makes
       // FlutterLoader `await` service-worker registration + the update check
       // before it will even *request* main.dart.js — measured at a reproducible
-      // ~1.7s of dead time on every single load, warm cache included. We
-      // register the worker by hand once the app is running instead, which
-      // keeps offline-first PWA behaviour at zero startup cost.
-      _flutter.loader.load({
-        onEntrypointLoaded: async function (engineInitializer) {
-          var appRunner = await engineInitializer.initializeEngine();
-          await appRunner.runApp();
-          if ('serviceWorker' in navigator) {
-            // buildConfig only carries serviceWorkerVersion when the loader is
-            // given serviceWorkerSettings, which we deliberately do not do (see
-            // above). Reading it blindly registered the worker as
-            // `?v=undefined`, a URL that never changes between deploys. Fall
-            // back to the engine revision, which does.
-            var v = _flutter.buildConfig.serviceWorkerVersion ||
-              _flutter.buildConfig.engineRevision;
-            navigator.serviceWorker
-              .register('flutter_service_worker.js?v=' + v)
-              .catch(function (e) {
-                console.warn('Service worker registration failed:', e);
-              });
+      // ~1.7s of dead time on every single load, warm cache included.
+      // app_worker.js keeps the app for opening without internet instead, and
+      // is started from here (see below).
+      function start() {
+        _flutter.loader.load({
+          onEntrypointLoaded: async function (engineInitializer) {
+            var appRunner = await engineInitializer.initializeEngine();
+            await appRunner.runApp();
           }
-        }
-      });
+        });
+      }
+
+      // ---- Opening without internet: the page's half of app_worker.js ----
+      //
+      // The app says when to keep a copy: once somebody has signed in. A
+      // visitor who only looks at the first page is not made to download it.
+      var sw = navigator.serviceWorker;
+      if (!sw) { start(); return; }
+
+      var home = /^\/app(\/|$)/.test(location.pathname) ? '/app' : '/';
+      var tell = function (name) { window.dispatchEvent(new Event(name)); };
+
+      // Asks a waiting release to take over. It says no while another tab
+      // still runs the present one.
+      var takeOver = function (worker, onNo) {
+        var channel = new MessageChannel();
+        var done = false;
+        channel.port1.onmessage = function (e) {
+          if (!e.data.alone && !done) { done = true; onNo(); }
+        };
+        sw.addEventListener('controllerchange', function () {
+          if (!done) { done = true; location.reload(); }
+        });
+        worker.postMessage({ type: 'take-over' }, [channel.port2]);
+        setTimeout(function () { if (!done) { done = true; onNo(); } }, 2000);
+      };
+
+      var sendOutside = function (reg) {
+        var urls = performance.getEntriesByType('resource')
+          .map(function (e) { return e.name; })
+          .filter(function (u) { return /^https:\/\/(www|fonts)\.gstatic\.com\//.test(u); });
+        if (reg.active) reg.active.postMessage({ type: 'outside', urls: urls });
+      };
+
+      var watch = function (reg) {
+        var ready = function () {
+          window.smartshelfNewVersion = true;
+          tell('smartshelf-new-version');
+        };
+        if (reg.waiting && sw.controller) ready();
+        reg.addEventListener('updatefound', function () {
+          var next = reg.installing;
+          if (!next) return;
+          next.addEventListener('statechange', function () {
+            if (next.state === 'installed' && sw.controller) ready();
+          });
+        });
+        // A counter stays open all day and would not hear of a release.
+        setInterval(function () { reg.update().catch(function () {}); }, 3600000);
+        window.addEventListener('smartshelf-use-new-version', function () {
+          if (!reg.waiting) { location.reload(); return; }
+          takeOver(reg.waiting, function () { tell('smartshelf-close-other-tabs'); });
+        });
+        // Letters of a new script load their font late. Without this a first
+        // visit in Hindi would open with empty boxes the next time.
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'hidden') sendOutside(reg);
+        });
+      };
+
+      var keep = function () {
+        sw.register('/app_worker.js', { scope: home, updateViaCache: 'none' })
+          .then(function (reg) {
+            watch(reg);
+            return sw.getRegistration(home).then(function () {
+              var first = reg.installing || reg.waiting;
+              var kept = function () {
+                sendOutside(reg);
+                // The internet may go during this very first visit. The worker
+                // agrees only when its copy is the release this page runs.
+                if (!sw.controller && reg.active) {
+                  reg.active.postMessage({
+                    type: 'claim',
+                    release: document.documentElement.dataset.release
+                  });
+                }
+              };
+              if (reg.active || !first) { kept(); return; }
+              first.addEventListener('statechange', function () {
+                if (first.state === 'activated') kept();
+              });
+            });
+          })
+          .catch(function (e) {
+            console.warn('The app is not kept for opening without internet:', e);
+          });
+      };
+      window.addEventListener('smartshelf-keep-app', keep, { once: true });
+
+      // Workers of older releases claimed the whole site.
+      sw.getRegistrations().then(function (all) {
+        all.forEach(function (reg) {
+          var w = reg.active || reg.waiting || reg.installing;
+          if (w && /flutter_service_worker\.js/.test(w.scriptURL)) reg.unregister();
+        });
+      }).catch(function () {});
+
+      // A release that arrived last time takes over now, before the app loads.
+      sw.getRegistration(home).then(function (reg) {
+        if (reg && reg.waiting && sw.controller) takeOver(reg.waiting, start);
+        else start();
+      }, start);
     })();
   </script>
 </body>

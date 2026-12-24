@@ -28,6 +28,7 @@ import 'settings/settings_screen.dart' deferred as settings_screen;
 import '../widgets/deferred_screen_loader.dart';
 import '../widgets/animations.dart';
 import '../widgets/floating_bottom_nav.dart';
+import '../widgets/new_version_bar.dart';
 import '../widgets/offline_banner.dart';
 import '../widgets/branded_splash.dart';
 import '../widgets/floating_nav_padding.dart';
@@ -395,6 +396,7 @@ class HomeScreenState extends State<HomeScreen>
         child: Column(
           children: [
             const OfflineBanner(),
+            const NewVersionBar(),
             Expanded(
               // The banner already sits under the status bar and pads for it, so
               // the tabs below must not pad for it a second time.

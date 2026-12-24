@@ -21,10 +21,10 @@ import '../../providers/theme_provider.dart';
 import '../../services/local_notification_service.dart';
 import '../../services/notification_engine.dart';
 import '../../services/workspace_needs.dart';
-import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/confirm_sign_out.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/tab_context_header.dart';
@@ -365,13 +365,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _confirmLogout(BuildContext context) async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Log out',
-      message: 'Log out?',
-      confirmLabel: 'Log out',
-      icon: Icons.logout_rounded,
-    );
+    final confirmed = await confirmSignOut(context);
     if (confirmed && context.mounted) {
       await context.read<AuthProvider>().logout();
       if (context.mounted) {

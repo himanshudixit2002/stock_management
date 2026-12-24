@@ -27,12 +27,12 @@ class FirestoreConfig {
     if (_applied) return;
     _applied = true;
 
-    // Web deliberately keeps the in-memory cache. That is what the app has
-    // actually been running on all along, so leaving it alone here is the
-    // no-behaviour-change option; switching web to IndexedDB persistence is a
-    // separate decision, not a side effect of fixing the ordering. It would
-    // also need care: the plugin selects the single-tab manager, which fails
-    // the second tab with `failed-precondition`.
+    // The browser keeps the shop's data too, so the app opens without internet
+    // (web/app_worker.js keeps the app itself). Several tabs share one store:
+    // with the plugin's default, the single-tab manager, a second tab fails
+    // with `failed-precondition`. Where a browser refuses storage, the SDK goes
+    // on in memory by itself. The data goes when the person signs out; see
+    // WebDevice.
     //
     // Transport is left at the SDK default on purpose. Firebase JS 11.x already
     // defaults `experimentalAutoDetectLongPolling` to true, so setting it here
@@ -40,7 +40,10 @@ class FirestoreConfig {
     // outright, that is `webExperimentalForceLongPolling: true` — a deliberate
     // trade, since it costs every user a chattier transport.
     FirebaseFirestore.instance.settings = kIsWeb
-        ? const Settings(persistenceEnabled: false)
+        ? const Settings(
+            persistenceEnabled: true,
+            webPersistentTabManager: WebPersistentMultipleTabManager(),
+          )
         : const Settings(persistenceEnabled: true);
   }
 }

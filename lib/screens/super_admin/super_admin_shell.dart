@@ -4,9 +4,9 @@ import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/super_admin_provider.dart';
-import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/confirm_sign_out.dart';
 import '../../widgets/empty_state_widget.dart';
 import 'sections/global_users_section.dart';
 import 'sections/health_section.dart';
@@ -126,7 +126,9 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
   }
 
   Widget _body() => switch (_page) {
-    ConsolePage.overview => OverviewSection(onOpenWorkspaces: () => _select(ConsolePage.workspaces)),
+    ConsolePage.overview => OverviewSection(
+      onOpenWorkspaces: () => _select(ConsolePage.workspaces),
+    ),
     ConsolePage.workspaces => const WorkspacesSection(),
     ConsolePage.users => const GlobalUsersSection(),
     ConsolePage.plans => const PlansSection(),
@@ -176,12 +178,11 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout_rounded),
             onPressed: () async {
-              final confirmed = await showConfirmDialog(
+              final confirmed = await confirmSignOut(
                 context,
                 title: 'Sign out?',
                 message: 'You will be returned to the login screen.',
                 confirmLabel: 'Sign out',
-                icon: Icons.logout_rounded,
               );
               if (!confirmed || !context.mounted) return;
               await context.read<AuthProvider>().logout();
@@ -193,10 +194,7 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
           ? Row(
               children: [
                 _ConsoleRail(selected: _page, onSelect: _select),
-                VerticalDivider(
-                  width: 1,
-                  color: AppTheme.dividerC(context),
-                ),
+                VerticalDivider(width: 1, color: AppTheme.dividerC(context)),
                 Expanded(child: _body()),
               ],
             )
@@ -210,8 +208,7 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
               // 360dp each label gets ~60px where "Workspaces" needs ~68. Only
               // labelling the selected one keeps the rest legible instead of
               // clipping every label.
-              labelBehavior:
-                  MediaQuery.sizeOf(context).width < 420
+              labelBehavior: MediaQuery.sizeOf(context).width < 420
                   ? NavigationDestinationLabelBehavior.onlyShowSelected
                   : NavigationDestinationLabelBehavior.alwaysShow,
               destinations: [

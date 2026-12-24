@@ -58,6 +58,8 @@ echo "=== 3. Web ==="
 # `flutter build web` rejects --flavor outright, so the brand travels as a
 # dart-define instead. AppBrand.current reads it; see lib/config/flavor.dart.
 flutter build web --release --dart-define=FLAVOR="$PROJECT_ALIAS"
+# So the app opens without internet. Must stay the last step on build/web.
+node scripts/build_offline_app.mjs
 
 echo
 echo "=== 4. Verifying both artifacts target $PROJECT_ID ==="
@@ -131,7 +133,7 @@ for missing in /main.dart.js_9999.part.js /assets/definitely-not-here.png; do
     *)    echo "  FAIL  $missing -> $got (expected 404; the rewrite is too broad)" >&2; fail=1 ;;
   esac
 done
-for real in / /main.dart.js /flutter_service_worker.js; do
+for real in / /main.dart.js /app_worker.js; do
   got=$(probe "$real")
   case "$got" in
     200*) echo "  ok    $real -> $got" ;;

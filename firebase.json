@@ -160,6 +160,26 @@
         ]
       },
       {
+        "//": "What the browser asks for to learn of a new release. Cached, it would keep people on the old one.",
+        "source": "/app_worker.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "//": "Named by its content; read once per release by app_worker.js.",
+        "source": "/offline/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      },
+      {
         "source": "/flutter_bootstrap.js",
         "headers": [
           {

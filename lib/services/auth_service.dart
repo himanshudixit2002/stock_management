@@ -495,7 +495,21 @@ class AuthService {
     }
   }
 
-  Future<UserModel?> getUserData(String uid) async {
+  /// [keptFirst] takes the copy on this device when there is one, so a start
+  /// without internet does not wait for the server. The caller watches the
+  /// document as well, which brings anything newer.
+  Future<UserModel?> getUserData(String uid, {bool keptFirst = false}) async {
+    if (keptFirst) {
+      try {
+        final kept = await _firestore
+            .collection('users')
+            .doc(uid)
+            .get(const GetOptions(source: Source.cache));
+        if (kept.exists) return UserModel.fromMap(kept.data()!);
+      } catch (_) {
+        // Not on this device.
+      }
+    }
     try {
       final doc = await _firestore.collection('users').doc(uid).get();
       if (doc.exists) {

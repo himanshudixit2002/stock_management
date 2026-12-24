@@ -202,6 +202,12 @@ jobs:
           PLANS_OFFLINE: "1"
         run: node seo/build.mjs
 
+      - name: Test the helper that opens the app without internet
+        run: node --test scripts/test_app_worker.mjs
+
+      - name: Pack the app for opening without internet
+        run: node scripts/build_offline_app.mjs
+
       - name: Validate built pages, calculators, SEO and links
         run: node scripts/check_web_assets.mjs --built
 

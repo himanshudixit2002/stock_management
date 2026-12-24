@@ -445,6 +445,7 @@ Disallow: /assets/
 Disallow: /*.part.js$
 Disallow: /main.dart.js
 Disallow: /flutter_service_worker.js
+Disallow: /offline/
 
 Sitemap: ${site.origin}/sitemap.xml
 `
