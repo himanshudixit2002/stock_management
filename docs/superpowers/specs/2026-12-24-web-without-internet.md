@@ -34,6 +34,10 @@ showed that the browser kept nothing: with no internet the app did not open.
 Deploy `web/app_worker.js` as it is in the repository, unfilled. Every browser
 that opens the site removes the copy and the worker.
 
+Going back to a Hosting version from before this (`hosting:clone`) is **not**
+enough. It has no `app_worker.js`, and a browser that gets a 404 for it keeps
+the copy it has. Put the unfilled file beside the older build.
+
 ## Rules to keep
 
 - `build_offline_app.mjs` is the last step that touches `build/web`.
