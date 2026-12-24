@@ -26,6 +26,7 @@ const _knownRoutes = <String>{
   AppRoutes.homeCustomization,
   AppRoutes.notificationSettings,
   AppRoutes.onboarding,
+  AppRoutes.setupGuide,
   AppRoutes.planFeatures,
   AppRoutes.privacyPolicy,
   AppRoutes.profile,
@@ -98,19 +99,22 @@ void main() {
       expect(ids.toSet(), SettingsCategoryId.values.toSet());
     });
 
-    test('a leaf never restates the permission its feature already enforces', () {
-      // Restating it is how Settings drifted from FeatureMap in the first
-      // place: two copies of a rule, only one of them maintained.
-      for (final leaf in SettingsCatalog.leaves) {
-        if (leaf.destination is! FeatureTarget) continue;
-        expect(
-          leaf.visibility.permissionAll,
-          isEmpty,
-          reason: '${leaf.id} duplicates its FeatureMap gating',
-        );
-        expect(leaf.visibility.permissionAny, isEmpty, reason: leaf.id);
-      }
-    });
+    test(
+      'a leaf never restates the permission its feature already enforces',
+      () {
+        // Restating it is how Settings drifted from FeatureMap in the first
+        // place: two copies of a rule, only one of them maintained.
+        for (final leaf in SettingsCatalog.leaves) {
+          if (leaf.destination is! FeatureTarget) continue;
+          expect(
+            leaf.visibility.permissionAll,
+            isEmpty,
+            reason: '${leaf.id} duplicates its FeatureMap gating',
+          );
+          expect(leaf.visibility.permissionAny, isEmpty, reason: leaf.id);
+        }
+      },
+    );
 
     test('every settingsOnly feature is reachable from the catalog', () {
       // The defect this pins: FeatureMap declared dataHealth and excelUpdate as
@@ -120,7 +124,9 @@ void main() {
         for (final leaf in SettingsCatalog.leaves)
           if (leaf.destination case FeatureTarget(:final featureId)) featureId,
       };
-      for (final entry in FeatureMap.entriesFor(FeaturePlacement.settingsOnly)) {
+      for (final entry in FeatureMap.entriesFor(
+        FeaturePlacement.settingsOnly,
+      )) {
         expect(
           catalogued,
           contains(entry.id),

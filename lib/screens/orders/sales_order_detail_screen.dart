@@ -17,29 +17,20 @@ import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/database_service.dart';
 import '../../utils/dialogs.dart';
-import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
-import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/app_list_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/not_found_state.dart';
-import '../../widgets/pack_quantity_field.dart';
-import '../../widgets/glass_panel.dart';
-import '../../widgets/searchable_picker.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import 'sales_order_list_screen.dart' show SalesOrderCard;
+import 'widgets/order_kit.dart';
 
 class SalesOrderDetailScreen extends StatelessWidget {
   final String orderId;
 
   const SalesOrderDetailScreen({super.key, required this.orderId});
-
-  Color _statusColor(BuildContext context, SOStatus status) => switch (status) {
-    SOStatus.draft => Theme.of(context).colorScheme.outline,
-    SOStatus.confirmed => AppTheme.primaryColor,
-    SOStatus.dispatched => AppTheme.indigoColor,
-    SOStatus.delivered => AppTheme.successColor,
-    SOStatus.cancelled => AppTheme.dangerColor,
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +38,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
     final user = context.watch<AuthProvider>().currentUser;
     if (order == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Sales Order')),
+        appBar: AppBar(title: const Text('Sales order')),
         body: NotFoundState(
           icon: Icons.receipt_long_rounded,
           title: 'Order not found',
@@ -57,9 +48,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
       );
     }
 
-    final dateFormat = AppDates.day;
     final symbol = Money.symbolOf(context);
-    final statusColor = _statusColor(context, order.status);
     final linkedInvoice = order.invoiceId.isNotEmpty
         ? context.watch<BillingProvider>().getInvoiceById(order.invoiceId)
         : null;
@@ -77,476 +66,184 @@ class SalesOrderDetailScreen extends StatelessWidget {
       (sum, hold) => sum + hold.remainingQuantity,
     );
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(
-        title: AppBarTitleRow(
-          icon: Icons.receipt_long_rounded,
-          color: AppTheme.indigoColor,
-          title: 'SO-${order.id.substring(0, 6).toUpperCase()}',
-        ),
-        actions: [
-          if (order.invoiceId.isEmpty)
-            IconButton(
-              icon: const Icon(Icons.receipt_rounded),
-              tooltip: 'Create Invoice',
-              onPressed: () => Navigator.pushNamed(
-                context,
-                AppRoutes.createInvoice,
-                arguments: <String, dynamic>{
-                  'salesOrderId': order.id,
-                  'type': InvoiceType.sales,
-                },
-              ),
-            ),
-          if (order.status == SOStatus.draft &&
-              (user?.hasPermission(AppPermissions.deleteSalesOrders) ?? false))
-            IconButton(
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                color: AppTheme.dangerColor,
-              ),
-              onPressed: () => _confirmDelete(context, order),
-            ),
-        ],
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: ListView(
-              padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
-              children: [
-                ScaleFadeIn(
-                  child: Builder(
-                    builder: (context) {
-                      final section1 = GlassPanel(
-                        borderRadius: 20,
-                        padding: const EdgeInsets.all(20),
-                        useContentVariant: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    order.customerName.isNotEmpty
-                                        ? order.customerName
-                                        : 'Walk-in Customer',
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.textPri(context),
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: statusColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    order.statusLabel,
-                                    style: TextStyle(
-                                      color: statusColor,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (order.isPartiallyDispatched) ...[
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.local_shipping_outlined,
-                                    size: 16,
-                                    color: AppTheme.indigoColor,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Some sent: ${order.dispatchedUnits} of ${order.totalUnits}',
-                                    style: const TextStyle(
-                                      color: AppTheme.indigoColor,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                            const SizedBox(height: 16),
-                            _detailRow(
-                              context,
-                              'Created',
-                              dateFormat.format(order.createdAt),
-                            ),
-                            _detailRow(
-                              context,
-                              'Created By',
-                              order.createdByName,
-                            ),
-                            if (order.notes.isNotEmpty)
-                              _detailRow(context, 'Notes', order.notes),
-                            if (order.invoiceId.isNotEmpty) ...[
-                              const Divider(height: 20),
-                              InkWell(
-                                onTap: () => Navigator.pushNamed(
-                                  context,
-                                  AppRoutes.invoiceDetail,
-                                  arguments: order.invoiceId,
-                                ),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.successColor.withValues(
-                                      alpha: 0.1,
-                                    ),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.receipt_rounded,
-                                        size: 16,
-                                        color: AppTheme.successColor,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        linkedInvoice != null &&
-                                                linkedInvoice
-                                                    .invoiceNumber
-                                                    .isNotEmpty
-                                            ? 'Invoice: ${linkedInvoice.invoiceNumber}'
-                                            : 'Invoice linked',
-                                        style: TextStyle(
-                                          color: AppTheme.successColor,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.open_in_new_rounded,
-                                        size: 14,
-                                        color: AppTheme.successColor,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (heldQty > 0) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.warningColor.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.lock_clock_rounded,
-                                      size: 16,
-                                      color: AppTheme.warningColor,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Held Qty: $heldQty (${orderHolds.length} hold${orderHolds.length > 1 ? 's' : ''})',
-                                      style: const TextStyle(
-                                        color: AppTheme.warningColor,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                      final section2 = GlassPanel(
-                        borderRadius: 20,
-                        padding: const EdgeInsets.all(20),
-                        useContentVariant: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Items',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPri(context),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            ...order.items.map(
-                              (item) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.inputFill(context),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 36,
-                                        height: 36,
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.indigoColor
-                                              .withValues(alpha: 0.1),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: const Icon(
-                                          Icons.inventory_2_rounded,
-                                          color: AppTheme.indigoColor,
-                                          size: 18,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              item.productName,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 14,
-                                              ),
-                                            ),
-                                            Text(
-                                              'Qty: ${item.quantity} \u2022 Dispatched: ${item.dispatchedQuantity}'
-                                              '${item.remainingToDispatch > 0 && item.dispatchedQuantity > 0 ? ' \u2022 Remaining: ${item.remainingToDispatch}' : ''}'
-                                              '${item.returnedQuantity > 0 ? ' \u2022 Returned: ${item.returnedQuantity}' : ''}',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: AppTheme.textSec(
-                                                  context,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Text(
-                                        Money.withSymbol(
-                                          symbol,
-                                          item.quantity * item.unitPrice,
-                                        ),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const Divider(height: 24),
-                            Row(
-                              children: [
-                                Text(
-                                  'Total',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPri(context),
-                                  ),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  Money.withSymbol(symbol, order.totalAmount),
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.primaryColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                      if (Responsive.isDesktop(context)) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: section1),
-                            const SizedBox(width: 16),
-                            Expanded(child: section2),
-                          ],
-                        );
-                      }
-                      return Column(
-                        children: [
-                          section1,
-                          const SizedBox(height: 16),
-                          section2,
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 24),
-                _buildActions(context, order, user),
-                const SizedBox(height: 32),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _detailRow(BuildContext context, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.textPri(context),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActions(
-    BuildContext context,
-    SalesOrderModel order,
-    UserModel? user,
-  ) {
     final canCancel =
-        user?.hasPermission(AppPermissions.cancelSalesOrders) ?? false;
-
-    Widget? primaryAction;
-    switch (order.status) {
-      case SOStatus.draft:
-        if (user?.hasPermission(AppPermissions.confirmSalesOrders) ?? false) {
-          primaryAction = ElevatedButton.icon(
-            onPressed: () => _confirmOrder(context, order),
-            icon: const Icon(Icons.check_rounded),
-            label: const Text('Confirm Order'),
-          );
-        }
-      case SOStatus.confirmed:
-        if (user?.hasPermission(AppPermissions.dispatchSalesOrders) ?? false) {
-          primaryAction = ElevatedButton.icon(
-            onPressed: () => _showDispatchDialog(context, order),
-            icon: const Icon(Icons.local_shipping_rounded),
-            label: const Text('Dispatch'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.indigoColor,
-            ),
-          );
-        }
-      case SOStatus.dispatched:
-        if (user?.hasPermission(AppPermissions.deliverSalesOrders) ?? false) {
-          primaryAction = ElevatedButton.icon(
-            onPressed: () => _deliverOrder(context, order),
-            icon: const Icon(Icons.check_circle_rounded),
-            label: const Text('Mark Delivered'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.successColor,
-            ),
-          );
-        }
-      case SOStatus.delivered:
-      case SOStatus.cancelled:
-        break;
-    }
-
-    final showCancel =
-        canCancel &&
+        (user?.hasPermission(AppPermissions.cancelSalesOrders) ?? false) &&
         order.status != SOStatus.delivered &&
         order.status != SOStatus.cancelled;
 
     // Picking and packing is a separate document from dispatching, and this is
     // where somebody stands when they decide to raise one. The shipment does
     // not move stock itself — dispatching it calls the same path the Dispatch
-    // button above does.
-    final showShipment =
+    // button does.
+    final canShip =
         (user?.hasPermission(AppPermissions.manageShipments) ?? false) &&
         (order.status == SOStatus.confirmed ||
             order.status == SOStatus.dispatched) &&
         order.remainingUnits > 0;
+    final total = Money.withSymbol(symbol, order.totalAmount);
 
-    if (primaryAction == null && !showCancel && !showShipment) {
-      return const SizedBox.shrink();
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ?primaryAction,
-        if (showShipment) ...[
-          if (primaryAction != null) const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () =>
-                context.pushAppRoute(AppRoutes.createShipment, extra: order.id),
-            icon: const Icon(Icons.inventory_rounded),
-            label: Text('Pick & pack (${order.remainingUnits} units left)'),
+    return OrderPage(
+      icon: Icons.receipt_long_rounded,
+      title: 'Sales order',
+      number: orderNumber('SO', order.id),
+      actions: [
+        if (order.status == SOStatus.draft &&
+            (user?.hasPermission(AppPermissions.deleteSalesOrders) ?? false))
+          IconButton(
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: AppTheme.danger(context),
+            ),
+            tooltip: 'Delete order',
+            onPressed: () => _confirmDelete(context, order),
           ),
+      ],
+      head: OrderHead(
+        picture: LetterBlock(SalesOrderCard.nameOf(order), size: 52),
+        title: SalesOrderCard.nameOf(order),
+        line: SalesOrderCard.lineOf(order),
+        amount: total,
+        badges: SalesOrderCard.badgesOf(context, order, heldQty),
+        footer: order.isPartiallyDispatched
+            ? OrderProgress(
+                done: order.dispatchedUnits,
+                of: order.totalUnits,
+                words: '${order.dispatchedUnits} of ${order.totalUnits} sent',
+              )
+            : null,
+      ),
+      goods: OrderGoods(
+        lines: [
+          for (final item in order.items)
+            OrderLine(
+              name: item.productName,
+              words: [
+                '${item.quantity} at ${Money.short(symbol, item.unitPrice)}',
+                if (item.returnedQuantity > 0)
+                  '${item.returnedQuantity} came back',
+              ].join(', '),
+              // Said only while some of it is sent and some is not. On a
+              // cancelled order nothing is left to send.
+              note: !order.isPartiallyDispatched
+                  ? null
+                  : item.remainingToDispatch == 0
+                  ? 'All sent'
+                  : order.status == SOStatus.cancelled
+                  ? '${item.dispatchedQuantity} sent'
+                  : '${item.remainingToDispatch} left to send',
+              noteColor: item.remainingToDispatch == 0
+                  ? AppTheme.success(context)
+                  : AppTheme.warning(context),
+              amount: Money.withSymbol(symbol, item.quantity * item.unitPrice),
+            ),
         ],
-        if ((primaryAction != null || showShipment) && showCancel)
-          const SizedBox(height: 12),
-        if (showCancel)
+        sums: [OrderSum('Total', total, strong: true)],
+      ),
+      facts: [
+        ('Made on', AppDates.day.format(order.createdAt)),
+        ('Made by', order.createdByName),
+        ('Note', order.notes),
+      ],
+      next: _nextStep(context, order, user),
+      more: [
+        RowPanel(
+          children: [
+            if (canShip)
+              AppListRow(
+                icon: Icons.inventory_rounded,
+                accent: AppTheme.violetColor,
+                title: 'Pick and pack',
+                subtitle:
+                    '${howMany(order.remainingUnits, 'unit')} left to send',
+                onTap: () => context.pushAppRoute(
+                  AppRoutes.createShipment,
+                  extra: order.id,
+                ),
+              ),
+            if (order.invoiceId.isNotEmpty)
+              AppListRow(
+                icon: Icons.receipt_rounded,
+                title: linkedInvoice?.invoiceNumber.isNotEmpty ?? false
+                    ? 'Invoice ${linkedInvoice!.invoiceNumber}'
+                    : 'Its invoice',
+                subtitle: 'Open the invoice of this order',
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  AppRoutes.invoiceDetail,
+                  arguments: order.invoiceId,
+                ),
+              )
+            else
+              AppListRow(
+                icon: Icons.receipt_rounded,
+                title: 'Create invoice',
+                subtitle: 'Make the bill for this order',
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  AppRoutes.createInvoice,
+                  arguments: <String, dynamic>{
+                    'salesOrderId': order.id,
+                    'type': InvoiceType.sales,
+                  },
+                ),
+              ),
+          ],
+        ),
+        if (canCancel)
           OutlinedButton.icon(
             onPressed: () => _confirmCancel(context, order),
-            icon: const Icon(Icons.cancel_rounded, color: AppTheme.dangerColor),
-            label: const Text('Cancel Order'),
+            icon: const Icon(Icons.cancel_rounded),
+            label: const Text('Cancel order'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppTheme.dangerColor,
-              side: const BorderSide(color: AppTheme.dangerColor),
+              foregroundColor: AppTheme.danger(context),
             ),
           ),
       ],
     );
+  }
+
+  Widget? _nextStep(
+    BuildContext context,
+    SalesOrderModel order,
+    UserModel? user,
+  ) {
+    switch (order.status) {
+      case SOStatus.draft:
+        if (user?.hasPermission(AppPermissions.confirmSalesOrders) ?? false) {
+          return ShimmerButton(
+            onPressed: () => _confirmOrder(context, order),
+            icon: Icons.check_rounded,
+            label: 'Confirm order',
+          );
+        }
+      case SOStatus.confirmed:
+        if (user?.hasPermission(AppPermissions.dispatchSalesOrders) ?? false) {
+          return ShimmerButton(
+            onPressed: () => _showDispatchDialog(context, order),
+            icon: Icons.local_shipping_rounded,
+            label: 'Dispatch',
+          );
+        }
+      case SOStatus.dispatched:
+        if (user?.hasPermission(AppPermissions.deliverSalesOrders) ?? false) {
+          return ShimmerButton(
+            onPressed: () => _deliverOrder(context, order),
+            icon: Icons.check_circle_rounded,
+            label: 'Mark delivered',
+          );
+        }
+      case SOStatus.delivered:
+      case SOStatus.cancelled:
+        break;
+    }
+    return null;
+  }
+
+  /// Why a step did not work: mostly there is not enough stock to keep aside.
+  /// Without a reason it was only a second tap, while the first is being saved.
+  static void _sayWhy(BuildContext context) {
+    final reason = context.read<SalesOrderProvider>().errorMessage;
+    if (reason != null) showErrorSnackBar(context, reason);
   }
 
   Future<void> _confirmOrder(
@@ -569,6 +266,8 @@ class SalesOrderDetailScreen extends StatelessWidget {
       );
       HapticFeedback.mediumImpact();
       showSuccessOverlay(context, message: 'Order confirmed');
+    } else if (context.mounted) {
+      _sayWhy(context);
     }
   }
 
@@ -582,230 +281,42 @@ class SalesOrderDetailScreen extends StatelessWidget {
       return;
     }
 
-    // Lines that still have units to ship. Quantities default to the full
-    // remaining so dispatching is "all by default" but each line can be reduced
-    // for a partial dispatch.
-    final pending = <int>[];
-    for (var i = 0; i < order.items.length; i++) {
-      if (order.items[i].remainingToDispatch > 0) pending.add(i);
-    }
-    if (pending.isEmpty) {
-      showInfoSnackBar(context, 'Nothing left to dispatch.');
-      return;
-    }
-
-    final controllers = <int, TextEditingController>{
-      for (final i in pending)
-        i: TextEditingController(text: '${order.items[i].remainingToDispatch}'),
-    };
-    String? selectedLocation = locations.length == 1 ? locations.first : null;
-
     // For dispatching by the box: lines carry pieces, products know the pack.
     final productsById = {
       for (final p in context.read<ProductProvider>().analyticsProducts)
         p.id: p,
     };
-
-    final result =
-        await showDialog<(String, Map<int, int>)>(
-          context: context,
-          builder: (ctx) => StatefulBuilder(
-            builder: (ctx, setDialogState) => AlertDialog(
-              title: const Text('Dispatch Items'),
-              content: SizedBox(
-                width: 380,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Choose the place, then how many of each item to send now. The '
-                      'rest stays kept aside.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    GestureDetector(
-                      onTap: () async {
-                        final picked = await showSearchablePicker(
-                          context: context,
-                          title: 'Location',
-                          selectedValue: selectedLocation,
-                          items: locations
-                              .map(
-                                (l) => PickerItem(
-                                  value: l,
-                                  label: l,
-                                  icon: Icons.location_on_rounded,
-                                  iconColor: AppTheme.primaryColor,
-                                ),
-                              )
-                              .toList(),
-                        );
-                        if (picked != null) {
-                          setDialogState(() => selectedLocation = picked);
-                        }
-                      },
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'Location',
-                          prefixIcon: Icon(Icons.location_on_rounded),
-                        ),
-                        child: Text(
-                          selectedLocation ?? 'Tap to select',
-                          style: TextStyle(
-                            color: selectedLocation != null
-                                ? null
-                                : AppTheme.textSec(context),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (final i in pending)
-                              if (productsById[order.items[i].productId]
-                                  case final product? when product.hasPackUnit)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        order.items[i].productName.isEmpty
-                                            ? order.items[i].productId
-                                            : order.items[i].productName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      Text(
-                                        'of ${product.formatQuantity(order.items[i].remainingToDispatch)} left',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AppTheme.textSec(context),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      PackQuantityField(
-                                        controller: controllers[i]!,
-                                        unitsPerPack: product.unitsPerPack,
-                                        packUnit: product.packUnit,
-                                        baseUnit: product.baseUnit,
-                                        label: 'Qty',
-                                        dense: true,
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              else
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              order.items[i].productName.isEmpty
-                                                  ? order.items[i].productId
-                                                  : order.items[i].productName,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 13,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            Text(
-                                              'of ${order.items[i].remainingToDispatch} left',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: AppTheme.textSec(
-                                                  context,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      SizedBox(
-                                        width: 80,
-                                        child: TextField(
-                                          controller: controllers[i],
-                                          keyboardType: TextInputType.number,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Qty',
-                                            isDense: true,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size(88, 44),
-                  ),
-                  onPressed: selectedLocation == null
-                      ? null
-                      : () {
-                          final map = <int, int>{};
-                          for (final i in pending) {
-                            final raw =
-                                int.tryParse(controllers[i]!.text.trim()) ?? 0;
-                            final capped = raw.clamp(
-                              0,
-                              order.items[i].remainingToDispatch,
-                            );
-                            if (capped > 0) map[i] = capped;
-                          }
-                          if (map.isEmpty) {
-                            showErrorSnackBar(
-                              ctx,
-                              'Enter a quantity for at least one item.',
-                            );
-                            return;
-                          }
-                          Navigator.pop(ctx, (selectedLocation!, map));
-                        },
-                  child: const Text('Dispatch'),
-                ),
-              ],
-            ),
+    // Only what is still to be sent. All of it is filled in, and each line can
+    // be made less for a partial dispatch.
+    final open = <OrderMoveLine>[
+      for (final (i, item) in order.items.indexed)
+        if (item.remainingToDispatch > 0)
+          (
+            index: i,
+            name: item.productName,
+            open: item.remainingToDispatch,
+            product: productsById[item.productId],
           ),
-        ).whenComplete(() {
-          for (final c in controllers.values) {
-            c.dispose();
-          }
-        });
-
-    for (final c in controllers.values) {
-      c.dispose();
+    ];
+    if (open.isEmpty) {
+      showInfoSnackBar(context, 'Nothing is left to send.');
+      return;
     }
+
+    final result = await showDialog<(String, Map<int, int>)>(
+      context: context,
+      builder: (_) => OrderMoveDialog(
+        title: 'Dispatch items',
+        message:
+            'Choose the place, then how many of each item to send now. The '
+            'rest stays kept aside.',
+        openWords: 'left to send',
+        fieldLabel: 'Send now',
+        confirmLabel: 'Dispatch',
+        places: locations,
+        lines: open,
+      ),
+    );
 
     if (result == null || !context.mounted) return;
     final user = context.read<AuthProvider>().currentUser;
@@ -859,6 +370,8 @@ class SalesOrderDetailScreen extends StatelessWidget {
     if (context.mounted && success) {
       HapticFeedback.mediumImpact();
       showSuccessOverlay(context, message: 'Order delivered');
+    } else if (context.mounted) {
+      _sayWhy(context);
     }
   }
 
@@ -870,13 +383,18 @@ class SalesOrderDetailScreen extends StatelessWidget {
     final message = wasDispatched
         ? 'This puts back the stock you sent and cancels the order. You '
               'cannot undo this.'
+        : order.dispatchedUnits > 0
+        ? 'This will cancel the order. The '
+              '${howMany(order.dispatchedUnits, 'unit')} you already sent '
+              '${order.dispatchedUnits == 1 ? 'does' : 'do'} not come back '
+              'into stock. You cannot undo this.'
         : 'This will cancel the order. You cannot undo this.';
 
     final confirm = await showConfirmDialog(
       context,
-      title: 'Cancel Order?',
+      title: 'Cancel this order?',
       message: message,
-      confirmLabel: 'Yes, Cancel',
+      confirmLabel: 'Yes, cancel it',
     );
     if (!confirm || !context.mounted) return;
 
@@ -915,7 +433,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
   ) async {
     final confirm = await showConfirmDialog(
       context,
-      title: 'Delete Order?',
+      title: 'Delete this order?',
       message: 'You cannot undo this.',
     );
     if (!confirm || !context.mounted) return;
@@ -935,7 +453,11 @@ class SalesOrderDetailScreen extends StatelessWidget {
         const SnackBar(content: Text('Sales order deleted')),
       );
     } else {
-      showErrorSnackBar(context, 'Could not delete this order.');
+      showErrorSnackBar(
+        context,
+        context.read<SalesOrderProvider>().errorMessage ??
+            'Could not delete this order.',
+      );
     }
   }
 }

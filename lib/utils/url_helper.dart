@@ -11,9 +11,7 @@ Future<void> openUrl(BuildContext context, String url) async {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text(
-              'Could not open the link. Please try again later.',
-            ),
+            content: const Text('Could not open the link.'),
             backgroundColor: AppTheme.dangerColor,
             behavior: SnackBarBehavior.floating,
             action: SnackBarAction(

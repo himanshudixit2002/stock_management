@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -11,12 +10,16 @@ import '../../providers/auth_provider.dart';
 import '../../providers/requisition_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../utils/product_look.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
+import '../orders/widgets/order_kit.dart';
 
 /// Requests to buy, and the approval queue over them.
 class RequisitionListScreen extends StatefulWidget {
@@ -68,21 +71,21 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
     );
     final pending = provider.pendingApproval;
     final rows = _queueOnly ? pending : provider.requisitions;
+    final symbol = Money.symbolOf(context);
 
     return AppScreenScaffold(
       icon: Icons.assignment_rounded,
       title: 'Stock requests',
       subtitle: pending.isEmpty
           ? 'Nothing to approve'
-          : '${pending.length} to approve${provider.staleCount > 0 ? ' · ${provider.staleCount} late' : ''}',
-      iconColor: AppTheme.indigoColor,
+          : '${pending.length} to approve${provider.staleCount > 0 ? ', ${provider.staleCount} late' : ''}',
       isLoading: provider.isLoading && provider.requisitions.isEmpty,
-      floatingActionButton: canCreate
+      floatingActionButton: canCreate && provider.requisitions.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () =>
                   context.pushAppRoute(AppRoutes.createRequisition),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Request'),
+              label: const Text('New request'),
             )
           : null,
       isEmpty: provider.requisitions.isEmpty && !provider.isLoading,
@@ -92,7 +95,7 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
         subtitle:
             'Ask for stock here. When someone approves it, it becomes a '
             'purchase order.',
-        buttonText: canCreate ? 'Raise a request' : null,
+        buttonText: canCreate ? 'Make a request' : null,
         onButtonPressed: canCreate
             ? () => context.pushAppRoute(AppRoutes.createRequisition)
             : null,
@@ -104,52 +107,36 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
               message: provider.errorMessage!,
               onDismiss: provider.clearError,
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(
-                  value: true,
-                  label: Text('Queue (${pending.length})'),
-                  icon: const Icon(Icons.pending_actions_rounded, size: 16),
-                ),
-                ButtonSegment(
-                  value: false,
-                  label: Text('All (${provider.requisitions.length})'),
-                  icon: const Icon(Icons.list_rounded, size: 16),
-                ),
-              ],
-              selected: {_queueOnly},
-              onSelectionChanged: (value) =>
-                  setState(() => _queueOnly = value.first),
-            ),
+          OrderChips(
+            children: [
+              ChoiceChip(
+                label: Text('To approve (${pending.length})'),
+                selected: _queueOnly,
+                onSelected: (_) => setState(() => _queueOnly = true),
+              ),
+              ChoiceChip(
+                label: Text('All (${provider.requisitions.length})'),
+                selected: !_queueOnly,
+                onSelected: (_) => setState(() => _queueOnly = false),
+              ),
+            ],
           ),
           Expanded(
             child: rows.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        _queueOnly
-                            ? 'Nothing is waiting on a decision.'
-                            : 'No stock requests match.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppTheme.textSec(context)),
-                      ),
-                    ),
+                ? const EmptyStateWidget(
+                    icon: Icons.assignment_turned_in_rounded,
+                    title: 'Nothing to approve',
+                    subtitle: 'No request is waiting for an answer.',
                   )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                    itemCount: rows.length,
-                    itemBuilder: (context, i) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: RequisitionCard(
-                        requisition: rows[i],
-                        index: i,
-                        onTap: () => context.pushAppRoute(
-                          AppRoutes.requisitionDetail,
-                          extra: rows[i],
-                        ),
+                : RecordList(
+                    count: rows.length,
+                    top: 4,
+                    card: (_, i) => RequisitionCard(
+                      requisition: rows[i],
+                      symbol: symbol,
+                      onTap: () => context.pushAppRoute(
+                        AppRoutes.requisitionDetail,
+                        extra: rows[i],
                       ),
                     ),
                   ),
@@ -165,146 +152,84 @@ class RequisitionCard extends StatelessWidget {
   const RequisitionCard({
     super.key,
     required this.requisition,
-    required this.index,
+    required this.symbol,
     this.onTap,
   });
 
   final RequisitionModel requisition;
-  final int index;
+  final String symbol;
   final VoidCallback? onTap;
 
-  static final DateFormat _dateFormat = DateFormat('dd MMM');
+  static Color statusColor(BuildContext context, RequisitionStatus status) =>
+      switch (status) {
+        RequisitionStatus.draft => AppTheme.textTer(context),
+        RequisitionStatus.submitted => AppTheme.warning(context),
+        RequisitionStatus.approved => AppTheme.success(context),
+        RequisitionStatus.rejected => AppTheme.danger(context),
+        RequisitionStatus.converted => AppTheme.indigo(context),
+        RequisitionStatus.cancelled => AppTheme.textTer(context),
+      };
 
-  static Color statusColor(RequisitionStatus status) => switch (status) {
-    RequisitionStatus.draft => AppTheme.textMuted,
-    RequisitionStatus.submitted => AppTheme.warningColor,
-    RequisitionStatus.approved => AppTheme.successColor,
-    RequisitionStatus.rejected => AppTheme.dangerColor,
-    RequisitionStatus.converted => AppTheme.indigoColor,
-    RequisitionStatus.cancelled => AppTheme.textMuted,
+  static Color _urgencyColor(
+    BuildContext context,
+    RequisitionUrgency urgency,
+  ) => switch (urgency) {
+    RequisitionUrgency.low => AppTheme.textTer(context),
+    RequisitionUrgency.normal => AppTheme.info(context),
+    RequisitionUrgency.high => AppTheme.warning(context),
+    RequisitionUrgency.critical => AppTheme.danger(context),
   };
 
-  static Color urgencyColor(RequisitionUrgency urgency) => switch (urgency) {
-    RequisitionUrgency.low => AppTheme.textMuted,
-    RequisitionUrgency.normal => AppTheme.infoColor,
-    RequisitionUrgency.high => AppTheme.warningColor,
-    RequisitionUrgency.critical => AppTheme.dangerColor,
-  };
+  static String titleOf(RequisitionModel requisition) =>
+      requisition.title.isEmpty ? 'Untitled request' : requisition.title;
+
+  /// The first thing asked for.
+  static Widget pictureOf(RequisitionModel requisition, {double size = 44}) =>
+      requisition.lines.isEmpty
+      ? ToyBlock(
+          icon: Icons.assignment_rounded,
+          color: AppTheme.indigoColor,
+          size: size,
+        )
+      : ProductAvatar(
+          look: ProductLook.named(requisition.lines.first.productName),
+          size: size,
+        );
+
+  static List<Widget> badgesOf(
+    BuildContext context,
+    RequisitionModel requisition,
+  ) => [
+    StatusBadge(
+      requisition.statusLabel,
+      color: statusColor(context, requisition.status),
+    ),
+    if (requisition.urgency != RequisitionUrgency.normal)
+      StatusBadge(
+        requisition.urgencyLabel,
+        color: _urgencyColor(context, requisition.urgency),
+      ),
+    if (requisition.isStale())
+      StatusBadge('Late', color: AppTheme.danger(context)),
+  ];
 
   @override
-  Widget build(BuildContext context) {
-    final symbol = Money.symbolOf(context);
-    final color = statusColor(requisition.status);
-    final stale = requisition.isStale();
-
-    return AnimatedListItem(
-      index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      requisition.title.isEmpty
-                          ? 'Untitled request'
-                          : requisition.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (requisition.urgency != RequisitionUrgency.normal)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Icon(
-                        Icons.flag_rounded,
-                        size: 14,
-                        color: urgencyColor(requisition.urgency),
-                      ),
-                    ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      requisition.statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (requisition.referenceNumber.isNotEmpty)
-                    requisition.referenceNumber,
-                  '${requisition.lines.length} line'
-                      '${requisition.lines.length == 1 ? '' : 's'}',
-                  '${requisition.totalQuantity} units',
-                  if (requisition.estimatedTotal > 0)
-                    '~${Money.withSymbol(symbol, requisition.estimatedTotal)}',
-                  if (requisition.requestedByName.isNotEmpty)
-                    requisition.requestedByName,
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-              if (stale || requisition.neededBy != null) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      stale
-                          ? Icons.hourglass_bottom_rounded
-                          : Icons.event_rounded,
-                      size: 14,
-                      color: stale
-                          ? AppTheme.dangerColor
-                          : AppTheme.textSec(context),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      [
-                        if (stale) 'Waiting since it was sent',
-                        if (requisition.neededBy != null)
-                          'needed by ${_dateFormat.format(requisition.neededBy!)}',
-                      ].join(' · '),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: stale
-                            ? AppTheme.dangerColor
-                            : AppTheme.textSec(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RecordCard(
+    leading: pictureOf(requisition),
+    title: titleOf(requisition),
+    subtitle: [
+      if (requisition.referenceNumber.isNotEmpty) requisition.referenceNumber,
+      howMany(requisition.lines.length, 'item'),
+      if (requisition.requestedByName.isNotEmpty)
+        'asked by ${requisition.requestedByName}',
+    ].join(', '),
+    badges: badgesOf(context, requisition),
+    amount: requisition.estimatedTotal > 0
+        ? Money.short(symbol, requisition.estimatedTotal)
+        : howMany(requisition.totalQuantity, 'unit'),
+    note: requisition.neededBy == null
+        ? null
+        : 'needed ${shortDate(requisition.neededBy!)}',
+    onTap: onTap,
+  );
 }

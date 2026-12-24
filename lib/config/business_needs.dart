@@ -244,7 +244,7 @@ class BusinessNeeds {
       id: 'approvals',
       group: NeedGroup.stock,
       title: 'Approve staff requests',
-      question: 'Do staff need approval to take stock?',
+      question: 'Do your staff ask you before things are bought?',
       icon: Icons.approval_rounded,
       features: ['requisitions'],
     ),
@@ -293,8 +293,8 @@ class BusinessNeeds {
     BusinessNeed(
       id: 'planning',
       group: NeedGroup.money,
-      title: 'Future sales and budgets',
-      question: 'Do you want to see future sales and set budgets?',
+      title: 'Planning and budgets',
+      question: 'Do you want to see how long stock lasts, and set budgets?',
       icon: Icons.query_stats_rounded,
       features: [
         'stockForecast',

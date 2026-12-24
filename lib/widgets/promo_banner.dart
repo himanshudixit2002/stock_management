@@ -90,9 +90,7 @@ class _FullBanner extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: Icon(
-                  promo.isFull
-                      ? Icons.verified_rounded
-                      : Icons.auto_awesome_rounded,
+                  promo.isFull ? Icons.verified_rounded : Icons.sell_rounded,
                   color: AppTheme.onGradient,
                   size: 17,
                 ),
@@ -133,9 +131,7 @@ class _FullBanner extends StatelessWidget {
                   value: value,
                   minHeight: 7,
                   backgroundColor: AppTheme.onGradient.withValues(alpha: 0.25),
-                  valueColor: const AlwaysStoppedAnimation(
-                    AppTheme.onGradient,
-                  ),
+                  valueColor: const AlwaysStoppedAnimation(AppTheme.onGradient),
                 ),
               ),
             ),
@@ -161,41 +157,42 @@ class _CompactBanner extends StatelessWidget {
 
   final PromoConfig promo;
 
+  /// A price tag: small, flat, and in the colour of the button below it.
   @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.primaryText(context);
-    final isDark = AppTheme.isDark(context);
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: AppTheme.primaryTint(context),
-          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-          border: Border.all(
-            color: accent.withValues(alpha: isDark ? 0.32 : 0.22),
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(10, 6, 13, 6),
+      decoration: BoxDecoration(
+        color: AppTheme.marigold.withValues(alpha: 0.24),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.sell_rounded,
+            size: 17,
+            color: AppTheme.isDark(context)
+                ? AppTheme.marigold
+                : AppTheme.warning(context),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.auto_awesome_rounded, size: 15, color: accent),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                promo.activeHeadline,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                  color: accent,
-                ),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              promo.activeHeadline,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: AppTheme.textPri(context),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

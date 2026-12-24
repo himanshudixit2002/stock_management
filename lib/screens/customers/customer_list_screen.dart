@@ -1,18 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/customer_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/billing_provider.dart';
+import '../../providers/billing_settings_provider.dart';
 import '../../providers/customer_provider.dart';
+import '../../providers/sales_order_provider.dart';
+import '../../services/customer_sales.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/app_navigation.dart';
@@ -20,15 +26,25 @@ import '../../utils/currency.dart';
 import '../../widgets/scroll_to_top_button.dart';
 
 enum _CustomerSort {
-  nameAsc,
-  nameDesc,
-  ordersHigh,
-  ordersLow,
-  spentHigh,
-  spentLow,
+  nameAsc('Name, A to Z'),
+  nameDesc('Name, Z to A'),
+  ordersHigh('Those who came most'),
+  ordersLow('Those who came least'),
+  spentHigh('Biggest buyers first'),
+  spentLow('Smallest buyers first');
+
+  const _CustomerSort(this.label);
+  final String label;
 }
 
-enum _StatusFilter { all, activeOnly, inactiveOnly }
+enum _StatusFilter {
+  all('All'),
+  activeOnly('Active'),
+  inactiveOnly('Not active');
+
+  const _StatusFilter(this.label);
+  final String label;
+}
 
 class CustomerListScreen extends StatefulWidget {
   const CustomerListScreen({super.key});
@@ -60,7 +76,20 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     super.dispose();
   }
 
-  List<CustomerModel> _applyFiltersAndSort(List<CustomerModel> customers) {
+  /// What each of them bought, for whoever may see it.
+  Map<String, CustomerSales> _salesOf(BuildContext context, bool billingOn) {
+    final vis = FeatureVisibility.watch(context);
+    if (!vis.allowsId(billingOn ? 'invoices' : 'salesOrders')) return const {};
+    return billingOn
+        ? CustomerSales.fromBills(context.watch<BillingProvider>().invoices)
+        : CustomerSales.fromOrders(context.watch<SalesOrderProvider>().orders);
+  }
+
+  List<CustomerModel> _applyFiltersAndSort(
+    List<CustomerModel> customers,
+    Map<String, CustomerSales> sales,
+  ) {
+    CustomerSales of(CustomerModel c) => sales[c.id] ?? CustomerSales.none;
     var result = customers.where((c) {
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
@@ -77,7 +106,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       if (_statusFilter == _StatusFilter.inactiveOnly && c.isActive) {
         return false;
       }
-      if (_hasOrdersOnly && c.totalOrders <= 0) return false;
+      if (_hasOrdersOnly && of(c).times == 0) return false;
       return true;
     }).toList();
 
@@ -89,10 +118,10 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         _CustomerSort.nameDesc => b.name.toLowerCase().compareTo(
           a.name.toLowerCase(),
         ),
-        _CustomerSort.ordersHigh => b.totalOrders.compareTo(a.totalOrders),
-        _CustomerSort.ordersLow => a.totalOrders.compareTo(b.totalOrders),
-        _CustomerSort.spentHigh => b.totalSpent.compareTo(a.totalSpent),
-        _CustomerSort.spentLow => a.totalSpent.compareTo(b.totalSpent),
+        _CustomerSort.ordersHigh => of(b).times.compareTo(of(a).times),
+        _CustomerSort.ordersLow => of(a).times.compareTo(of(b).times),
+        _CustomerSort.spentHigh => of(b).bought.compareTo(of(a).bought),
+        _CustomerSort.spentLow => of(a).bought.compareTo(of(b).bought),
       },
     );
 
@@ -117,7 +146,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
           builder: (ctx, setSheetState) {
             return SafeArea(
               top: false,
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -136,15 +165,12 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        Text(
-                          'Filter Customers',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPri(context),
+                        Expanded(
+                          child: Text(
+                            'Show only',
+                            style: Theme.of(ctx).textTheme.titleLarge,
                           ),
                         ),
-                        const Spacer(),
                         if (tempStatus != _StatusFilter.all || tempHasOrders)
                           TextButton(
                             onPressed: () {
@@ -157,67 +183,32 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Status',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
                       children: [
-                        _FilterToggle(
-                          label: 'All',
-                          selected: tempStatus == _StatusFilter.all,
-                          onTap: () => setSheetState(
-                            () => tempStatus = _StatusFilter.all,
+                        for (final status in _StatusFilter.values)
+                          ChoiceChip(
+                            label: Text(status.label),
+                            selected: tempStatus == status,
+                            onSelected: (_) {
+                              HapticFeedback.selectionClick();
+                              setSheetState(() => tempStatus = status);
+                            },
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        _FilterToggle(
-                          label: 'Active',
-                          selected: tempStatus == _StatusFilter.activeOnly,
-                          onTap: () => setSheetState(
-                            () => tempStatus = _StatusFilter.activeOnly,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _FilterToggle(
-                          label: 'Inactive',
-                          selected: tempStatus == _StatusFilter.inactiveOnly,
-                          onTap: () => setSheetState(
-                            () => tempStatus = _StatusFilter.inactiveOnly,
-                          ),
-                        ),
                       ],
                     ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Has orders',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                        ),
-                        Switch.adaptive(
-                          value: tempHasOrders,
-                          activeTrackColor: AppTheme.primaryColor,
-                          onChanged: (v) {
-                            HapticFeedback.selectionClick();
-                            setSheetState(() => tempHasOrders = v);
-                          },
-                        ),
-                      ],
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      title: const Text('Only those who bought'),
+                      contentPadding: EdgeInsets.zero,
+                      value: tempHasOrders,
+                      onChanged: (v) {
+                        HapticFeedback.selectionClick();
+                        setSheetState(() => tempHasOrders = v);
+                      },
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton(
@@ -228,16 +219,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                           });
                           Navigator.pop(ctx);
                         },
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'Apply Filters',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
+                        child: const Text('Show customers'),
                       ),
                     ),
                   ],
@@ -264,33 +246,41 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
 
     final customerProvider = context.watch<CustomerProvider>();
     final allCustomers = customerProvider.customers;
-    final filtered = _applyFiltersAndSort(allCustomers);
+    final billingOn = context.watch<BillingSettingsProvider>().billingEnabled;
+    final sales = _salesOf(context, billingOn);
+    final filtered = _applyFiltersAndSort(allCustomers, sales);
     final symbol = Money.symbolOf(context);
+    final what = billingOn ? 'bill' : 'order';
+    final loading = customerProvider.isLoading && allCustomers.isEmpty;
+    final canAdd = user?.hasPermission(AppPermissions.addCustomers) ?? false;
+    final nothingYet =
+        filtered.isEmpty && _searchQuery.isEmpty && !_hasActiveFilters;
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.people_rounded,
       title: 'Customers (${allCustomers.length})',
       actions: [
         PopupMenuButton<_CustomerSort>(
-          icon: const Icon(Icons.sort_rounded),
+          icon: const Icon(Icons.swap_vert_rounded),
           tooltip: 'Sort',
           onSelected: (v) => setState(() => _sort = v),
           itemBuilder: (_) => [
-            _sortMenuItem(_CustomerSort.nameAsc, 'Name A–Z'),
-            _sortMenuItem(_CustomerSort.nameDesc, 'Name Z–A'),
+            _sortMenuItem(_CustomerSort.nameAsc),
+            _sortMenuItem(_CustomerSort.nameDesc),
             const PopupMenuDivider(),
-            _sortMenuItem(_CustomerSort.ordersHigh, 'Orders: High to Low'),
-            _sortMenuItem(_CustomerSort.ordersLow, 'Orders: Low to High'),
+            _sortMenuItem(_CustomerSort.ordersHigh),
+            _sortMenuItem(_CustomerSort.ordersLow),
             const PopupMenuDivider(),
-            _sortMenuItem(_CustomerSort.spentHigh, 'Spent: High to Low'),
-            _sortMenuItem(_CustomerSort.spentLow, 'Spent: Low to High'),
+            _sortMenuItem(_CustomerSort.spentHigh),
+            _sortMenuItem(_CustomerSort.spentLow),
           ],
         ),
         IconButton(
           icon: Badge(
             isLabelVisible: _hasActiveFilters,
             smallSize: 8,
-            child: const Icon(Icons.filter_list_rounded),
+            child: const Icon(Icons.tune_rounded),
           ),
           tooltip: 'Filter',
           onPressed: _showFilterSheet,
@@ -300,12 +290,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         children: [
           if (customerProvider.errorMessage != null)
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                Responsive.horizontalPadding(context),
-                8,
-                Responsive.horizontalPadding(context),
-                0,
-              ),
+              padding: EdgeInsets.fromLTRB(side, 8, side, 0),
               child: ProviderErrorBanner(
                 message: customerProvider.errorMessage!,
                 onDismiss: () => context.read<CustomerProvider>().clearError(),
@@ -318,19 +303,15 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               ),
             ),
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              8,
-            ),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 8),
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
-                hintText: 'Search customers...',
+                hintText: 'Search by name or phone',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
+                        tooltip: 'Clear search',
                         icon: const Icon(Icons.close_rounded, size: 18),
                         onPressed: () {
                           _searchController.clear();
@@ -338,12 +319,6 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                         },
                       )
                     : null,
-                filled: true,
-                fillColor: AppTheme.inputFill(context),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
               onChanged: (v) => setState(() => _searchQuery = v),
@@ -365,34 +340,22 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               }),
             ),
           Expanded(
-            child: customerProvider.isLoading && allCustomers.isEmpty
+            child: loading
                 ? const ShimmerLoading(layout: ShimmerLayout.listTile)
                 : filtered.isEmpty
                 ? EmptyStateWidget(
-                    icon: Icons.people_outline_rounded,
-                    title: _searchQuery.isEmpty && !_hasActiveFilters
-                        ? 'No Customers'
-                        : 'No matching customers',
-                    subtitle: _searchQuery.isEmpty && !_hasActiveFilters
-                        ? 'Add your first customer to get started.'
-                        : 'Try different search terms or filters',
-                    buttonText:
-                        _searchQuery.isEmpty &&
-                            !_hasActiveFilters &&
-                            (user?.hasPermission(AppPermissions.addCustomers) ??
-                                false)
-                        ? 'Add Customer'
-                        : null,
-                    onButtonPressed:
-                        _searchQuery.isEmpty &&
-                            !_hasActiveFilters &&
-                            (user?.hasPermission(AppPermissions.addCustomers) ??
-                                false)
+                    icon: Icons.people_rounded,
+                    title: nothingYet ? 'No customers yet' : 'Nobody found',
+                    subtitle: nothingYet
+                        ? 'Add the people you sell to, and see what each one buys.'
+                        : 'Try other words, or take off the filters.',
+                    buttonText: nothingYet && canAdd ? 'Add Customer' : null,
+                    onButtonPressed: nothingYet && canAdd
                         ? () => context.pushAppRoute(AppRoutes.addCustomer)
                         : null,
                   )
                 : RefreshIndicator(
-                    color: AppTheme.primaryColor,
+                    color: AppTheme.primary(context),
                     onRefresh: () async {
                       context.read<CustomerProvider>().initialize(
                         companyId: context
@@ -401,82 +364,29 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                             .companyId,
                       );
                     },
-                    child: Responsive.listGridColumns(context) > 1
-                        ? GridView.builder(
-                            controller: _scrollController,
-                            padding: EdgeInsets.fromLTRB(
-                              Responsive.horizontalPadding(context),
-                              Responsive.horizontalPadding(context),
-                              Responsive.horizontalPadding(context),
-                              96,
-                            ),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: Responsive.listGridColumns(
-                                    context,
-                                  ),
-                                  crossAxisSpacing: 12,
-                                  mainAxisSpacing: 0,
-                                  // Taller with larger text, which the
-                                  // fixed height used to clip.
-                                  mainAxisExtent:
-                                      (Responsive.listGridColumns(context) >= 3
-                                          ? 110
-                                          : 100) *
-                                      (MediaQuery.textScalerOf(
-                                                context,
-                                              ).scale(10) /
-                                              10)
-                                          .clamp(1.0, 2.0),
-                                ),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              final customer = filtered[index];
-                              return AnimatedListItem(
-                                index: index,
-                                child: _buildCustomerCard(
-                                  context,
-                                  customer,
-                                  symbol,
-                                ),
-                              );
-                            },
-                          )
-                        : ListView.separated(
-                            controller: _scrollController,
-                            // Bottom room for the Add Customer button,
-                            // which otherwise covered the last card.
-                            padding: EdgeInsets.fromLTRB(
-                              Responsive.horizontalPadding(context),
-                              Responsive.horizontalPadding(context),
-                              Responsive.horizontalPadding(context),
-                              96,
-                            ),
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 10),
-                            itemBuilder: (context, index) {
-                              final customer = filtered[index];
-                              return AnimatedListItem(
-                                index: index,
-                                child: _buildCustomerCard(
-                                  context,
-                                  customer,
-                                  symbol,
-                                ),
-                              );
-                            },
-                          ),
+                    child: RecordList(
+                      controller: _scrollController,
+                      count: filtered.length,
+                      card: (context, i) => _buildCustomerCard(
+                        context,
+                        filtered[i],
+                        symbol,
+                        sales[filtered[i].id] ??
+                            (sales.isEmpty ? null : CustomerSales.none),
+                        what,
+                      ),
+                    ),
                   ),
           ),
         ],
       ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           ScrollToTopButton(controller: _scrollController),
           const SizedBox(height: 8),
-          if (user?.hasPermission(AppPermissions.addCustomers) ?? false)
+          if (canAdd && (loading || !nothingYet))
             FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.addCustomer),
               icon: const Icon(Icons.person_add_rounded),
@@ -491,174 +401,57 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     BuildContext context,
     CustomerModel customer,
     String symbol,
+    CustomerSales? sales,
+    String what,
   ) {
-    return GlassCard(
+    final company = customer.company.trim();
+    return RecordCard(
+      leading: LetterBlock(customer.name),
+      title: customer.name,
+      // The number first: a long company name takes both lines.
+      subtitle: [
+        customer.phone,
+        // Often the shop's name was typed in both boxes.
+        if (company.toLowerCase() != customer.name.trim().toLowerCase())
+          company,
+      ].where((s) => s.isNotEmpty).join('\n'),
+      badges: [
+        if (!customer.isActive)
+          StatusBadge('Not active', color: AppTheme.textMute(context)),
+      ],
+      amount: sales != null && sales.bought > 0
+          ? Money.withSymbol(symbol, sales.bought, decimals: 0)
+          : null,
+      note: switch (sales?.times) {
+        null => null,
+        0 => 'No ${what}s yet',
+        1 => '1 $what',
+        final n => '$n ${what}s',
+      },
       onTap: () {
         HapticFeedback.lightImpact();
         context.pushAppRoute(AppRoutes.customerDetail, extra: customer.id);
       },
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppTheme.primaryColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Text(
-                  customer.name.isNotEmpty
-                      ? customer.name[0].toUpperCase()
-                      : '?',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryColor,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    customer.name,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      color: AppTheme.textPri(context),
-                    ),
-                  ),
-                  if (customer.company.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      customer.company,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  // A Wrap: phone number and order count overflowed a narrow
-                  // card when they shared one unbreakable row.
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 2,
-                    children: [
-                      if (customer.phone.isNotEmpty)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.phone_rounded,
-                              size: 13,
-                              color: AppTheme.textSec(context),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              customer.phone,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSec(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.receipt_rounded,
-                            size: 13,
-                            color: AppTheme.textSec(context),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            customer.totalOrders == 1
-                                ? '1 order'
-                                : '${customer.totalOrders} orders',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  Money.withSymbol(symbol, customer.totalSpent, decimals: 0),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: AppTheme.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: customer.isActive
-                        ? AppTheme.successColor.withValues(alpha: 0.12)
-                        : AppTheme.dangerColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    customer.isActive ? 'Active' : 'Inactive',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: customer.isActive
-                          ? AppTheme.successColor
-                          : AppTheme.dangerColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 
-  PopupMenuEntry<_CustomerSort> _sortMenuItem(
-    _CustomerSort value,
-    String label,
-  ) {
-    return PopupMenuItem(
-      value: value,
-      child: Row(
-        children: [
-          if (_sort == value)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Icon(
+  PopupMenuEntry<_CustomerSort> _sortMenuItem(_CustomerSort sort) =>
+      PopupMenuItem(
+        value: sort,
+        child: Row(
+          children: [
+            Expanded(child: Text(sort.label)),
+            if (_sort == sort) ...[
+              const SizedBox(width: 12),
+              Icon(
                 Icons.check_rounded,
                 size: 18,
-                color: AppTheme.primaryColor,
+                color: AppTheme.primary(context),
               ),
-            ),
-          Text(label),
-        ],
-      ),
-    );
-  }
+            ],
+          ],
+        ),
+      );
 }
 
 class _ActiveFilterChips extends StatelessWidget {
@@ -682,126 +475,33 @@ class _ActiveFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chips = <Widget>[];
-
-    if (statusFilter == _StatusFilter.activeOnly) {
-      chips.add(_chip(context, 'Active only', onClearStatus));
-    } else if (statusFilter == _StatusFilter.inactiveOnly) {
-      chips.add(_chip(context, 'Inactive only', onClearStatus));
-    }
-
-    if (hasOrdersOnly) {
-      chips.add(_chip(context, 'Has orders', onClearHasOrders));
-    }
-
-    if (sort != _CustomerSort.nameAsc) {
-      final label = switch (sort) {
-        _CustomerSort.nameDesc => 'Name Z–A',
-        _CustomerSort.ordersHigh => 'Orders ↑',
-        _CustomerSort.ordersLow => 'Orders ↓',
-        _CustomerSort.spentHigh => 'Spent ↑',
-        _CustomerSort.spentLow => 'Spent ↓',
-        _ => '',
-      };
-      chips.add(_chip(context, label, onClearSort));
-    }
+    final chips = [
+      if (statusFilter != _StatusFilter.all)
+        (statusFilter.label, onClearStatus),
+      if (hasOrdersOnly) ('Bought something', onClearHasOrders),
+      if (sort != _CustomerSort.nameAsc) (sort.label, onClearSort),
+    ];
 
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: Responsive.horizontalPadding(context),
       ),
-      child: SizedBox(
-        height: 42,
-        child: Row(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: chips.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (_, i) => chips[i],
+            for (final (label, clear) in chips)
+              InputChip(
+                label: Text(label),
+                onPressed: clear,
+                onDeleted: clear,
+                deleteButtonTooltipMessage: 'Take off',
               ),
-            ),
             if (chips.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: GestureDetector(
-                  onTap: onClearAll,
-                  child: Text(
-                    'Clear all',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.primaryColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
+              TextButton(onPressed: onClearAll, child: const Text('Clear all')),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _chip(BuildContext context, String label, VoidCallback onRemove) {
-    return Chip(
-      label: Text(label, style: const TextStyle(fontSize: 12)),
-      deleteIcon: const Icon(Icons.close_rounded, size: 16),
-      onDeleted: onRemove,
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
-      side: BorderSide(color: AppTheme.primaryColor.withValues(alpha: 0.3)),
-      labelStyle: TextStyle(color: AppTheme.primaryColor),
-      deleteIconColor: AppTheme.primaryColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-    );
-  }
-}
-
-class _FilterToggle extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterToggle({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppTheme.primaryColor.withValues(alpha: 0.12)
-                : AppTheme.inputFill(context),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected ? AppTheme.primaryColor : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected
-                  ? AppTheme.primaryColor
-                  : AppTheme.textSec(context),
-            ),
-          ),
         ),
       ),
     );

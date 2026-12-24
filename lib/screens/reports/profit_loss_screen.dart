@@ -133,10 +133,10 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
               reportMoney(symbol, amount.abs()),
               key: const Key('kept'),
               style: TextStyle(
+                fontFamily: AppTheme.displayFamily,
                 fontSize: 36,
                 height: 1.25,
                 fontWeight: FontWeight.w700,
-                letterSpacing: -1,
                 fontFeatures: AppTheme.tabular,
                 color: amount < 0
                     ? AppTheme.danger(context)

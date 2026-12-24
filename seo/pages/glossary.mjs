@@ -64,7 +64,7 @@ const list = TERMS.map(([term, def, link]) => {
     `<div class="gloss" id="${slug(term)}">
       <h3><a href="#${slug(term)}" class="gloss__anchor" aria-label="Link to ${esc(term)}">${esc(term)}</a></h3>
       <p>${def}</p>
-      ${link ? `<p class="gloss__more"><a href="${link}">Read more &rarr;</a></p>` : ''}
+      ${link ? `<p class="gloss__more"><a href="${link}">Read more</a></p>` : ''}
     </div>`
   );
 }).join('');
@@ -104,7 +104,6 @@ export default [
     ],
     body: `
 <section class="hero">${wrap(`
-  <p class="eyebrow">Reference</p>
   <h1 style="max-width:19ch">Inventory management glossary</h1>
   <p class="hero__lead">Thirty-six terms, defined the way they are used on a shop floor rather than the way a textbook phrases them &mdash; and each one linked to the page that explains it properly.</p>
 `)}</section>

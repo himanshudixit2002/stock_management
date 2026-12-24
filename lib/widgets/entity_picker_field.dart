@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import 'brand/toy_block.dart';
 
 /// A form field that opens a picker instead of a keyboard.
 ///
@@ -22,6 +23,7 @@ class EntityPickerField extends StatelessWidget {
     this.detail,
     this.errorText,
     this.accent,
+    this.leading,
     this.onClear,
     this.enabled = true,
   });
@@ -40,6 +42,10 @@ class EntityPickerField extends StatelessWidget {
 
   final String? errorText;
   final Color? accent;
+
+  /// The picture of what was chosen (a toy, a letter). Without one, [icon] on a
+  /// painted block.
+  final Widget? leading;
   final VoidCallback? onClear;
   final bool enabled;
 
@@ -51,7 +57,9 @@ class EntityPickerField extends StatelessWidget {
     final hasError = errorText != null;
     final borderColor = hasError
         ? AppTheme.danger(context)
-        : (_hasValue ? color.withValues(alpha: 0.45) : AppTheme.inputBorder(context));
+        : (_hasValue
+              ? color.withValues(alpha: 0.45)
+              : AppTheme.inputBorder(context));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,16 +89,8 @@ class EntityPickerField extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: AppTheme.tint(context, color),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusXS),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(icon, size: 17, color: color),
-                  ),
+                  (_hasValue ? leading : null) ??
+                      ToyBlock(icon: icon, color: color, size: 36),
                   const SizedBox(width: AppTheme.spacingMD),
                   Expanded(
                     child: Column(
@@ -103,10 +103,11 @@ class EntityPickerField extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: _hasValue
                               ? Theme.of(context).textTheme.titleMedium
-                              : Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color: AppTheme.textMute(context),
-                                    ),
+                              : Theme.of(
+                                  context,
+                                ).textTheme.bodyMedium?.copyWith(
+                                  color: AppTheme.textMute(context),
+                                ),
                         ),
                         if (_hasValue && detail != null)
                           Text(
@@ -139,9 +140,9 @@ class EntityPickerField extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             errorText!,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppTheme.danger(context),
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppTheme.danger(context)),
           ),
         ],
       ],

@@ -9,6 +9,8 @@ import '../../providers/product_provider.dart';
 import '../../config/theme.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/app_list_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/loading_widget.dart';
 import '../../utils/responsive.dart';
@@ -16,6 +18,7 @@ import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
+import '../pos/widgets/pos_ui.dart';
 
 class ExcelExportScreen extends StatefulWidget {
   const ExcelExportScreen({super.key});
@@ -70,15 +73,15 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
 
       {
         HapticFeedback.mediumImpact();
-        showSuccessOverlay(context, message: 'Report ready!', popAfter: false);
+        showSuccessOverlay(context, message: 'File ready!', popAfter: false);
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         final detail = e.toString().replaceAll('Exception: ', '');
         _error = detail.isNotEmpty
-            ? 'Export failed: $detail'
-            : 'Export failed. Please try again or choose a different format.';
+            ? 'Could not make the file: $detail'
+            : 'Could not make the file. Try again, or choose the other kind.';
         _isExporting = false;
       });
     }
@@ -155,16 +158,28 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
     );
   }
 
+  /// Another choice is another file, so the one that is ready goes: "Save or
+  /// share it" would give the one from before.
+  void _choose({String? report, String? format}) {
+    if ((report ?? _reportType) == _reportType &&
+        (format ?? _format) == _format) {
+      return;
+    }
+    setState(() {
+      _reportType = report ?? _reportType;
+      _format = format ?? _format;
+      _exportResult = null;
+      _error = null;
+    });
+  }
+
   Future<void> _shareFile() async {
     if (_exportResult != null) {
       try {
         await _excelService.saveAndShare(_exportResult!);
       } catch (e) {
         if (mounted) {
-          showErrorSnackBar(
-            context,
-            'Could not share the file. Please try again.',
-          );
+          showErrorSnackBar(context, 'Could not share the file. Try again.');
         }
       }
     }
@@ -190,329 +205,156 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
     );
   }
 
+  /// What can be saved, in the order it is offered.
+  static const _reports = [
+    (
+      id: 'products',
+      title: 'Products',
+      about: 'Every product with its stock and prices',
+      icon: Icons.inventory_2_rounded,
+      color: AppTheme.primaryColor,
+    ),
+    (
+      id: 'transactions',
+      title: 'Stock changes',
+      about: 'What came in, went out and was damaged',
+      icon: Icons.swap_vert_rounded,
+      color: AppTheme.successColor,
+    ),
+    (
+      id: 'categories',
+      title: 'Categories',
+      about: 'How many products each has, and how many are low',
+      icon: Icons.category_rounded,
+      color: AppTheme.indigoColor,
+    ),
+    (
+      id: 'full',
+      title: 'Everything',
+      about: 'All of these in one file',
+      icon: Icons.summarize_rounded,
+      color: AppTheme.warningColor,
+    ),
+  ];
+
   Widget _buildContent(BuildContext context) {
+    final hPad = Responsive.horizontalPadding(context);
+    final heading = Theme.of(context).textTheme.titleLarge;
+    final excelWorks = _reportType == 'products' || _reportType == 'full';
+
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: AppBarTitleRow(
           icon: Icons.file_download_rounded,
           color: AppTheme.successColor,
-          title: 'Export Data',
+          title: 'Export to Excel',
         ),
       ),
-      body: AnimatedGradientBackground(
-        colors: AppTheme.scaffoldGrad(context).colors,
-        child: RefreshIndicator(
-          onRefresh: _onPullRefreshCatalog,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.formMaxWidth(context),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FadeSlideIn(
-                      index: 0,
-                      child: GlassPanel(
-                        borderRadius: 20,
-                        padding: const EdgeInsets.all(24),
-                        useContentVariant: true,
-                        child: Column(
-                          children: [
-                            AnimatedIconBadge(
-                              icon: Icons.file_download_rounded,
-                              color: AppTheme.successColor,
-                              size: 64,
+      body: RefreshIndicator(
+        onRefresh: _onPullRefreshCatalog,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: Responsive.formMaxWidth(context),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('What do you want in the file?', style: heading),
+                  const SizedBox(height: 10),
+                  RowPanel(
+                    children: [
+                      for (final (i, report) in _reports.indexed)
+                        MergeSemantics(
+                          child: Semantics(
+                            inMutuallyExclusiveGroup: true,
+                            checked: _reportType == report.id,
+                            child: AppListRow(
+                              index: i,
+                              icon: report.icon,
+                              accent: report.color,
+                              title: report.title,
+                              subtitle: report.about,
+                              trailing: _Chosen(_reportType == report.id),
+                              onTap: _isExporting
+                                  ? null
+                                  : () => _choose(report: report.id),
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Export Data',
-                              style: Theme.of(context).textTheme.headlineSmall,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Choose the report and the file type.',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.textSec(context),
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
+                          ),
                         ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  Text('Which kind of file?', style: heading),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('CSV file'),
+                        selected: _format == 'csv',
+                        onSelected: _isExporting
+                            ? null
+                            : (_) => _choose(format: 'csv'),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    Text(
-                      'Report Type',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    _buildReportTypeSelector(),
-                    const SizedBox(height: 20),
-
-                    Text(
-                      'File Format',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _FormatOption(
-                            label: 'CSV (.csv)',
-                            icon: Icons.description_outlined,
-                            isSelected: _format == 'csv',
-                            onTap: () => setState(() => _format = 'csv'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _FormatOption(
-                            label: 'Excel (.xlsx)',
-                            icon: Icons.table_chart_outlined,
-                            isSelected: _format == 'excel',
-                            onTap: () => setState(() => _format = 'excel'),
-                            enabled:
-                                _reportType == 'products' ||
-                                _reportType == 'full',
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_format == 'excel' &&
-                        _reportType != 'products' &&
-                        _reportType != 'full')
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          'Excel works for Products and Full Report. Other reports are saved '
-                          'as CSV.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.warningColor,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 24),
-
-                    if (_isExporting) ...[
-                      const LoadingWidget(message: 'Making the report...'),
-                    ] else ...[
-                      ElevatedButton.icon(
-                        onPressed: _export,
-                        icon: const Icon(Icons.download),
-                        label: Text(
-                          'Make ${_reportType == 'full' ? 'Full ' : ''}Report',
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.successColor,
-                          minimumSize: const Size(double.infinity, 52),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
+                      ChoiceChip(
+                        label: const Text('Excel file'),
+                        selected: _format == 'excel',
+                        onSelected: excelWorks && !_isExporting
+                            ? (_) => _choose(format: 'excel')
+                            : null,
                       ),
                     ],
-
-                    if (_error != null) ...[
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppTheme.dangerColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(color: AppTheme.dangerColor),
-                        ),
-                      ),
-                    ],
-
-                    if (_exportResult != null) ...[
-                      const SizedBox(height: 20),
-                      FadeSlideIn(
-                        child: GlassPanel(
-                          borderRadius: 16,
-                          padding: const EdgeInsets.all(16),
-                          useContentVariant: true,
-                          child: Container(
-                            color: AppTheme.successColor.withValues(alpha: 0.1),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                children: [
-                                  const Row(
-                                    children: [
-                                      Icon(
-                                        Icons.check_circle,
-                                        color: AppTheme.successColor,
-                                      ),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'File is ready!',
-                                        style: TextStyle(
-                                          color: AppTheme.successColor,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 14),
-                                  ElevatedButton.icon(
-                                    onPressed: _shareFile,
-                                    icon: const Icon(Icons.share),
-                                    label: const Text('Download / Share File'),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppTheme.primaryColor,
-                                      minimumSize: const Size(
-                                        double.infinity,
-                                        52,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _format == 'csv'
+                        ? 'Opens in Excel, Google Sheets and most other apps.'
+                        : excelWorks
+                        ? 'Opens in Excel and Google Sheets.'
+                        : 'Only "Products" and "Everything" can be an Excel '
+                              'file. This one is saved as CSV.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: _format == 'excel' && !excelWorks
+                          ? AppTheme.warning(context)
+                          : AppTheme.textSec(context),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  if (_error != null) ...[
+                    PosNotice(_error!, tone: PosTone.danger),
+                    const SizedBox(height: 14),
                   ],
-                ),
+                  if (_isExporting)
+                    const LoadingWidget(message: 'Making your file...')
+                  else if (_exportResult case final file?) ...[
+                    _ReadyFile(file.fileName),
+                    const SizedBox(height: 14),
+                    ShimmerButton(
+                      label: 'Save or share it',
+                      icon: Icons.share_rounded,
+                      onPressed: _shareFile,
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: _export,
+                      child: const Text('Make another file'),
+                    ),
+                  ] else
+                    ShimmerButton(
+                      label: 'Make the file',
+                      icon: Icons.download_rounded,
+                      onPressed: _export,
+                    ),
+                ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildReportTypeSelector() {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _ReportTypeOption(
-                label: 'Products',
-                subtitle: 'All products',
-                icon: Icons.inventory_2_outlined,
-                isSelected: _reportType == 'products',
-                onTap: () => setState(() => _reportType = 'products'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _ReportTypeOption(
-                label: 'Transactions',
-                subtitle: 'Stock changes',
-                icon: Icons.history,
-                isSelected: _reportType == 'transactions',
-                onTap: () => setState(() => _reportType = 'transactions'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _ReportTypeOption(
-                label: 'Categories',
-                subtitle: 'Category report',
-                icon: Icons.category_outlined,
-                isSelected: _reportType == 'categories',
-                onTap: () => setState(() => _reportType = 'categories'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _ReportTypeOption(
-                label: 'Full Report',
-                subtitle: 'Everything combined',
-                icon: Icons.summarize_outlined,
-                isSelected: _reportType == 'full',
-                onTap: () => setState(() => _reportType = 'full'),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ReportTypeOption extends StatelessWidget {
-  final String label;
-  final String subtitle;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _ReportTypeOption({
-    required this.label,
-    required this.subtitle,
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? AppTheme.primaryColor.withValues(alpha: 0.1)
-                : AppTheme.surface(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? AppTheme.primaryColor
-                  : AppTheme.dividerC(context),
-              width: isSelected ? 2 : 1,
-            ),
-          ),
-          child: Column(
-            children: [
-              Icon(
-                icon,
-                size: 28,
-                color: isSelected
-                    ? AppTheme.primaryColor
-                    : AppTheme.textSec(context),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: isSelected
-                      ? AppTheme.primaryColor
-                      : AppTheme.textPri(context),
-                ),
-              ),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-            ],
           ),
         ),
       ),
@@ -520,73 +362,61 @@ class _ReportTypeOption extends StatelessWidget {
   }
 }
 
-class _FormatOption extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
-  final bool enabled;
+/// Says which one of a few is chosen.
+class _Chosen extends StatelessWidget {
+  const _Chosen(this.chosen);
 
-  const _FormatOption({
-    required this.label,
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-    this.enabled = true,
-  });
+  final bool chosen;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? AppTheme.primaryColor.withValues(alpha: 0.1)
-                : AppTheme.surface(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? AppTheme.primaryColor
-                  : AppTheme.dividerC(context),
-              width: isSelected ? 2 : 1,
+  Widget build(BuildContext context) => Icon(
+    chosen ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+    size: 24,
+    color: chosen ? AppTheme.primary(context) : AppTheme.iconMute(context),
+  );
+}
+
+class _ReadyFile extends StatelessWidget {
+  const _ReadyFile(this.fileName);
+
+  final String fileName;
+
+  @override
+  Widget build(BuildContext context) => FadeSlideIn(
+    child: GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          const ToyBlock(
+            icon: Icons.check_rounded,
+            color: AppTheme.successColor,
+            size: 44,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your file is ready',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  fileName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSec(context),
+                  ),
+                ),
+              ],
             ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 20,
-                color: isSelected
-                    ? AppTheme.primaryColor
-                    : (enabled
-                          ? AppTheme.textSec(context)
-                          : AppTheme.dividerC(context)),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: isSelected
-                      ? AppTheme.primaryColor
-                      : (enabled
-                            ? AppTheme.textPri(context)
-                            : AppTheme.textSec(context)),
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

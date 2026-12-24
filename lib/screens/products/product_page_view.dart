@@ -324,10 +324,10 @@ class _StockCard extends StatelessWidget {
                 child: Text(
                   p.formatQuantity(p.availableQuantity),
                   style: TextStyle(
+                    fontFamily: AppTheme.displayFamily,
                     fontSize: 32,
                     height: 1.1,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.8,
                     fontFeatures: AppTheme.tabular,
                     color: color,
                   ),

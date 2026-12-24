@@ -137,10 +137,10 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
                 Text(
                   reportMoney(symbol, money),
                   style: TextStyle(
+                    fontFamily: AppTheme.displayFamily,
                     fontSize: 34,
                     height: 1.25,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.9,
                     fontFeatures: AppTheme.tabular,
                     color: AppTheme.textPri(context),
                   ),

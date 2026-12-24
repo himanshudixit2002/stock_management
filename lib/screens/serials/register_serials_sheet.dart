@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,9 +9,10 @@ import '../../models/serial_model.dart';
 import '../../providers/serial_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/dialogs.dart';
-import '../../widgets/entity_picker_field.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
+import '../../utils/date_formats.dart';
 
 /// Registers a batch of serial numbers against one product.
 class RegisterSerialsSheet extends StatefulWidget {
@@ -31,10 +34,16 @@ class RegisterSerialsSheet extends StatefulWidget {
 class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
   final TextEditingController _numbers = TextEditingController();
   final TextEditingController _batchNumber = TextEditingController();
+  final _productField = GlobalKey();
 
   ProductModel? _product;
   String _location = '';
   DateTime? _warrantyUntil;
+
+  /// What is missing or wrong. Told at the fields: a message at the bottom of
+  /// the page stands behind this sheet, and the button seemed to do nothing.
+  String? _productProblem;
+  String? _numbersProblem;
 
   @override
   void initState() {
@@ -73,7 +82,11 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
       selectedProductId: _product?.id,
       title: 'Which product?',
     );
-    if (picked != null && mounted) setState(() => _product = picked);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _product = picked;
+      _productProblem = null;
+    });
   }
 
   Future<void> _pickWarranty() async {
@@ -89,15 +102,21 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
 
   Future<void> _submit() async {
     final product = _product;
-    if (product == null) {
-      showErrorSnackBar(context, 'Choose a product first.');
-      return;
-    }
     final numbers = _parsedNumbers;
-    if (numbers.isEmpty) {
-      showErrorSnackBar(context, 'Enter at least one serial number.');
+    setState(() {
+      _productProblem = product == null ? 'Choose a product first.' : null;
+      _numbersProblem = numbers.isEmpty
+          ? 'Enter at least one serial number.'
+          : null;
+    });
+    if (product == null) {
+      // It is the first field, and may be out of sight by now.
+      if (_productField.currentContext case final field?) {
+        unawaited(Scrollable.ensureVisible(field, alignment: .5));
+      }
       return;
     }
+    if (numbers.isEmpty) return;
 
     final now = DateTime.now();
     final provider = context.read<SerialProvider>();
@@ -131,23 +150,25 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
     if (!mounted) return;
     final rejected = provider.lastRejected;
     if (accepted == 0) {
-      showErrorSnackBar(
-        context,
-        provider.errorMessage ??
-            'Every number you entered is already on file.',
+      setState(
+        () => _numbersProblem =
+            provider.errorMessage ?? 'All these numbers are already saved.',
       );
       return;
     }
 
     Navigator.of(context).pop();
     if (rejected.isEmpty) {
-      showSuccessSnackBar(context, 'Registered $accepted units.');
+      showSuccessSnackBar(
+        context,
+        accepted == 1 ? '1 unit added.' : '$accepted units added.',
+      );
     } else {
       // Named rather than counted: the operator needs to know which labels to
       // go and check.
       showInfoSnackBar(
         context,
-        'Registered $accepted. Already on file: ${rejected.take(5).join(', ')}'
+        '$accepted added. Already saved before: ${rejected.take(5).join(', ')}'
         '${rejected.length > 5 ? ' and ${rejected.length - 5} more' : ''}.',
       );
     }
@@ -158,136 +179,165 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
     final locations = context.watch<SettingsProvider>().locations;
     final busy = context.watch<SerialProvider>().isBusy;
     final count = _parsedNumbers.length;
+    final location = DropdownButtonFormField<String>(
+      initialValue: locations.contains(_location) ? _location : null,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Location'),
+      items: [
+        for (final location in locations)
+          DropdownMenuItem(
+            value: location,
+            child: Text(location, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (value) {
+        if (value != null) setState(() => _location = value);
+      },
+    );
+    final batch = TextField(
+      controller: _batchNumber,
+      decoration: const InputDecoration(labelText: 'Batch (optional)'),
+    );
+    // Side by side they show a word each on a small phone or with big letters.
+    final under =
+        MediaQuery.sizeOf(context).width /
+            MediaQuery.textScalerOf(context).scale(1) <
+        330;
 
-    return GlassPanel(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        16,
-        20,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+    return SlideUpSheet(
+      title: 'Add units',
+      subtitle: 'Each one with its own serial number',
       child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          24 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Row(
-              children: [
-                Icon(Icons.qr_code_2_rounded, color: AppTheme.indigoColor),
-                SizedBox(width: 10),
-                Text(
-                  'Register serial numbers',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            EntityPickerField(
+            _TapField(
+              key: _productField,
               label: 'Product',
-              icon: Icons.inventory_2_rounded,
+              errorText: _productProblem,
               value: _product?.name,
-              placeholder: 'Choose a product',
               onTap: _pickProduct,
+              leading: switch (_product) {
+                final product? => Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 7, 10, 7),
+                  child: ProductAvatar.of(product, size: 34),
+                ),
+                null => const Icon(Icons.inventory_2_outlined),
+              },
+              trailing: const Icon(Icons.expand_more_rounded),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: locations.contains(_location)
-                        ? _location
-                        : null,
-                    decoration: const InputDecoration(labelText: 'Location'),
-                    items: [
-                      for (final location in locations)
-                        DropdownMenuItem(
-                          value: location,
-                          child: Text(location),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _location = value);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _batchNumber,
-                    decoration: const InputDecoration(
-                      labelText: 'Batch (optional)',
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            if (under) ...[
+              location,
+              const SizedBox(height: 12),
+              batch,
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  Expanded(child: location),
+                  Expanded(child: batch),
+                ],
+              ),
             const SizedBox(height: 12),
             TextField(
               controller: _numbers,
               minLines: 4,
               maxLines: 8,
+              onChanged: (_) => setState(() => _numbersProblem = null),
               decoration: InputDecoration(
                 labelText: 'Serial numbers',
+                errorText: _numbersProblem,
                 helperText: count == 0
-                    ? 'One per line, or comma separated'
-                    : '$count unique number${count == 1 ? '' : 's'} ready',
+                    ? 'One on each line, or with commas between them'
+                    : count == 1
+                    ? '1 number ready'
+                    : '$count different numbers ready',
                 alignLabelWithHint: true,
               ),
             ),
             const SizedBox(height: 12),
-            InkWell(
+            _TapField(
+              label: 'Warranty until (optional)',
+              value: _warrantyUntil == null
+                  ? null
+                  : AppDates.day.format(_warrantyUntil!),
               onTap: _pickWarranty,
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.verified_user_rounded,
-                      size: 18,
-                      color: AppTheme.textSec(context),
+              leading: const Icon(Icons.verified_user_outlined),
+              trailing: _warrantyUntil == null
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear the date',
+                      onPressed: () => setState(() => _warrantyUntil = null),
+                      icon: const Icon(Icons.close_rounded, size: 18),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _warrantyUntil == null
-                            ? 'Warranty end date (optional)'
-                            : 'Warranty until '
-                                  '${_warrantyUntil!.day}/${_warrantyUntil!.month}/${_warrantyUntil!.year}',
-                        style: const TextStyle(fontSize: 14),
-                      ),
-                    ),
-                    if (_warrantyUntil != null)
-                      IconButton(
-                        onPressed: () => setState(() => _warrantyUntil = null),
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                      ),
-                  ],
-                ),
-              ),
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: busy || count == 0 ? null : _submit,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check_rounded),
-                label: Text(
-                  count == 0
-                      ? 'Register'
-                      : 'Register $count unit${count == 1 ? '' : 's'}',
-                ),
-              ),
+            const SizedBox(height: 20),
+            ShimmerButton(
+              label: busy
+                  ? 'Saving...'
+                  : switch (count) {
+                      0 => 'Add units',
+                      1 => 'Add 1 unit',
+                      _ => 'Add $count units',
+                    },
+              onPressed: busy || count == 0 ? null : _submit,
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// A field that opens something instead of the keyboard, drawn like the ones
+/// beside it: its name stays above it when it is filled.
+class _TapField extends StatelessWidget {
+  const _TapField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.leading,
+    required this.onTap,
+    this.trailing,
+    this.errorText,
+  });
+
+  final String label;
+  final String? value;
+  final Widget leading;
+  final Widget? trailing;
+  final String? errorText;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+    child: InputDecorator(
+      isEmpty: value == null,
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: errorText,
+        prefixIcon: leading,
+        suffixIcon: trailing,
+      ),
+      // Also when nothing is chosen there is a line of text, so that the field
+      // keeps its height.
+      child: Text(
+        value ?? '',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+    ),
+  );
 }

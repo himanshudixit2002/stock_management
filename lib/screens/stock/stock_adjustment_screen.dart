@@ -13,13 +13,18 @@ import '../../providers/settings_provider.dart';
 import '../../utils/responsive.dart';
 import '../../utils/unit_conversion.dart';
 import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/entity_picker_field.dart';
+import '../../widgets/form_section.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../config/permissions.dart';
+import 'stock_words.dart';
 
 class StockAdjustmentScreen extends StatefulWidget {
   final ProductModel? product;
@@ -70,6 +75,13 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
   /// when there is nothing to do. The figure actually applied is derived
   /// server-side and may differ if stock moved while the form was open.
   int get _difference => _actualQuantity - _currentStock;
+
+  /// Three boxes and nothing loose is a count too. It used to ask for a 0 in the
+  /// second field, and said nothing about the difference until it had one.
+  bool get _hasCount =>
+      _actualCountCtrl.text.isNotEmpty ||
+      ((_selectedProduct?.hasPackUnit ?? false) &&
+          _actualPackCtrl.text.isNotEmpty);
 
   @override
   void initState() {
@@ -199,15 +211,10 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
             title: 'Correct stock',
           ),
         ),
-        body: AnimatedGradientBackground(
-          colors: AppTheme.scaffoldGrad(context).colors,
-          child: const Center(
-            child: EmptyStateWidget(
-              icon: Icons.lock_outline_rounded,
-              title: 'You cannot open this',
-              subtitle: 'Only admins can correct stock. Ask your admin.',
-            ),
-          ),
+        body: const EmptyStateWidget(
+          icon: Icons.lock_outline_rounded,
+          title: 'You cannot open this',
+          subtitle: 'Only admins can correct stock. Ask your admin.',
         ),
       );
     }
@@ -228,7 +235,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
           _unitsChanged(fresh);
         }
         _selectedProduct = fresh;
-      } else {
+      } else if (!productProvider.isLoading) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() => _selectedProduct = null);
         });
@@ -245,23 +252,18 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
             title: 'Correct stock',
           ),
         ),
-        body: AnimatedGradientBackground(
-          colors: AppTheme.scaffoldGrad(context).colors,
-          child: Center(
-            child: EmptyStateWidget(
-              icon: Icons.location_off_rounded,
-              title: 'No places added yet',
-              subtitle: 'Add locations in Settings before adjusting stock.',
-              buttonText: 'Add locations',
-              onButtonPressed: () {
-                Navigator.pushNamed(
-                  context,
-                  AppRoutes.settingsCatalog,
-                  arguments: 'locations',
-                );
-              },
-            ),
-          ),
+        body: EmptyStateWidget(
+          icon: Icons.location_off_rounded,
+          title: 'No places added yet',
+          subtitle: 'Add locations in Settings before you correct stock.',
+          buttonText: 'Add locations',
+          onButtonPressed: () {
+            Navigator.pushNamed(
+              context,
+              AppRoutes.settingsCatalog,
+              arguments: 'locations',
+            );
+          },
         ),
       );
     }
@@ -275,6 +277,97 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     for (final loc in locations) {
       if (seen.add(loc.toLowerCase())) allLocations.add(loc);
     }
+
+    final product = _selectedProduct;
+    final what = FormSection(
+      title: 'What you counted',
+      icon: Icons.inventory_2_rounded,
+      children: [
+        if (product == null)
+          EntityPickerField(
+            label: 'Product *',
+            icon: Icons.inventory_2_rounded,
+            placeholder: 'Tap to select a product',
+            onTap: () => _pickProduct(products),
+          )
+        else
+          RecordCard(
+            leading: ProductAvatar.of(product),
+            title: product.name,
+            subtitle: product.placesLine,
+            trailing: widget.product == null
+                ? Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: Icon(
+                      Icons.unfold_more_rounded,
+                      size: 18,
+                      color: AppTheme.iconMute(context),
+                    ),
+                  )
+                : null,
+            footer: Padding(
+              padding: EdgeInsets.only(right: widget.product == null ? 10 : 0),
+              child: StockMeter.of(product),
+            ),
+            onTap: widget.product == null ? () => _pickProduct(products) : null,
+          ),
+      ],
+    );
+    final where = FormSection(
+      title: 'Where you counted',
+      icon: Icons.location_on_rounded,
+      accent: AppTheme.infoColor,
+      index: 1,
+      children: [
+        if (product == null)
+          Text(
+            'Choose the product first.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+        else
+          _buildLocationField(context, product, allLocations),
+      ],
+    );
+    final count = FormSection(
+      title: 'Your count',
+      icon: Icons.fact_check_rounded,
+      accent: AppTheme.warningColor,
+      index: 2,
+      children: [
+        if (product == null || _selectedLocation == null)
+          Text(
+            product == null
+                ? 'Choose the product and the place first.'
+                : 'Choose the place first.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+        else ...[
+          _buildCount(context, product),
+          TextFormField(
+            controller: _reasonCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Reason (optional)',
+              hintText: 'e.g. counted by hand',
+            ),
+            maxLines: 1,
+            textCapitalization: TextCapitalization.sentences,
+          ),
+        ],
+      ],
+    );
+    final save = ShimmerButton(
+      label: _saving
+          ? 'Saving…'
+          : _difference == 0 && _hasCount
+          ? 'Nothing to change'
+          : 'Save correction',
+      icon: Icons.check_rounded,
+      onPressed: _saving || _difference == 0 ? null : _submit,
+    );
+    final side = Responsive.horizontalPadding(context);
+    // The page goes on behind the phone's own buttons. The last one of the form
+    // must stand clear of them.
+    final phoneBar = MediaQuery.paddingOf(context).bottom;
 
     return PopScope(
       canPop: false,
@@ -297,558 +390,215 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
             title: 'Correct stock',
           ),
         ),
-        body: AnimatedGradientBackground(
-          colors: AppTheme.scaffoldGrad(context).colors,
-          child: products.isEmpty
-              ? EmptyStateWidget(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'No Products Yet',
-                  subtitle: 'Add products before adjusting stock.',
-                  buttonText: 'Add Product',
-                  onButtonPressed: () =>
-                      Navigator.pushNamed(context, AppRoutes.addProduct),
-                )
-              : SingleChildScrollView(
-                  padding: EdgeInsets.all(
-                    Responsive.horizontalPadding(context),
-                  ),
-                  child: FadeSlideIn(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: Responsive.formMaxWidth(context),
-                        ),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // Product selector
-                              GlassSectionCard(
-                                title: 'Product & Location',
-                                icon: Icons.inventory_2_rounded,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    GestureDetector(
-                                      onTap: widget.product != null
-                                          ? null
-                                          : () => _pickProduct(products),
-                                      child: InputDecorator(
-                                        decoration: InputDecoration(
-                                          labelText: 'Product *',
-                                          prefixIcon: const Icon(
-                                            Icons.inventory_2_rounded,
-                                          ),
-                                          suffixIcon: widget.product == null
-                                              ? const Icon(
-                                                  Icons.arrow_drop_down,
-                                                )
-                                              : null,
-                                          errorText:
-                                              _selectedProduct == null &&
-                                                  _saving
-                                              ? 'Select a product'
-                                              : null,
-                                        ),
-                                        child: Text(
-                                          _selectedProduct?.name ??
-                                              'Tap to select product',
-                                          style: TextStyle(
-                                            color: _selectedProduct != null
-                                                ? AppTheme.textPri(context)
-                                                : AppTheme.textSec(context),
-                                            fontWeight: _selectedProduct != null
-                                                ? FontWeight.w500
-                                                : FontWeight.normal,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-
-                                    if (_selectedProduct != null) ...[
-                                      const SizedBox(height: 12),
-                                      _StockSummary(product: _selectedProduct!),
-                                      const SizedBox(height: 12),
-                                      FormField<String>(
-                                        validator: (_) =>
-                                            _selectedLocation == null
-                                            ? 'Select a location'
-                                            : null,
-                                        builder: (field) => GestureDetector(
-                                          onTap: () async {
-                                            final result =
-                                                await showSearchablePicker(
-                                                  context: context,
-                                                  title: 'Location',
-                                                  selectedValue:
-                                                      _selectedLocation,
-                                                  items: allLocations.map((l) {
-                                                    final qty = locQty[l];
-                                                    return PickerItem(
-                                                      value: l,
-                                                      label: l,
-                                                      subtitle: qty != null
-                                                          ? _selectedProduct!
-                                                                .formatQuantity(
-                                                                  qty,
-                                                                )
-                                                          : null,
-                                                      icon: Icons.place_rounded,
-                                                      iconColor:
-                                                          AppTheme.primaryColor,
-                                                    );
-                                                  }).toList(),
-                                                );
-                                            if (result != null) {
-                                              setState(() {
-                                                _selectedLocation = result;
-                                                _actualPackCtrl.clear();
-                                                _actualCountCtrl.clear();
-                                              });
-                                              field.didChange(result);
-                                            }
-                                          },
-                                          child: InputDecorator(
-                                            decoration: InputDecoration(
-                                              labelText: 'Location *',
-                                              prefixIcon: const Icon(
-                                                Icons.place_rounded,
-                                              ),
-                                              errorText: field.errorText,
-                                            ),
-                                            child: Text(
-                                              _selectedLocation ??
-                                                  'Tap to select',
-                                              style: TextStyle(
-                                                color: _selectedLocation != null
-                                                    ? null
-                                                    : AppTheme.textSec(context),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
+        // After each change they are loaded again, and for a moment there are
+        // none.
+        body: products.isEmpty && !productProvider.isLoading
+            ? EmptyStateWidget(
+                icon: Icons.inventory_2_outlined,
+                title: 'No Products Yet',
+                subtitle:
+                    'Add a product first. Then you can correct its stock.',
+                buttonText: 'Add Product',
+                onButtonPressed: () =>
+                    Navigator.pushNamed(context, AppRoutes.addProduct),
+              )
+            : SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: Responsive.formMaxWidth(context),
+                    ),
+                    child: Form(
+                      key: _formKey,
+                      // Side by side the whole job is in view on a laptop.
+                      child: Responsive.isDesktop(context)
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 16,
+                              children: [
+                                Expanded(
+                                  child: Column(children: [what, where]),
                                 ),
-                              ),
-
-                              if (_selectedProduct != null &&
-                                  _selectedLocation != null) ...[
-                                const SizedBox(height: 16),
-                                GlassSectionCard(
-                                  title: 'Correction',
-                                  icon: Icons.calculate_rounded,
-                                  child: Column(
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              children: [
-                                                Text(
-                                                  'System Stock',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: AppTheme.textSec(
-                                                      context,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  '$_currentStock',
-                                                  style: TextStyle(
-                                                    fontSize: 28,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: AppTheme.textPri(
-                                                      context,
-                                                    ),
-                                                  ),
-                                                ),
-                                                Text(
-                                                  _selectedProduct!.unit,
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: AppTheme.textSec(
-                                                      context,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          Icon(
-                                            Icons.arrow_forward_rounded,
-                                            color: AppTheme.textSec(
-                                              context,
-                                            ).withValues(alpha: 0.4),
-                                          ),
-                                          Expanded(
-                                            child: Column(
-                                              children: [
-                                                if ((_selectedProduct
-                                                            ?.unitsPerPack ??
-                                                        1) >
-                                                    1) ...[
-                                                  Text(
-                                                    _selectedProduct
-                                                            ?.packUnit ??
-                                                        'box',
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: AppTheme.textSec(
-                                                        context,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 4),
-                                                  SizedBox(
-                                                    width: 80,
-                                                    child: TextFormField(
-                                                      controller:
-                                                          _actualPackCtrl,
-                                                      keyboardType:
-                                                          TextInputType.number,
-                                                      textAlign:
-                                                          TextAlign.center,
-                                                      decoration: InputDecoration(
-                                                        border: OutlineInputBorder(
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                12,
-                                                              ),
-                                                          borderSide:
-                                                              BorderSide.none,
-                                                        ),
-                                                        filled: true,
-                                                        fillColor:
-                                                            AppTheme.inputFill(
-                                                              context,
-                                                            ),
-                                                        contentPadding:
-                                                            const EdgeInsets.symmetric(
-                                                              vertical: 8,
-                                                            ),
-                                                        hintText: '0',
-                                                      ),
-                                                      inputFormatters: [
-                                                        FilteringTextInputFormatter
-                                                            .digitsOnly,
-                                                      ],
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                ],
-                                                Text(
-                                                  (_selectedProduct
-                                                                  ?.unitsPerPack ??
-                                                              1) >
-                                                          1
-                                                      ? (_selectedProduct
-                                                                ?.baseUnit ??
-                                                            'pcs')
-                                                      : 'Actual Count',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: AppTheme.textSec(
-                                                      context,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 4),
-                                                SizedBox(
-                                                  width: 100,
-                                                  child: TextFormField(
-                                                    controller:
-                                                        _actualCountCtrl,
-                                                    keyboardType:
-                                                        TextInputType.number,
-                                                    textAlign: TextAlign.center,
-                                                    style: const TextStyle(
-                                                      fontSize: 28,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                                    decoration: InputDecoration(
-                                                      border: OutlineInputBorder(
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              12,
-                                                            ),
-                                                        borderSide:
-                                                            BorderSide.none,
-                                                      ),
-                                                      filled: true,
-                                                      fillColor:
-                                                          AppTheme.inputFill(
-                                                            context,
-                                                          ),
-                                                      contentPadding:
-                                                          const EdgeInsets.symmetric(
-                                                            vertical: 8,
-                                                          ),
-                                                      hintText: '0',
-                                                      hintStyle: TextStyle(
-                                                        color:
-                                                            AppTheme.textSec(
-                                                              context,
-                                                            ).withValues(
-                                                              alpha: 0.4,
-                                                            ),
-                                                      ),
-                                                    ),
-                                                    inputFormatters: [
-                                                      FilteringTextInputFormatter
-                                                          .digitsOnly,
-                                                    ],
-                                                    validator: (v) {
-                                                      if (v == null ||
-                                                          v.isEmpty) {
-                                                        return 'Required';
-                                                      }
-                                                      return null;
-                                                    },
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      if (_actualCountCtrl.text.isNotEmpty) ...[
-                                        const SizedBox(height: 12),
-                                        _DifferenceBadge(
-                                          difference: _difference,
-                                          unit: _selectedProduct!.unit,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
+                                Expanded(
+                                  child: Column(children: [count, save]),
                                 ),
-                                const SizedBox(height: 16),
-                                GlassPanel(
-                                  padding: const EdgeInsets.all(12),
-                                  child: TextFormField(
-                                    controller: _reasonCtrl,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Reason (optional)',
-                                      hintText: 'e.g. counted by hand',
-                                      prefixIcon: Icon(Icons.notes_rounded),
-                                      border: InputBorder.none,
-                                      isDense: true,
-                                    ),
-                                    maxLines: 1,
-                                    textCapitalization:
-                                        TextCapitalization.sentences,
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
-                                ElevatedButton.icon(
-                                  onPressed: _saving || _difference == 0
-                                      ? null
-                                      : _submit,
-                                  icon: _saving
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Icon(Icons.check_rounded),
-                                  label: Text(
-                                    _saving
-                                        ? 'Saving...'
-                                        : _difference == 0 &&
-                                              _actualCountCtrl.text.isNotEmpty
-                                        ? 'No Change Needed'
-                                        : 'Save correction',
-                                  ),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.warningColor,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
                               ],
-                            ],
-                          ),
-                        ),
-                      ),
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [what, where, count, save],
+                            ),
                     ),
                   ),
                 ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildLocationField(
+    BuildContext context,
+    ProductModel product,
+    List<String> places,
+  ) {
+    return FormField<String>(
+      validator: (_) => _selectedLocation == null ? 'Select a location' : null,
+      builder: (field) => GestureDetector(
+        onTap: () async {
+          final result = await showSearchablePicker(
+            context: context,
+            title: 'Location',
+            selectedValue: _selectedLocation,
+            items: places.map((l) {
+              final qty = product.locationQuantities[l];
+              return PickerItem(
+                value: l,
+                label: l,
+                subtitle: qty != null
+                    ? '${product.formatQuantity(qty)} there now'
+                    : null,
+                leading: const ToyBlock(
+                  icon: Icons.location_on_rounded,
+                  color: AppTheme.infoColor,
+                  size: 36,
+                ),
+              );
+            }).toList(),
+          );
+          if (result != null) {
+            setState(() {
+              _selectedLocation = result;
+              _actualPackCtrl.clear();
+              _actualCountCtrl.clear();
+            });
+            field.didChange(result);
+          }
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: 'Location *',
+            prefixIcon: const Icon(Icons.location_on_rounded),
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+            errorText: field.errorText,
+          ),
+          child: Text(
+            _selectedLocation ?? 'Select location',
+            style: TextStyle(
+              color: _selectedLocation != null
+                  ? AppTheme.textPri(context)
+                  : AppTheme.textSec(context),
+            ),
+          ),
         ),
       ),
     );
   }
-}
 
-class _StockSummary extends StatelessWidget {
-  final ProductModel product;
-  const _StockSummary({required this.product});
-
-  @override
-  Widget build(BuildContext context) {
-    final locQty = product.locationQuantities;
-    if (locQty.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: AppTheme.warningColor.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
+  /// What the app says, what was counted, and in words what is between them.
+  Widget _buildCount(BuildContext context, ProductModel product) {
+    final gap = _difference;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            const Icon(
-              Icons.info_outline_rounded,
-              size: 16,
-              color: AppTheme.warningColor,
+            Expanded(
+              child: Text(
+                'The app says',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             ),
-            const SizedBox(width: 8),
-            Text(
-              'No stock in any location',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppTheme.warningColor,
-                fontWeight: FontWeight.w500,
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: Text(
+                product.formatQuantity(_currentStock),
+                textAlign: TextAlign.end,
+                style: AppTheme.display(
+                  20,
+                  weight: FontWeight.w700,
+                  color: AppTheme.textPri(context),
+                ),
               ),
             ),
           ],
         ),
-      );
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.inputFill(context),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        children: [
-          ...locQty.entries.map((e) {
-            final isLast = e.key == locQty.keys.last;
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                border: isLast
-                    ? null
-                    : Border(
-                        bottom: BorderSide(
-                          color: AppTheme.dividerC(context),
-                          width: 0.5,
-                        ),
-                      ),
+        const SizedBox(height: 18),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (product.hasPackUnit) ...[
+              Expanded(
+                child: _countField(
+                  _actualPackCtrl,
+                  label: 'You counted',
+                  unit: product.packUnit,
+                ),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.location_on_outlined,
-                    size: 14,
-                    color: AppTheme.primaryColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(e.key, style: const TextStyle(fontSize: 13)),
-                  ),
-                  Text(
-                    product.formatQuantity(e.value),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.primaryColor,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppTheme.primaryColor.withValues(alpha: 0.06),
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(10),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: _countField(
+                _actualCountCtrl,
+                label: product.hasPackUnit ? '+ loose' : 'You counted',
+                unit: product.baseUnit,
+                validator: (_) => _hasCount ? null : 'Enter your count',
               ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Total',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-                Text(
-                  product.formatQuantity(product.quantity),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DifferenceBadge extends StatelessWidget {
-  final int difference;
-  final String unit;
-  const _DifferenceBadge({required this.difference, required this.unit});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = difference == 0
-        ? AppTheme.textSec(context)
-        : difference > 0
-        ? AppTheme.successColor
-        : AppTheme.dangerColor;
-    final icon = difference == 0
-        ? Icons.check_circle_rounded
-        : difference > 0
-        ? Icons.trending_up_rounded
-        : Icons.trending_down_rounded;
-    final label = difference == 0
-        ? 'No difference'
-        : '${difference > 0 ? '+' : ''}$difference $unit';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(width: 6),
+          ],
+        ),
+        if (_hasCount) ...[
+          const SizedBox(height: 12),
           Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-              color: color,
+            gap == 0
+                ? 'The same. Nothing to correct.'
+                : '${product.formatQuantity(gap.abs())} '
+                      '${gap > 0 ? 'more' : 'less'} than the app says',
+            style: AppTheme.display(
+              16,
+              weight: FontWeight.w700,
+              height: 1.25,
+              color: gap == 0
+                  ? AppTheme.textSec(context)
+                  : gap > 0
+                  ? AppTheme.success(context)
+                  : AppTheme.danger(context),
             ),
           ),
         ],
-      ),
+      ],
     );
   }
+
+  Widget _countField(
+    TextEditingController controller, {
+    required String label,
+    required String unit,
+    FormFieldValidator<String>? validator,
+  }) => TextFormField(
+    controller: controller,
+    keyboardType: TextInputType.number,
+    style: AppTheme.display(
+      24,
+      weight: FontWeight.w700,
+      color: AppTheme.textPri(context),
+    ),
+    decoration: InputDecoration(
+      labelText: label,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      hintText: '0',
+      hintStyle: AppTheme.display(
+        24,
+        weight: FontWeight.w700,
+        color: AppTheme.textMute(context).withValues(alpha: 0.5),
+      ),
+      suffixText: unit,
+      suffixStyle: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+    ),
+    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+    validator: validator,
+  );
 }

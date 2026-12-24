@@ -168,7 +168,7 @@ class RequisitionProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not raise a purchase order from this stock request.',
+        fallback: 'Could not make an order from this request.',
       );
       return null;
     } finally {

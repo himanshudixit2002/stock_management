@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/date_formats.dart';
 import '../utils/parse_helpers.dart';
 
 /// Credit/debit notes are separate document types so they never land in
@@ -390,7 +391,7 @@ class InvoiceModel {
   static String labelFor(InvoiceStatus status) => switch (status) {
     InvoiceStatus.draft => 'Draft',
     InvoiceStatus.sent => 'Sent',
-    InvoiceStatus.partiallyPaid => 'Partial',
+    InvoiceStatus.partiallyPaid => 'Part paid',
     InvoiceStatus.paid => 'Paid',
     InvoiceStatus.overdue => 'Late',
     InvoiceStatus.cancelled => 'Cancelled',
@@ -402,13 +403,15 @@ class InvoiceModel {
   bool get isOverdue => status == InvoiceStatus.overdue;
   bool get isCancelled => status == InvoiceStatus.cancelled;
 
+  /// Calendar days since it was to be paid, and 0 on that day itself. Counted in
+  /// hours, a bill that was due yesterday at ten was "0 days late" until ten
+  /// today, while its alert already said one.
   int get overdueDays {
     if (status == InvoiceStatus.paid || status == InvoiceStatus.cancelled) {
       return 0;
     }
-    final now = DateTime.now();
-    if (now.isAfter(dueDate)) return now.difference(dueDate).inDays;
-    return 0;
+    final left = AppDates.daysUntil(dueDate);
+    return left < 0 ? -left : 0;
   }
 
   static InvoiceType _typeFromString(String s) => switch (s) {

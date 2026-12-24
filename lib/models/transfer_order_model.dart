@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/date_formats.dart';
 import '../utils/parse_helpers.dart';
 
 /// Lifecycle of a transfer between two locations.
@@ -167,7 +168,7 @@ class TransferOrderModel {
   bool get isOverdue =>
       status == TransferOrderStatus.dispatched &&
       expectedAt != null &&
-      expectedAt!.isBefore(DateTime.now());
+      AppDates.isOver(expectedAt!);
 
   String get statusLabel => statusLabelOf(status);
 

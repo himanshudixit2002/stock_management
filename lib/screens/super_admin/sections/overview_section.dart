@@ -2,18 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/plan_limits.dart';
+import '../../../config/routes.dart';
 import '../../../config/theme.dart';
 import '../../../models/company_model.dart';
 import '../../../models/company_plan_model.dart';
 import '../../../providers/super_admin_provider.dart';
 import '../../../utils/date_formats.dart';
-import '../../../utils/responsive.dart';
 import '../../../widgets/animations.dart';
-import '../../../widgets/glass_panel.dart';
+import '../../../widgets/app_list_row.dart';
+import '../../../widgets/brand/toy_block.dart';
+import '../../../widgets/brand/toy_elephant.dart';
+import '../../../widgets/empty_state_widget.dart';
+import '../../../widgets/shimmer_loading.dart';
 import '../console_widgets.dart';
 
-/// The platform at a glance: how big the estate is, how it is distributed, and
-/// what needs attention.
+/// The platform at a glance: how big it is, what it is made of, and what needs
+/// attention.
 class OverviewSection extends StatelessWidget {
   const OverviewSection({super.key, required this.onOpenWorkspaces});
 
@@ -23,239 +27,101 @@ class OverviewSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<SuperAdminProvider>();
     final companies = provider.companies;
-    final totals = provider.totalsAcrossCompanies;
-    final active = companies.where((c) => c.isActive).length;
 
-    if (provider.isLoading && companies.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+    if (companies.isEmpty) {
+      if (provider.isLoading) {
+        return const ShimmerLoading(layout: ShimmerLayout.detail);
+      }
+      // Without the list there is nothing to say. "0 companies" would be wrong.
+      if (provider.errorMessage case final message?) {
+        return EmptyStateWidget(
+          icon: Icons.cloud_off_rounded,
+          title: 'This did not load',
+          subtitle: message,
+          buttonText: 'Try again',
+          onButtonPressed: () => loadCompaniesAgain(provider),
+        );
+      }
     }
 
-    final alerts = _buildAlerts(provider);
+    int on(PlanDefinition plan) =>
+        companies.where((c) => c.plan.planId == plan.id).length;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        Responsive.horizontalPadding(context),
-        16,
-        Responsive.horizontalPadding(context),
-        32,
-      ),
+    return ConsolePageList(
       children: [
         FadeSlideIn(
           child: _PlatformHero(
             total: companies.length,
-            totals: totals,
-            loadedOf: provider.statsLoadedCount,
+            totals: provider.totalsAcrossCompanies,
+            counted: provider.statsLoadedCount,
+            failed: companies
+                .where((c) => provider.statsFailedFor(c.id))
+                .length,
+            withoutPeople: companies
+                .where((c) => provider.statsFor(c.id)?.usersUnknown ?? false)
+                .length,
           ),
         ),
-        if (provider.errorMessage != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: GlassPanel(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.error_outline_rounded,
-                    color: AppTheme.dangerColor,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      provider.errorMessage!,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      provider.clearError();
-                      provider.startWatching();
-                    },
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
+        if (provider.errorMessage case final message?) ...[
+          const SizedBox(height: 12),
+          ConsoleNote(
+            message,
+            icon: Icons.error_outline_rounded,
+            color: AppTheme.dangerColor,
+            action: TextButton(
+              onPressed: () => loadCompaniesAgain(provider),
+              child: const Text('Try again'),
             ),
           ),
-        const ConsoleSectionTitle(
-          title: 'Workspace status',
-          icon: Icons.donut_small_rounded,
-          color: AppTheme.successColor,
-        ),
-        GlassPanel(
-          padding: const EdgeInsets.all(16),
-          child: _DistributionBar(
-            segments: [
-              _Segment('Active', active, AppTheme.successColor),
-              _Segment(
-                'Suspended',
+        ],
+        const SizedBox(height: 12),
+        ConsolePair(
+          first: ConsoleCard(
+            title: 'How the companies are',
+            child: ConsoleShares([
+              ConsoleShare(
+                statusNameOf(CompanyStatus.active),
+                companies.where((c) => c.isActive).length,
+                paint: AppTheme.leaf,
+                ink: AppTheme.success(context),
+              ),
+              ConsoleShare(
+                statusNameOf(CompanyStatus.suspended),
                 provider.suspendedCount,
-                AppTheme.warningColor,
+                paint: AppTheme.marigoldDeep,
+                ink: AppTheme.warning(context),
               ),
-              _Segment('Deleted', provider.deletedCount, AppTheme.dangerColor),
-            ],
-          ),
-        ),
-        const ConsoleSectionTitle(
-          title: 'Plan mix',
-          icon: Icons.workspace_premium_rounded,
-          color: AppTheme.violetColor,
-        ),
-        GlassPanel(
-          padding: const EdgeInsets.all(16),
-          child: _DistributionBar(
-            segments: [
-              for (var i = 0; i < PlanCatalog.all.length; i++)
-                _Segment(
-                  PlanCatalog.all[i].label,
-                  companies
-                      .where((c) => c.plan.planId == PlanCatalog.all[i].id)
-                      .length,
-                  _planColors[i % _planColors.length],
-                ),
-            ],
-          ),
-        ),
-        ConsoleSectionTitle(
-          title: 'Needs attention',
-          icon: Icons.notification_important_rounded,
-          color: AppTheme.warningColor,
-          trailing: TextButton(
-            onPressed: onOpenWorkspaces,
-            child: const Text('All workspaces'),
-          ),
-        ),
-        if (alerts.isEmpty)
-          GlassPanel(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.check_circle_rounded,
-                  color: AppTheme.successColor,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Nothing to look at. Every workspace is active, inside its '
-                    'plan, and has had activity recently.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          for (var i = 0; i < alerts.length; i++)
-            FadeSlideIn(
-              index: i,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: GlassPanel(
-                  border: Border.all(
-                    color: alerts[i].color.withValues(alpha: 0.35),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: ListTile(
-                        leading: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: alerts[i].color.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            alerts[i].icon,
-                            size: 19,
-                            color: alerts[i].color,
-                          ),
-                        ),
-                        title: Text(
-                          alerts[i].title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          alerts[i].detail,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        isThreeLine: true,
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ConsoleBadge(
-                              label: '${alerts[i].count}',
-                              color: alerts[i].color,
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: AppTheme.iconMute(context),
-                            ),
-                          ],
-                        ),
-                        onTap: onOpenWorkspaces,
-                      ),
-                    ),
-                  ),
-                ),
+              ConsoleShare(
+                statusNameOf(CompanyStatus.deleted),
+                provider.deletedCount,
+                paint: AppTheme.rani,
+                ink: AppTheme.danger(context),
               ),
-            ),
-        const ConsoleSectionTitle(
-          title: 'Newest workspaces',
-          icon: Icons.fiber_new_rounded,
-          color: AppTheme.primaryColor,
+            ]),
+          ),
+          second: ConsoleCard(
+            title: 'Which plan they are on',
+            child: ConsoleShares([
+              for (final (i, plan) in PlanCatalog.all.indexed)
+                if (!plan.archived || on(plan) > 0)
+                  ConsoleShare(
+                    plan.label,
+                    on(plan),
+                    paint: planPaint(context, i),
+                  ),
+            ]),
+          ),
         ),
-        if (companies.isEmpty)
-          GlassPanel(
-            padding: const EdgeInsets.all(20),
-            child: Text(
-              'No workspaces yet. They appear here as soon as someone signs up.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+        ConsolePair(
+          first: _Attention(
+            alerts: _buildAlerts(provider),
+            unsure: whyUnsure(provider),
+            onOpen: onOpenWorkspaces,
           ),
-        ..._newest(companies).map(
-          (c) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: GlassPanel(
-              child: ListTile(
-                title: Text(
-                  c.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  c.createdAt == null
-                      ? 'Created date unknown'
-                      : 'Created ${AppDates.day.format(c.createdAt!)}',
-                ),
-                trailing: ConsoleBadge(
-                  label: c.plan.label,
-                  color: AppTheme.infoColor,
-                ),
-              ),
-            ),
-          ),
+          second: _Newest(companies: companies),
         ),
       ],
     );
-  }
-
-  static const List<Color> _planColors = [
-    AppTheme.infoColor,
-    AppTheme.indigoColor,
-    AppTheme.violetColor,
-    AppTheme.primaryColor,
-  ];
-
-  static List<CompanyModel> _newest(List<CompanyModel> companies) {
-    // watchCompanies already orders by createdAt desc, so the head is newest.
-    return companies.take(5).toList();
   }
 
   /// Alerts computed entirely from data already in memory — no extra queries.
@@ -266,10 +132,10 @@ class OverviewSection extends StatelessWidget {
     if (provider.suspendedCount > 0) {
       alerts.add(
         _Alert(
-          icon: Icons.pause_circle_rounded,
+          icon: Icons.pause_rounded,
           color: AppTheme.warningColor,
-          title: 'Suspended workspaces',
-          detail: 'These cannot write new data until reactivated.',
+          title: 'Stopped',
+          detail: 'They cannot save anything new until you start them again.',
           count: provider.suspendedCount,
         ),
       );
@@ -279,10 +145,10 @@ class OverviewSection extends StatelessWidget {
     if (awaitingPurge > 0) {
       alerts.add(
         _Alert(
-          icon: Icons.delete_sweep_rounded,
+          icon: Icons.delete_rounded,
           color: AppTheme.dangerColor,
-          title: 'Soft-deleted, awaiting purge',
-          detail: 'Still holding data. Purge or restore them.',
+          title: 'Deleted, but the data is still here',
+          detail: 'Bring them back, or delete them forever.',
           count: awaitingPurge,
         ),
       );
@@ -296,8 +162,8 @@ class OverviewSection extends StatelessWidget {
         _Alert(
           icon: Icons.credit_card_off_rounded,
           color: AppTheme.dangerColor,
-          title: 'Plans past due',
-          detail: 'Billing has lapsed on these workspaces.',
+          title: 'Plan past due',
+          detail: 'The payment for the plan of these companies is late.',
           count: pastDue,
         ),
       );
@@ -309,16 +175,16 @@ class OverviewSection extends StatelessWidget {
         _Alert(
           icon: Icons.hourglass_bottom_rounded,
           color: AppTheme.warningColor,
-          title: 'Trials expired',
-          detail: 'The trial end date has passed with no plan change.',
+          title: 'Trial is over',
+          detail: 'The last day has passed, and the plan was not changed.',
           count: trialsExpired,
         ),
       );
     }
 
-    // Over-limit needs counts, so it only reports on workspaces whose stats
-    // have loaded. Reporting "0 over limit" while half the estate is unmeasured
-    // would be worse than saying nothing.
+    // Over-limit needs counts, so it only reports on companies whose stats have
+    // loaded. Reporting "0 over limit" while half of them are unmeasured would
+    // be worse than saying nothing.
     var overLimit = 0;
     for (final company in companies) {
       final stats = provider.statsFor(company.id);
@@ -331,8 +197,8 @@ class OverviewSection extends StatelessWidget {
         _Alert(
           icon: Icons.speed_rounded,
           color: AppTheme.dangerColor,
-          title: 'Over their plan limit',
-          detail: 'At least one cap is exhausted. Writes are being refused.',
+          title: 'At a limit of the plan',
+          detail: 'One limit or more is full. New entries there are refused.',
           count: overLimit,
         ),
       );
@@ -340,7 +206,11 @@ class OverviewSection extends StatelessWidget {
 
     final empty = companies.where((c) {
       final stats = provider.statsFor(c.id);
-      return stats != null && stats.products == 0 && stats.invoices == 0;
+      return stats != null &&
+          // A company that could not be counted is not an empty one.
+          !provider.statsFailedFor(c.id) &&
+          stats.products == 0 &&
+          stats.invoices == 0;
     }).length;
     if (empty > 0) {
       alerts.add(
@@ -348,7 +218,7 @@ class OverviewSection extends StatelessWidget {
           icon: Icons.inbox_rounded,
           color: AppTheme.infoColor,
           title: 'Never used',
-          detail: 'Signed up but has no products and no invoices.',
+          detail: 'They signed up, but have no products and no bills.',
           count: empty,
         ),
       );
@@ -374,229 +244,236 @@ class _Alert {
   final int count;
 }
 
+/// How many companies there are, and what all of them hold together.
 class _PlatformHero extends StatelessWidget {
   const _PlatformHero({
     required this.total,
     required this.totals,
-    required this.loadedOf,
+    required this.counted,
+    required this.failed,
+    required this.withoutPeople,
   });
 
   final int total;
   final CompanyStats totals;
-  final int loadedOf;
 
-  @override
-  Widget build(BuildContext context) {
-    final partial = loadedOf < total;
-    return Container(
-      decoration: BoxDecoration(
-        gradient: AppTheme.heroGrad(context),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryColor.withValues(alpha: 0.3),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.public_rounded,
-                color: AppTheme.onGradient,
-                size: 28,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Platform Estate',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: AppTheme.onGradient,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Wrap(
-            spacing: 26,
-            runSpacing: 18,
-            children: [
-              _HeroStat(
-                label: 'Workspaces',
-                value: total,
-                icon: Icons.business_rounded,
-              ),
-              _HeroStat(
-                label: 'Users',
-                value: totals.users,
-                icon: Icons.people_alt_rounded,
-              ),
-              _HeroStat(
-                label: 'Products',
-                value: totals.products,
-                icon: Icons.inventory_2_rounded,
-              ),
-              _HeroStat(
-                label: 'Invoices',
-                value: totals.invoices,
-                icon: Icons.receipt_long_rounded,
-              ),
-              _HeroStat(
-                label: 'Orders',
-                value: totals.salesOrders + totals.purchaseOrders,
-                icon: Icons.local_shipping_rounded,
-              ),
-            ],
-          ),
-          if (partial) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Counts cover $loadedOf of $total workspaces so far.',
-              style: TextStyle(
-                color: AppTheme.onGradient.withValues(alpha: 0.85),
-                fontSize: 11,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
+  /// How many companies the [totals] cover so far.
+  final int counted;
 
-class _HeroStat extends StatelessWidget {
-  const _HeroStat({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
+  /// How many of them could not be counted at all.
+  final int failed;
 
-  final String label;
-  final int value;
-  final IconData icon;
+  /// How many of them did not say how many people they have.
+  final int withoutPeople;
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CountUpText(
-          value.toDouble(),
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            color: AppTheme.onGradient,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 12,
-              color: AppTheme.onGradient.withValues(alpha: 0.8),
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                color: AppTheme.onGradient.withValues(alpha: 0.8),
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _Segment {
-  const _Segment(this.label, this.count, this.color);
-  final String label;
-  final int count;
-  final Color color;
-}
-
-class _DistributionBar extends StatelessWidget {
-  const _DistributionBar({required this.segments});
-
-  final List<_Segment> segments;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = segments.fold<int>(0, (sum, s) => sum + s.count);
-    if (total == 0) {
-      return Text(
-        'Nothing to show yet.',
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: AppTheme.textSec(context)),
-      );
+  /// Why the totals may be too low.
+  String? get _missing {
+    if (counted < total) {
+      return 'Counted so far: ${consoleNumber(counted)} of '
+          '${companiesInWords(total)}.';
     }
+    if (failed > 0) {
+      return '${companiesInWords(failed)} could not be counted, so there may '
+          'be more.';
+    }
+    if (withoutPeople > 0) {
+      return 'The people of ${companiesInWords(withoutPeople)} could not be '
+          'counted, so there may be more.';
+    }
+    return null;
+  }
 
-    return Column(
-      children: [
-        Wrap(
-          spacing: 16,
-          runSpacing: 8,
+  @override
+  Widget build(BuildContext context) {
+    const quiet = TextStyle(
+      fontSize: 14,
+      height: 1.4,
+      fontWeight: FontWeight.w600,
+      color: AppTheme.sceneQuiet,
+    );
+    // Before the first answer a zero would be a guess.
+    final none = counted == 0 && total > 0;
+    (String, int?) figure(int count, String one, String many) =>
+        (count == 1 && !none ? one : many, none ? null : count);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.peacock,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final s in segments)
-              if (s.count > 0)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: s.color,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    // Bounded: a long tier label inside a Wrap's Row overflowed
-                    // horizontally rather than wrapping.
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 180),
-                      child: Text(
-                        '${s.label} (${s.count})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            height: 8,
-            child: Row(
+            Row(
               children: [
-                for (final s in segments)
-                  if (s.count > 0)
-                    Expanded(
-                      flex: s.count,
-                      child: Container(color: s.color),
+                Expanded(
+                  child: MergeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('On your platform', style: quiet),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              CountUpText(
+                                total,
+                                formatter: (n) => consoleNumber(n.round()),
+                                style: AppTheme.display(
+                                  42,
+                                  height: 1.15,
+                                  color: AppTheme.onGradient,
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                total == 1 ? 'company' : 'companies',
+                                style: quiet.copyWith(
+                                  fontSize: 17,
+                                  color: AppTheme.onGradient,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const ToyElephant(width: 92),
               ],
             ),
-          ),
+            const SizedBox(height: 16),
+            ConsoleFigures(
+              [
+                figure(totals.users, 'person', 'people'),
+                figure(totals.products, 'product', 'products'),
+                figure(totals.invoices, 'bill', 'bills'),
+                figure(
+                  totals.salesOrders + totals.purchaseOrders,
+                  'order',
+                  'orders',
+                ),
+              ],
+              size: 20,
+              least: 66,
+              onScene: true,
+            ),
+            if (_missing case final missing?) ...[
+              const SizedBox(height: 14),
+              Text(missing, style: quiet.copyWith(fontSize: 13)),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
+}
+
+/// What somebody should look at, one line for each kind of trouble.
+class _Attention extends StatelessWidget {
+  const _Attention({
+    required this.alerts,
+    required this.unsure,
+    required this.onOpen,
+  });
+
+  final List<_Alert> alerts;
+
+  /// See [whyUnsure].
+  final String? unsure;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ConsoleSectionTitle(
+        title: 'Needs attention',
+        trailing: TextButton(
+          onPressed: onOpen,
+          child: const Text('All companies'),
+        ),
+      ),
+      if (alerts.isEmpty)
+        ConsoleNote(
+          unsure ??
+              'Nothing to do here. Every company is active, inside its plan, '
+                  'and in use.',
+          icon: unsure == null
+              ? Icons.check_circle_rounded
+              : Icons.help_rounded,
+          color: unsure == null ? AppTheme.successColor : AppTheme.infoColor,
+        )
+      else
+        RowPanel(
+          children: [
+            for (final alert in alerts)
+              ConsoleRow(
+                leading: ToyBlock(icon: alert.icon, color: alert.color),
+                title: alert.title,
+                detail: alert.detail,
+                trailing: Text(
+                  consoleNumber(alert.count),
+                  semanticsLabel: companiesInWords(alert.count),
+                  style: AppTheme.display(
+                    20,
+                    color: AppTheme.adaptiveAccent(context, alert.color),
+                  ),
+                ),
+                onTap: onOpen,
+              ),
+          ],
+        ),
+    ],
+  );
+}
+
+class _Newest extends StatelessWidget {
+  const _Newest({required this.companies});
+
+  final List<CompanyModel> companies;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const ConsoleSectionTitle(title: 'Newest companies'),
+      if (companies.isEmpty)
+        const ConsoleNote(
+          'No companies yet. They show here as soon as someone signs up.',
+          icon: Icons.storefront_rounded,
+          color: AppTheme.infoColor,
+        )
+      else
+        RowPanel(
+          children: [
+            // watchCompanies already orders by createdAt desc, so the head is
+            // newest.
+            for (final company in companies.take(5))
+              ConsoleRow(
+                leading: LetterBlock(company.displayName, size: 40),
+                title: company.displayName,
+                detail: [
+                  company.plan.label,
+                  if (company.createdAt case final day?)
+                    'since ${AppDates.day.format(day)}'
+                  else
+                    'start date not known',
+                ].join(', '),
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  AppRoutes.superAdminCompany,
+                  arguments: company,
+                ),
+              ),
+          ],
+        ),
+    ],
+  );
 }

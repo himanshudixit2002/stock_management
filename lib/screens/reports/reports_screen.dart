@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
+import '../../config/report_groups.dart';
 import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
@@ -183,9 +184,9 @@ class _Header extends StatelessWidget {
                 child: Text(
                   'Reports',
                   style: TextStyle(
+                    fontFamily: AppTheme.displayFamily,
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
                     color: AppTheme.textPri(context),
                   ),
                 ),
@@ -263,10 +264,10 @@ class _Hero extends StatelessWidget {
                 showMoney ? reportMoney(symbol, value) : '${value.round()}',
                 key: const Key('report-total'),
                 style: TextStyle(
+                  fontFamily: AppTheme.displayFamily,
                   fontSize: 36,
                   height: 1.2,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: -1,
                   fontFeatures: AppTheme.tabular,
                   color: AppTheme.textPri(context),
                 ),
@@ -936,29 +937,6 @@ class _AllReports extends StatelessWidget {
   final ReportBook book;
   final bool showMoney;
 
-  static const _groups = <(String, List<String>)>[
-    ('Sales', ['salesBy', 'billingReports', 'abcAnalysis', 'commissions']),
-    (
-      'Money',
-      ['profitLoss', 'dayBook', 'aging', 'taxSummary', 'expenses', 'budgets'],
-    ),
-    (
-      'Stock',
-      [
-        'stockForecast',
-        'deadStock',
-        'valuationTrends',
-        'damageHistory',
-        'priceHistory',
-        'stockLedger',
-        'transactionHistory',
-        'vendorScorecard',
-        'dashboard',
-      ],
-    ),
-    ('Who did what', ['activityTimeline', 'auditLog', 'dataHealth']),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final vis = FeatureVisibility.watch(context);
@@ -988,7 +966,7 @@ class _AllReports extends StatelessWidget {
             _ => null,
           };
     final cards = [
-      for (final (title, ids) in _groups)
+      for (final (title, ids) in kReportGroups)
         if ([
               for (final id in ids)
                 if (FeatureMap.getById(id) case final e? when vis.allows(e)) e,

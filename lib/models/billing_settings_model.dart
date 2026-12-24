@@ -54,8 +54,16 @@ class BillingSettings {
   final bool allowSaleBeyondStock;
 
   /// The most a non-admin may take off a price at the counter, in percent.
-  /// Zero means no limit.
+  /// Zero means no limit, and [noHelperDiscount] none at all.
   final double posMaxDiscountPercent;
+
+  /// "The boy may not give any": so little that no discount fits in it. Zero was
+  /// taken, for every shop that never said anything.
+  static const double noHelperDiscount = 0.01;
+
+  /// Whether helpers may not take anything off.
+  bool get helpersMayNotDiscount =>
+      posMaxDiscountPercent > 0 && posMaxDiscountPercent < 0.1;
 
   /// Whether the buying prices the shop writes down have GST inside. Null until
   /// somebody has said, and then profit is worked out as it always was.

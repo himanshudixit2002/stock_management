@@ -374,7 +374,7 @@ class DataHealthService {
             title: 'Stock kept aside for a deleted product',
             detail:
                 '${h.remainingQuantity} unit(s) still kept aside for "${h.productName}", which is deleted.',
-            remedy: 'Release this hold.',
+            remedy: 'Free this stock.',
             severity: DataHealthSeverity.warning,
             entityType: 'StockHold',
             entityId: h.id,
@@ -394,7 +394,7 @@ class DataHealthService {
               title: 'Stock kept aside for a deleted order',
               detail:
                   '${h.productName}: ${h.remainingQuantity} unit(s) kept aside for an order that is deleted.',
-              remedy: 'Release this hold.',
+              remedy: 'Free this stock.',
               severity: DataHealthSeverity.warning,
               entityType: 'StockHold',
               entityId: h.id,
@@ -408,7 +408,7 @@ class DataHealthService {
               title: 'Stock kept aside for a cancelled order',
               detail:
                   '${h.productName}: ${h.remainingQuantity} unit(s) still kept aside for a cancelled order.',
-              remedy: 'Release this hold to free the stock.',
+              remedy: 'Free this stock.',
               severity: DataHealthSeverity.warning,
               entityType: 'StockHold',
               entityId: h.id,

@@ -1,7 +1,7 @@
 name: stock_management
 description: "Stock Management App - Simple inventory management for everyone"
 publish_to: 'none'
-version: 1.0.40+45
+version: 1.0.41+46
 
 environment:
   sdk: ^3.10.7
@@ -50,7 +50,6 @@ dependencies:
   # The bars of a real barcode, for the product page. Already comes with pdf.
   barcode: ^2.2.9
   printing: ^5.14.3
-  lottie: ^3.3.0
   connectivity_plus: ^7.3.2
   flutter_animate: ^4.5.2
   flutter_markdown: ^0.7.3
@@ -96,7 +95,6 @@ flutter:
     # flutter_launcher_icons source. The app draws this one, via BrandLogo.
     - assets/images/brand_logo.png
     - assets/fonts/NotoSans-Regular.ttf
-    - assets/lottie/
 
   # Inter, bundled rather than fetched at runtime: the app previously set no
   # fontFamily at all and rendered in whatever the platform defaulted to — the
@@ -116,3 +114,12 @@ flutter:
           weight: 600
         - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
+    # Headings and big amounts. Anek by Ek Type (SIL Open Font License, text in
+    # assets/fonts/ANEK-LICENSE.txt), cut at 114% width; the website uses the
+    # same family from seo/assets/fonts.
+    - family: Anek Shelf
+      fonts:
+        - asset: assets/fonts/AnekShelf-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/AnekShelf-ExtraBold.ttf
+          weight: 800

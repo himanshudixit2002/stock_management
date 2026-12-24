@@ -24,9 +24,11 @@ import '../../services/workspace_needs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/confirm_sign_out.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/tab_context_header.dart';
 import 'manage_list_sheet.dart';
 import 'settings_context.dart';
@@ -408,18 +410,6 @@ class _ProfileCard extends StatelessWidget {
   final UserModel user;
   final String summary;
 
-  String get _initials {
-    final name = user.name.trim();
-    if (name.isEmpty) return '?';
-    return name
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .map((w) => w[0])
-        .take(2)
-        .join()
-        .toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context) {
     return GlassPanel(
@@ -441,24 +431,7 @@ class _ProfileCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: AppTheme.heroGrad(context),
-                    ),
-                    child: CircleAvatar(
-                      radius: 22,
-                      backgroundColor: Colors.transparent,
-                      child: Text(
-                        _initials,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.onGradient,
-                        ),
-                      ),
-                    ),
-                  ),
+                  LetterBlock(user.name),
                   const SizedBox(width: AppTheme.spacingMD),
                   Expanded(
                     child: Column(
@@ -505,7 +478,7 @@ class _ProfileCard extends StatelessWidget {
   }
 }
 
-/// The signed-in user's role, as a pill.
+/// The signed-in user's role.
 ///
 /// A badge rather than another clause on the summary line: appended to a long
 /// email it was the first thing the ellipsis ate.
@@ -516,26 +489,7 @@ class _RoleBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = AppTheme.primary(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppTheme.tint(context, color),
-        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Text(
-        user.isAdmin ? 'ADMIN' : user.role.toUpperCase(),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: color,
-          letterSpacing: 0.8,
-        ),
-      ),
-    );
+    return StatusBadge(user.roleLabel, color: AppTheme.primaryColor);
   }
 }
 

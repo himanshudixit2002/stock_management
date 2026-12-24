@@ -14,8 +14,9 @@ import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/shimmer_loading.dart';
+import 'widgets/setting_rows.dart';
 
 class HomeCustomizationScreen extends StatefulWidget {
   const HomeCustomizationScreen({super.key, this.focusId});
@@ -53,7 +54,6 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
   }
 
   void _setSectionVisible(HomeSection section, bool visible) {
-    HapticFeedback.selectionClick();
     setState(
       () => visible
           ? _hiddenSections.remove(section)
@@ -190,10 +190,6 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
     final vis = FeatureVisibility.watch(context);
     final isAdmin = context.watch<AuthProvider>().currentUser?.isAdmin ?? false;
 
-    final maxContentWidth = Responsive.isDesktop(context)
-        ? Responsive.contentMaxWidth(context)
-        : Responsive.formMaxWidth(context);
-
     return AppScreenScaffold(
       icon: Icons.dashboard_customize_rounded,
       title: 'Change Home',
@@ -201,15 +197,27 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
       isLoading: !homeCustomization.isLoaded,
       shimmerLayout: ShimmerLayout.listTile,
       actions: [
-        TextButton.icon(
-          onPressed: _reset,
-          icon: const Icon(Icons.restart_alt_rounded, size: 18),
-          label: const Text('Reset'),
-        ),
+        // On a small phone with big letters the word left no room for the title.
+        if (MediaQuery.sizeOf(context).width <
+            MediaQuery.textScalerOf(context).scale(260))
+          IconButton(
+            tooltip: 'Reset',
+            onPressed: _reset,
+            icon: const Icon(Icons.restart_alt_rounded),
+          )
+        else
+          TextButton.icon(
+            onPressed: _reset,
+            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+            label: const Text('Reset'),
+          ),
       ],
-      body: Center(
+      body: Align(
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxContentWidth),
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
+          ),
           child: ListView(
             padding: EdgeInsets.fromLTRB(
               Responsive.horizontalPadding(context),
@@ -256,167 +264,72 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
   ];
 
   Widget _buildSectionsSection(FeatureVisibility vis, {required bool isAdmin}) {
-    final sections = _sectionsFor(vis, isAdmin: isAdmin);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SettingCard(
+      title: 'What Home shows',
       children: [
-        _sectionLabel('WHAT HOME SHOWS', AppTheme.infoColor),
-        GlassPanel(
-          borderRadius: 14,
-          useContentVariant: true,
-          child: Column(
-            children: [
-              for (var i = 0; i < sections.length; i++) ...[
-                if (i > 0)
-                  Divider(height: 1, color: AppTheme.dividerC(context)),
-                _SectionSwitch(
-                  info: HomeCustomizationProvider.sectionInfo[sections[i]]!,
-                  value: !_hiddenSections.contains(sections[i]),
-                  onChanged: (v) => _setSectionVisible(sections[i], v),
-                ),
-              ],
-            ],
-          ),
-        ),
+        for (final section in _sectionsFor(vis, isAdmin: isAdmin))
+          if (HomeCustomizationProvider.sectionInfo[section] case final info?)
+            SettingSwitch(
+              icon: info.icon,
+              title: info.title,
+              subtitle: info.subtitle,
+              value: !_hiddenSections.contains(section),
+              onChanged: (v) => _setSectionVisible(section, v),
+            ),
       ],
     );
   }
 
-  Widget _sectionLabel(String text, Color color, {Widget? trailing}) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 3,
-            height: 12,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textSec(context),
-                letterSpacing: 1.2,
-              ),
-            ),
-          ),
-          ?trailing,
-        ],
-      ),
-    );
-  }
-
   Widget _buildSelectedSection(FeatureVisibility vis) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final count = '${_selected.length} of ${HomeActionsRegistry.maxActions}';
+    return SettingCard(
+      title: 'Your shortcuts',
+      hint: _selected.length > 1
+          // The handle starts a drag straight away; there is no long press.
+          ? '$count. Hold the lines and move one to change the order.'
+          : count,
       children: [
-        _sectionLabel(
-          'YOUR SHORTCUTS',
-          AppTheme.primaryColor,
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: _selected.length >= HomeActionsRegistry.maxActions
-                  ? AppTheme.warningColor.withValues(alpha: 0.15)
-                  : AppTheme.primaryColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '${_selected.length} / ${HomeActionsRegistry.maxActions}',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: _selected.length >= HomeActionsRegistry.maxActions
-                    ? AppTheme.warningColor
-                    : AppTheme.primaryColor,
-              ),
-            ),
-          ),
-        ),
         if (_selected.isEmpty)
-          GlassPanel(
-            borderRadius: 14,
-            useContentVariant: true,
+          Padding(
             padding: const EdgeInsets.all(24),
-            child: Center(
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.touch_app_rounded,
-                    size: 36,
-                    color: AppTheme.iconMute(context),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap one below to add it here',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppTheme.textTer(context),
-                    ),
-                  ),
-                ],
-              ),
+            child: Text(
+              'Tap one below to add it here',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
             ),
           )
         else
-          GlassPanel(
-            borderRadius: 14,
-            useContentVariant: true,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                itemCount: _selected.length,
-                onReorder: _reorder,
-                proxyDecorator: (child, index, animation) {
-                  return AnimatedBuilder(
-                    animation: animation,
-                    builder: (context, child) => Material(
-                      elevation: 4,
-                      borderRadius: BorderRadius.circular(12),
-                      color: Colors.transparent,
-                      child: child,
-                    ),
-                    child: child,
-                  );
-                },
-                itemBuilder: (context, index) {
-                  final action = HomeActionsRegistry.getById(_selected[index]);
-                  if (action == null) {
-                    return const SizedBox.shrink(key: ValueKey('empty'));
-                  }
-                  return _SelectedTile(
-                    key: ValueKey(action.id),
-                    action: action,
-                    index: index,
-                    available: HomeCustomizationProvider.isActionAvailable(
-                      action,
-                      vis,
-                    ),
-                    onRemove: () => _toggle(action.id),
-                  );
-                },
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+            child: ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              buildDefaultDragHandles: false,
+              itemCount: _selected.length,
+              onReorder: _reorder,
+              proxyDecorator: (child, index, animation) => Material(
+                color: AppTheme.card(context),
+                elevation: 4,
+                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                child: child,
               ),
-            ),
-          ),
-        if (_selected.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 6, left: 4),
-            child: Text(
-              // The handle starts a drag straight away; there is no long press.
-              'Hold the lines and move one to change the order',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+              itemBuilder: (context, index) {
+                final action = HomeActionsRegistry.getById(_selected[index]);
+                if (action == null) {
+                  return const SizedBox.shrink(key: ValueKey('empty'));
+                }
+                return _SelectedTile(
+                  key: ValueKey(action.id),
+                  action: action,
+                  index: index,
+                  available: HomeCustomizationProvider.isActionAvailable(
+                    action,
+                    vis,
+                  ),
+                  onRemove: () => _toggle(action.id),
+                );
+              },
             ),
           ),
       ],
@@ -463,50 +376,49 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final isFull = _selected.length >= HomeActionsRegistry.maxActions;
+    return SettingCard(
+      title: 'More shortcuts',
+      hint: isFull
+          ? 'Home has room for ${HomeActionsRegistry.maxActions}. Take one out '
+                'to put in another.'
+          : 'Tap one to put it on Home.',
       children: [
-        _sectionLabel('MORE SHORTCUTS', AppTheme.accentColor),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final crossCount = constraints.maxWidth > 500 ? 4 : 3;
-            const spacing = 10.0;
-            final itemWidth =
-                (constraints.maxWidth - spacing * (crossCount - 1)) /
-                crossCount;
-            final isFull = _selected.length >= HomeActionsRegistry.maxActions;
-            return Wrap(
-              spacing: spacing,
-              runSpacing: spacing,
-              children: [
-                for (final (i, (action, blockedGate)) in offered.indexed)
-                  SizedBox(
-                    width: itemWidth,
-                    child: FadeSlideIn(
-                      index: i,
-                      child: _AvailableActionCard(
-                        action: action,
-                        isSelected: _selected.contains(action.id),
-                        hasPermission: true,
-                        featuresOk: blockedGate == null,
-                        blockedGate: blockedGate,
-                        isAdmin: canManage,
-                        isDisabled: !_selected.contains(action.id) && isFull,
-                        gateDisplayName: _gateDisplayName,
-                        onTap:
-                            _selected.contains(action.id) ||
-                                (blockedGate == null && !isFull)
-                            ? () => _toggle(action.id)
-                            : null,
-                        onEnableFeature: blockedGate != null
-                            ? () => _enableFeature(blockedGate)
-                            : null,
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final columns = (box.maxWidth / 104).floor().clamp(3, 8);
+              // Rounded down, or a hair too much sends the last one of a row
+              // to the next.
+              final width = (box.maxWidth / columns).floorToDouble();
+              return Wrap(
+                runSpacing: 4,
+                children: [
+                  for (final (i, (action, gate)) in offered.indexed)
+                    SizedBox(
+                      width: width,
+                      child: FadeSlideIn(
+                        index: i,
+                        child: _ShortcutTile(
+                          action: action,
+                          chosen: _selected.contains(action.id),
+                          needs: gate == null ? null : _gateDisplayName(gate),
+                          onTap:
+                              _selected.contains(action.id) ||
+                                  (gate == null && !isFull)
+                              ? () => _toggle(action.id)
+                              : null,
+                          onTurnOn: gate == null
+                              ? null
+                              : () => _enableFeature(gate),
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
@@ -540,7 +452,7 @@ class _SelectedTile extends StatelessWidget {
             ReorderableDragStartListener(
               index: index,
               child: Padding(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(12),
                 child: Icon(
                   Icons.drag_handle_rounded,
                   color: AppTheme.iconMute(context),
@@ -548,13 +460,10 @@ class _SelectedTile extends StatelessWidget {
                 ),
               ),
             ),
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                gradient: action.gradient,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(action.icon, color: Colors.white, size: 16),
+            ToyBlock(
+              icon: action.icon,
+              color: action.gradient.colors.first,
+              size: 36,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -566,19 +475,15 @@ class _SelectedTile extends StatelessWidget {
                     action.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPri(context),
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                   if (!available)
                     Text(
-                      'Not shown on Home: not available to you right now',
+                      'Not on Home: you cannot use it right now',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         color: AppTheme.textSec(context),
                       ),
                     ),
@@ -586,15 +491,13 @@ class _SelectedTile extends StatelessWidget {
               ),
             ),
             IconButton(
+              tooltip: 'Remove',
               icon: Icon(
                 Icons.close_rounded,
-                size: 18,
-                color: AppTheme.dangerColor.withValues(alpha: 0.7),
+                size: 20,
+                color: AppTheme.iconMute(context),
               ),
               onPressed: onRemove,
-              splashRadius: 18,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             ),
           ],
         ),
@@ -603,286 +506,118 @@ class _SelectedTile extends StatelessWidget {
   }
 }
 
-class _AvailableActionCard extends StatelessWidget {
-  final HomeAction action;
-  final bool isSelected;
-  final bool hasPermission;
-  final bool featuresOk;
-  final HomeActionFeatureGate? blockedGate;
-  final bool isAdmin;
-  final bool isDisabled;
-  final String Function(HomeActionFeatureGate) gateDisplayName;
-  final VoidCallback? onTap;
-  final Future<void> Function()? onEnableFeature;
-
-  const _AvailableActionCard({
+/// A shortcut one can put on Home, as the block it will be there.
+class _ShortcutTile extends StatelessWidget {
+  const _ShortcutTile({
     required this.action,
-    required this.isSelected,
-    required this.hasPermission,
-    required this.featuresOk,
-    required this.blockedGate,
-    required this.isAdmin,
-    required this.isDisabled,
-    required this.gateDisplayName,
-    this.onTap,
-    this.onEnableFeature,
+    required this.chosen,
+    required this.needs,
+    required this.onTap,
+    required this.onTurnOn,
   });
+
+  final HomeAction action;
+
+  /// It is on Home already. A tap takes it off.
+  final bool chosen;
+
+  /// The part of the app that has to be turned on first.
+  final String? needs;
+  final VoidCallback? onTap;
+  final VoidCallback? onTurnOn;
 
   @override
   Widget build(BuildContext context) {
-    final permissionLocked = !hasPermission;
-    final featureLocked = hasPermission && !featuresOk;
-    final slotBlocked = isDisabled && !isSelected;
-    final dimForSelection = permissionLocked || slotBlocked;
-    final opacity = dimForSelection ? 0.4 : (featureLocked ? 0.92 : 1.0);
-
-    final borderColor = isSelected
-        ? Colors.transparent
-        : featureLocked
-        ? AppTheme.warningColor.withValues(alpha: 0.55)
-        : dimForSelection
-        ? AppTheme.dividerC(context).withValues(alpha: 0.5)
-        : AppTheme.dividerC(context);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      decoration: BoxDecoration(
-        gradient: isSelected ? action.gradient : null,
-        color: isSelected
-            ? null
-            : featureLocked
-            ? AppTheme.warningColor.withValues(alpha: 0.06)
-            : dimForSelection
-            ? AppTheme.surface(context).withValues(alpha: 0.5)
-            : AppTheme.surface(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor, width: 1.5),
-        boxShadow: isSelected
-            ? [
-                BoxShadow(
-                  color: action.gradient.colors.first.withValues(alpha: 0.25),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ]
-            : null,
-      ),
-      child: Opacity(
-        opacity: opacity,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: dimForSelection ? null : onTap,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? Colors.white.withValues(alpha: 0.2)
-                              : action.gradient.colors.first.withValues(
-                                  alpha: 0.1,
-                                ),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          action.icon,
-                          size: 22,
-                          color: isSelected
-                              ? Colors.white
-                              : action.gradient.colors.first,
-                        ),
-                      ),
-                      if (permissionLocked)
-                        Positioned(
-                          right: -2,
-                          bottom: -2,
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              color: AppTheme.surface(context),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.lock_rounded,
-                              size: 10,
-                              color: AppTheme.textMuted,
-                            ),
-                          ),
-                        ),
-                      if (featureLocked)
-                        Positioned(
-                          right: -2,
-                          bottom: -2,
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              color: AppTheme.surface(context),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.extension_off_outlined,
-                              size: 10,
-                              color: AppTheme.warningColor,
-                            ),
-                          ),
-                        ),
-                      if (isSelected)
-                        Positioned(
-                          right: -2,
-                          top: -2,
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.check_circle_rounded,
-                              size: 12,
-                              color: AppTheme.successColor,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    action.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      height: 1.2,
-                      color: isSelected
-                          ? Colors.white
-                          : AppTheme.textPri(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (featureLocked && blockedGate != null)
-              _FeatureGateFooter(
-                gate: blockedGate!,
-                isAdmin: isAdmin,
-                isSelected: isSelected,
-                gateDisplayName: gateDisplayName,
-                onEnableFeature: onEnableFeature,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FeatureGateFooter extends StatelessWidget {
-  final HomeActionFeatureGate gate;
-  final bool isAdmin;
-  final bool isSelected;
-  final String Function(HomeActionFeatureGate) gateDisplayName;
-  final Future<void> Function()? onEnableFeature;
-
-  const _FeatureGateFooter({
-    required this.gate,
-    required this.isAdmin,
-    required this.isSelected,
-    required this.gateDisplayName,
-    this.onEnableFeature,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+    final needs = this.needs;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(height: 6),
-        Text(
-          isAdmin
-              ? '${gateDisplayName(gate)} is off'
-              : 'Ask an admin to turn on ${gateDisplayName(gate)} in '
-                    'Settings, What the app shows.',
-          textAlign: TextAlign.center,
-          maxLines: isAdmin ? 1 : 3,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.25,
-            color: isSelected
-                ? Colors.white.withValues(alpha: 0.9)
-                : AppTheme.textTer(context),
-          ),
-        ),
-        if (isAdmin && onEnableFeature != null) ...[
-          const SizedBox(height: 6),
-          SizedBox(
-            width: double.infinity,
-            height: 30,
-            child: FilledButton.tonal(
-              onPressed: () => onEnableFeature!(),
-              style: FilledButton.styleFrom(
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
-              ),
-              child: Text(
-                'Enable ${gateDisplayName(gate)}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+        MergeSemantics(
+          child: Semantics(
+            button: true,
+            selected: chosen,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  // The name is as wide as the tile, so all of it can be tapped.
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Opacity(
+                            opacity: onTap == null ? .45 : 1,
+                            child: ToyBlock(
+                              icon: action.icon,
+                              color: action.gradient.colors.first,
+                              size: 50,
+                            ),
+                          ),
+                          if (chosen)
+                            Positioned(
+                              right: -7,
+                              top: -7,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: AppTheme.card(context),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 22,
+                                  color: AppTheme.success(context),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      action.label,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.2,
+                        fontWeight: FontWeight.w600,
+                        color: onTap == null
+                            ? AppTheme.textTer(context)
+                            : AppTheme.textPri(context),
+                      ),
+                    ),
+                    if (needs != null)
+                      Text(
+                        '$needs is off',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                  ],
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
             ),
           ),
-        ],
-      ],
-    );
-  }
-}
-
-/// One row of the Home sections list.
-class _SectionSwitch extends StatelessWidget {
-  const _SectionSwitch({
-    required this.info,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final HomeSectionInfo info;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SwitchListTile.adaptive(
-      value: value,
-      onChanged: onChanged,
-      secondary: Icon(info.icon, color: AppTheme.primary(context)),
-      title: Text(
-        info.title,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.textPri(context),
         ),
-      ),
-      subtitle: Text(
-        info.subtitle,
-        style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-      ),
+        if (needs != null)
+          TextButton(
+            onPressed: onTurnOn,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            child: Text('Turn on', semanticsLabel: 'Turn on $needs'),
+          ),
+      ],
     );
   }
 }

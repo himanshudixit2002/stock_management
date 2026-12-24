@@ -516,9 +516,9 @@ class FigureTile extends StatelessWidget {
           child: Text(
             value,
             style: TextStyle(
+              fontFamily: AppTheme.displayFamily,
               fontSize: 21,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
               fontFeatures: AppTheme.tabular,
               color: color ?? AppTheme.textPri(context),
             ),

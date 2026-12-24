@@ -14,6 +14,8 @@ import '../../providers/plan_catalog_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/date_formats.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/brand/toy_elephant.dart';
 import '../../widgets/glass_panel.dart';
 
 /// Formats a plan price.
@@ -82,7 +84,7 @@ class PlanFeaturesScreen extends StatelessWidget {
         title: const AppBarTitleRow(
           icon: Icons.workspace_premium_rounded,
           color: AppTheme.infoColor,
-          title: 'Plan & Features',
+          title: 'Your plan',
         ),
       ),
       body: SafeArea(
@@ -94,9 +96,11 @@ class PlanFeaturesScreen extends StatelessWidget {
               maxWidth: Responsive.formMaxWidth(context),
             ),
             child: ListView(
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-                vertical: 16,
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                12,
+                Responsive.horizontalPadding(context),
+                32,
               ),
               children: [
                 _PlanCard(
@@ -105,29 +109,43 @@ class PlanFeaturesScreen extends StatelessWidget {
                   available: available,
                   total: FeatureMap.all.length,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 22),
                 Text(
-                  'Features',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  'What you can use',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Everything this app offers, and what you can reach today.',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  'Tap a line to see what is in it.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSec(context),
+                  ),
                 ),
                 const SizedBox(height: 10),
-                for (final category in FeatureCategory.values)
-                  if (grouped[category] != null)
-                    _CategoryBlock(
-                      category: category,
-                      entries: grouped[category]!,
-                      permissions: permissions,
-                      gates: gates,
-                      plan: plan,
+                GlassPanel(
+                  useContentVariant: true,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+                    child: Column(
+                      children: [
+                        for (final (i, category)
+                            in FeatureCategory.values
+                                .where(grouped.containsKey)
+                                .indexed) ...[
+                          if (i > 0) const Divider(),
+                          _CategoryBlock(
+                            category: category,
+                            entries: grouped[category]!,
+                            permissions: permissions,
+                            gates: gates,
+                            plan: plan,
+                          ),
+                        ],
+                      ],
                     ),
-                const SizedBox(height: 32),
+                  ),
+                ),
               ],
             ),
           ),
@@ -155,10 +173,17 @@ class _PlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: AppTheme.cardDeco(context).copyWith(
-        gradient: AppTheme.heroGrad(context),
-        borderRadius: BorderRadius.circular(16),
+    final price = plan.definition.nominalPrice;
+    final offer = plan.definition.promotionalPrice;
+    const soft = TextStyle(
+      fontSize: 14,
+      height: 1.45,
+      color: AppTheme.onGradientMuted,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.peacock,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
       ),
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -167,143 +192,100 @@ class _PlanCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.workspace_premium_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         plan.label,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.onGradient,
-                        ),
+                        style: AppTheme.display(24, color: AppTheme.onGradient),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        plan.definition.description,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppTheme.onGradient.withValues(alpha: 0.9),
-                        ),
-                      ),
+                      const SizedBox(height: 6),
+                      Text(plan.definition.description, style: soft),
                     ],
                   ),
                 ),
+                const SizedBox(width: 12),
+                const ToyElephant(width: 104),
               ],
             ),
-            const SizedBox(height: 24),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (plan.definition.nominalPrice != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2, right: 8),
-                    child: Text(
-                      '${_platformPrice(plan.definition.nominalPrice!)}/mo',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: AppTheme.onGradient.withValues(alpha: 0.6),
-                        decoration: TextDecoration.lineThrough,
-                        decorationColor: AppTheme.onGradient.withValues(
-                          alpha: 0.6,
-                        ),
-                        decorationThickness: 2.0,
-                      ),
-                    ),
-                  ),
-                if (plan.definition.promotionalPrice == 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: AppTheme.coloredShadow(
-                        Colors.black.withValues(alpha: 0.1),
-                      ),
-                    ),
-                    child: const Text(
-                      'FREE FOREVER',
-                      style: TextStyle(
-                        color: AppTheme.primaryColor,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  )
-                else if (plan.definition.promotionalPrice != null)
-                  Text(
-                    '${_platformPrice(plan.definition.promotionalPrice!)}/mo',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: AppTheme.onGradient,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Container(height: 1, color: Colors.white.withValues(alpha: 0.2)),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: _MiniStat(
-                    label: 'Features unlocked',
-                    value: '$available of $total',
-                    color: AppTheme.onGradient,
-                  ),
-                ),
-                Expanded(
-                  child: _MiniStat(
-                    label: 'Active since',
-                    value: plan.startedAt != null
-                        ? AppDates.day.format(plan.startedAt!)
-                        : '—',
-                    color: AppTheme.onGradient,
-                  ),
-                ),
-              ],
-            ),
-            if (plan.effectiveLimits.isEmpty) ...[
-              const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            if (price != null || offer != null) ...[
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 2),
-                    child: Icon(
-                      Icons.all_inclusive_rounded,
-                      size: 20,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'No limits on products, orders, invoices, users or AI.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppTheme.onGradient,
-                        fontWeight: FontWeight.w500,
+                  if (offer == 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
                       ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.cream,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                      ),
+                      child: Text(
+                        // Free is what the offer is today. What comes later is
+                        // the price beside it, and nobody promised "for ever".
+                        'Free for now',
+                        style: AppTheme.display(
+                          16,
+                          weight: FontWeight.w700,
+                          color: AppTheme.toyInk,
+                        ),
+                      ),
+                    )
+                  else if (offer != null)
+                    Text(
+                      '${_platformPrice(offer)} a month',
+                      style: AppTheme.display(20, color: AppTheme.onGradient),
+                    ),
+                  if (price != null)
+                    Text(
+                      '${_platformPrice(price)} a month',
+                      // Struck out only when there is another price beside it.
+                      style: offer == null
+                          ? AppTheme.display(20, color: AppTheme.onGradient)
+                          : soft.copyWith(
+                              decoration: TextDecoration.lineThrough,
+                              decorationColor: AppTheme.onGradientMuted,
+                            ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 18),
+            Divider(color: Colors.white.withValues(alpha: 0.2)),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _MiniStat(
+                    label: 'features you can use',
+                    value: '$available of $total',
+                  ),
+                ),
+                if (plan.startedAt case final started?) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _MiniStat(
+                      label: 'started',
+                      value: AppDates.day.format(started),
                     ),
                   ),
                 ],
-              ),
-            ] else
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (plan.effectiveLimits.isEmpty)
+              const Text(
+                'No limits on products, orders, invoices, users or AI.',
+                style: soft,
+              )
+            else
               // effectiveLimits, not the tier's own: a per-workspace override
               // is the number that actually applies, and showing the tier value
               // would tell someone with extra headroom the wrong figure.
@@ -311,26 +293,18 @@ class _PlanCard extends StatelessWidget {
                 (e) => Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
-                        child: Text(
-                          PlanLimitKeys.labelOf(e.key),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: AppTheme.onGradient.withValues(
-                                  alpha: 0.9,
-                                ),
-                              ),
-                        ),
+                        child: Text(PlanLimitKeys.labelOf(e.key), style: soft),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         e.key == PlanLimitKeys.products && productCount != null
-                            ? '$productCount / ${e.value}'
+                            ? '$productCount of ${e.value}'
                             : '${e.value}',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                        style: AppTheme.display(
+                          15,
+                          weight: FontWeight.w700,
                           color: AppTheme.onGradient,
                         ),
                       ),
@@ -340,12 +314,7 @@ class _PlanCard extends StatelessWidget {
               ),
             if (plan.note.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text(
-                plan.note,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppTheme.onGradient.withValues(alpha: 0.8),
-                ),
-              ),
+              Text(plan.note, style: soft),
             ],
           ],
         ),
@@ -354,34 +323,32 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
+/// A figure on the teal card, with what it counts under it.
 class _MiniStat extends StatelessWidget {
-  const _MiniStat({required this.label, required this.value, this.color});
+  const _MiniStat({required this.label, required this.value});
 
   final String label;
   final String value;
-  final Color? color;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        value,
+        style: AppTheme.display(
+          18,
+          weight: FontWeight.w700,
+          color: AppTheme.onGradient,
         ),
-        Text(
-          label,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: color?.withValues(alpha: 0.8)),
-        ),
-      ],
-    );
-  }
+      ),
+      const SizedBox(height: 2),
+      Text(
+        label,
+        style: const TextStyle(fontSize: 13, color: AppTheme.onGradientMuted),
+      ),
+    ],
+  );
 }
 
 class _CategoryBlock extends StatelessWidget {
@@ -411,54 +378,32 @@ class _CategoryBlock extends StatelessWidget {
         )
         .length;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        child: Theme(
-          // The default divider on an expansion tile fights the panel border.
-          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
-            initiallyExpanded: true,
-            shape: const Border(),
-            collapsedShape: const Border(),
-            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            leading: Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(
-                meta?.icon ?? Icons.widgets_rounded,
-                color: color,
-                size: 18,
-              ),
-            ),
-            title: Text(
-              meta?.title ?? category.name,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-            ),
-            subtitle: Text(
-              '$usable of ${entries.length} available',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            children: entries
-                .map(
-                  (e) => _FeatureRow(
-                    entry: e,
-                    access: resolveFeatureAccess(
-                      e,
-                      permissions,
-                      gates,
-                      plan: plan,
-                    ),
-                    gates: gates,
-                  ),
-                )
-                .toList(),
-          ),
-        ),
+    return ExpansionTile(
+      // What is missing is said without a tap. A long list of ticks can wait.
+      initiallyExpanded: usable < entries.length,
+      tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      leading: ToyBlock(
+        icon: meta?.icon ?? Icons.widgets_rounded,
+        color: color,
       ),
+      title: Text(
+        meta?.title ?? category.name,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      subtitle: Text(
+        usable == entries.length
+            ? 'You can use all ${entries.length}'
+            : 'You can use $usable of ${entries.length}',
+      ),
+      children: [
+        for (final e in entries)
+          _FeatureRow(
+            entry: e,
+            access: resolveFeatureAccess(e, permissions, gates, plan: plan),
+            gates: gates,
+          ),
+      ],
     );
   }
 }
@@ -511,7 +456,7 @@ class _FeatureRow extends StatelessWidget {
                     _ => Icons.lock_outline_rounded,
                   },
             size: 18,
-            color: available ? AppTheme.successColor : muted,
+            color: available ? AppTheme.success(context) : muted,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -522,14 +467,18 @@ class _FeatureRow extends StatelessWidget {
                   entry.label,
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: available ? null : muted,
+                    fontSize: 14,
+                    color: available
+                        ? AppTheme.textPri(context)
+                        : AppTheme.textSec(context),
                   ),
                 ),
                 Text(
                   reason ?? entry.subtitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontStyle: available ? null : FontStyle.italic,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.35,
+                    color: AppTheme.textSec(context),
                   ),
                 ),
               ],

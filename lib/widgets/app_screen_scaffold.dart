@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 import '../utils/responsive.dart';
-import 'animations.dart';
 import 'app_bar_title_row.dart';
 import 'glass_panel.dart';
 import 'shimmer_loading.dart';
@@ -41,11 +40,6 @@ class AppScreenScaffold extends StatelessWidget {
   final bool isEmpty;
   final Widget? emptyState;
 
-  /// When true, a subtle drifting gradient background is used (falls back to a
-  /// static gradient under reduce-motion). Defaults to false so operational
-  /// screens stay calm and avoid continuous background repaints.
-  final bool animatedBackground;
-
   final Widget body;
 
   const AppScreenScaffold({
@@ -65,7 +59,6 @@ class AppScreenScaffold extends StatelessWidget {
     this.header,
     this.isEmpty = false,
     this.emptyState,
-    this.animatedBackground = false,
     required this.body,
   });
 
@@ -73,41 +66,12 @@ class AppScreenScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = iconColor ?? AppTheme.primary(context);
 
-    final Widget titleWidget = subtitle == null
-        ? AppBarTitleRow(icon: icon, color: color, title: title)
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: AppTheme.textPri(context),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      subtitle!,
-                      style: TextStyle(
-                        color: AppTheme.textSec(context),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
+    final titleWidget = AppBarTitleRow(
+      icon: icon,
+      color: color,
+      title: title,
+      subtitle: subtitle,
+    );
 
     final Widget content;
     if (isLoading) {
@@ -149,8 +113,8 @@ class AppScreenScaffold extends StatelessWidget {
 
     final Widget? fab = floatingActionButton;
 
-    final scaffold = Scaffold(
-      backgroundColor: Colors.transparent,
+    return Scaffold(
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
@@ -162,19 +126,6 @@ class AppScreenScaffold extends StatelessWidget {
       floatingActionButtonLocation: floatingActionButtonLocation,
       bottomNavigationBar: bottomNavigationBar,
       body: SafeArea(child: inner),
-    );
-
-    if (animatedBackground) {
-      // AnimatedGradientBackground renders a static gradient under reduce-motion.
-      return AnimatedGradientBackground(
-        colors: AppTheme.scaffoldGrad(context).colors,
-        child: scaffold,
-      );
-    }
-
-    return Container(
-      decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-      child: scaffold,
     );
   }
 }

@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../config/motion.dart';
 import '../../../config/shop_type_presets.dart';
 import '../../../config/theme.dart';
 import '../../../services/nova_voice_service.dart';
-import '../../ai/widgets/nova_orb.dart';
+import '../../../widgets/brand/toys.dart';
 
-/// The one question setup asks: what does your business do?
+/// The one question setup asks: what do you sell?
 ///
-/// Typed, spoken, or answered with a single tap on a kind of business.
+/// Answered with one tap on a picture. Whoever wants to say more can type or
+/// speak below. The box used to come first, and an empty box is a harder thing
+/// to face than eight toys.
 class SetupDescribeStep extends StatefulWidget {
   const SetupDescribeStep({
     super.key,
@@ -117,45 +120,90 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: NovaOrb(
-            size: 72,
-            mood: _listening ? NovaMood.listening : NovaMood.idle,
-            soundLevel: _voice?.soundLevel ?? 0,
+        Semantics(
+          header: true,
+          child: Text(
+            'What do you sell?',
+            style: AppTheme.display(28, color: AppTheme.textPri(context)),
           ),
         ),
-        const SizedBox(height: AppTheme.spacingLG),
-        Text(
-          widget.isExisting
-              ? 'What does your business do?'
-              : 'Tell me about your business',
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: AppTheme.spacingSM),
+        const SizedBox(height: 6),
         Text(
           widget.isExisting
               ? 'I will show only what you need. Your stock, bills and records do '
                     'not change.'
-              : 'Say it in your own words, in any language. I will set up the '
-                    'app for you.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppTheme.textSec(context), height: 1.4),
+              : 'Pick one. The app sets itself up for it.',
+          style: TextStyle(
+            fontSize: 15.5,
+            color: AppTheme.textSec(context),
+            height: 1.4,
+          ),
         ),
-        const SizedBox(height: AppTheme.spacingXL),
+        const SizedBox(height: AppTheme.spacingLG),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth >= 520 ? 4 : 2;
+            const gap = 10.0;
+            final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
+            // Beside its toy a name has little room. With big letters, or on
+            // the smallest phones, it goes below the toy instead of being cut.
+            final letters = MediaQuery.textScalerOf(context).scale(1);
+            final upright = cols > 2 || constraints.maxWidth / letters < 300;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final preset in shown)
+                  _TypeTile(
+                    width: width,
+                    upright: upright,
+                    toy: toyForShopType(preset.id),
+                    label: preset.label,
+                    onTap: () => widget.onPickType(preset),
+                  ),
+                if (!_showAllTypes)
+                  _TypeTile(
+                    width: width,
+                    upright: upright,
+                    toy: 'racks',
+                    label: 'More',
+                    onTap: () => setState(() => _showAllTypes = true),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (widget.onUseRecords case final useRecords?) ...[
+          const SizedBox(height: AppTheme.spacingMD),
+          OutlinedButton.icon(
+            onPressed: useRecords,
+            icon: const Icon(Icons.history_rounded, size: 20),
+            label: const Text('Skip this, go by what I already use'),
+          ),
+        ],
+        const SizedBox(height: 28),
+        Text(
+          'Or say it in your own words',
+          style: AppTheme.display(
+            18,
+            weight: FontWeight.w700,
+            color: AppTheme.textPri(context),
+          ),
+        ),
+        const SizedBox(height: AppTheme.spacingSM),
         TextField(
           controller: widget.controller,
-          minLines: 3,
+          minLines: 2,
           maxLines: 6,
           maxLength: 2000,
           textCapitalization: TextCapitalization.sentences,
+          // Room for the button below: the keyboard used to cover it.
+          scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 112),
           decoration: InputDecoration(
             hintText: _listening
                 ? 'Listening…'
-                : 'Example: I run Sharma Medical in Pune. We buy from 3 suppliers. '
-                      'Some customers pay later.',
+                : 'Any language. "I run Sharma Medical in Pune. Some customers '
+                      'pay later."',
             hintMaxLines: 4,
             counterText: '',
           ),
@@ -175,10 +223,9 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
             ),
             const SizedBox(width: AppTheme.spacingSM),
             Expanded(
-              child: ElevatedButton.icon(
+              child: ElevatedButton(
                 onPressed: _canSubmit ? _submit : null,
-                icon: const Icon(Icons.auto_awesome_rounded, size: 20),
-                label: const Text('Set it up for me'),
+                child: const Text('Set it up for me'),
               ),
             ),
           ],
@@ -190,107 +237,88 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
             style: TextStyle(fontSize: 13, color: AppTheme.danger(context)),
           ),
         ],
-        if (widget.onUseRecords case final useRecords?) ...[
-          const SizedBox(height: AppTheme.spacingSM),
-          TextButton.icon(
-            onPressed: useRecords,
-            icon: const Icon(Icons.history_rounded, size: 20),
-            label: const Text('Skip typing, go by what I already use'),
-          ),
-        ],
-        const SizedBox(height: AppTheme.spacingXL),
-        Text(
-          'Or just pick one',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPri(context),
-          ),
-        ),
-        const SizedBox(height: AppTheme.spacingSM),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final cols = constraints.maxWidth >= 480 ? 3 : 2;
-            const gap = AppTheme.spacingSM;
-            final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                for (final preset in shown)
-                  _TypeTile(
-                    width: width,
-                    icon: preset.icon,
-                    label: preset.label,
-                    onTap: () => widget.onPickType(preset),
-                  ),
-                if (!_showAllTypes)
-                  _TypeTile(
-                    width: width,
-                    icon: Icons.more_horiz_rounded,
-                    label: 'More',
-                    onTap: () => setState(() => _showAllTypes = true),
-                  ),
-              ],
-            );
-          },
-        ),
       ],
     );
   }
 }
 
-class _TypeTile extends StatelessWidget {
+/// A kind of shop, as a toy on a white block.
+class _TypeTile extends StatefulWidget {
   const _TypeTile({
     required this.width,
-    required this.icon,
+    required this.upright,
+    required this.toy,
     required this.label,
     required this.onTap,
   });
 
   final double width;
-  final IconData icon;
+
+  /// The toy above its name instead of beside it.
+  final bool upright;
+  final String toy;
   final String label;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: width,
-    child: Material(
-      color: AppTheme.surface(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        side: BorderSide(color: AppTheme.dividerC(context)),
+  State<_TypeTile> createState() => _TypeTileState();
+}
+
+class _TypeTileState extends State<_TypeTile> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = Text(
+      widget.label,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: widget.upright ? TextAlign.center : TextAlign.start,
+      style: TextStyle(
+        fontSize: 14,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.textPri(context),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                Icon(icon, size: 20, color: AppTheme.primary(context)),
-                const SizedBox(width: AppTheme.spacingSM),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      height: 1.25,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPri(context),
+    );
+    // The toy jumps up a little when it is touched, as if to be picked.
+    final toy = AnimatedSlide(
+      offset: Offset(0, _down ? -.14 : 0),
+      duration: reduceMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 140),
+      curve: Curves.easeOutBack,
+      child: ToyView(widget.toy, height: widget.upright ? 58 : 46),
+    );
+    return SizedBox(
+      width: widget.width,
+      child: Material(
+        color: AppTheme.card(context),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHighlightChanged: (down) => setState(() => _down = down),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: widget.upright ? 124 : 72),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: widget.upright
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [toy, const SizedBox(height: 10), name],
+                    )
+                  : Row(
+                      children: [
+                        SizedBox(width: 46, child: Center(child: toy)),
+                        const SizedBox(width: 10),
+                        Expanded(child: name),
+                      ],
                     ),
-                  ),
-                ),
-              ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

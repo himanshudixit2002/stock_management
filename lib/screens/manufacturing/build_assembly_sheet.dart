@@ -8,7 +8,31 @@ import '../../providers/bom_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/dialogs.dart';
-import '../../widgets/glass_panel.dart';
+import '../../utils/product_look.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/product_visuals.dart';
+
+/// How many times [stock] is enough for [bom].
+///
+/// [BomModel.maxRunsFrom] looks at the lines one by one. An old recipe may name
+/// one product on two of them, and then the stock has to be enough for both.
+int runsFrom(BomModel bom, Map<String, int> stock) {
+  bool enoughFor(int runs) => bom
+      .consumptionFor(runs)
+      .entries
+      .every((part) => part.value <= (stock[part.key] ?? 0));
+  var (most, least) = (bom.maxRunsFrom(stock), 0);
+  if (enoughFor(most)) return most;
+  while (least < most) {
+    final middle = (least + most + 1) ~/ 2;
+    if (enoughFor(middle)) {
+      least = middle;
+    } else {
+      most = middle - 1;
+    }
+  }
+  return least;
+}
 
 /// Runs a BOM: pick how many runs and where, see exactly what it will consume.
 class BuildAssemblySheet extends StatefulWidget {
@@ -64,7 +88,7 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
   Future<void> _submit() async {
     final runs = _runCount;
     if (runs <= 0) {
-      showErrorSnackBar(context, 'Enter how many runs to make.');
+      showErrorSnackBar(context, 'Write how many to make.');
       return;
     }
     final provider = context.read<BomProvider>();
@@ -88,8 +112,8 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
     showSuccessSnackBar(
       context,
       widget.reverse
-          ? 'Unbuilt $units × ${widget.bom.outputProductName}.'
-          : 'Built $units × ${widget.bom.outputProductName}.',
+          ? 'Took apart $units ${widget.bom.outputProductName}.'
+          : 'Made $units ${widget.bom.outputProductName}.',
     );
   }
 
@@ -97,160 +121,160 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
   Widget build(BuildContext context) {
     final bom = widget.bom;
     final available = _availableAt(context);
-    final maxRuns = bom.maxRunsFrom(available);
+    final maxRuns = runsFrom(bom, available);
     final runs = _runCount;
     final consumption = bom.consumptionFor(runs);
     final busy = context.watch<BomProvider>().isBusy;
     final locations = context.watch<SettingsProvider>().locations;
-    final title = widget.reverse ? 'Unbuild' : 'Build';
+    final verb = widget.reverse ? 'Take apart' : 'Make';
+    final eachTime = bom.outputQuantity;
+    final units = bom.outputFor(runs);
+    final outputInStock = available[bom.outputProductId] ?? 0;
 
     // On an unbuild the flow runs backwards, so the thing that must be in
     // stock is the finished product, not the components.
-    final blocked = widget.reverse
-        ? (available[bom.outputProductId] ?? 0) < bom.outputFor(runs)
-        : runs > maxRuns;
+    final blocked = widget.reverse ? outputInStock < units : runs > maxRuns;
+    // A line for each product, not for each line of the recipe: an old one may
+    // name a product twice, and [consumption] has both together.
+    final parts = {
+      for (final part in bom.components) part.productId: part,
+    }.values;
 
-    return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  widget.reverse
-                      ? Icons.undo_rounded
-                      : Icons.precision_manufacturing_rounded,
-                  color: AppTheme.violetColor,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '$title — ${bom.name}',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SlideUpSheet(
+        title: '$verb ${bom.name}',
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _runs,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: eachTime == 1
+                            ? 'How many'
+                            : 'How many times',
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _runs,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: 'Runs',
-                      helperText: widget.reverse
-                          ? null
-                          : (maxRuns > 0
-                                ? 'Up to $maxRuns with stock on hand'
-                                : 'Not enough parts at $_location'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: locations.contains(_location)
+                          ? _location
+                          : null,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Location'),
+                      items: [
+                        for (final location in locations)
+                          DropdownMenuItem(
+                            value: location,
+                            child: Text(
+                              location,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) setState(() => _location = value);
+                      },
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // Over the whole width: under the box half of it was cut off.
+              Text(
+                [
+                  if (eachTime > 1) '$eachTime each time.',
+                  if (widget.reverse)
+                    'You have $outputInStock.'
+                  else if (maxRuns > 0)
+                    'Your stock is enough for $maxRuns'
+                        '${eachTime > 1 ? ' times' : ''}.'
+                  else
+                    'Not enough parts here.',
+                ].join(' '),
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: AppTheme.textSec(context),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: locations.contains(_location)
-                        ? _location
-                        : null,
-                    decoration: const InputDecoration(labelText: 'Location'),
-                    items: [
-                      for (final location in locations)
-                        DropdownMenuItem(
-                          value: location,
-                          child: Text(location),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _location = value);
-                    },
-                  ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                widget.reverse ? 'You get back' : 'You use',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              for (final (i, part) in parts.indexed) ...[
+                if (i > 0) const Divider(),
+                _ComponentRow(
+                  name: part.productName,
+                  unit: part.unit,
+                  needed: consumption[part.productId] ?? 0,
+                  available: available[part.productId] ?? 0,
+                  // On an unbuild these come back rather than going out, so a
+                  // shortfall is not a blocker.
+                  checkStock: !widget.reverse,
                 ),
               ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              widget.reverse ? 'Returns to stock' : 'Uses',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            for (final component in bom.components)
+              const SizedBox(height: 14),
+              Text(
+                widget.reverse ? 'You take apart' : 'You get',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
               _ComponentRow(
-                name: component.productName,
-                needed: consumption[component.productId] ?? 0,
-                available: available[component.productId] ?? 0,
-                // On an unbuild these come back rather than going out, so a
-                // shortfall is not a blocker.
-                checkStock: !widget.reverse,
+                name: bom.outputProductName,
+                unit: '',
+                needed: units,
+                available: outputInStock,
+                checkStock: false,
               ),
-            const Divider(height: 24),
-            Row(
-              children: [
-                Icon(
-                  widget.reverse
-                      ? Icons.remove_circle_outline_rounded
-                      : Icons.add_circle_outline_rounded,
-                  size: 16,
-                  color: widget.reverse
-                      ? AppTheme.dangerColor
-                      : AppTheme.successColor,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${widget.reverse ? 'Takes back' : 'Makes'} '
-                    '${bom.outputFor(runs)} × ${bom.outputProductName}',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
+              const SizedBox(height: 18),
+              ShimmerButton(
+                label: busy
+                    ? 'Saving…'
+                    : blocked && runs > 0
+                    ? (widget.reverse
+                          ? 'Not enough in stock'
+                          : 'Not enough parts')
+                    : units > 0
+                    ? '$verb $units'
+                    : verb,
+                icon: busy || blocked ? null : Icons.check_rounded,
                 onPressed: busy || runs <= 0 || blocked ? null : _submit,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check_rounded),
-                label: Text(
-                  blocked && !widget.reverse
-                      ? 'Not enough stock'
-                      : '$title $runs run${runs == 1 ? '' : 's'}',
-                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
+/// One product that goes in or comes out: its toy, its name, and how many.
 class _ComponentRow extends StatelessWidget {
   const _ComponentRow({
     required this.name,
+    required this.unit,
     required this.needed,
     required this.available,
     required this.checkStock,
   });
 
   final String name;
+  final String unit;
   final int needed;
   final int available;
   final bool checkStock;
@@ -259,23 +283,52 @@ class _ComponentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final short = checkStock && needed > available;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
+          ProductAvatar(look: ProductLook.named(name), size: 36),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (checkStock)
+                  Text(
+                    short ? 'You have only $available' : 'You have $available',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: short ? FontWeight.w600 : FontWeight.w400,
+                      color: short
+                          ? AppTheme.danger(context)
+                          : AppTheme.textSec(context),
+                    ),
+                  ),
+              ],
             ),
           ),
-          Text(
-            checkStock ? '$needed of $available' : '$needed',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: short ? AppTheme.dangerColor : AppTheme.textSec(context),
+          const SizedBox(width: 10),
+          // The name keeps the most room: a long unit or a big count is drawn
+          // smaller.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$needed $unit'.trim(),
+                style: AppTheme.display(
+                  16,
+                  weight: FontWeight.w700,
+                  color: short
+                      ? AppTheme.danger(context)
+                      : AppTheme.textPri(context),
+                ),
+              ),
             ),
           ),
         ],

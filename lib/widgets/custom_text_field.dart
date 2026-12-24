@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
+import 'form_section.dart';
 
 class CustomTextField extends StatefulWidget {
   final TextEditingController controller;
@@ -206,7 +207,10 @@ class _CustomTextFieldState extends State<CustomTextField> {
     );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.spacingLG),
+      // In a form section the gap is there already.
+      padding: EdgeInsets.only(
+        bottom: FormSection.spaces(context) ? 0 : AppTheme.spacingLG,
+      ),
       child: field,
     );
   }

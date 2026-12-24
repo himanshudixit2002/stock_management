@@ -4,6 +4,7 @@ import '../../config/theme.dart';
 import '../../config/routes.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/app_list_row.dart';
 import '../../widgets/glass_panel.dart';
 import '../../config/app_navigation.dart';
 import '../../widgets/branded_splash.dart' show BrandLogo;
@@ -44,19 +45,17 @@ class _AboutScreenState extends State<AboutScreen> {
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: Responsive.contentMaxWidth(context),
+                maxWidth: Responsive.formMaxWidth(context),
               ),
               child: ListView(
-                padding: EdgeInsets.fromLTRB(hPad, 24, hPad, 40),
+                padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 40),
                 children: [
                   FadeSlideIn(child: _buildLogoSection(context)),
+                  const SizedBox(height: 24),
+                  FadeSlideIn(index: 1, child: _buildRateSection(context)),
+                  const SizedBox(height: 12),
+                  _buildLinksSection(context),
                   const SizedBox(height: 28),
-                  FadeSlideIn(index: 1, child: _buildAppInfoSection(context)),
-                  const SizedBox(height: 16),
-                  FadeSlideIn(index: 2, child: _buildLinksSection(context)),
-                  const SizedBox(height: 16),
-                  FadeSlideIn(index: 3, child: _buildRateSection(context)),
-                  const SizedBox(height: 32),
                   FadeSlideIn(index: 4, child: _buildFlutterBadge(context)),
                 ],
               ),
@@ -68,6 +67,7 @@ class _AboutScreenState extends State<AboutScreen> {
   }
 
   Widget _buildLogoSection(BuildContext context) {
+    final info = _packageInfo;
     return Column(
       children: [
         ScaleFadeIn(
@@ -77,148 +77,98 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        Text(
-          'SmartShelfKart',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPri(context),
-            letterSpacing: -0.3,
+        // One word: smaller letters rather than a "t" on a line of its own.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'SmartShelfKart',
+            style: Theme.of(context).textTheme.headlineLarge,
           ),
         ),
         const SizedBox(height: 4),
         Text(
           'Stock, bills and reports for your shop',
-          style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 15, color: AppTheme.textSec(context)),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          info == null
+              ? ''
+              : 'Version ${info.version}, build ${info.buildNumber}',
+          style: TextStyle(fontSize: 13, color: AppTheme.textMute(context)),
         ),
       ],
     );
   }
 
-  Widget _buildAppInfoSection(BuildContext context) {
-    final version = _packageInfo?.version ?? '...';
-    final buildNumber = _packageInfo?.buildNumber ?? '...';
-
-    return GlassSectionCard(
-      title: 'App Info',
-      icon: Icons.info_outline_rounded,
-      child: Column(
-        children: [
-          _InfoTile(icon: Icons.tag_rounded, label: 'Version', value: version),
-          Divider(height: 1, color: AppTheme.dividerC(context)),
-          _InfoTile(
-            icon: Icons.build_rounded,
-            label: 'Build',
-            value: buildNumber,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildLinksSection(BuildContext context) {
-    return GlassSectionCard(
-      title: 'Links',
-      icon: Icons.link_rounded,
-      iconColor: AppTheme.infoColor,
-      child: Column(
-        children: [
-          _LinkTile(
-            icon: Icons.article_rounded,
-            iconColor: AppTheme.primaryColor,
-            title: 'Licences of the parts we use',
-            onTap: () {
-              showLicensePage(
-                context: context,
-                applicationName: 'SmartShelfKart',
-                applicationVersion: _packageInfo?.version,
-                applicationIcon: const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: BrandLogo(size: 56),
-                ),
-              );
-            },
-          ),
-          Divider(height: 1, color: AppTheme.dividerC(context)),
-          _LinkTile(
-            icon: Icons.support_agent_rounded,
-            iconColor: AppTheme.accentColor,
-            title: 'Ask for help or tell us something',
-            onTap: () => context.pushAppRoute(AppRoutes.support),
-          ),
-        ],
-      ),
+    return RowPanel(
+      children: [
+        AppListRow(
+          icon: Icons.support_agent_rounded,
+          accent: AppTheme.successColor,
+          title: 'Ask for help',
+          subtitle: 'Or tell us something',
+          index: 2,
+          onTap: () => context.pushAppRoute(AppRoutes.support),
+        ),
+        AppListRow(
+          icon: Icons.article_rounded,
+          accent: AppTheme.indigoColor,
+          title: 'Licences',
+          subtitle: 'Of the parts this app is made of',
+          index: 3,
+          onTap: () {
+            showLicensePage(
+              context: context,
+              applicationName: 'SmartShelfKart',
+              applicationVersion: _packageInfo?.version,
+              applicationIcon: const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: BrandLogo(size: 56),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 
   Widget _buildRateSection(BuildContext context) {
-    return GlassSectionCard(
-      title: 'Rate Us',
-      icon: Icons.star_rounded,
-      iconColor: AppTheme.warningColor,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Enjoying SmartShelfKart?',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Rate us on Google Play. It helps other shops find us.',
-            style: TextStyle(
-              fontSize: 13,
-              color: AppTheme.textSec(context),
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: () => launchUrl(
-              Uri.parse(
-                'https://play.google.com/store/apps/details'
-                '?id=com.stockmanager.stock_management',
-              ),
-              mode: LaunchMode.externalApplication,
-            ),
-            icon: const Icon(Icons.star_rounded, size: 20),
-            label: const Text('Rate us on Google Play'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFlutterBadge(BuildContext context) {
-    return Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppTheme.isDark(context)
-              ? Colors.white.withValues(alpha: 0.06)
-              : AppTheme.primaryColor.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: AppTheme.isDark(context)
-                ? Colors.white.withValues(alpha: 0.1)
-                : AppTheme.primaryColor.withValues(alpha: 0.12),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.all(18),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
           children: [
-            const FlutterLogo(size: 18),
-            const SizedBox(width: 8),
             Text(
-              'Made with Flutter',
+              'Do you like it?',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Rate us on Google Play. It helps other shops find us.',
+              textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+                fontSize: 14,
                 color: AppTheme.textSec(context),
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 14),
+            ShimmerButton(
+              label: 'Rate us',
+              icon: Icons.star_rounded,
+              fullWidth: false,
+              onPressed: () => launchUrl(
+                Uri.parse(
+                  'https://play.google.com/store/apps/details'
+                  '?id=com.stockmanager.stock_management',
+                ),
+                mode: LaunchMode.externalApplication,
               ),
             ),
           ],
@@ -226,89 +176,18 @@ class _AboutScreenState extends State<AboutScreen> {
       ),
     );
   }
-}
 
-class _InfoTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-
-  const _InfoTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: AppTheme.iconMute(context)),
-          const SizedBox(width: 12),
-          Text(
-            label,
-            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-          ),
-          const Spacer(),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LinkTile extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final VoidCallback onTap;
-
-  const _LinkTile({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, color: iconColor, size: 20),
+  Widget _buildFlutterBadge(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const FlutterLogo(size: 16),
+        const SizedBox(width: 8),
+        Text(
+          'Made with Flutter',
+          style: TextStyle(fontSize: 13, color: AppTheme.textMute(context)),
         ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppTheme.textPri(context),
-          ),
-        ),
-        trailing: Icon(
-          Icons.arrow_forward_ios_rounded,
-          size: 14,
-          color: AppTheme.iconMute(context),
-        ),
-        onTap: onTap,
-      ),
+      ],
     );
   }
 }

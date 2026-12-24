@@ -10,6 +10,7 @@ import '../../../services/credit_control_service.dart';
 import '../../../utils/error_helpers.dart';
 import '../../../utils/invoice_print_format.dart';
 import '../../../utils/upi_payment_helper.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/upi_qr_view.dart';
 import '../pos_controller.dart';
 import '../pos_payment.dart';
@@ -262,9 +263,9 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
             PosNotice(_error!, tone: PosTone.danger),
             const SizedBox(height: 12),
           ],
-          FilledButton(
+          ShimmerButton.child(
             key: const Key('pos-finish'),
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
+            height: 60,
             onPressed: _saving ? null : _finish,
             child: _saving
                 ? Row(
@@ -296,16 +297,12 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
                               : 'Finish sale',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 16.5),
                         ),
                       ),
                       if (widget.keyHints) ...[
                         const SizedBox(width: 10),
                         ExcludeSemantics(
-                          child: PosKeyCap(
-                            'Enter',
-                            color: Theme.of(context).colorScheme.onPrimary,
-                          ),
+                          child: PosKeyCap('Enter', color: AppTheme.toyInk),
                         ),
                       ],
                     ],
@@ -326,12 +323,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   _money(plan.total),
-                  style: posFigures.copyWith(
-                    fontSize: 34,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    color: AppTheme.textPri(context),
-                  ),
+                  style: AppTheme.display(36, color: AppTheme.textPri(context)),
                 ),
               ),
             ),
@@ -638,11 +630,7 @@ class PosChangeDue extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: Text(
                   fullMoney(symbol, amount),
-                  style: posFigures.copyWith(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: green,
-                  ),
+                  style: AppTheme.display(26, color: green),
                 ),
               ),
             ),

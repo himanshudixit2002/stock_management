@@ -200,7 +200,7 @@ class ThermalReceiptText {
       return 'Paid';
     }
     if (due > 0.01) {
-      return invoice.amountPaid > 0.005 ? 'Partial' : 'Unpaid';
+      return invoice.amountPaid > 0.005 ? 'Part paid' : 'Not paid';
     }
     return '';
   }

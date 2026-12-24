@@ -80,7 +80,7 @@ class ServiceJobProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = friendlyError(
           error,
-          fallback: 'Could not load service jobs.',
+          fallback: 'Could not load your repairs.',
         );
         _isLoading = false;
         notifyListeners();
@@ -133,7 +133,10 @@ class ServiceJobProvider extends ChangeNotifier {
         userName: userName,
       );
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not issue the parts.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not take the parts from stock.',
+      );
       return null;
     } finally {
       _isBusy = false;

@@ -56,15 +56,21 @@ class WorkspaceNeeds {
     },
   );
 
-  Future<bool> save(Set<String> needs) async =>
-      await settings.applyNeeds(needs, billingOn: billing.billingEnabled) &&
-      await billing.updateSwitches(
+  /// Both halves start at once. One after the other, a shop with no internet
+  /// had only the first: "Charge GST" showed the GST report and no GST.
+  Future<bool> save(Set<String> needs) async {
+    final saved = await Future.wait([
+      settings.applyNeeds(needs, billingOn: billing.billingEnabled),
+      billing.updateSwitches(
         billingEnabled: needs.contains('billing'),
         // With no bills there is no tax to switch, so leave the choice alone.
         enableTax: needs.contains('billing')
             ? needs.contains('gst')
             : billing.settings.enableTax,
-      );
+      ),
+    ]);
+    return saved.every((ok) => ok);
+  }
 
   String? get errorMessage => settings.errorMessage ?? billing.errorMessage;
 }

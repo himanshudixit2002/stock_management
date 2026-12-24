@@ -3,6 +3,7 @@ import '../../config/theme.dart';
 import '../../utils/responsive.dart';
 import '../../utils/url_helper.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/brand/nova_says.dart';
 import '../../widgets/glass_panel.dart';
 import 'legal_widgets.dart';
 
@@ -17,208 +18,142 @@ class SupportScreen extends StatelessWidget {
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
           child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.contentMaxWidth(context),
-          ),
-          child: ListView(
-            padding: EdgeInsets.symmetric(
-              horizontal: Responsive.horizontalPadding(context),
-              vertical: 20,
+            constraints: BoxConstraints(
+              maxWidth: Responsive.formMaxWidth(context),
             ),
-            physics: Responsive.scrollPhysics(context),
-            children: [
-              FadeSlideIn(
-                child: legalHero(
-                  context,
-                  icon: Icons.support_agent_rounded,
-                  title: 'Support',
-                  subtitle: 'SmartShelfKart App',
-                ),
+            child: ListView(
+              padding: EdgeInsets.symmetric(
+                horizontal: Responsive.horizontalPadding(context),
+                vertical: 12,
               ),
-              const SizedBox(height: 16),
-              FadeSlideIn(index: 1, child: _buildContactSection(context)),
-              const SizedBox(height: 16),
-              FadeSlideIn(index: 2, child: _buildFaqSection(context)),
-              const SizedBox(height: 24),
-              FadeSlideIn(index: 3, child: legalFooter(context)),
-              const SizedBox(height: 12),
-            ],
+              physics: Responsive.scrollPhysics(context),
+              children: [
+                const NovaSays(
+                  title: 'We are here to help',
+                  text: 'Ask us, tell us what is wrong, or what you wish for.',
+                ),
+                const SizedBox(height: 12),
+                FadeSlideIn(index: 1, child: _buildContactSection(context)),
+                const SizedBox(height: 16),
+                const SectionHeader(title: 'What people ask'),
+                const SizedBox(height: 4),
+                FadeSlideIn(index: 2, child: _buildFaqSection(context)),
+                const SizedBox(height: 24),
+                FadeSlideIn(index: 3, child: legalFooter(context)),
+                const SizedBox(height: 12),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
   }
 
   Widget _buildContactSection(BuildContext context) {
-    return GlassSectionCard(
-      title: 'Contact Us',
-      icon: Icons.headset_mic_rounded,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'We\'re here to help! If you have any questions, issues, or '
-            'feedback about SmartShelfKart, please reach out to us.',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppTheme.textSec(context),
-              height: 1.6,
-            ),
-          ),
-          const SizedBox(height: 16),
-          PlayfulPressable(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => openUrl(context, 'mailto:support@smartshelfkart.com'),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppTheme.primaryColor.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.12),
-                ),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    'Email us at',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'support@smartshelfkart.com',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.primaryColor,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'We typically respond within 24-48 hours',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context).withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.all(18),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          children: [
+            SelectableText(
+              'support@smartshelfkart.com',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPri(context),
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              'We usually answer within 24 to 48 hours.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+            ),
+            const SizedBox(height: 14),
+            ShimmerButton(
+              label: 'Write an email',
+              icon: Icons.mail_rounded,
+              fullWidth: false,
+              onPressed: () =>
+                  openUrl(context, 'mailto:support@smartshelfkart.com'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildFaqSection(BuildContext context) {
-    return GlassSectionCard(
-      title: 'Frequently Asked Questions',
-      icon: Icons.help_outline_rounded,
-      child: Column(
-        children: _faqItems
-            .map((faq) => _SupportFaqTile(question: faq.$1, answer: faq.$2))
-            .toList(),
+    return GlassPanel(
+      useContentVariant: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+        child: Column(
+          children: [
+            for (final (i, (question, answer)) in _faqItems.indexed) ...[
+              if (i > 0) const Divider(height: 1),
+              ExpansionTile(
+                title: Text(question),
+                expandedAlignment: Alignment.centerLeft,
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  Text(
+                    answer,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  static final _faqItems = <(String, String)>[
+  static const _faqItems = <(String, String)>[
     (
       'How do I add a new product?',
-      'From the home screen, tap "Stock In" and fill in the product details. '
-          'If the product doesn\'t exist yet, go to Products and tap the "+" '
-          'button to create it first.',
+      'Go to Products and press the + button. You can make a video of your '
+          'shelves, take a photo of a supplier bill, use an Excel file, or '
+          'type it in.',
     ),
     (
-      'Can I track products across multiple locations?',
-      'Yes! SmartShelfKart supports multi-location tracking. When adding or '
-          'removing stock, specify the location. Each product shows its quantity '
-          'breakdown by location.',
+      'Can I keep stock in more than one place?',
+      'Yes. When stock comes or goes, say which place. Each product shows how '
+          'much is in each place.',
     ),
     (
-      'How do I transfer stock between locations?',
-      'Use the "Transfer" feature from the home screen. Select the product, '
-          'choose the source and destination locations, and enter the quantity '
-          'to transfer.',
+      'How do I move stock from one place to another?',
+      'Open Transfer from the home screen. Choose the product, from where, to '
+          'where and how many.',
     ),
     (
-      'Can I export my data?',
-      'Yes! Go to the Export section from the home screen. You can export '
-          'products, transactions, categories, or a full report in CSV or '
-          'Excel format.',
+      'Can I take my data out?',
+      'Yes. Go to Settings > Import, export and tools, and choose "Export to '
+          'Excel". You can save products, stock changes, categories or a full '
+          'report.',
     ),
     (
-      'How do I import data from Excel/CSV?',
-      'Go to the Import section, download the template file, fill it with '
-          'your data, and upload it back. The app will parse and import your '
-          'products automatically.',
+      'How do I bring in products from Excel?',
+      'Go to Settings > Import, export and tools, and choose "Import from '
+          'Excel". Download our file, fill it, then upload it.',
     ),
     (
       'How do I delete my account?',
-      'You can delete your account from Settings > Delete Account, or by '
-          'emailing us at support@smartshelfkart.com.',
+      'Go to Settings, press your name at the top, then "Delete account". Or '
+          'write to support@smartshelfkart.com.',
     ),
     (
-      'Is my data secure?',
-      'Yes. We use Google Firebase for secure data storage and authentication. '
-          'All data is encrypted in transit and at rest.',
+      'Is my data safe?',
+      'Yes. We use Google Firebase to keep it and to sign you in. Your data is '
+          'encrypted on its way and where it is kept.',
     ),
   ];
-}
-
-class _SupportFaqTile extends StatelessWidget {
-  final String question;
-  final String answer;
-
-  const _SupportFaqTile({required this.question, required this.answer});
-
-  @override
-  Widget build(BuildContext context) {
-    return Theme(
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: const EdgeInsets.only(bottom: 12),
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: AppTheme.primaryColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Icon(
-            Icons.question_mark_rounded,
-            size: 18,
-            color: AppTheme.primaryColor,
-          ),
-        ),
-        title: Text(
-          question,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textPri(context),
-          ),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 48),
-            child: Text(
-              answer,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

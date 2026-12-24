@@ -136,6 +136,7 @@ class WorkspaceSetupPlan {
     required this.locations,
     required this.brands,
     required this.items,
+    this.settings = const {},
   });
 
   final SetupSource source;
@@ -163,6 +164,10 @@ class WorkspaceSetupPlan {
   final List<String> locations;
   final List<String> brands;
   final List<SetupItem> items;
+
+  /// Anything else they said that is a setting, by `ShopOption` id: "they get
+  /// 15 days to pay" is `sell.creditDays: 15`. Checked before it is shown.
+  final Map<String, Object> settings;
 
   static final ShopTypePreset _fallback = shopTypePresetById('other')!;
 
@@ -231,6 +236,12 @@ class WorkspaceSetupPlan {
         if (items is List)
           for (final item in items) ?SetupItem.fromJson(item),
       ],
+      settings: {
+        if (json['settings'] case final List settings)
+          for (final entry in settings)
+            if (entry is Map && entry['value'] is Object)
+              '${entry['id']}': entry['value'] as Object,
+      },
     );
   }
 
@@ -246,6 +257,7 @@ class WorkspaceSetupPlan {
     List<String>? locations,
     List<String>? brands,
     List<SetupItem>? items,
+    Map<String, Object>? settings,
   }) => WorkspaceSetupPlan._(
     source: source ?? this.source,
     preset: preset,
@@ -261,6 +273,7 @@ class WorkspaceSetupPlan {
     locations: locations ?? this.locations,
     brands: brands ?? this.brands,
     items: items ?? this.items,
+    settings: settings ?? this.settings,
   );
 
   /// Not part of [copyWith], where null would mean "leave it" and an owner
@@ -280,6 +293,7 @@ class WorkspaceSetupPlan {
     locations: locations,
     brands: brands,
     items: items,
+    settings: settings,
   );
 
   /// This plan with one need switched on or off, along with whatever depends
@@ -375,6 +389,14 @@ class WorkspaceSetupPlan {
       locations: labels((p) => p.locations),
       brands: labels((p) => p.brands),
       items: carry((p) => p.items, (item) => item.name.toLowerCase()),
+      settings: {
+        ...edited.settings,
+        for (final MapEntry(:key, :value) in settings.entries)
+          // Taken out by hand, and not said again in another way.
+          if (edited.settings.containsKey(key) ||
+              proposed.settings[key] != value)
+            key: value,
+      },
     ).withTaxRate(taxRate == proposed.taxRate ? edited.taxRate : taxRate);
   }
 

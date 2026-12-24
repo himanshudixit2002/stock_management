@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
@@ -8,16 +9,17 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/vendor_provider.dart';
-import '../../utils/dialogs.dart';
-import '../../utils/responsive.dart';
 import '../../utils/signup_defaults.dart';
 import '../../utils/validators.dart';
 import '../../widgets/animations.dart';
-import '../../widgets/branded_splash.dart';
 import '../../widgets/neumorphic.dart';
 import '../../widgets/promo_banner.dart';
+import 'widgets/auth_frame.dart';
+import 'widgets/shop_front.dart';
 
-const double _kAuthHeaderMaxWidth = 1180;
+/// Where the website leaves the shop name somebody typed on its first page
+/// (seo/shop.mjs), so nobody is asked for it twice.
+const kPendingShopNameKey = 'pending_shop_name';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -36,6 +38,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordFocus = FocusNode();
   bool _showPassword = false;
   bool _didAttemptSubmit = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fillNameFromWebsite();
+  }
+
+  Future<void> _fillNameFromWebsite() async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString(kPendingShopNameKey)?.trim() ?? '';
+    if (!mounted || name.isEmpty || _companyNameController.text.isNotEmpty) {
+      return;
+    }
+    _companyNameController.text = name;
+  }
 
   @override
   void dispose() {
@@ -62,7 +79,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
 
     if (success && mounted) {
-      showSuccessSnackBar(context, 'Account created!');
+      SharedPreferences.getInstance().then(
+        (prefs) => prefs.remove(kPendingShopNameKey),
+      );
+      // No message here: the next page starts with the road to the open shop,
+      // and a message lay over the button of that page for four seconds.
       final user = authProvider.currentUser!;
       final companyId = user.companyId;
       context.read<ProductProvider>().initialize(companyId: companyId);
@@ -82,363 +103,125 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final screenW = MediaQuery.sizeOf(context).width;
-    final isWide = screenW >= 820;
-    final hPad = Responsive.horizontalPadding(context);
-    final isDark = AppTheme.isDark(context);
-
-    return GestureDetector(
-      onTap: () => FocusScope.of(context).unfocus(),
-      child: Scaffold(
-        backgroundColor: AppTheme.bg(context),
-        body: Container(
-          decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-          child: SafeArea(
-            child: Column(
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: _kAuthHeaderMaxWidth,
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          NeumorphicCircleButton(
-                            size: 42,
-                            tooltip: 'Back',
-                            onPressed: () => Navigator.pop(context),
-                            child: Icon(
-                              Icons.arrow_back_rounded,
-                              size: 19,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                          const NeumorphicThemeToggle(),
-                        ],
-                      ),
-                    ),
-                  ),
+    final auth = context.watch<AuthProvider>();
+    final short = AuthFrame.isShort(context);
+    final gap = SizedBox(height: short ? 9 : 14);
+    return AuthFrame(
+      onBack: () => Navigator.pop(context),
+      scene: ListenableBuilder(
+        listenable: Listenable.merge([_companyNameController, _passwordFocus]),
+        builder: (context, _) => ShopFront(
+          name: _companyNameController.text,
+          happy: _companyNameController.text.trim().isNotEmpty,
+          eyesShut: _passwordFocus.hasFocus && !_showPassword,
+        ),
+      ),
+      child: AutofillGroup(
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _didAttemptSubmit
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Open your shop',
+                  style: AppTheme.display(30, color: AppTheme.textPri(context)),
                 ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, viewport) => SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 24),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: (viewport.maxHeight - 36).clamp(
-                            0.0,
-                            double.infinity,
-                          ),
-                        ),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: isWide ? 480 : 460,
-                            ),
-                            child: FadeSlideIn(
-                              child: Container(
-                                padding: EdgeInsets.fromLTRB(
-                                  isWide ? 32 : 20,
-                                  isWide ? 26 : 20,
-                                  isWide ? 32 : 20,
-                                  isWide ? 24 : 18,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.surface(context),
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusCardXL,
-                                  ),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? const Color(0xFF233040)
-                                        : const Color(0xFFD5DDE7),
-                                  ),
-                                  boxShadow: AppTheme.neuShadow(
-                                    context,
-                                    level: 3,
-                                  ),
-                                ),
-                                child: AutofillGroup(
-                                  child: Form(
-                                    key: _formKey,
-                                    autovalidateMode: _didAttemptSubmit
-                                        ? AutovalidateMode.onUserInteraction
-                                        : AutovalidateMode.disabled,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Center(
-                                          child: ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                              maxWidth: 320,
-                                            ),
-                                            child: NeumorphicSegmentedPill(
-                                              labels: const ['Sign in', 'Join'],
-                                              selectedIndex: 1,
-                                              height: 44,
-                                              onChanged: (i) {
-                                                if (i == 0) _openLogin();
-                                              },
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        const Center(
-                                          child: ScaleFadeIn(
-                                            child: BrandLogo(size: 64),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Text(
-                                          'Create Account',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 24,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppTheme.textPri(context),
-                                            letterSpacing: -0.6,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Email and password are enough to start. You can add business '
-                                          'details later.',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            color: AppTheme.textTer(context),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        const PromoBanner(compact: true),
-                                        Consumer<AuthProvider>(
-                                          builder: (context, auth, _) {
-                                            if (auth.errorMessage == null ||
-                                                auth.errorMessage!.isEmpty) {
-                                              return const SizedBox.shrink();
-                                            }
-                                            return Container(
-                                              margin: const EdgeInsets.only(
-                                                bottom: 14,
-                                              ),
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 14,
-                                                    vertical: 10,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: AppTheme.danger(
-                                                  context,
-                                                ).withValues(alpha: 0.1),
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                      AppTheme.radiusMD,
-                                                    ),
-                                                border: Border.all(
-                                                  color: AppTheme.danger(
-                                                    context,
-                                                  ).withValues(alpha: 0.28),
-                                                ),
-                                              ),
-                                              child: Row(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Icon(
-                                                    Icons.error_outline_rounded,
-                                                    color: AppTheme.danger(
-                                                      context,
-                                                    ),
-                                                    size: 18,
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Expanded(
-                                                    child: Text(
-                                                      auth.errorMessage!,
-                                                      style: TextStyle(
-                                                        color: AppTheme.danger(
-                                                          context,
-                                                        ),
-                                                        fontSize: 13,
-                                                        height: 1.35,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                        NeumorphicTextField(
-                                          controller: _emailController,
-                                          focusNode: _emailFocus,
-                                          label: 'Email address',
-                                          hint: 'you@shop.com',
-                                          prefixIcon:
-                                              Icons.mail_outline_rounded,
-                                          keyboardType:
-                                              TextInputType.emailAddress,
-                                          autofillHints: const [
-                                            AutofillHints.email,
-                                          ],
-                                          validator: validateEmail,
-                                          textInputAction: TextInputAction.next,
-                                          onSubmitted: (_) =>
-                                              _passwordFocus.requestFocus(),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        NeumorphicTextField(
-                                          controller: _passwordController,
-                                          focusNode: _passwordFocus,
-                                          label: 'Password',
-                                          hint: 'At least 6 characters',
-                                          prefixIcon:
-                                              Icons.lock_outline_rounded,
-                                          obscureText: !_showPassword,
-                                          autofillHints: const [
-                                            AutofillHints.newPassword,
-                                          ],
-                                          suffix: IconButton(
-                                            tooltip: _showPassword
-                                                ? 'Hide password'
-                                                : 'Show password',
-                                            icon: Icon(
-                                              _showPassword
-                                                  ? Icons
-                                                        .visibility_off_outlined
-                                                  : Icons.visibility_outlined,
-                                              size: 19,
-                                              color: AppTheme.textTer(context),
-                                            ),
-                                            onPressed: () {
-                                              setState(
-                                                () => _showPassword =
-                                                    !_showPassword,
-                                              );
-                                            },
-                                          ),
-                                          validator: (value) {
-                                            if (value == null ||
-                                                value.isEmpty) {
-                                              return 'Password is required';
-                                            }
-                                            if (value.length < 6) {
-                                              return 'Use at least 6 characters';
-                                            }
-                                            return null;
-                                          },
-                                          textInputAction: TextInputAction.next,
-                                          onSubmitted: (_) => _register(),
-                                        ),
-                                        ListenableBuilder(
-                                          listenable: _passwordController,
-                                          builder: (context, _) {
-                                            if (_passwordController
-                                                .text
-                                                .isEmpty) {
-                                              return const SizedBox.shrink();
-                                            }
-                                            return Padding(
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    4,
-                                                    8,
-                                                    4,
-                                                    0,
-                                                  ),
-                                              child: _PasswordStrengthIndicator(
-                                                password:
-                                                    _passwordController.text,
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                        const SizedBox(height: 12),
-                                        NeumorphicTextField(
-                                          controller: _companyNameController,
-                                          label: 'Business name (optional)',
-                                          hint: 'You can add it later',
-                                          prefixIcon: Icons.storefront_outlined,
-                                          autofillHints: const [
-                                            AutofillHints.organizationName,
-                                          ],
-                                          textInputAction: TextInputAction.done,
-                                          onSubmitted: (_) => _register(),
-                                        ),
-                                        const SizedBox(height: 20),
-                                        Consumer<AuthProvider>(
-                                          builder: (context, auth, _) {
-                                            return ShimmerButton(
-                                              label: auth.isLoading
-                                                  ? 'Creating Account…'
-                                                  : 'Create Account',
-                                              icon: auth.isLoading
-                                                  ? null
-                                                  : Icons.arrow_forward_rounded,
-                                              trailingIcon: true,
-                                              height: 50,
-                                              onPressed: auth.isLoading
-                                                  ? null
-                                                  : _register,
-                                            );
-                                          },
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Wrap(
-                                          alignment: WrapAlignment.center,
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            Text(
-                                              'Already have an account? ',
-                                              style: TextStyle(
-                                                color: AppTheme.textSec(
-                                                  context,
-                                                ),
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                            TextButton(
-                                              onPressed: _openLogin,
-                                              style: TextButton.styleFrom(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 4,
-                                                    ),
-                                                minimumSize: const Size(0, 44),
-                                              ),
-                                              child: Text(
-                                                'Sign in',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 13,
-                                                  color: AppTheme.primaryText(
-                                                    context,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+              ),
+              if (!short) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'An email and a password. That is all it takes.',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    color: AppTheme.textSec(context),
                   ),
                 ),
               ],
-            ),
+              SizedBox(height: short ? 12 : 20),
+              const PromoBanner(compact: true),
+              AuthError(auth.errorMessage),
+              NeumorphicTextField(
+                controller: _companyNameController,
+                label: 'Shop name (optional)',
+                hint: 'Sharma Kirana',
+                prefixIcon: Icons.storefront_outlined,
+                autofillHints: const [AutofillHints.organizationName],
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) => _emailFocus.requestFocus(),
+              ),
+              gap,
+              NeumorphicTextField(
+                controller: _emailController,
+                focusNode: _emailFocus,
+                label: 'Email address',
+                hint: 'you@shop.com',
+                prefixIcon: Icons.mail_outline_rounded,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                validator: validateEmail,
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) => _passwordFocus.requestFocus(),
+              ),
+              gap,
+              NeumorphicTextField(
+                controller: _passwordController,
+                focusNode: _passwordFocus,
+                label: 'Password',
+                hint: 'At least 6 characters',
+                prefixIcon: Icons.lock_outline_rounded,
+                obscureText: !_showPassword,
+                autofillHints: const [AutofillHints.newPassword],
+                suffix: PasswordEye(
+                  shown: _showPassword,
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
+                ),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Password is required';
+                  }
+                  if (value.length < 6) {
+                    return 'Use at least 6 characters';
+                  }
+                  return null;
+                },
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _register(),
+              ),
+              // Its room is always there. Appearing while somebody types, it
+              // pushed the button away from under their thumb.
+              SizedBox(
+                height: 28,
+                child: ListenableBuilder(
+                  listenable: _passwordController,
+                  builder: (context, _) => _passwordController.text.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: _PasswordStrengthIndicator(
+                            password: _passwordController.text,
+                          ),
+                        ),
+                ),
+              ),
+              if (!short) const SizedBox(height: 6),
+              ShimmerButton(
+                label: auth.isLoading ? 'Opening your shop…' : 'Open my shop',
+                onPressed: auth.isLoading ? null : _register,
+              ),
+              const SizedBox(height: 10),
+              AuthSwitch(
+                question: 'Already have a shop here?',
+                action: 'Sign in',
+                onPressed: _openLogin,
+              ),
+            ],
           ),
         ),
       ),

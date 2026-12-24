@@ -152,6 +152,9 @@ class _GlassCardState extends State<GlassCard> {
         button: true,
         label: widget.semanticLabel,
         child: GestureDetector(
+          // Only for the look of being pressed. A screen reader made a button
+          // of its own out of it, without a name, before the real one.
+          excludeFromSemantics: true,
           onTapDown: _handleTapDown,
           onTapUp: _handleTapUp,
           onTapCancel: _handleTapCancel,
@@ -185,6 +188,8 @@ class GlassSectionCard extends StatelessWidget {
   final Widget child;
   final String? title;
   final Widget? trailing;
+
+  /// Not drawn: the title says what the section is.
   final IconData? icon;
   final Color? iconColor;
 
@@ -206,52 +211,43 @@ class GlassSectionCard extends StatelessWidget {
         border: Border.all(color: AppTheme.glassBorderCont(context), width: 1),
         boxShadow: AppTheme.shadowFor(context, level: 1),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if ((title != null && title!.isNotEmpty) || trailing != null) ...[
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                Responsive.cardPadding(context),
-                12,
-                Responsive.cardPadding(context),
-                6,
-              ),
-              child: Row(
-                children: [
-                  if (icon != null) ...[
-                    Icon(
-                      icon,
-                      size: 20,
-                      color: iconColor == null
-                          ? AppTheme.primary(context)
-                          : AppTheme.adaptiveAccent(context, iconColor!),
+      // For the ripples of the rows in it, as in [GlassPanel].
+      child: Material(
+        type: MaterialType.transparency,
+        textStyle: DefaultTextStyle.of(context).style,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if ((title != null && title!.isNotEmpty) || trailing != null) ...[
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.cardPadding(context),
+                  12,
+                  Responsive.cardPadding(context),
+                  6,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: title != null && title!.isNotEmpty
+                          ? Text(
+                              title!,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                    const SizedBox(width: 10),
+                    if (trailing != null) ...[trailing!],
                   ],
-                  Expanded(
-                    child: title != null && title!.isNotEmpty
-                        ? Text(
-                            title!,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textPri(context),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  if (trailing != null) ...[trailing!],
-                ],
+                ),
               ),
+            ],
+            Padding(
+              padding: EdgeInsets.all(Responsive.cardPadding(context)),
+              child: child,
             ),
           ],
-          Padding(
-            padding: EdgeInsets.all(Responsive.cardPadding(context)),
-            child: child,
-          ),
-        ],
+        ),
       ),
     );
 

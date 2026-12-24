@@ -1365,7 +1365,7 @@ class AuthService {
     final ref = _firestore.collection('users').doc(uid);
     final snap = await ref.get();
     if (!snap.exists) {
-      throw Exception('Your account could not be loaded. Please try again.');
+      throw Exception('Your account did not load. Try again.');
     }
 
     // The owner cannot leave: the workspace would be left with nobody able to
@@ -1551,23 +1551,23 @@ class AuthService {
     if (error is FirebaseAuthException) {
       switch (error.code) {
         case 'weak-password':
-          return 'The password is too weak. Please use at least 6 characters.';
+          return 'This password is too easy. Use 6 letters or numbers, or more.';
         case 'email-already-in-use':
-          return 'An account already exists with this email.';
+          return 'This email already has an account. Sign in instead.';
         case 'invalid-email':
-          return 'Please enter a valid email address.';
+          return 'This email does not look right.';
         case 'user-not-found':
-          return 'No account found with this email.';
+          return 'No account has this email.';
         case 'wrong-password':
-          return 'Incorrect password. Please try again.';
+          return 'The password is wrong. Try again.';
         case 'user-disabled':
-          return 'This account has been disabled.';
+          return 'This account was stopped. Ask support.';
         case 'too-many-requests':
-          return 'You tried too many times. Please try again later.';
+          return 'You tried too many times. Wait a few minutes and try again.';
         case 'invalid-credential':
-          return 'Invalid email or password. Please try again.';
+          return 'The email or the password is wrong. Try again.';
         default:
-          return 'Something went wrong. Please try again.';
+          return 'Something went wrong. Try again.';
       }
     }
     return error.toString();

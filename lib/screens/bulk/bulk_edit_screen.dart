@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -6,14 +8,20 @@ import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/error_helpers.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/category_provider.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/app_list_row.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_section.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -36,7 +44,17 @@ class BulkEditScreen extends StatefulWidget {
 
 class _BulkEditScreenState extends State<BulkEditScreen> {
   int _currentStep = 0;
-  String _searchQuery = '';
+  final _searchController = TextEditingController();
+
+  static const _steps = [
+    'Choose products',
+    'What to change',
+    'New values',
+    'Check and save',
+  ];
+
+  /// Across a whole laptop a name and its box stand too far apart.
+  static const double _maxWidth = 760;
 
   final Set<String> _selectedProductIds = {};
   final Set<String> _selectedFields = {};
@@ -64,6 +82,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     _thresholdController.dispose();
     super.dispose();
   }
@@ -86,11 +105,11 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
 
   void _nextStep() {
     if (_currentStep == 0 && _selectedProductIds.isEmpty) {
-      showErrorSnackBar(context, 'Select at least one product');
+      showErrorSnackBar(context, 'Choose at least one product');
       return;
     }
     if (_currentStep == 1 && _selectedFields.isEmpty) {
-      showErrorSnackBar(context, 'Select at least one field to edit');
+      showErrorSnackBar(context, 'Choose at least one thing to change');
       return;
     }
     if (_currentStep == 2) {
@@ -216,7 +235,10 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      showErrorSnackBar(context, 'Update failed: $e');
+      showErrorSnackBar(
+        context,
+        friendlyError(e, fallback: 'Could not save the changes.'),
+      );
     } finally {
       if (mounted) setState(() => _isApplying = false);
     }
@@ -253,100 +275,143 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       emptyState: EmptyStateWidget(
         icon: Icons.edit_note_rounded,
         title: 'No Products',
-        subtitle: 'Add products first to use bulk edit.',
+        subtitle: 'Add your products first. Then you can change many at once.',
         buttonText: 'Add Product',
         onButtonPressed: () => context.pushAppRoute(AppRoutes.addProduct),
       ),
-      // Nothing to step through or act on until the catalog is here.
-      header: (isEmpty || loading) ? null : _buildStepIndicator(),
+      // Nothing to act on until the catalog is here.
       bottomNavigationBar: (isEmpty || loading) ? null : _buildBottomBar(),
-      body: _buildStepContent(products),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final side = math.max(
+            Responsive.horizontalPadding(context),
+            (box.maxWidth - _maxWidth) / 2,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(side, 8, side, 12),
+                child: _buildStepIndicator(),
+              ),
+              Expanded(child: _buildStepContent(products, side)),
+            ],
+          );
+        },
+      ),
     );
   }
 
   Widget _buildStepIndicator() {
-    final steps = ['Select', 'Fields', 'Values', 'Preview'];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: List.generate(steps.length, (i) {
-          final isActive = i == _currentStep;
-          final isDone = i < _currentStep;
-          return Expanded(
-            child: Row(
-              children: [
-                if (i > 0)
-                  Expanded(
-                    child: Container(
-                      height: 2,
-                      color: isDone
-                          ? AppTheme.primaryColor
-                          : AppTheme.dividerC(context),
-                    ),
-                  ),
-                Container(
-                  width: 28,
-                  height: 28,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _steps[_currentStep],
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              'Step ${_currentStep + 1} of ${_steps.length}',
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          spacing: 6,
+          children: [
+            for (var i = 0; i < _steps.length; i++)
+              Expanded(
+                child: Container(
+                  height: 6,
                   decoration: BoxDecoration(
-                    color: isActive || isDone
-                        ? AppTheme.primaryColor
-                        : AppTheme.dividerC(context),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: isDone
-                        ? const Icon(
-                            Icons.check_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          )
-                        : Text(
-                            '${i + 1}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: isActive
-                                  ? Colors.white
-                                  : AppTheme.textSec(context),
-                            ),
-                          ),
+                    color: i <= _currentStep
+                        ? AppTheme.primary(context)
+                        : AppTheme.dividerStrongC(context),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                 ),
-                if (i < steps.length - 1)
-                  Expanded(
-                    child: Container(
-                      height: 2,
-                      color: isDone
-                          ? AppTheme.primaryColor
-                          : AppTheme.dividerC(context),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        }),
-      ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 
-  Widget _buildStepContent(List<ProductModel> products) {
+  Widget _buildStepContent(List<ProductModel> products, double side) {
     switch (_currentStep) {
       case 0:
-        return _buildStep1(products);
+        return _buildStep1(products, side);
       case 1:
-        return _buildStep2();
+        return _buildStep2(side);
       case 2:
-        return _buildStep3();
+        return _buildStep3(side);
       case 3:
-        return _buildStep4();
+        return _buildStep4(side);
       default:
         return const SizedBox.shrink();
     }
   }
 
-  Widget _buildStep1(List<ProductModel> products) {
-    final lower = _searchQuery.toLowerCase();
-    final filtered = _searchQuery.isEmpty
+  /// Rows on one panel with thin lines, built only as they come into view: a
+  /// shop can have thousands of products.
+  Widget _productPanel(
+    List<ProductModel> products,
+    Widget Function(ProductModel product) row, {
+    bool Function(ProductModel product)? picked,
+  }) => DecoratedSliver(
+    decoration: AppTheme.glassContentDeco(context),
+    sliver: SliverList.separated(
+      itemCount: products.length,
+      separatorBuilder: (context, _) =>
+          Divider(indent: 70, color: AppTheme.dividerC(context)),
+      itemBuilder: (context, index) {
+        final product = products[index];
+        const corner = Radius.circular(AppTheme.radiusLG);
+        final tile = Material(
+          color: picked?.call(product) ?? false
+              ? AppTheme.primaryTint(context)
+              : Colors.transparent,
+          borderRadius: BorderRadius.vertical(
+            top: index == 0 ? corner : Radius.zero,
+            bottom: index == products.length - 1 ? corner : Radius.zero,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: row(product),
+        );
+        // Cap entrance animations for large product lists.
+        return index < 15 ? AnimatedListItem(index: index, child: tile) : tile;
+      },
+    ),
+  );
+
+  Widget _productName(ProductModel product) => Text(
+    product.name,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      fontSize: 15,
+      height: 1.25,
+      fontWeight: FontWeight.w600,
+      color: AppTheme.textPri(context),
+    ),
+  );
+
+  Widget _productFacts(ProductModel product) => Text(
+    '${product.kindLabel}, ${product.formatQuantity(product.quantity)}',
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+  );
+
+  Widget _buildStep1(List<ProductModel> products, double side) {
+    final lower = _searchController.text.trim().toLowerCase();
+    final filtered = lower.isEmpty
         ? products
         : products
               .where(
@@ -355,159 +420,159 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
                     p.categoryName.toLowerCase().contains(lower),
               )
               .toList();
+    final chosen = _selectedProductIds.length;
+    // "All" is all that is in view: after a search for soap it means the soaps,
+    // and not the whole shop.
+    final shown = {for (final p in filtered) p.id};
+    final all = shown.isNotEmpty && _selectedProductIds.containsAll(shown);
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: side),
+          child: TextField(
+            // Kept for the way back to this step: the list stayed narrowed by a
+            // word that was no longer in the field.
+            controller: _searchController,
+            decoration: InputDecoration(
+              hintText: 'Search products...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: lower.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () => setState(_searchController.clear),
+                    ),
+              isDense: true,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(side + 2, 2, side, 2),
           child: Row(
             children: [
-              Text(
-                '${_selectedProductIds.length} selected',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.primaryColor,
+              Expanded(
+                child: Text(
+                  chosen == 0 ? 'None chosen yet' : '$chosen chosen',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: chosen == 0
+                        ? AppTheme.textSec(context)
+                        : AppTheme.primary(context),
+                  ),
                 ),
               ),
-              const Spacer(),
               TextButton(
-                onPressed: () {
-                  setState(() {
-                    if (_selectedProductIds.length == products.length) {
-                      _selectedProductIds.clear();
-                    } else {
-                      _selectedProductIds
-                        ..clear()
-                        ..addAll(products.map((p) => p.id));
-                    }
-                  });
-                },
-                child: Text(
-                  _selectedProductIds.length == products.length
-                      ? 'Deselect All'
-                      : 'Select All',
+                onPressed: shown.isEmpty
+                    ? null
+                    : () => setState(() {
+                        if (all) {
+                          _selectedProductIds.removeAll(shown);
+                        } else {
+                          _selectedProductIds.addAll(shown);
+                        }
+                      }),
+                child: Text(all ? 'Choose none' : 'Choose all'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: CustomScrollView(
+            slivers: [
+              if (filtered.isEmpty)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(side + 2, 8, side, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Text(
+                      'No product has this name.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(side, 0, side, 16),
+                sliver: _productPanel(
+                  filtered,
+                  picked: (p) => _selectedProductIds.contains(p.id),
+                  (p) => CheckboxListTile(
+                    value: _selectedProductIds.contains(p.id),
+                    onChanged: (v) {
+                      setState(() {
+                        if (v == true) {
+                          _selectedProductIds.add(p.id);
+                        } else {
+                          _selectedProductIds.remove(p.id);
+                        }
+                      });
+                    },
+                    dense: true,
+                    contentPadding: const EdgeInsets.fromLTRB(14, 2, 8, 2),
+                    secondary: ProductAvatar.of(p, size: 40),
+                    title: _productName(p),
+                    subtitle: _productFacts(p),
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: TextField(
-            decoration: const InputDecoration(
-              hintText: 'Search products...',
-              prefixIcon: Icon(Icons.search_rounded),
-              isDense: true,
-            ),
-            onChanged: (v) => setState(() => _searchQuery = v),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: filtered.length,
-            itemBuilder: (context, index) {
-              final p = filtered[index];
-              final selected = _selectedProductIds.contains(p.id);
-              final tile = CheckboxListTile(
-                value: selected,
-                onChanged: (v) {
-                  setState(() {
-                    if (v == true) {
-                      _selectedProductIds.add(p.id);
-                    } else {
-                      _selectedProductIds.remove(p.id);
-                    }
-                  });
-                },
-                title: Text(
-                  p.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                  ),
-                ),
-                subtitle: Text(
-                  '${p.kindLabel} • ${p.formatQuantity(p.quantity)}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                activeColor: AppTheme.primaryColor,
-                dense: true,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              );
-              // Cap entrance animations for large product lists.
-              return index < 15
-                  ? AnimatedListItem(index: index, child: tile)
-                  : tile;
-            },
-          ),
-        ),
       ],
     );
   }
 
-  Widget _buildStep2() {
-    final fields = [
-      ('category', 'Category', Icons.category_rounded),
-      ('company', 'Company / Brand', Icons.business_rounded),
-      ('size', 'Sub-Category', Icons.label_rounded),
-      ('threshold', 'Low stock limit', Icons.warning_amber_rounded),
+  Widget _buildStep2(double side) {
+    const fields = [
+      ('category', 'Category', Icons.category_rounded, AppTheme.primaryColor),
+      (
+        'company',
+        'Company / Brand',
+        Icons.business_rounded,
+        AppTheme.indigoColor,
+      ),
+      ('size', 'Sub-Category', Icons.label_rounded, AppTheme.infoColor),
+      (
+        'threshold',
+        'Low stock limit',
+        Icons.warning_amber_rounded,
+        AppTheme.warningColor,
+      ),
     ];
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(side, 4, side, 16),
       children: [
-        const Text(
-          'Choose which fields to update:',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-        ),
-        const SizedBox(height: 12),
-        ...fields.indexed.map((entry) {
-          final i = entry.$1;
-          final f = entry.$2;
-          final selected = _selectedFields.contains(f.$1);
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: FadeSlideIn(
-              index: i,
-              child: GlassPanel(
-                useContentVariant: true,
-                borderRadius: 14,
-                child: CheckboxListTile(
-                  value: selected,
-                  onChanged: (v) {
-                    setState(() {
-                      if (v == true) {
-                        _selectedFields.add(f.$1);
-                      } else {
-                        _selectedFields.remove(f.$1);
-                      }
-                    });
-                  },
-                  title: Row(
-                    children: [
-                      Icon(f.$3, size: 20, color: AppTheme.primaryColor),
-                      const SizedBox(width: 10),
-                      Text(
-                        f.$2,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ],
+        RowPanel(
+          children: [
+            for (final (i, (key, label, icon, color)) in fields.indexed)
+              // Read out as one thing: the name, and whether it is ticked.
+              MergeSemantics(
+                child: AppListRow(
+                  index: i,
+                  title: label,
+                  icon: icon,
+                  accent: color,
+                  onTap: () => _toggleField(key),
+                  trailing: Checkbox(
+                    value: _selectedFields.contains(key),
+                    onChanged: (_) => _toggleField(key),
                   ),
-                  activeColor: AppTheme.primaryColor,
                 ),
               ),
-            ),
-          );
-        }),
+          ],
+        ),
       ],
     );
   }
 
-  Widget _buildStep3() {
+  void _toggleField(String key) => setState(() {
+    if (!_selectedFields.remove(key)) _selectedFields.add(key);
+  });
+
+  Widget _buildStep3(double side) {
     final settings = context.watch<SettingsProvider>();
     final categories = context.watch<CategoryProvider>().categories;
 
@@ -523,6 +588,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       required String label,
       required String pickerTitle,
       required IconData icon,
+      required Widget Function(String option) picture,
       required List<String> options,
       required String? current,
       required ValueChanged<String> onPicked,
@@ -541,7 +607,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
             ),
             child: Text(
               emptyMessage,
-              style: const TextStyle(color: AppTheme.dangerColor),
+              style: TextStyle(color: AppTheme.danger(context)),
             ),
           ),
         );
@@ -553,24 +619,23 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
             title: pickerTitle,
             selectedValue: current,
             items: options
-                .map(
-                  (o) => PickerItem(
-                    value: o,
-                    label: o,
-                    icon: icon,
-                    iconColor: AppTheme.primaryColor,
-                  ),
-                )
+                .map((o) => PickerItem(value: o, label: o, leading: picture(o)))
                 .toList(),
           );
           if (result != null) onPicked(result);
         },
         child: InputDecorator(
-          decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
+          decoration: InputDecoration(
+            labelText: label,
+            prefixIcon: Icon(icon),
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+          ),
           child: Text(
             current ?? 'Tap to select',
             style: TextStyle(
-              color: current != null ? null : AppTheme.textSec(context),
+              color: current != null
+                  ? AppTheme.textPri(context)
+                  : AppTheme.textSec(context),
             ),
           ),
         ),
@@ -578,228 +643,207 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(side, 4, side, 16),
       children: [
-        const Text(
-          'Set new values:',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-        ),
-        const SizedBox(height: 16),
-        if (_selectedFields.contains('category')) ...[
-          valueField(
-            label: 'New Category',
-            pickerTitle: 'Category',
-            icon: Icons.category_rounded,
-            options: categories.map((c) => c.name).toList(),
-            current: _newCategory,
-            onPicked: (v) => setState(() => _newCategory = v),
-            emptyMessage: 'No categories yet — tap to add one',
-            onConfigure: () => context.pushAppRoute(AppRoutes.categories),
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (_selectedFields.contains('company')) ...[
-          valueField(
-            label: 'New Company / Brand',
-            pickerTitle: 'Company / Brand',
-            icon: Icons.business_rounded,
-            options: settings.companies,
-            current: _newCompany,
-            onPicked: (v) => setState(() => _newCompany = v),
-            emptyMessage: 'No companies yet — tap to add one',
-            // The literal rather than ManageListAction.companies: that
-            // constant lives in a settings screen the router loads deferred,
-            // and importing it here would pull it into this screen's bundle.
-            onConfigure: () => context.pushAppRoute(
-              AppRoutes.settingsCatalog,
-              extra: 'companies',
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (_selectedFields.contains('size')) ...[
-          valueField(
-            label: 'New Sub-Category',
-            pickerTitle: 'Sub-Category',
-            icon: Icons.label_rounded,
-            options: settings.sizes,
-            current: _newSize,
-            onPicked: (v) => setState(() => _newSize = v),
-            emptyMessage: 'No sub-categories yet — tap to add one',
-            onConfigure: () =>
-                context.pushAppRoute(AppRoutes.settingsCatalog, extra: 'sizes'),
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (_selectedFields.contains('threshold')) ...[
-          TextFormField(
-            controller: _thresholdController,
-            decoration: const InputDecoration(
-              labelText: 'New low stock limit',
-              prefixIcon: Icon(Icons.warning_amber_rounded),
-            ),
-            keyboardType: TextInputType.number,
-            // A number keyboard is a hint, not a constraint — on web and with a
-            // hardware keyboard anything could be typed, and int.tryParse then
-            // dropped the field without a word.
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 16),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildStep4() {
-    final selected = _selectedProducts;
-    // ListView.builder, not a Column of everything. This screen could only ever
-    // reach 200 products before the catalog fix, so eagerly building a tile per
-    // selection was survivable; "select all" on a real catalogue now means
-    // thousands, and building them all in one frame janks or hangs the screen.
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: selected.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) return _buildStep4Header(selected.length);
-        final product = selected[index - 1];
-        final tile = Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: ListTile(
-            dense: true,
-            leading: const Icon(Icons.inventory_2_rounded, size: 18),
-            title: Text(product.name, style: const TextStyle(fontSize: 13)),
-            subtitle: Text(
-              '${product.kindLabel} • ${product.formatQuantity(product.quantity)}',
-              style: const TextStyle(fontSize: 12),
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            tileColor: AppTheme.inputFill(context),
-          ),
-        );
-        // Stagger only the first screenful; past that the delay is longer than
-        // the row spends on screen anyway.
-        return index <= 15
-            ? AnimatedListItem(index: index - 1, child: tile)
-            : tile;
-      },
-    );
-  }
-
-  Widget _buildStep4Header(int count) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        GlassPanel(
-          useContentVariant: true,
-          borderRadius: 14,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Summary',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+        FormSection(
+          title: _selectedProductIds.length == 1
+              ? 'For 1 product'
+              : 'For ${_selectedProductIds.length} products',
+          gap: 16,
+          children: [
+            if (_selectedFields.contains('category'))
+              valueField(
+                label: 'New Category',
+                pickerTitle: 'Category',
+                icon: Icons.category_rounded,
+                picture: (o) =>
+                    ProductAvatar(look: ProductLook.named(o), size: 36),
+                options: categories.map((c) => c.name).toList(),
+                current: _newCategory,
+                onPicked: (v) => setState(() => _newCategory = v),
+                emptyMessage: 'No categories yet. Tap to add one.',
+                onConfigure: () => context.pushAppRoute(AppRoutes.categories),
               ),
-              const SizedBox(height: 12),
-              _summaryRow('Products', '$count'),
-              if (_selectedFields.contains('category') && _newCategory != null)
-                _summaryRow('Category', _newCategory!),
-              if (_selectedFields.contains('company') && _newCompany != null)
-                _summaryRow('Company', _newCompany!),
-              if (_selectedFields.contains('size') && _newSize != null)
-                _summaryRow('Sub-Category', _newSize!),
-              if (_selectedFields.contains('threshold') &&
-                  _thresholdController.text.isNotEmpty)
-                _summaryRow('Low stock limit', _thresholdController.text),
-            ],
-          ),
+            if (_selectedFields.contains('company'))
+              valueField(
+                label: 'New Company / Brand',
+                pickerTitle: 'Company / Brand',
+                icon: Icons.business_rounded,
+                picture: (o) => LetterBlock(o, size: 36),
+                options: settings.companies,
+                current: _newCompany,
+                onPicked: (v) => setState(() => _newCompany = v),
+                emptyMessage: 'No companies yet. Tap to add one.',
+                // The literal rather than ManageListAction.companies: that
+                // constant lives in a settings screen the router loads
+                // deferred, and importing it here would pull it into this
+                // screen's bundle.
+                onConfigure: () => context.pushAppRoute(
+                  AppRoutes.settingsCatalog,
+                  extra: 'companies',
+                ),
+              ),
+            if (_selectedFields.contains('size'))
+              valueField(
+                label: 'New Sub-Category',
+                pickerTitle: 'Sub-Category',
+                icon: Icons.label_rounded,
+                picture: (o) => LetterBlock(o, size: 36),
+                options: settings.sizes,
+                current: _newSize,
+                onPicked: (v) => setState(() => _newSize = v),
+                emptyMessage: 'No sub-categories yet. Tap to add one.',
+                onConfigure: () => context.pushAppRoute(
+                  AppRoutes.settingsCatalog,
+                  extra: 'sizes',
+                ),
+              ),
+            if (_selectedFields.contains('threshold'))
+              TextFormField(
+                controller: _thresholdController,
+                decoration: const InputDecoration(
+                  labelText: 'New low stock limit',
+                  helperText: 'We tell you when only this many are left.',
+                  prefixIcon: Icon(Icons.warning_amber_rounded),
+                ),
+                keyboardType: TextInputType.number,
+                // A number keyboard is a hint, not a constraint: on web and
+                // with a hardware keyboard anything could be typed, and
+                // int.tryParse then dropped the field without a word.
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => setState(() {}),
+              ),
+          ],
         ),
-        const SizedBox(height: 16),
-        const Text(
-          'Products to update:',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        ),
-        const SizedBox(height: 8),
       ],
     );
   }
 
+  Widget _buildStep4(double side) {
+    final selected = _selectedProducts;
+    final changes = [
+      if (_selectedFields.contains('category') && _newCategory != null)
+        ('Category', _newCategory!),
+      if (_selectedFields.contains('company') && _newCompany != null)
+        ('Company / Brand', _newCompany!),
+      if (_selectedFields.contains('size') && _newSize != null)
+        ('Sub-Category', _newSize!),
+      if (_selectedFields.contains('threshold') &&
+          _thresholdController.text.isNotEmpty)
+        ('Low stock limit', _thresholdController.text),
+    ];
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(side, 4, side, 0),
+          sliver: SliverToBoxAdapter(
+            child: GlassSectionCard(
+              title: 'What will change',
+              child: Column(
+                children: [
+                  for (final (i, (label, value)) in changes.indexed) ...[
+                    if (i > 0)
+                      Divider(height: 17, color: AppTheme.dividerC(context)),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppTheme.textSec(context),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            value,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPri(context),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(side + 2, 18, side, 8),
+          sliver: SliverToBoxAdapter(
+            child: Text(
+              selected.length == 1
+                  ? 'In 1 product'
+                  : 'In ${selected.length} products',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(side, 0, side, 16),
+          sliver: _productPanel(
+            selected,
+            (p) => ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
+              leading: ProductAvatar.of(p, size: 40),
+              title: _productName(p),
+              subtitle: _productFacts(p),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The products actually resolvable from the catalog, which is what will be
+  /// written: an id whose product is gone counts for neither.
   String _applyLabel() {
     final n = _selectedProducts.length;
-    return n == 1 ? 'Apply to 1 Product' : 'Apply to $n Products';
-  }
-
-  Widget _summaryRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Text(
-            '$label: ',
-            style: TextStyle(color: AppTheme.textSec(context), fontSize: 13),
-          ),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-          ),
-        ],
-      ),
-    );
+    return n == 1 ? 'Change 1 product' : 'Change $n products';
   }
 
   Widget _buildBottomBar() {
+    final side = Responsive.horizontalPadding(context);
+    final last = _currentStep == _steps.length - 1;
     return BottomActionBar(
-      maxWidth: Responsive.contentMaxWidth(context),
+      maxWidth: _maxWidth + side * 2,
       child: Padding(
-        padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
+        padding: EdgeInsets.fromLTRB(side, 10, side, 16),
         child: Row(
+          spacing: 12,
           children: [
             if (_currentStep > 0)
               Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: OutlinedButton(
-                    onPressed: _prevStep,
-                    child: const Text('Back'),
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
+                  onPressed: _prevStep,
+                  child: const Text('Back', maxLines: 1),
                 ),
               ),
-            if (_currentStep > 0) const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: _currentStep < 3
+              child: last
                   ? ShimmerButton(
+                      label: _isApplying ? 'Saving…' : _applyLabel(),
+                      icon: Icons.check_rounded,
+                      onPressed: _isApplying ? null : _apply,
+                    )
+                  : ShimmerButton(
                       label: 'Next',
                       icon: Icons.arrow_forward_rounded,
+                      trailingIcon: true,
                       onPressed: _nextStep,
-                    )
-                  : SizedBox(
-                      height: 52,
-                      child: ElevatedButton.icon(
-                        onPressed: _isApplying ? null : _apply,
-                        icon: _isApplying
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.check_rounded),
-                        label: Text(
-                          // The products actually resolvable from the
-                          // catalog, which is what will be written — an id
-                          // whose product is gone counts for neither.
-                          _applyLabel(),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primaryColor,
-                        ),
-                      ),
                     ),
             ),
           ],

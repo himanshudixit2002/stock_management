@@ -11,9 +11,12 @@ import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
+import 'widgets/row_amount.dart';
 
 /// Raises a credit note against an invoice, reducing its outstanding balance.
 ///
@@ -60,7 +63,7 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
     if (!_formKey.currentState!.validate()) return;
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) {
-      showErrorSnackBar(context, 'Please sign in again to continue.');
+      showErrorSnackBar(context, 'You are signed out. Sign in again.');
       return;
     }
 
@@ -107,7 +110,7 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
     if (id == null) {
       showErrorSnackBar(
         context,
-        billing.errorMessage ?? 'Could not issue credit note.',
+        billing.errorMessage ?? 'Could not make the credit note.',
       );
       return;
     }
@@ -118,6 +121,8 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
   Widget build(BuildContext context) {
     final inv = widget.invoice;
     final creditable = _creditable;
+    final party = inv.partyName.trim();
+    final name = party.isEmpty ? 'No name' : party;
 
     return Scaffold(
       appBar: AppBar(
@@ -144,35 +149,55 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
                 ),
                 children: [
                   GlassPanel(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            inv.invoiceNumber,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          Text(
-                            '${inv.partyName} • ${AppDates.day.format(inv.invoiceDate)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const Divider(height: 20),
-                          _Row(label: 'Invoice total', value: inv.grandTotal),
-                          _Row(label: 'Already paid', value: inv.amountPaid),
-                          if (inv.creditedAmount > 0)
-                            _Row(
-                              label: 'Already credited',
-                              value: inv.creditedAmount,
+                    useContentVariant: true,
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            LetterBlock(party),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${inv.invoiceNumber}, '
+                                    '${AppDates.day.format(inv.invoiceDate)}',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppTheme.textSec(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
+                          ],
+                        ),
+                        const Divider(height: 27),
+                        _Row(label: 'Invoice total', value: inv.grandTotal),
+                        _Row(label: 'Already paid', value: inv.amountPaid),
+                        if (inv.creditedAmount > 0)
                           _Row(
-                            label: 'Available to credit',
-                            value: creditable,
-                            emphasise: true,
+                            label: 'Already credited',
+                            value: inv.creditedAmount,
                           ),
-                        ],
-                      ),
+                        _Row(
+                          label: 'You can credit',
+                          value: creditable,
+                          emphasise: true,
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -180,55 +205,59 @@ class _CreditNoteScreenState extends State<CreditNoteScreen> {
                     Text(
                       'Nothing is left on this invoice. It is already fully paid or credited.',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppTheme.warningColor,
+                        color: AppTheme.warning(context),
                       ),
                     )
                   else ...[
-                    TextFormField(
-                      controller: _amountController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                    GlassPanel(
+                      useContentVariant: true,
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          TextFormField(
+                            controller: _amountController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: AppTheme.display(
+                              20,
+                              color: AppTheme.textPri(context),
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Credit amount',
+                              prefixText: '${Money.symbolOf(context)} ',
+                            ),
+                            validator: (v) {
+                              final parsed = double.tryParse((v ?? '').trim());
+                              if (parsed == null) return 'Enter a valid amount';
+                              if (parsed <= 0) {
+                                return 'Amount must be greater than zero';
+                              }
+                              if (parsed > creditable + 0.01) {
+                                return 'Cannot be more than ${Money.of(context, creditable, listen: false)}';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _reasonController,
+                            maxLines: 3,
+                            decoration: const InputDecoration(
+                              labelText: 'Reason',
+                              alignLabelWithHint: true,
+                            ),
+                            validator: (v) => (v ?? '').trim().isEmpty
+                                ? 'Give a reason for this credit'
+                                : null,
+                          ),
+                        ],
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Credit amount',
-                        prefixIcon: Icon(Icons.payments_rounded),
-                      ),
-                      validator: (v) {
-                        final parsed = double.tryParse((v ?? '').trim());
-                        if (parsed == null) return 'Enter a valid amount';
-                        if (parsed <= 0) {
-                          return 'Amount must be greater than zero';
-                        }
-                        if (parsed > creditable + 0.01) {
-                          return 'Cannot be more than ${Money.of(context, creditable)}';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _reasonController,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Reason',
-                        alignLabelWithHint: true,
-                        prefixIcon: Icon(Icons.notes_rounded),
-                      ),
-                      validator: (v) => (v ?? '').trim().isEmpty
-                          ? 'Give a reason for this credit'
-                          : null,
                     ),
                     const SizedBox(height: 20),
-                    FilledButton.icon(
+                    ShimmerButton(
+                      label: _saving ? 'Making…' : 'Issue Credit Note',
                       onPressed: _saving ? null : _submit,
-                      icon: _saving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.check_rounded),
-                      label: Text(_saving ? 'Making…' : 'Issue Credit Note'),
                     ),
                   ],
                 ],
@@ -255,20 +284,33 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            Money.of(context, value),
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: emphasise ? FontWeight.w700 : FontWeight.w500,
-              color: emphasise ? AppTheme.primaryColor : null,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: emphasise ? FontWeight.w700 : FontWeight.w400,
+                color: emphasise
+                    ? AppTheme.textPri(context)
+                    : AppTheme.textSec(context),
+              ),
             ),
+          ),
+          const SizedBox(width: 12),
+          RowAmount(
+            Money.of(context, value),
+            share: .5,
+            style: emphasise
+                ? AppTheme.display(18, color: AppTheme.textPri(context))
+                : TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPri(context),
+                    fontFeatures: AppTheme.tabular,
+                  ),
           ),
         ],
       ),

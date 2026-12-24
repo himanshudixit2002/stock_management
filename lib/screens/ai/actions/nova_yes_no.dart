@@ -53,8 +53,8 @@ const _along = {
   'जल्दी',
 };
 const _no = {
-  'no', 'nope', 'nahi', 'nahin', 'nai', 'cancel', 'stop', 'dont', 'mat', //
-  'rehne', 'chhodo', 'chodo', 'band', 'ruko', 'ruk', 'galat', 'wrong',
+  'no', 'nope', 'nahi', 'nahin', 'nhi', 'nai', 'cancel', 'stop', 'dont', //
+  'mat', 'rehne', 'chhodo', 'chodo', 'band', 'ruko', 'ruk', 'galat', 'wrong',
   'नहीं', 'नही', 'मत', 'रहने', 'छोड़ो', 'रुको', 'कैंसल', 'कैंसिल', 'गलत', 'नो',
 };
 const _alongNo = {
@@ -69,11 +69,16 @@ List<String> _words(String said) => said
     .where((w) => w.isNotEmpty)
     .toList();
 
+/// "Na ji" is a polite no. Behind a verb the same word only asks nicely: "kar do
+/// na" is a yes.
+bool _startsWithNa(List<String> words) =>
+    const {'na', 'naa', 'ना'}.contains(words.firstOrNull);
+
 bool novaSaidNo(String said) {
   final words = _words(said);
   return words.isNotEmpty &&
       words.length <= 7 &&
-      words.any(_no.contains) &&
+      (words.any(_no.contains) || _startsWithNa(words)) &&
       words.every(
         (w) =>
             _no.contains(w) ||
@@ -85,7 +90,10 @@ bool novaSaidNo(String said) {
 
 bool novaSaidYes(String said) {
   final words = _words(said);
-  if (words.isEmpty || words.length > 7 || words.any(_no.contains)) {
+  if (words.isEmpty ||
+      words.length > 7 ||
+      words.any(_no.contains) ||
+      _startsWithNa(words)) {
     return false;
   }
   final yes =

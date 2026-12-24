@@ -14,10 +14,12 @@ import '../../providers/billing_settings_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../services/getting_started_cache.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/signup_defaults.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/brand/toy_road.dart';
 import '../../widgets/burst.dart';
 import '../../widgets/glass_panel.dart';
-import '../../widgets/product_visuals.dart';
 import '../products/widgets/add_products_ways.dart';
 
 /// The first steps of a new shop, on top of Home until they are done.
@@ -133,7 +135,8 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
         detail: products == 0
             ? 'By video, photo, Excel or typing'
             : '$products of $enough so far',
-        icon: Icons.inventory_2_outlined,
+        icon: Icons.inventory_2_rounded,
+        count: products == 0 ? null : (products, enough),
         done: products >= enough,
         open: (context) => showAddProductsSheet(context),
       ),
@@ -141,7 +144,7 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
         _ChecklistStep(
           label: 'Make your first sale',
           detail: 'Tap a product, take the money, done',
-          icon: Icons.point_of_sale_outlined,
+          icon: Icons.point_of_sale_rounded,
           done: hasSold,
           open: (context) => Navigator.pushNamed(
             context,
@@ -153,7 +156,7 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
         _ChecklistStep(
           label: 'Put your shop\'s name on bills',
           detail: 'Name, phone and UPI',
-          icon: Icons.storefront_outlined,
+          icon: Icons.storefront_rounded,
           done: billingProfileDone,
           open: (context) =>
               Navigator.pushNamed(context, AppRoutes.billingSettings),
@@ -182,55 +185,80 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
       child: FadeSlideIn(
         child: GlassPanel(
           useContentVariant: true,
-          padding: const EdgeInsets.fromLTRB(14, 8, 6, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(context, completed, steps.length, user.companyId),
-              AnimatedCrossFade(
-                firstChild: const SizedBox(width: double.infinity, height: 0),
-                secondChild: Padding(
-                  padding: const EdgeInsets.only(top: 6, right: 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // What is done needs no more attention; the ring above
-                      // already gives the credit for it.
-                      for (final step in steps)
-                        if (!step.done)
-                          _StepRow(step: step, first: identical(step, next)),
-                      if (vis.has(AppPermissions.manageUsers))
-                        StreamBuilder<List<UserModel>>(
-                          stream: _usersStream,
-                          builder: (context, snapshot) =>
-                              (snapshot.data?.length ?? 2) > 1
-                              ? const SizedBox.shrink()
-                              : _StepRow(
-                                  step: _ChecklistStep(
-                                    label: 'Invite a helper',
-                                    detail: 'Only if somebody works with you',
-                                    icon: Icons.group_add_outlined,
-                                    done: false,
-                                    open: (context) => Navigator.pushNamed(
-                                      context,
-                                      AppRoutes.userManagement,
+          borderRadius: AppTheme.radiusCardXL,
+          border: const Border(),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The first stretch is already behind them: the shop is open.
+                // People finish more often what they see has begun.
+                ToyRoad(
+                  height: 112,
+                  stops: steps.length + 2,
+                  progress: (completed + 1) / (steps.length + 1),
+                  name: user.companyName == kDefaultSignupCompanyName
+                      ? ''
+                      : user.companyName,
+                  goods: [
+                    for (var i = 0; i < products && i < 6; i++)
+                      const [
+                        'chai',
+                        'atta',
+                        'soap',
+                        'oil',
+                        'biscuit',
+                        'milk',
+                      ][i],
+                  ],
+                ),
+                _buildHeader(context, completed, steps.length, user.companyId),
+                AnimatedCrossFade(
+                  firstChild: const SizedBox(width: double.infinity, height: 0),
+                  secondChild: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // What is done needs no more attention; the ring above
+                        // already gives the credit for it.
+                        for (final step in steps)
+                          if (!step.done)
+                            _StepRow(step: step, first: identical(step, next)),
+                        if (vis.has(AppPermissions.manageUsers))
+                          StreamBuilder<List<UserModel>>(
+                            stream: _usersStream,
+                            builder: (context, snapshot) =>
+                                (snapshot.data?.length ?? 2) > 1
+                                ? const SizedBox.shrink()
+                                : _StepRow(
+                                    step: _ChecklistStep(
+                                      label: 'Invite a helper',
+                                      detail: 'Only if somebody works with you',
+                                      icon: Icons.group_add_rounded,
+                                      done: false,
+                                      open: (context) => Navigator.pushNamed(
+                                        context,
+                                        AppRoutes.userManagement,
+                                      ),
                                     ),
                                   ),
-                                ),
-                        ),
-                    ],
+                          ),
+                      ],
+                    ),
                   ),
+                  crossFadeState: _expanded
+                      ? CrossFadeState.showSecond
+                      : CrossFadeState.showFirst,
+                  duration: reduceMotion(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  sizeCurve: Curves.easeOutCubic,
                 ),
-                crossFadeState: _expanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-                duration: reduceMotion(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
-                sizeCurve: Curves.easeOutCubic,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -243,63 +271,57 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
     int total,
     String companyId,
   ) {
-    return Row(
-      children: [
-        ProgressRing(
-          percent: (completed * 100 / total).round(),
-          size: 40,
-          stroke: 4,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Get your shop going',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
+    final left = total - completed;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Get your shop going',
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-              ),
-              Text(
-                '$completed of $total done',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textSec(context),
+                Text(
+                  left == 1 ? 'One step left' : '$left steps left',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.textSec(context),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        IconButton(
-          onPressed: _toggleExpanded,
-          tooltip: _expanded ? 'Collapse' : 'Expand',
-          visualDensity: VisualDensity.compact,
-          icon: AnimatedRotation(
-            turns: _expanded ? 0.5 : 0,
-            duration: reduceMotion(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
-            child: Icon(
-              Icons.keyboard_arrow_down_rounded,
+          IconButton(
+            onPressed: _toggleExpanded,
+            tooltip: _expanded ? 'Collapse' : 'Expand',
+            visualDensity: VisualDensity.compact,
+            icon: AnimatedRotation(
+              turns: _expanded ? 0.5 : 0,
+              duration: reduceMotion(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: AppTheme.iconMute(context),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () => _dismiss(companyId),
+            tooltip: 'Dismiss',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.close_rounded,
+              size: 18,
               color: AppTheme.iconMute(context),
             ),
           ),
-        ),
-        IconButton(
-          onPressed: () => _dismiss(companyId),
-          tooltip: 'Dismiss',
-          visualDensity: VisualDensity.compact,
-          icon: Icon(
-            Icons.close_rounded,
-            size: 18,
-            color: AppTheme.iconMute(context),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -311,12 +333,16 @@ class _ChecklistStep {
   final bool done;
   final void Function(BuildContext context) open;
 
+  /// How many of how many, drawn as places on a shelf.
+  final (int, int)? count;
+
   const _ChecklistStep({
     required this.label,
     required this.detail,
     required this.icon,
     required this.done,
     required this.open,
+    this.count,
   });
 }
 
@@ -328,22 +354,24 @@ class _StepRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final strong = AppTheme.primaryText(context);
     return Semantics(
       button: true,
       label: '${step.label}. ${step.detail}',
       excludeSemantics: true,
       child: Material(
         color: first ? AppTheme.primaryTint(context) : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         child: InkWell(
           onTap: () => step.open(context),
-          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             child: Row(
               children: [
-                Icon(step.icon, size: 22, color: strong),
+                ToyBlock(
+                  icon: step.icon,
+                  color: first ? AppTheme.marigold : AppTheme.primaryColor,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -352,18 +380,38 @@ class _StepRow extends StatelessWidget {
                       Text(
                         step.label,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           fontWeight: first ? FontWeight.w700 : FontWeight.w600,
-                          color: first ? strong : AppTheme.textPri(context),
+                          color: AppTheme.textPri(context),
                         ),
                       ),
                       Text(
                         step.detail,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           color: AppTheme.textSec(context),
                         ),
                       ),
+                      if (step.count case (final has, final of)) ...[
+                        const SizedBox(height: 7),
+                        Row(
+                          spacing: 4,
+                          children: [
+                            for (var i = 0; i < of; i++)
+                              Expanded(
+                                child: Container(
+                                  height: 9,
+                                  decoration: BoxDecoration(
+                                    color: i < has
+                                        ? AppTheme.marigoldDeep
+                                        : AppTheme.dividerStrongC(context),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),

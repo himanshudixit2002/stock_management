@@ -399,13 +399,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       placement: FeaturePlacement.tabShortcut,
     );
     final wide = layout != ProductListLayout.rows;
-    final title = TextStyle(
-      fontFamily: AppTheme.fontFamily,
-      color: AppTheme.textPri(context),
-      fontSize: 20,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.2,
-    );
+    final title = AppTheme.display(20, color: AppTheme.textPri(context));
     return SliverAppBar(
       pinned: true,
       elevation: 0,
@@ -432,8 +426,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
                     ? Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: FilledButton.icon(
+                          // Marigold, as the round button of every other list.
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(0, 42),
+                            backgroundColor: AppTheme.marigold,
+                            foregroundColor: AppTheme.toyInk,
                           ),
                           onPressed: () => showAddProductsSheet(context),
                           icon: const Icon(Icons.add_rounded, size: 20),
@@ -444,13 +441,13 @@ class _ProductListScreenState extends State<ProductListScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: IconButton.filled(
                           tooltip: 'Add products',
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppTheme.marigold,
+                          ),
                           onPressed: () => showAddProductsSheet(context),
-                          // The app bar paints its icons dark, also on teal.
-                          icon: Icon(
+                          icon: const Icon(
                             Icons.add_rounded,
-                            color: AppTheme.isDark(context)
-                                ? AppTheme.bg(context)
-                                : Colors.white,
+                            color: AppTheme.toyInk,
                           ),
                         ),
                       ),

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../config/theme.dart';
 import '../../models/invoice_model.dart';
 import '../../providers/billing_provider.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
@@ -38,11 +38,11 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
   bool _isSaving = false;
 
   static const _methods = [
-    ('cash', 'Cash', Icons.payments_rounded),
-    ('upi', 'UPI', Icons.phone_android_rounded),
-    ('card', 'Card', Icons.credit_card_rounded),
-    ('bank', 'Bank Transfer', Icons.account_balance_rounded),
-    ('cheque', 'Cheque', Icons.description_rounded),
+    ('cash', 'Cash'),
+    ('upi', 'UPI'),
+    ('card', 'Card'),
+    ('bank', 'Bank Transfer'),
+    ('cheque', 'Cheque'),
   ];
 
   @override
@@ -100,8 +100,6 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
   @override
   Widget build(BuildContext context) {
     final sym = Money.symbolOrFallback(widget.currencySymbol);
-    final primary = AppTheme.primary(context);
-    final onPrimary = Theme.of(context).colorScheme.onPrimary;
     return SlideUpSheet(
       title: 'Record Payment',
       subtitle: widget.invoiceNumber?.trim().isNotEmpty == true
@@ -125,12 +123,7 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
                 controller: _amountCtrl,
                 textInputAction: TextInputAction.next,
                 scrollPadding: const EdgeInsets.only(bottom: 120),
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
-                  fontFeatures: AppTheme.tabular,
-                ),
+                style: AppTheme.display(22, color: AppTheme.textPri(context)),
                 decoration: InputDecoration(
                   labelText: 'Amount',
                   prefixText: '$sym ',
@@ -177,55 +170,20 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Payment Method',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textSec(context),
-                ),
+                'How was it paid?',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
-                runSpacing: 8,
-                children: _methods.map((m) {
-                  final selected = _method == m.$1;
-                  return ChoiceChip(
-                    showCheckmark: false,
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          m.$3,
-                          size: 16,
-                          color: selected
-                              ? onPrimary
-                              : AppTheme.textSec(context),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          m.$2,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: selected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: selected
-                                ? onPrimary
-                                : AppTheme.textPri(context),
-                          ),
-                        ),
-                      ],
+                children: [
+                  for (final (method, label) in _methods)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _method == method,
+                      onSelected: (_) => setState(() => _method = method),
                     ),
-                    selected: selected,
-                    selectedColor: primary,
-                    onSelected: (_) => setState(() => _method = m.$1),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                  );
-                }).toList(),
+                ],
               ),
               const SizedBox(height: 16),
               // Stretched to one height: the date box was a few pixels shorter
@@ -281,7 +239,7 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              DateFormat('dd MMM').format(_date),
+                              AppDates.shortDay.format(_date),
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,

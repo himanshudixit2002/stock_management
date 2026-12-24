@@ -10,6 +10,8 @@ import '../../config/theme.dart';
 import '../../models/bill_scan_model.dart';
 import '../../providers/product_provider.dart';
 import '../../services/bill_scan_service.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/app_list_row.dart';
 import 'bill_review_screen.dart';
 
 enum BillPickSource { camera, gallery, pdf }
@@ -39,26 +41,35 @@ class BillScanFlow {
   }) async {
     final source = await showModalBottomSheet<BillPickSource>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_rounded),
-              title: const Text('Camera'),
-              onTap: () => Navigator.pop(ctx, BillPickSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('Gallery'),
-              onTap: () => Navigator.pop(ctx, BillPickSource.gallery),
-            ),
-            ListTile(
-              leading: const Icon(Icons.picture_as_pdf_rounded),
-              title: const Text('PDF'),
-              onTap: () => Navigator.pop(ctx, BillPickSource.pdf),
-            ),
-          ],
+      builder: (ctx) => SlideUpSheet(
+        title: 'Add a supplier bill',
+        subtitle: 'You check it before anything is saved.',
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: RowPanel(
+            children: [
+              AppListRow(
+                icon: Icons.photo_camera_rounded,
+                title: 'Camera',
+                subtitle: 'Take a photo of the bill',
+                onTap: () => Navigator.pop(ctx, BillPickSource.camera),
+              ),
+              AppListRow(
+                icon: Icons.photo_library_rounded,
+                accent: AppTheme.successColor,
+                title: 'Gallery',
+                subtitle: 'Choose a photo you have',
+                onTap: () => Navigator.pop(ctx, BillPickSource.gallery),
+              ),
+              AppListRow(
+                icon: Icons.picture_as_pdf_rounded,
+                accent: AppTheme.dangerColor,
+                title: 'PDF',
+                subtitle: 'Choose a file',
+                onTap: () => Navigator.pop(ctx, BillPickSource.pdf),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -281,13 +292,10 @@ class _ScanProgressDialogState extends State<_ScanProgressDialog> {
           const SizedBox(height: 16),
           ValueListenableBuilder<String>(
             valueListenable: widget.phase,
-            builder: (_, label, _) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppTheme.primaryTintLight,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Text(label),
+            builder: (context, label, _) => Text(
+              label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
         ],

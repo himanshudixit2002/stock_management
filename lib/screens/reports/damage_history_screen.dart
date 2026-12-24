@@ -103,10 +103,10 @@ class DamageHistoryScreen extends StatelessWidget {
                 Text(
                   reportMoney(symbol, money),
                   style: TextStyle(
+                    fontFamily: AppTheme.displayFamily,
                     fontSize: 34,
                     height: 1.25,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.9,
                     fontFeatures: AppTheme.tabular,
                     color: AppTheme.danger(context),
                   ),
@@ -406,9 +406,9 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                   padding: const EdgeInsets.fromLTRB(20, 12, 10, 8),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.edit_location_alt_rounded,
-                        color: AppTheme.primaryColor,
+                        color: AppTheme.primary(context),
                         size: 22,
                       ),
                       const SizedBox(width: 8),
@@ -462,15 +462,17 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                            color: AppTheme.primary(
+                              context,
+                            ).withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             widget.currentLocation,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.primaryColor,
+                              color: AppTheme.primary(context),
                             ),
                           ),
                         ),
@@ -494,7 +496,7 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                                 ? Icons.location_on_rounded
                                 : Icons.location_on_outlined,
                             color: isCurrent
-                                ? AppTheme.primaryColor
+                                ? AppTheme.primary(context)
                                 : AppTheme.textTer(context),
                             size: 22,
                           ),
@@ -506,14 +508,14 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                                   ? FontWeight.w700
                                   : FontWeight.w500,
                               color: isCurrent
-                                  ? AppTheme.primaryColor
+                                  ? AppTheme.primary(context)
                                   : AppTheme.textPri(context),
                             ),
                           ),
                           trailing: isCurrent
-                              ? const Icon(
+                              ? Icon(
                                   Icons.check_rounded,
-                                  color: AppTheme.primaryColor,
+                                  color: AppTheme.primary(context),
                                   size: 20,
                                 )
                               : null,

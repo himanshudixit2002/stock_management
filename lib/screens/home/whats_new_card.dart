@@ -93,21 +93,15 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.only(left: 12),
+              padding: const EdgeInsets.only(left: 14),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 18,
-                    color: AppTheme.primary(context),
-                  ),
-                  const SizedBox(width: AppTheme.spacingSM),
                   Expanded(
                     child: Semantics(
                       header: true,
                       child: Text(
                         'New for you',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
                   ),
@@ -125,6 +119,7 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
             ),
             if (video)
               AppListRow(
+                inPanel: true,
                 icon: Icons.videocam_rounded,
                 title: 'Add products by video',
                 subtitle: 'Show your shelves and say the prices',
@@ -135,6 +130,7 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
               ),
             if (sales)
               AppListRow(
+                inPanel: true,
                 icon: Icons.currency_rupee_rounded,
                 title: 'Aaj kitni bikri hui?',
                 subtitle: 'Ask Nova. She tells you the sale of any day',

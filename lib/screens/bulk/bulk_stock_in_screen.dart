@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +7,7 @@ import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
@@ -12,8 +15,11 @@ import '../../providers/stock_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/entity_picker_field.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/pack_quantity_field.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/product_picker.dart';
@@ -66,8 +72,12 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
     super.dispose();
   }
 
+  /// With one place there is nothing to choose, as in the other stock forms.
+  _BulkRow _newRow() =>
+      _BulkRow()..location = onlyPlace(context.read<SettingsProvider>());
+
   void _addRow() {
-    setState(() => _rows.add(_BulkRow()));
+    setState(() => _rows.add(_newRow()));
   }
 
   void _removeRow(int index) {
@@ -78,19 +88,24 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
     });
   }
 
+  /// The form knows only the rows that are on the screen. A row further down
+  /// without a number used to be left out of the save without a word.
   bool _validate() {
-    if (_formKey.currentState?.validate() != true) return false;
-    for (final row in _rows) {
-      if (row.product == null) {
-        showErrorSnackBar(context, 'Please select a product for each row');
-        return false;
-      }
-      if (row.location == null || row.location!.isEmpty) {
-        showErrorSnackBar(context, 'Please select a location for each row');
-        return false;
-      }
+    final formOk = _formKey.currentState?.validate() ?? false;
+    for (final (i, row) in _rows.indexed) {
+      final product = row.product;
+      final missing = product == null
+          ? 'Choose the product for item ${i + 1}.'
+          : (int.tryParse(row.qtyController.text) ?? 0) <= 0
+          ? 'Write how many for ${product.name}.'
+          : (row.location ?? '').isEmpty
+          ? 'Choose the place for ${product.name}.'
+          : null;
+      if (missing == null) continue;
+      showErrorSnackBar(context, missing);
+      return false;
     }
-    return true;
+    return formOk;
   }
 
   Future<void> _submitAll() async {
@@ -104,10 +119,11 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
     }
 
     final stockProvider = context.read<StockProvider>();
-    int successCount = 0;
+    final asked = _rows.length;
+    final saved = <_BulkRow>[];
     String? lastError;
 
-    for (final row in _rows) {
+    for (final row in [..._rows]) {
       final qty = int.tryParse(row.qtyController.text) ?? 0;
       if (qty <= 0 || row.product == null || row.location == null) continue;
 
@@ -123,48 +139,80 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
       );
 
       if (success) {
-        successCount++;
+        saved.add(row);
       } else {
         lastError = stockProvider.errorMessage;
       }
     }
 
     if (!mounted) return;
-    setState(() => _isSubmitting = false);
+    final successCount = saved.length;
+    setState(() {
+      _isSubmitting = false;
+      // Only what is still to be saved stays. With the saved rows left here,
+      // "Save" pressed again added them a second time.
+      for (final row in saved) {
+        _rows.remove(row);
+        row.dispose();
+      }
+      if (_rows.isEmpty) _rows.add(_newRow());
+    });
 
-    if (successCount == _rows.length) {
+    if (successCount == asked) {
       context.read<ProductProvider>().refreshProducts();
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: '$successCount items stocked in');
+      showSuccessOverlay(
+        context,
+        message: successCount == 1
+            ? '1 item added'
+            : '$successCount items added',
+      );
     } else if (successCount > 0) {
       context.read<ProductProvider>().refreshProducts();
       showInfoSnackBar(
         context,
-        '$successCount of ${_rows.length} done. ${lastError ?? ""}',
+        '$successCount of $asked done. ${lastError ?? ""}',
       );
     } else {
       showErrorSnackBar(context, lastError ?? 'Could not add stock');
     }
   }
 
-  void _showProductPicker(int rowIndex) async {
+  void _showProductPicker(_BulkRow row) async {
     final products = await context.read<ProductProvider>().fullCatalog();
     if (!mounted) return;
     final p = await showProductPicker(
       context: context,
       products: products,
-      selectedProductId: _rows[rowIndex].product?.id,
+      selectedProductId: row.product?.id,
     );
     if (p == null || !mounted) return;
-    setState(() => _rows[rowIndex].product = p);
+    setState(() => row.product = p);
   }
+
+  /// The most typing of all the stock forms, and the only one that let go of it
+  /// at a slip of the thumb.
+  bool get _hasUnsavedChanges => _rows.any(
+    (row) => row.product != null || row.qtyController.text.isNotEmpty,
+  );
 
   @override
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.bulkStockIn,
       featureName: 'Bulk Stock In',
-      child: Builder(builder: _buildContent),
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          final canLeave = await confirmDiscardChanges(
+            context,
+            hasChanges: _hasUnsavedChanges,
+          );
+          if (canLeave && context.mounted) Navigator.of(context).pop();
+        },
+        child: Builder(builder: _buildContent),
+      ),
     );
   }
 
@@ -208,178 +256,57 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
           : EmptyStateWidget(
               icon: Icons.inventory_2_rounded,
               title: 'No Products Yet',
-              subtitle: 'Add products before using bulk stock in.',
+              subtitle: 'Add your products first, then bring in many at once.',
               buttonText: 'Add Product',
               onButtonPressed: () => context.pushAppRoute(AppRoutes.addProduct),
             ),
       bottomNavigationBar: (isEmpty || loading) ? null : _buildActionBar(),
       body: Form(
         key: _formKey,
-        child: ListView.builder(
-          padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
-          itemCount: _rows.length,
-          itemBuilder: (context, index) {
-            final row = _rows[index];
-            return AnimatedListItem(
-              index: index,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: GlassPanel(
-                  useContentVariant: true,
-                  borderRadius: 16,
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Item ${index + 1}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                          const Spacer(),
-                          if (_rows.length > 1)
-                            IconButton(
-                              icon: const Icon(
-                                Icons.remove_circle_outline_rounded,
-                                color: AppTheme.dangerColor,
-                                size: 20,
-                              ),
-                              onPressed: () => _removeRow(index),
-                              tooltip: 'Remove row',
-                            ),
-                        ],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final side = math.max(
+              Responsive.horizontalPadding(context),
+              (box.maxWidth - _maxWidth) / 2,
+            );
+            final oneLine = box.maxWidth - side * 2 >= 760;
+            // On a small phone, or with large letters, "Location" beside "How
+            // many" was cut to "Loc…".
+            final stacked =
+                box.maxWidth < MediaQuery.textScalerOf(context).scale(340);
+            return ListView.builder(
+              padding: EdgeInsets.fromLTRB(side, 8, side, 24),
+              itemCount: _rows.length + 1,
+              itemBuilder: (context, index) => index == _rows.length
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        style: oneLine
+                            ? OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                              )
+                            : null,
+                        onPressed: _isSubmitting ? null : _addRow,
+                        icon: const Icon(Icons.add_rounded, size: 20),
+                        label: const Text('Add Another Item'),
                       ),
-                      const SizedBox(height: 8),
-                      Material(
-                        color: AppTheme.inputFill(context),
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          onTap: () => _showProductPicker(index),
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 14,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: AppTheme.inputBorder(context),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.inventory_2_rounded,
-                                  color: row.product != null
-                                      ? AppTheme.primaryColor
-                                      : AppTheme.textSec(context),
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    row.product?.name ?? 'Select product...',
-                                    style: TextStyle(
-                                      fontWeight: row.product != null
-                                          ? FontWeight.w600
-                                          : FontWeight.normal,
-                                      color: row.product != null
-                                          ? AppTheme.textPri(context)
-                                          : AppTheme.textSec(context),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.arrow_drop_down_rounded,
-                                  color: AppTheme.textSec(context),
-                                ),
-                              ],
-                            ),
-                          ),
+                    )
+                  : AnimatedListItem(
+                      // What was typed and what is wrong with it go with the
+                      // row, also when one above it is taken out.
+                      key: ObjectKey(_rows[index]),
+                      index: index,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _buildRow(
+                          context,
+                          index,
+                          locations,
+                          oneLine: oneLine,
+                          stacked: stacked,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      if (row.product?.hasPackUnit ?? false) ...[
-                        PackQuantityField(
-                          controller: row.qtyController,
-                          unitsPerPack: row.product!.unitsPerPack,
-                          packUnit: row.product!.packUnit,
-                          baseUnit: row.product!.baseUnit,
-                          label: 'Qty *',
-                          dense: true,
-                          validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0
-                              ? 'Required'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      Row(
-                        children: [
-                          if (!(row.product?.hasPackUnit ?? false))
-                            Expanded(
-                              child: TextFormField(
-                                controller: row.qtyController,
-                                decoration: const InputDecoration(
-                                  labelText: 'Qty *',
-                                  prefixIcon: Icon(Icons.add_rounded),
-                                  isDense: true,
-                                ),
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                validator: (v) {
-                                  if (v == null || v.isEmpty) {
-                                    return 'Required';
-                                  }
-                                  final qty = int.tryParse(v);
-                                  if (qty == null || qty <= 0) {
-                                    return 'Invalid';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                          if (!(row.product?.hasPackUnit ?? false))
-                            const SizedBox(width: 12),
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: row.location,
-                              decoration: const InputDecoration(
-                                labelText: 'Location *',
-                                isDense: true,
-                              ),
-                              items: locations
-                                  .map(
-                                    (l) => DropdownMenuItem(
-                                      value: l,
-                                      child: Text(l),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (v) =>
-                                  setState(() => row.location = v),
-                              validator: (v) {
-                                if (v == null || v.isEmpty) {
-                                  return 'Required';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+                    ),
             );
           },
         ),
@@ -387,45 +314,187 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
     );
   }
 
-  Widget _buildActionBar() {
-    return BottomActionBar(
-      maxWidth: Responsive.contentMaxWidth(context),
-      child: Padding(
-        padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 48,
-              child: OutlinedButton.icon(
-                onPressed: _addRow,
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Add Another Item'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: _isSubmitting ? null : _submitAll,
-                icon: _isSubmitting
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
+  /// Wide enough for one item on one line, and not wider.
+  static const double _maxWidth = 960;
+
+  Widget _buildRow(
+    BuildContext context,
+    int index,
+    List<String> locations, {
+    required bool oneLine,
+    required bool stacked,
+  }) {
+    final row = _rows[index];
+    final product = row.product;
+    final remove = _rows.length > 1
+        ? IconButton(
+            icon: const Icon(Icons.close_rounded, size: 20),
+            onPressed: _isSubmitting ? null : () => _removeRow(index),
+            tooltip: 'Remove row',
+          )
+        : null;
+    final what = product == null
+        ? EntityPickerField(
+            label: 'Item ${index + 1}',
+            icon: Icons.inventory_2_rounded,
+            placeholder: 'Tap to select a product',
+            onTap: () => _showProductPicker(row),
+          )
+        : InkWell(
+            onTap: () => _showProductPicker(row),
+            borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+            child: Row(
+              children: [
+                ProductAvatar.of(product),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          height: 1.25,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPri(context),
                         ),
-                      )
-                    : const Icon(Icons.check_rounded),
-                label: Text('Save all (${_rows.length} items)'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.successColor,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${product.formatQuantity(product.quantity)} now',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.unfold_more_rounded,
+                  size: 18,
+                  color: AppTheme.iconMute(context),
+                ),
+              ],
             ),
-          ],
+          );
+    final howMany = product != null && product.hasPackUnit
+        ? PackQuantityField(
+            controller: row.qtyController,
+            unitsPerPack: product.unitsPerPack,
+            packUnit: product.packUnit,
+            baseUnit: product.baseUnit,
+            label: 'How many *',
+            dense: true,
+            validator: (v) =>
+                (int.tryParse(v ?? '') ?? 0) <= 0 ? 'Enter how many' : null,
+          )
+        : TextFormField(
+            controller: row.qtyController,
+            decoration: InputDecoration(
+              labelText: 'How many *',
+              suffixText: product?.baseUnit,
+              isDense: true,
+            ),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            validator: (v) {
+              if (v == null || v.isEmpty) {
+                return 'Enter how many';
+              }
+              final qty = int.tryParse(v);
+              if (qty == null || qty <= 0) {
+                return 'Enter 1 or more';
+              }
+              return null;
+            },
+          );
+    final where = DropdownButtonFormField<String>(
+      initialValue: row.location,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Location *', isDense: true),
+      items: [
+        for (final place in locations)
+          DropdownMenuItem(
+            value: place,
+            child: Text(place, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) => setState(() => row.location = v),
+      validator: (v) {
+        if (v == null || v.isEmpty) {
+          return 'Choose a place';
+        }
+        return null;
+      },
+    );
+
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      child: oneLine
+          ? Row(
+              // The picker has its name on top; the fields stand beside its box.
+              crossAxisAlignment: product == null
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.center,
+              children: [
+                Expanded(flex: 5, child: what),
+                const SizedBox(width: 14),
+                Expanded(flex: 4, child: howMany),
+                const SizedBox(width: 12),
+                Expanded(flex: 3, child: where),
+                ?remove,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: what),
+                    ?remove,
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (stacked || (product?.hasPackUnit ?? false)) ...[
+                  howMany,
+                  const SizedBox(height: 12),
+                  where,
+                ] else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 12,
+                    children: [
+                      Expanded(child: howMany),
+                      Expanded(child: where),
+                    ],
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildActionBar() {
+    final side = Responsive.horizontalPadding(context);
+    return BottomActionBar(
+      maxWidth: _maxWidth + side * 2,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(side, 10, side, 16),
+        child: ShimmerButton(
+          label: _isSubmitting
+              ? 'Saving…'
+              : _rows.length == 1
+              ? 'Save 1 item'
+              : 'Save all ${_rows.length} items',
+          icon: Icons.check_rounded,
+          onPressed: _isSubmitting ? null : _submitAll,
         ),
       ),
     );

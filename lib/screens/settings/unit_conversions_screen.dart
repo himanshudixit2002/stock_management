@@ -16,12 +16,16 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/unit_conversion_planner.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../utils/unit_conversion.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/searchable_picker.dart';
 import 'settings_context.dart';
 import 'settings_page_shell.dart';
@@ -207,9 +211,8 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
                 'If two conversions fit one product, the more exact one is used. '
                 'Sub-category comes first, then brand, then category.',
             children: [
-              for (final (index, rule) in rules.indexed)
+              for (final rule in rules)
                 _RuleCard(
-                  index: index,
                   rule: rule,
                   scope: _scopeLabel(rule, categories),
                   categoryMissing:
@@ -256,44 +259,27 @@ class _PendingBanner extends StatelessWidget {
   final VoidCallback? onReview;
 
   @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.warningColor;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.spacingMD),
-      child: Container(
-        padding: const EdgeInsets.all(AppTheme.spacingMD),
-        decoration: BoxDecoration(
-          color: AppTheme.tint(context, accent),
-          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-          border: Border.all(color: accent.withValues(alpha: 0.28)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.pending_actions_rounded, color: accent),
-            const SizedBox(width: AppTheme.spacingSM),
-            Expanded(
-              child: Text(
-                count == 1
-                    ? '1 product doesn\'t follow these conversions yet'
-                    : '$count products don\'t follow these conversions yet',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPri(context),
-                ),
-              ),
-            ),
-            if (onReview != null)
-              TextButton(onPressed: onReview, child: const Text('Review')),
-          ],
-        ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppTheme.spacingMD),
+    child: RecordCard(
+      leading: ToyBlock(
+        icon: Icons.pending_actions_rounded,
+        color: AppTheme.warning(context),
+        size: 44,
       ),
-    );
-  }
+      title: count == 1
+          ? '1 product does not follow these yet'
+          : '$count products do not follow these yet',
+      trailing: onReview == null
+          ? null
+          : TextButton(onPressed: onReview, child: const Text('Review')),
+      onTap: onReview,
+    ),
+  );
 }
 
 class _RuleCard extends StatelessWidget {
   const _RuleCard({
-    required this.index,
     required this.rule,
     required this.scope,
     required this.categoryMissing,
@@ -302,7 +288,6 @@ class _RuleCard extends StatelessWidget {
     required this.onDelete,
   });
 
-  final int index;
   final UnitConversionRule rule;
   final String scope;
   final bool categoryMissing;
@@ -311,82 +296,51 @@ class _RuleCard extends StatelessWidget {
   final VoidCallback? onDelete;
 
   @override
-  Widget build(BuildContext context) {
-    final detail = categoryMissing
-        ? 'Category deleted · matches nothing'
-        : covers == 1
-        ? 'Covers 1 product'
-        : 'Covers $covers products';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
-      child: GlassCard(
-        onTap: onEdit,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppTheme.violetColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.autorenew_rounded,
-                  color: AppTheme.violetColor,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      rule.label,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPri(context),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      scope,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                    Text(
-                      detail,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: categoryMissing
-                            ? AppTheme.warningColor
-                            : AppTheme.textTer(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (onEdit != null || onDelete != null)
-                PopupMenuButton<String>(
-                  tooltip: 'More',
-                  onSelected: (value) =>
-                      value == 'delete' ? onDelete?.call() : onEdit?.call(),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
-                  ],
-                ),
-            ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
+    child: RecordCard(
+      // The toy of what it is for: a cup for tea, a bottle for cold drinks.
+      leading: rule.coversEverything
+          ? ToyBlock(
+              icon: Icons.autorenew_rounded,
+              color: AppTheme.violet(context),
+              size: 44,
+            )
+          : ProductAvatar(look: ProductLook.named(scope)),
+      title: rule.label,
+      subtitle: scope,
+      badges: [
+        if (categoryMissing)
+          StatusBadge(
+            'Its category was deleted',
+            color: AppTheme.warning(context),
           ),
-        ),
-      ),
-    );
-  }
+      ],
+      note: covers == 1 ? '1 product' : '$covers products',
+      trailing: onEdit == null && onDelete == null
+          ? null
+          : PopupMenuButton<String>(
+              tooltip: 'More',
+              icon: Icon(
+                Icons.more_vert_rounded,
+                color: AppTheme.iconMute(context),
+              ),
+              onSelected: (value) =>
+                  value == 'delete' ? onDelete?.call() : onEdit?.call(),
+              itemBuilder: (context) => [
+                const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(
+                    'Delete',
+                    style: TextStyle(color: AppTheme.danger(context)),
+                  ),
+                ),
+              ],
+            ),
+      onTap: onEdit,
+    ),
+  );
 }
 
 /// Adds or edits one rule. Pops with the saved rule.
@@ -410,6 +364,9 @@ class _RuleSheetState extends State<_RuleSheet> {
   late String _packUnit;
   late String _baseUnit;
   late final TextEditingController _countController;
+
+  /// So that one can go on typing when the phone is turned, and the box moves.
+  final _countBox = GlobalKey();
   bool _saving = false;
   String? _saveError;
 
@@ -483,6 +440,9 @@ class _RuleSheetState extends State<_RuleSheet> {
     }
     return (covers: covers, repack: repack, convert: convert);
   }
+
+  static String _products(int count) =>
+      count == 1 ? '1 product' : '$count products';
 
   Future<void> _pick({
     required String title,
@@ -589,16 +549,12 @@ class _RuleSheetState extends State<_RuleSheet> {
             const SizedBox(height: 16),
             Text(
               widget.rule == null ? 'Add conversion' : 'Edit conversion',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPri(context),
-              ),
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 4),
             Text(
               'Leave "Any" to use it for everything.',
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
             ),
             const SizedBox(height: 20),
             _PickerField(
@@ -615,7 +571,10 @@ class _RuleSheetState extends State<_RuleSheet> {
                     PickerItem(
                       value: c.id,
                       label: c.name,
-                      icon: Icons.category_rounded,
+                      leading: ProductAvatar(
+                        look: ProductLook.named(c.name),
+                        size: 36,
+                      ),
                     ),
                 ],
                 onPicked: (v) => _categoryId = v,
@@ -635,7 +594,7 @@ class _RuleSheetState extends State<_RuleSheet> {
                     PickerItem(
                       value: c,
                       label: c,
-                      icon: Icons.business_rounded,
+                      leading: LetterBlock(c, size: 36),
                     ),
                 ],
                 onPicked: (v) => _company = v,
@@ -658,90 +617,92 @@ class _RuleSheetState extends State<_RuleSheet> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              'Conversion',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textPri(context),
-              ),
-            ),
+            Text('Conversion', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _Glyph('1'),
-                Expanded(
-                  child: _PickerField(
-                    label: 'Pack',
-                    value: _packUnit,
-                    onTap: () => _pick(
-                      title: 'Pack unit',
-                      selected: _packUnit,
-                      items: unitItems(_packUnit),
-                      canAddUnit: true,
-                      onPicked: (v) => _packUnit = v,
+            LayoutBuilder(
+              builder: (context, box) {
+                final pack = [
+                  const _Glyph('1'),
+                  Expanded(
+                    child: _PickerField(
+                      label: 'Pack',
+                      value: _packUnit,
+                      onTap: () => _pick(
+                        title: 'Pack unit',
+                        selected: _packUnit,
+                        items: unitItems(_packUnit),
+                        canAddUnit: true,
+                        onPicked: (v) => _packUnit = v,
+                      ),
                     ),
                   ),
-                ),
-                const _Glyph('='),
-                SizedBox(
-                  width: 84,
-                  child: TextField(
-                    controller: _countController,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(
-                      // Short enough to fit: "How many" was cut to "Ho…".
-                      labelText: 'Count',
-                      hintText: '10',
+                ];
+                final inside = [
+                  const _Glyph('='),
+                  SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(84),
+                    child: TextField(
+                      key: _countBox,
+                      controller: _countController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      textAlign: TextAlign.center,
+                      decoration: const InputDecoration(
+                        // Short enough to fit: "How many" was cut to "Ho…".
+                        labelText: 'Count',
+                        hintText: '10',
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _PickerField(
-                    label: 'Unit inside',
-                    value: _baseUnit,
-                    onTap: () => _pick(
-                      title: 'Unit inside the pack',
-                      selected: _baseUnit,
-                      items: unitItems(_baseUnit),
-                      canAddUnit: true,
-                      onPicked: (v) => _baseUnit = v,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _PickerField(
+                      label: 'Unit inside',
+                      value: _baseUnit,
+                      onTap: () => _pick(
+                        title: 'Unit inside the pack',
+                        selected: _baseUnit,
+                        items: unitItems(_baseUnit),
+                        canAddUnit: true,
+                        onPicked: (v) => _baseUnit = v,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ];
+                Widget line(List<Widget> children) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: children,
+                );
+                // On one line there was no room left for "box" and "pcs" on a
+                // small phone, or with big letters.
+                return box.maxWidth <
+                        MediaQuery.textScalerOf(context).scale(340)
+                    ? Column(children: [line(pack), line(inside)])
+                    : line([...pack, ...inside]);
+              },
             ),
             const SizedBox(height: 8),
             if (problem != null || _saveError != null)
               Text(
                 problem ?? _saveError!,
-                style: const TextStyle(color: AppTheme.dangerColor),
+                style: TextStyle(color: AppTheme.danger(context)),
               )
             else if (preview != null)
               Text(
                 [
-                  'Covers ${preview.covers} '
-                      '${preview.covers == 1 ? 'product' : 'products'}',
-                  if (preview.repack > 0) '${preview.repack} change pack size',
+                  'It is for ${_products(preview.covers)}.',
+                  if (preview.repack > 0)
+                    'The pack size changes on ${_products(preview.repack)}.',
                   if (preview.convert > 0)
-                    '${preview.convert} counted in $_packUnit — their stock '
-                        'converts to $_baseUnit',
-                ].join(' · '),
+                    '${_products(preview.convert)} counted in $_packUnit will '
+                        'be counted in $_baseUnit.',
+                ].join(' '),
                 style: TextStyle(color: AppTheme.textSec(context)),
               ),
             const SizedBox(height: 20),
-            FilledButton(
+            ShimmerButton(
+              label: _saving ? 'Saving…' : 'Save and review',
               onPressed: complete && !_saving ? _save : null,
-              child: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Save and review'),
             ),
           ],
         ),
@@ -797,6 +758,10 @@ class _PickerField extends StatelessWidget {
             labelText: label,
             prefixIcon: icon == null ? null : Icon(icon),
             suffixIcon: const Icon(Icons.arrow_drop_down),
+            // The two units share a line, so they leave more room for the word.
+            suffixIconConstraints: icon == null
+                ? const BoxConstraints(minWidth: 30, minHeight: 44)
+                : null,
           ),
           child: Text(
             value,

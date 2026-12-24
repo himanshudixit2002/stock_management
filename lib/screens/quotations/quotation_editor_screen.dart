@@ -14,15 +14,18 @@ import '../../providers/product_provider.dart';
 import '../../providers/quotation_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
-import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/pack_quantity_field.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/searchable_picker.dart';
+import '../orders/widgets/order_kit.dart';
 
 /// Writes or edits a quotation.
 class QuotationEditorScreen extends StatefulWidget {
@@ -65,7 +68,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
       // Two weeks is the default nobody has to think about, and it is the
       // reason a quote can lapse at all: a quote with no date is a price
       // promised forever.
-      _validUntil = DateTime.now().add(const Duration(days: 14));
+      _validUntil = _endOf(DateTime.now().add(const Duration(days: 14)));
       _terms.text = context
           .read<BillingSettingsProvider>()
           .settings
@@ -93,7 +96,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
             value: c.id,
             label: c.name,
             subtitle: c.phone.isEmpty ? c.company : c.phone,
-            icon: Icons.person_rounded,
+            leading: LetterBlock(c.name, size: 36),
           ),
       ],
     );
@@ -173,14 +176,19 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
 
   Future<void> _pickValidUntil() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _validUntil ?? now.add(const Duration(days: 14)),
-      firstDate: now.subtract(const Duration(days: 1)),
-      lastDate: DateTime(now.year + 2),
+    final picked = await pickOrderDay(
+      context,
+      at: _validUntil ?? now.add(const Duration(days: 14)),
+      first: now.subtract(const Duration(days: 1)),
+      last: DateTime(now.year + 2),
     );
-    if (picked != null && mounted) setState(() => _validUntil = picked);
+    if (picked != null && mounted) setState(() => _validUntil = _endOf(picked));
   }
+
+  /// An offer still stands on its last day, so it ends when that day does. From
+  /// the calendar comes midnight, and by the morning it had "ended".
+  static DateTime _endOf(DateTime day) =>
+      DateTime(day.year, day.month, day.day, 23, 59, 59);
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -253,92 +261,53 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
     final discount = _lines.fold(0.0, (acc, l) => acc + l.discountAmount);
     final tax = _lines.fold(0.0, (acc, l) => acc + l.taxAmount);
     final total = _lines.fold(0.0, (acc, l) => acc + l.total);
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.request_quote_rounded,
-      title: _isEditing ? 'Edit Quotation' : 'New Quotation',
-      iconColor: AppTheme.indigoColor,
+      title: _isEditing ? 'Edit quotation' : 'New quotation',
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'Who it is for',
-              icon: Icons.person_rounded,
-              index: 0,
-              children: [
-                EntityPickerField(
-                  label: 'Customer',
-                  icon: Icons.person_rounded,
-                  value: _customerName.isEmpty ? null : _customerName,
-                  detail: _customerPhone.isEmpty ? null : _customerPhone,
-                  onTap: _pickCustomer,
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _quoteNumber,
-                  label: 'Quote number (optional)',
-                  hint: 'Your own reference',
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickValidUntil,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.event_available_rounded,
-                          size: 18,
-                          color: AppTheme.textSec(context),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _validUntil == null
-                                ? 'Valid until (optional)'
-                                : 'Valid until '
-                                      '${_validUntil!.day}/${_validUntil!.month}/${_validUntil!.year}',
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ),
-                        if (_validUntil != null)
-                          IconButton(
-                            onPressed: () => setState(() => _validUntil = null),
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                      ],
-                    ),
+        child: ResponsiveBody(
+          useFormWidth: true,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+            children: [
+              FormSection(
+                title: 'Who is it for?',
+                icon: Icons.person_rounded,
+                index: 0,
+                children: [
+                  OrderPickField(
+                    label: 'Customer',
+                    icon: Icons.person_rounded,
+                    name: _customerName,
+                    detail: _customerPhone,
+                    hint: 'Choose a customer',
+                    onTap: _pickCustomer,
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'What is being offered',
-              icon: Icons.inventory_2_rounded,
-              index: 1,
-              trailing: TextButton.icon(
-                onPressed: _addLine,
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Add'),
+                  OrderDateField(
+                    label: _validUntil == null
+                        ? 'Valid until (optional)'
+                        : 'Valid until',
+                    date: _validUntil,
+                    onTap: _pickValidUntil,
+                    onClear: () => setState(() => _validUntil = null),
+                  ),
+                  CustomTextField(
+                    controller: _quoteNumber,
+                    label: 'Quote number (optional)',
+                    hint: 'Your own reference',
+                  ),
+                ],
               ),
-              children: [
-                if (_lines.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'Nothing quoted yet.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < _lines.length; i++)
+              FormSection(
+                title: 'Items',
+                icon: Icons.inventory_2_rounded,
+                index: 1,
+                children: [
+                  for (var i = 0; i < _lines.length; i++) ...[
+                    if (i > 0) const Divider(height: 9),
                     _QuotationLineEditor(
                       key: ValueKey(_lines[i].productId),
                       line: _lines[i],
@@ -353,120 +322,85 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
                         _lines = next;
                       }),
                     ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            GlassPanel(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                children: [
-                  _TotalRow(
-                    label: 'Subtotal',
-                    value: Money.withSymbol(symbol, subtotal),
-                  ),
-                  if (discount > 0)
-                    _TotalRow(
-                      label: 'Discount',
-                      value: '-${Money.withSymbol(symbol, discount)}',
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: _addLine,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(
+                      _lines.isEmpty ? 'Add a product' : 'Add another product',
                     ),
-                  if (tax > 0)
-                    _TotalRow(
-                      label: 'Tax',
-                      value: Money.withSymbol(symbol, tax),
-                    ),
-                  const Divider(height: 18),
-                  _TotalRow(
-                    label: 'Total',
-                    value: Money.withSymbol(symbol, total),
-                    emphasise: true,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Notes & terms',
-              icon: Icons.notes_rounded,
-              index: 2,
-              children: [
-                CustomTextField(
-                  controller: _notes,
-                  label: 'Notes',
-                  maxLines: 3,
+              GlassPanel(
+                useContentVariant: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
                 ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _terms,
-                  label: 'Terms shown on the quote',
-                  maxLines: 3,
+                child: Column(
+                  children: [
+                    if (discount > 0 || tax > 0)
+                      OrderSum(
+                        'Before tax and discount',
+                        Money.withSymbol(symbol, subtotal),
+                      ),
+                    if (discount > 0)
+                      OrderSum(
+                        'Discount',
+                        '-${Money.withSymbol(symbol, discount)}',
+                      ),
+                    if (tax > 0) OrderSum('Tax', Money.withSymbol(symbol, tax)),
+                    if (discount > 0 || tax > 0) const Divider(height: 17),
+                    OrderSum(
+                      'Total',
+                      Money.withSymbol(symbol, total),
+                      strong: true,
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
+              ),
+              const SizedBox(height: 16),
+              FormSection(
+                title: 'Notes and terms',
+                icon: Icons.notes_rounded,
+                index: 2,
+                children: [
+                  CustomTextField(
+                    controller: _notes,
+                    label: 'Notes',
+                    maxLines: 3,
+                  ),
+                  CustomTextField(
+                    controller: _terms,
+                    label: 'Terms shown on the quote',
+                    maxLines: 3,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ShimmerButton(
                 onPressed: busy ? null : _save,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(_isEditing ? 'Save changes' : 'Save draft'),
+                icon: Icons.save_rounded,
+                label: busy
+                    ? 'Saving…'
+                    : _isEditing
+                    ? 'Save changes'
+                    : 'Save draft',
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'A quotation does not touch your stock. It becomes an order only '
-              'when the customer says yes and you convert it.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSec(context),
+              const SizedBox(height: 12),
+              Text(
+                'A quotation does not touch your stock. It becomes an order only '
+                'when the customer says yes and you make it one.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: AppTheme.textSec(context),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    );
-  }
-}
-
-class _TotalRow extends StatelessWidget {
-  const _TotalRow({
-    required this.label,
-    required this.value,
-    this.emphasise = false,
-  });
-
-  final String label;
-  final String value;
-  final bool emphasise;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: emphasise ? 14 : 13,
-              fontWeight: emphasise ? FontWeight.w700 : FontWeight.w500,
-              color: emphasise ? null : AppTheme.textSec(context),
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: emphasise ? 16 : 13,
-              fontWeight: emphasise ? FontWeight.w800 : FontWeight.w600,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -502,17 +436,20 @@ class _QuotationLineEditorState extends State<_QuotationLineEditor> {
   late final TextEditingController _discount = TextEditingController(
     text: widget.line.discountPercent == 0
         ? ''
-        : widget.line.discountPercent.toString(),
+        : plainNumber(widget.line.discountPercent),
   );
 
   @override
   void didUpdateWidget(_QuotationLineEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     // A reprice from choosing the customer has to reach the field, but typing
-    // must not fight the controller, so only an actual change is written back.
-    if (widget.line.unitPrice != oldWidget.line.unitPrice) {
-      final text = widget.line.unitPrice.toStringAsFixed(2);
-      if (_price.text != text) _price.text = text;
+    // must not fight the controller. What stands there is compared as a number:
+    // "2" is 2.00 already, and becoming "2.00" while it is typed made "25" hard
+    // to write.
+    final price = widget.line.unitPrice;
+    if (price != oldWidget.line.unitPrice &&
+        price != (double.tryParse(_price.text) ?? 0)) {
+      _price.text = price.toStringAsFixed(2);
     }
   }
 
@@ -534,121 +471,76 @@ class _QuotationLineEditorState extends State<_QuotationLineEditor> {
         .where((p) => p.id == widget.line.productId)
         .firstOrNull;
     final packed = product != null && product.hasPackUnit;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.line.productName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Text(
-                  Money.withSymbol(widget.symbol, widget.line.total),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                IconButton(
-                  onPressed: widget.onRemove,
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  tooltip: 'Remove',
-                ),
-              ],
+    final quantity = packed
+        ? null
+        : TextField(
+            controller: _quantity,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: slimField('How many'),
+            onChanged: (value) => widget.onChanged(
+              widget.line.copyWith(quantity: int.tryParse(value) ?? 0),
             ),
-            if (packed)
-              Padding(
-                padding: const EdgeInsets.only(right: 8, bottom: 8),
-                child: PackQuantityField(
-                  controller: _quantity,
-                  unitsPerPack: product.unitsPerPack,
-                  packUnit: product.packUnit,
-                  baseUnit: product.baseUnit,
-                  label: 'Qty',
-                  dense: true,
-                  onChanged: (total) =>
-                      widget.onChanged(widget.line.copyWith(quantity: total)),
+          );
+    // Three fields in a row are cut on most phones, their names too.
+    final alone = orderTight(context, under: 400);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        OrderLine(
+          name: widget.line.productName,
+          amount: Money.withSymbol(widget.symbol, widget.line.total),
+          trailing: IconButton(
+            onPressed: widget.onRemove,
+            icon: const Icon(Icons.close_rounded, size: 18),
+            tooltip: 'Remove',
+          ),
+        ),
+        if (packed)
+          PackQuantityField(
+            controller: _quantity,
+            unitsPerPack: product.unitsPerPack,
+            packUnit: product.packUnit,
+            baseUnit: product.baseUnit,
+            label: 'How many',
+            dense: true,
+            onChanged: (total) =>
+                widget.onChanged(widget.line.copyWith(quantity: total)),
+          ),
+        if (quantity != null && alone) quantity,
+        OrderFieldRow(
+          flex: [if (quantity != null && !alone) 3, 4, 3],
+          children: [
+            if (quantity != null && !alone) quantity,
+            TextField(
+              controller: _price,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: slimField(
+                'Price of 1 ${widget.line.unit}'.trim(),
+                before: widget.symbol,
+              ),
+              onChanged: (value) => widget.onChanged(
+                widget.line.copyWith(unitPrice: double.tryParse(value) ?? 0),
+              ),
+            ),
+            TextField(
+              controller: _discount,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: slimField('Discount %'),
+              onChanged: (value) => widget.onChanged(
+                widget.line.copyWith(
+                  discountPercent: double.tryParse(value) ?? 0,
                 ),
               ),
-            Row(
-              children: [
-                if (!packed) ...[
-                  SizedBox(
-                    width: 74,
-                    child: TextField(
-                      controller: _quantity,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      textAlign: TextAlign.center,
-                      decoration: const InputDecoration(
-                        labelText: 'Qty',
-                        isDense: true,
-                      ),
-                      onChanged: (value) => widget.onChanged(
-                        widget.line.copyWith(
-                          quantity: int.tryParse(value) ?? 0,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: TextField(
-                    controller: _price,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Unit price',
-                      isDense: true,
-                      prefixText: widget.symbol,
-                    ),
-                    onChanged: (value) => widget.onChanged(
-                      widget.line.copyWith(
-                        unitPrice: double.tryParse(value) ?? 0,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 84,
-                  child: TextField(
-                    controller: _discount,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(
-                      labelText: 'Disc %',
-                      isDense: true,
-                    ),
-                    onChanged: (value) => widget.onChanged(
-                      widget.line.copyWith(
-                        discountPercent: double.tryParse(value) ?? 0,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 }

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
 import '../../../services/workspace_setup_applier.dart';
+import '../../../widgets/brand/nova_says.dart';
 import '../../../widgets/glass_panel.dart';
-import '../../ai/widgets/nova_orb.dart';
 import '../../products/widgets/add_products_ways.dart';
 
 /// How far one [SetupStep] has got.
@@ -30,19 +30,9 @@ class SetupBuildingStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: NovaOrb(
-            size: 72,
-            mood: stuck ? NovaMood.idle : NovaMood.thinking,
-          ),
-        ),
-        const SizedBox(height: AppTheme.spacingLG),
         Text(
           stuck ? 'Almost there' : 'Setting up your app',
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+          style: AppTheme.display(28, color: AppTheme.textPri(context)),
         ),
         const SizedBox(height: AppTheme.spacingLG),
         GlassPanel(
@@ -143,7 +133,13 @@ class SetupDoneStep extends StatelessWidget {
     required this.onImport,
     required this.onScanBarcode,
     required this.onType,
+    this.questionsLeft = 0,
+    this.onGoOn,
   });
+
+  /// What the setup talk still has to ask, and the way into it.
+  final int questionsLeft;
+  final VoidCallback? onGoOn;
 
   final String businessName;
   final bool isExisting;
@@ -162,32 +158,60 @@ class SetupDoneStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = businessName.trim().isEmpty ? 'Your app' : businessName.trim();
+    final name = businessName.trim().isEmpty
+        ? 'Your shop'
+        : businessName.trim();
     // A new shop that named two products still has the rest to bring in.
     final adding = productCount == 0 || !isExisting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Center(child: NovaOrb(size: 72)),
-        const SizedBox(height: AppTheme.spacingLG),
         Text(
-          isExisting ? 'Done. Your app is simpler now' : '$name is ready',
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+          isExisting ? 'Done. Your app is simpler now' : '$name is open!',
+          style: AppTheme.display(28, color: AppTheme.textPri(context)),
         ),
         const SizedBox(height: AppTheme.spacingSM),
         Text(
           adding
-              ? 'Last thing: add ${productCount == 0 ? 'your' : 'the rest of your'} '
-                    'products. Pick whichever is easiest.'
+              ? 'Your Home has what you need now, and nothing more.'
               : 'Home now shows only what you use. The rest is in "All features".',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppTheme.textSec(context), height: 1.4),
+          style: TextStyle(
+            fontSize: 15.5,
+            color: AppTheme.textSec(context),
+            height: 1.4,
+          ),
         ),
+        if (questionsLeft > 0 && onGoOn != null) ...[
+          const SizedBox(height: AppTheme.spacingXL),
+          NovaSays(
+            title: 'Shall we do the rest together?',
+            text:
+                '$questionsLeft short questions about your bills and stock, '
+                'with pictures. Stop any time and go on later.',
+            action: ElevatedButton(
+              key: const Key('setup-go-on'),
+              onPressed: onGoOn,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 46),
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+              ),
+              child: const Text('Yes, go on'),
+            ),
+          ),
+        ],
         if (adding) ...[
-          const SizedBox(height: AppTheme.spacingLG),
+          const SizedBox(height: 28),
+          Text(
+            productCount == 0
+                ? 'Or fill the shelves first'
+                : 'Or add the rest of your products',
+            style: AppTheme.display(
+              18,
+              weight: FontWeight.w700,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+          const SizedBox(height: AppTheme.spacingSM),
           AddProductsWays(
             onVideo: onFilmShop,
             onBill: onScanBill,

@@ -127,7 +127,7 @@ class SettingsTeamScreen extends StatelessWidget {
     icon: Icons.groups_rounded,
     title: 'Staff, customers and suppliers',
     subtitle: 'Who works here and who you trade with',
-    accent: AppTheme.primaryColor,
+    accent: AppTheme.primary(context),
     emptyMessage: 'Ask an admin for permission to manage people.',
     groups: const [
       SettingsLeafGroup(
@@ -157,7 +157,7 @@ class SettingsDataScreen extends StatelessWidget {
     icon: Icons.dataset_rounded,
     title: 'Import, export and tools',
     subtitle: 'Excel files and changes in bulk',
-    accent: AppTheme.violetColor,
+    accent: AppTheme.violet(context),
     emptyMessage: 'Ask an admin for import or export permission.',
     groups: const [
       SettingsLeafGroup(
@@ -186,7 +186,7 @@ class SettingsHelpScreen extends StatelessWidget {
     icon: Icons.help_outline_rounded,
     title: 'Help and about',
     subtitle: 'Guides, policies and app info',
-    accent: AppTheme.cyanColor,
+    accent: AppTheme.adaptiveAccent(context, AppTheme.cyanColor),
     groups: const [
       SettingsLeafGroup(
         title: 'Help',

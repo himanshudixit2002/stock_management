@@ -10,14 +10,18 @@ import '../../models/stock_hold_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/entity_picker_field.dart';
+import '../../widgets/form_section.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/quantity_stepper.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
 
 /// A single editable line in the hold batch (one product + quantity).
@@ -92,7 +96,7 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
     final product = await showProductPicker(
       context: context,
       products: selectable,
-      title: 'Add Product to Hold',
+      title: 'What to keep aside',
     );
     if (product == null || !mounted) return;
     setState(() => _lines.add(_HoldLine(product: product)));
@@ -108,7 +112,7 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
   Future<void> _submit() async {
     if (_isLoading) return;
     if (_lines.isEmpty) {
-      showErrorSnackBar(context, 'Add at least one product to hold.');
+      showErrorSnackBar(context, 'Add at least one product to keep aside.');
       return;
     }
     if (!_formKey.currentState!.validate()) return;
@@ -154,8 +158,8 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
       showSuccessOverlay(
         context,
         message: items.length == 1
-            ? 'Stock hold created'
-            : '${items.length} holds created',
+            ? 'Kept aside'
+            : '${items.length} products kept aside',
       );
       _challanController.clear();
       _reasonController.clear();
@@ -176,30 +180,50 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
     }
   }
 
+  bool get _hasUnsavedChanges =>
+      _lines.length > (widget.product == null ? 0 : 1) ||
+      _challanController.text.trim().isNotEmpty ||
+      _reasonController.text.trim().isNotEmpty ||
+      _notesController.text.trim().isNotEmpty ||
+      _expiresAt != null;
+
   @override
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.holdStock,
-      featureName: 'Stock Hold',
-      child: Builder(builder: _buildContent),
+      featureName: 'Keep stock aside',
+      child: PopScope(
+        canPop: false,
+        // As the other stock forms do.
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          final canLeave = await confirmDiscardChanges(
+            context,
+            hasChanges: _hasUnsavedChanges,
+          );
+          if (canLeave && context.mounted) Navigator.of(context).pop();
+        },
+        child: Builder(builder: _buildContent),
+      ),
     );
   }
 
   Widget _buildContent(BuildContext context) {
-    final products = context.watch<ProductProvider>().allProducts;
-    if (products.isEmpty) {
+    final productProvider = context.watch<ProductProvider>();
+    final products = productProvider.allProducts;
+    if (products.isEmpty && !productProvider.isLoading) {
       return Scaffold(
         appBar: AppBar(
           title: const AppBarTitleRow(
             icon: Icons.pause_circle_rounded,
             color: AppTheme.warningColor,
-            title: 'Stock Hold',
+            title: 'Keep stock aside',
           ),
         ),
         body: EmptyStateWidget(
           icon: Icons.inventory_2_rounded,
           title: 'No Products',
-          subtitle: 'Create products before putting stock on hold.',
+          subtitle: 'Add a product first. Then you can keep some of it aside.',
           buttonText: 'Add Product',
           onButtonPressed: () =>
               Navigator.pushNamed(context, AppRoutes.addProduct),
@@ -207,24 +231,110 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
       );
     }
 
+    final items = FormSection(
+      title: 'What to keep aside',
+      subtitle: 'You choose the place later, when you send it.',
+      icon: Icons.inventory_2_rounded,
+      children: [
+        if (_lines.isEmpty)
+          EntityPickerField(
+            label: 'Product *',
+            icon: Icons.inventory_2_rounded,
+            placeholder: 'Tap to select a product',
+            onTap: () => _addLine(products),
+          )
+        else ...[
+          for (final line in _lines)
+            KeyedSubtree(
+              key: ObjectKey(line),
+              child: _buildLineCard(context, line),
+            ),
+          if (_lines.length > 1)
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                for (final line in _lines) line.qtyController,
+              ]),
+              builder: (context, _) => Text(
+                '${_lines.length} products, $_totalQty in all',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: () => _addLine(products),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('Add another product'),
+          ),
+        ],
+      ],
+    );
+    final paper = FormSection(
+      title: 'Challan and notes',
+      icon: Icons.receipt_long_rounded,
+      accent: AppTheme.warningColor,
+      index: 1,
+      children: [
+        TextFormField(
+          controller: _challanController,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'Challan No. *',
+            hintText: 'One number for all of these products',
+          ),
+          validator: (value) => (value == null || value.trim().isEmpty)
+              ? 'Challan number is required'
+              : null,
+        ),
+        _buildUntilField(context),
+        TextFormField(
+          controller: _reasonController,
+          decoration: const InputDecoration(labelText: 'Reason (optional)'),
+        ),
+        TextFormField(
+          controller: _notesController,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'Notes (optional)'),
+        ),
+      ],
+    );
+    final actions = [
+      ShimmerButton(
+        label: _isLoading
+            ? 'Saving…'
+            : _lines.length <= 1
+            ? 'Keep aside'
+            : 'Keep ${_lines.length} products aside',
+        icon: Icons.check_rounded,
+        onPressed: _isLoading || _lines.isEmpty ? null : _submit,
+      ),
+      const SizedBox(height: 8),
+      TextButton(
+        onPressed: () => Navigator.pushNamed(context, AppRoutes.stockRelease),
+        child: const Text('Free or send what is kept aside'),
+      ),
+    ];
+    final side = Responsive.horizontalPadding(context);
+    // The page goes on behind the phone's own buttons. The last one of the form
+    // must stand clear of them.
+    final phoneBar = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: const AppBarTitleRow(
           icon: Icons.pause_circle_rounded,
           color: AppTheme.warningColor,
-          title: 'Stock Hold',
+          title: 'Keep stock aside',
         ),
         actions: [
           IconButton(
-            tooltip: 'View Holds',
+            tooltip: 'See what is kept aside',
             onPressed: () => Navigator.pushNamed(context, AppRoutes.stockHolds),
             icon: const Icon(Icons.lock_clock_rounded),
           ),
         ],
       ),
-      body: AnimatedGradientBackground(
-        colors: AppTheme.scaffoldGrad(context).colors,
+      body: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -232,104 +342,20 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
             ),
             child: Form(
               key: _formKey,
-              child: ListView(
-                padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
-                children: [
-                  _infoBanner(),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _challanController,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Challan No. *',
-                      hintText: 'One challan for all items below',
-                      prefixIcon: Icon(Icons.receipt_long_rounded),
+              // Side by side the whole job is in view on a laptop.
+              child: Responsive.isDesktop(context)
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 16,
+                      children: [
+                        Expanded(child: items),
+                        Expanded(child: Column(children: [paper, ...actions])),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [items, paper, ...actions],
                     ),
-                    validator: (value) =>
-                        (value == null || value.trim().isEmpty)
-                        ? 'Challan number is required'
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  _itemsHeader(products),
-                  const SizedBox(height: 8),
-                  if (_lines.isEmpty)
-                    _emptyItemsHint()
-                  else
-                    ..._lines.asMap().entries.map(
-                      (e) => FadeSlideIn(
-                        index: e.key,
-                        child: _buildLineCard(e.value),
-                      ),
-                    ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _reasonController,
-                    decoration: const InputDecoration(
-                      labelText: 'Reason (optional)',
-                      prefixIcon: Icon(Icons.info_outline_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _notesController,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes (optional)',
-                      prefixIcon: Icon(Icons.notes_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                        initialDate: _expiresAt ?? DateTime.now(),
-                      );
-                      if (picked != null && mounted) {
-                        setState(() => _expiresAt = picked);
-                      }
-                    },
-                    icon: const Icon(Icons.event_rounded),
-                    label: Text(
-                      _expiresAt == null
-                          ? 'Set Expiry (optional)'
-                          : 'Expiry: ${MaterialLocalizations.of(context).formatCompactDate(_expiresAt!)}',
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _isLoading || _lines.isEmpty ? null : _submit,
-                      icon: _isLoading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.pause_circle_rounded),
-                      label: Text(
-                        _lines.length <= 1
-                            ? 'Create Hold'
-                            : 'Create ${_lines.length} Holds',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () =>
-                          Navigator.pushNamed(context, AppRoutes.stockRelease),
-                      icon: const Icon(Icons.play_circle_rounded),
-                      label: const Text('Release / Dispatch'),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),
@@ -337,151 +363,85 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
     );
   }
 
-  Widget _infoBanner() {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.infoColor.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.infoColor.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.info_outline_rounded, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Keep stock aside for one or more products on one challan. You '
-              'choose the place later, when you send it.',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _itemsHeader(List<ProductModel> products) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            _lines.isEmpty
-                ? 'Items to hold'
-                : '${_lines.length} item${_lines.length == 1 ? '' : 's'} \u2022 $_totalQty total',
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+  Widget _buildUntilField(BuildContext context) {
+    final until = _expiresAt;
+    return GestureDetector(
+      onTap: () async {
+        final picked = await showDatePicker(
+          context: context,
+          firstDate: DateTime.now(),
+          lastDate: DateTime.now().add(const Duration(days: 365)),
+          initialDate: _expiresAt ?? DateTime.now(),
+        );
+        if (picked != null && mounted) {
+          setState(() => _expiresAt = picked);
+        }
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'Keep until (optional)',
+          prefixIcon: const Icon(Icons.event_rounded),
+          suffixIcon: until == null
+              ? const Icon(Icons.arrow_drop_down)
+              : IconButton(
+                  tooltip: 'Clear the last day',
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  onPressed: () => setState(() => _expiresAt = null),
+                ),
+        ),
+        child: Text(
+          until == null ? 'No last day' : AppDates.day.format(until),
+          style: TextStyle(
+            color: until == null
+                ? AppTheme.textSec(context)
+                : AppTheme.textPri(context),
           ),
         ),
-        FilledButton.tonalIcon(
-          onPressed: () => _addLine(products),
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: const Text('Add Product'),
-        ),
-      ],
-    );
-  }
-
-  Widget _emptyItemsHint() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.dividerC(context)),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.inventory_2_outlined,
-            color: AppTheme.textSec(context),
-            size: 30,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'No products added yet',
-            style: TextStyle(
-              color: AppTheme.textSec(context),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Tap "Add Product" to start building the hold.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppTheme.textSec(context), fontSize: 12),
-          ),
-        ],
       ),
     );
   }
 
-  Widget _buildLineCard(_HoldLine line) {
+  Widget _buildLineCard(BuildContext context, _HoldLine line) {
     final product = _liveProduct(line.product);
     final available = product.availableQuantity;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassCard(
-        borderRadius: 14,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          product.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Available ${product.formatQuantity(available)}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: available <= 0
-                                ? AppTheme.dangerColor
-                                : AppTheme.textSec(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Remove',
-                    onPressed: () => _removeLine(line),
-                    icon: const Icon(Icons.close_rounded),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              QuantityStepper(
-                controller: line.qtyController,
-                label: 'Quantity to Hold *',
-                unitsPerPack: product.unitsPerPack,
-                packUnit: product.packUnit,
-                baseUnit: product.baseUnit,
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Enter quantity';
-                  }
-                  final qty = int.tryParse(value);
-                  if (qty == null || qty <= 0) {
-                    return 'Enter valid quantity';
-                  }
-                  if (qty > available) {
-                    return 'More than what you have ($available)';
-                  }
-                  return null;
-                },
-              ),
-            ],
+    return RecordCard(
+      leading: ProductAvatar.of(product),
+      title: product.name,
+      subtitle: available > 0
+          ? '${product.formatQuantity(available)} can be kept aside'
+          : null,
+      badges: [
+        if (available <= 0)
+          const StatusBadge(
+            'Nothing left to keep aside',
+            color: AppTheme.dangerColor,
           ),
+      ],
+      trailing: IconButton(
+        tooltip: 'Remove',
+        onPressed: () => _removeLine(line),
+        icon: const Icon(Icons.close_rounded, size: 20),
+      ),
+      footer: Padding(
+        padding: const EdgeInsets.only(right: 10),
+        child: QuantityStepper(
+          controller: line.qtyController,
+          unitsPerPack: product.unitsPerPack,
+          packUnit: product.packUnit,
+          baseUnit: product.baseUnit,
+          validator: (value) {
+            if (value == null || value.isEmpty) {
+              return 'Enter quantity';
+            }
+            final qty = int.tryParse(value);
+            if (qty == null || qty <= 0) {
+              return 'Enter valid quantity';
+            }
+            if (qty > available) {
+              return 'More than what you have ($available)';
+            }
+            return null;
+          },
         ),
       ),
     );

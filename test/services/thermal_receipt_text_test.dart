@@ -264,7 +264,7 @@ void main() {
     );
     expect(text, contains('IGST'));
     expect(text, isNot(contains('CGST')));
-    expect(text, contains('Unpaid'));
+    expect(text, contains('Not paid'));
   });
 
   test('center, wrap, and pair helpers keep exact column widths', () {
@@ -329,7 +329,7 @@ void main() {
     expect(text, contains('HSN: 1006'));
     expect(text, contains('-10%, +5%'));
     expect(text, contains('CANCELLED'));
-    expect(text, isNot(contains('Unpaid')));
+    expect(text, isNot(contains('Not paid')));
     expect(text, isNot(contains('Due')));
   });
 

@@ -36,12 +36,3 @@ class BrandLogo extends StatelessWidget {
     );
   }
 }
-
-/// Static brand mark shown on the startup splash.
-class BrandedSplashLogo extends StatelessWidget {
-  final double size;
-  const BrandedSplashLogo({super.key, this.size = 120});
-
-  @override
-  Widget build(BuildContext context) => BrandLogo(size: size);
-}

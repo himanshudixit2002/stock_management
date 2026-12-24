@@ -72,7 +72,10 @@ class CategoryProvider extends ChangeNotifier {
       final newId = await _databaseService.addCategory(category);
       return category.copyWith(id: newId);
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Category operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the category.',
+      );
       notifyListeners();
       return null;
     }
@@ -84,7 +87,10 @@ class CategoryProvider extends ChangeNotifier {
       await _databaseService.updateCategory(category);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Category operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the category.',
+      );
       notifyListeners();
       return false;
     }
@@ -96,7 +102,10 @@ class CategoryProvider extends ChangeNotifier {
       await _databaseService.deleteCategory(categoryId);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Category operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the category.',
+      );
       notifyListeners();
       return false;
     }

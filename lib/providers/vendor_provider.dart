@@ -60,7 +60,7 @@ class VendorProvider extends ChangeNotifier {
       _vendors = vendors;
       notifyListeners();
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not fetch suppliers.');
+      _errorMessage = friendlyError(e, fallback: 'Could not load suppliers.');
       notifyListeners();
     }
     return getVendorNameMap();
@@ -108,7 +108,10 @@ class VendorProvider extends ChangeNotifier {
       notifyListeners();
       return vendor.copyWith(id: newId);
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Supplier operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the supplier.',
+      );
       _isLoading = false;
       notifyListeners();
       return null;
@@ -127,7 +130,10 @@ class VendorProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Supplier operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the supplier.',
+      );
       _isLoading = false;
       notifyListeners();
       return false;
@@ -145,7 +151,10 @@ class VendorProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Supplier operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the supplier.',
+      );
       _isLoading = false;
       notifyListeners();
       return false;
@@ -171,7 +180,10 @@ class VendorProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Supplier operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the supplier.',
+      );
       _isLoading = false;
       notifyListeners();
       return false;

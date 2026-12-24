@@ -13,7 +13,10 @@ import '../../providers/settings_provider.dart';
 import '../../services/unit_conversion_planner.dart';
 import '../../services/unit_conversion_service.dart';
 import '../../utils/currency.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/product_visuals.dart';
 import 'settings_context.dart';
 import 'settings_page_shell.dart';
 
@@ -210,197 +213,193 @@ class _ReviewSheetState extends State<_ReviewSheet> {
         color: AppTheme.surface(context),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 12),
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppTheme.emptyIcon(context),
-                borderRadius: BorderRadius.circular(2),
+      // The rows and the switch draw their ripples on the nearest Material, and
+      // the one under the sheet is hidden by the sheet's own colour.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.emptyIcon(context),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
-            child: Text(
-              _report == null ? 'Review changes' : 'Done',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPri(context),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
+              child: Text(
+                _report == null ? 'Review changes' : 'Done',
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              _report == null
-                  ? 'Nothing changes until you tap Update.'
-                  : 'Products now follow your conversions.',
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                _report == null
+                    ? 'Nothing changes until you tap Update.'
+                    : 'Products now follow your conversions.',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: _report != null
-                ? _ReportView(report: _report!)
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                    children: [
-                      if (changes.isEmpty)
-                        const SettingsNote(
-                          text: 'Every product already follows its conversion.',
-                          icon: Icons.check_circle_outline_rounded,
-                          color: AppTheme.successColor,
-                        ),
-                      _Section(
-                        title: 'Change pack size',
-                        icon: Icons.inventory_2_rounded,
-                        color: AppTheme.infoColor,
-                        rows: [
-                          for (final c in repacks)
-                            (
-                              c.product.name,
-                              '${_packOf(c.product)} → '
-                                  '${c.rule!.label}',
-                            ),
-                        ],
-                      ),
-                      _Section(
-                        title: 'Convert stock',
-                        icon: Icons.autorenew_rounded,
-                        color: AppTheme.violetColor,
-                        rows: [
-                          for (final c in canConvert ? ready : conversions)
-                            (c.product.name, _conversionOf(context, c)),
-                        ],
-                        trailing: canConvert && blockers == null
-                            ? (_blockerError == null
-                                  ? const LinearProgressIndicator()
-                                  : Text(
-                                      'Could not check open documents: '
-                                      '$_blockerError',
-                                      style: const TextStyle(
-                                        color: AppTheme.dangerColor,
-                                      ),
-                                    ))
-                            : null,
-                      ),
-                      if (conversions.isNotEmpty && !canConvert)
-                        const SettingsNote(
-                          text:
-                              'Only an owner or admin can convert stock. You can still save the '
-                              'pack changes above.',
-                          icon: Icons.lock_outline_rounded,
-                          color: AppTheme.warningColor,
-                        ),
-                      if (canConvert && ready.isNotEmpty)
-                        const SettingsNote(
-                          text:
-                              'Old invoices, orders and returns of these products cannot be '
-                              'cancelled or returned by the app now, because they use the old '
-                              'unit. Change the stock by hand if you need to.',
-                          icon: Icons.history_rounded,
-                          color: AppTheme.warningColor,
-                        ),
-                      _Section(
-                        title: 'Waiting for open documents',
-                        icon: Icons.hourglass_top_rounded,
-                        color: AppTheme.warningColor,
-                        rows: [
-                          for (final c in waiting)
-                            (
-                              c.product.name,
-                              blockers![c.product.id]!.join(', '),
-                            ),
-                        ],
-                        footnote:
-                            'Receive, dispatch or cancel these first, then '
-                            'come back.',
-                      ),
-                      if (customAvailable)
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: _includeCustom,
-                          onChanged: (v) => setState(() => _includeCustom = v),
-                          title: Text(
-                            _includeCustom
-                                ? 'Updating products with their own conversion'
-                                : '$custom with their own conversion kept',
-                          ),
-                          subtitle: const Text(
-                            'You set this by hand on the product. Turn on to follow these '
-                            'conversions too.',
-                          ),
-                        ),
-                      _Section(
-                        title: 'Counted in another unit',
-                        icon: Icons.do_not_disturb_on_outlined,
-                        color: AppTheme.textTer(context),
-                        rows: [
-                          for (final c in mismatched)
-                            (
-                              c.product.name,
-                              'Counted in ${c.product.baseUnit}; '
-                                  '${c.rule!.label} is for ${c.rule!.packUnit} '
-                                  'or ${c.rule!.baseUnit}',
-                            ),
-                        ],
-                        footnote: 'Left as they are.',
-                      ),
-                    ],
-                  ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            const SizedBox(height: 12),
+            Expanded(
               child: _report != null
-                  ? FilledButton(
-                      onPressed: () => Navigator.pop(
-                        context,
-                        _report!.repacked + _report!.converted > 0,
-                      ),
-                      child: const Text('Close'),
-                    )
-                  : _applying
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
+                  ? _ReportView(report: _report!)
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
                       children: [
-                        LinearProgressIndicator(
-                          value: _progress.$2 == 0
-                              ? null
-                              : _progress.$1 / _progress.$2,
+                        if (changes.isEmpty)
+                          const SettingsNote(
+                            text:
+                                'Every product already follows its conversion.',
+                            icon: Icons.check_circle_outline_rounded,
+                            color: AppTheme.successColor,
+                          ),
+                        _Section(
+                          title: 'Change pack size',
+                          rows: [
+                            for (final c in repacks)
+                              (
+                                c.product.name,
+                                '${_packOf(c.product)} → '
+                                    '${c.rule!.label}',
+                              ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
-                        Text('Updating ${_progress.$1} of ${_progress.$2}…'),
-                      ],
-                    )
-                  : FilledButton(
-                      onPressed: toApply.isEmpty || readOnly
-                          ? null
-                          : () => _apply(
-                              toApply,
-                              toApply
-                                  .where(
-                                    (c) =>
-                                        c.kind == UnitChangeKind.convertStock,
-                                  )
-                                  .length,
+                        _Section(
+                          title: 'Convert stock',
+                          rows: [
+                            for (final c in canConvert ? ready : conversions)
+                              (c.product.name, _conversionOf(context, c)),
+                          ],
+                          trailing: canConvert && blockers == null
+                              ? (_blockerError == null
+                                    ? const LinearProgressIndicator()
+                                    : Text(
+                                        'Could not check open documents: '
+                                        '$_blockerError',
+                                        style: TextStyle(
+                                          color: AppTheme.danger(context),
+                                        ),
+                                      ))
+                              : null,
+                        ),
+                        if (conversions.isNotEmpty && !canConvert)
+                          const SettingsNote(
+                            text:
+                                'Only an owner or admin can convert stock. You can still save the '
+                                'pack changes above.',
+                            icon: Icons.lock_outline_rounded,
+                            color: AppTheme.warningColor,
+                          ),
+                        if (canConvert && ready.isNotEmpty)
+                          const SettingsNote(
+                            text:
+                                'Old invoices, orders and returns of these products cannot be '
+                                'cancelled or returned by the app now, because they use the old '
+                                'unit. Change the stock by hand if you need to.',
+                            icon: Icons.history_rounded,
+                            color: AppTheme.warningColor,
+                          ),
+                        _Section(
+                          title: 'Waiting for open documents',
+                          rows: [
+                            for (final c in waiting)
+                              (
+                                c.product.name,
+                                blockers![c.product.id]!.join(', '),
+                              ),
+                          ],
+                          footnote:
+                              'Receive, dispatch or cancel these first, then '
+                              'come back.',
+                        ),
+                        if (customAvailable)
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: _includeCustom,
+                            onChanged: (v) =>
+                                setState(() => _includeCustom = v),
+                            title: Text(
+                              _includeCustom
+                                  ? 'Updating products with their own conversion'
+                                  : '$custom with their own conversion kept',
                             ),
-                      child: Text(
-                        toApply.length == 1
-                            ? 'Update 1 product'
-                            : 'Update ${toApply.length} products',
-                      ),
+                            subtitle: const Text(
+                              'You set this by hand on the product. Turn on to follow these '
+                              'conversions too.',
+                            ),
+                          ),
+                        _Section(
+                          title: 'Counted in another unit',
+                          rows: [
+                            for (final c in mismatched)
+                              (
+                                c.product.name,
+                                'Counted in ${c.product.baseUnit}; '
+                                    '${c.rule!.label} is for ${c.rule!.packUnit} '
+                                    'or ${c.rule!.baseUnit}',
+                              ),
+                          ],
+                          footnote: 'Left as they are.',
+                        ),
+                      ],
                     ),
             ),
-          ),
-        ],
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                child: _report != null
+                    ? ElevatedButton(
+                        onPressed: () => Navigator.pop(
+                          context,
+                          _report!.repacked + _report!.converted > 0,
+                        ),
+                        child: const Text('Close'),
+                      )
+                    : _applying
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          LinearProgressIndicator(
+                            value: _progress.$2 == 0
+                                ? null
+                                : _progress.$1 / _progress.$2,
+                          ),
+                          const SizedBox(height: 8),
+                          Text('Updating ${_progress.$1} of ${_progress.$2}…'),
+                        ],
+                      )
+                    : ShimmerButton(
+                        label: toApply.length == 1
+                            ? 'Update 1 product'
+                            : 'Update ${toApply.length} products',
+                        onPressed: toApply.isEmpty || readOnly
+                            ? null
+                            : () => _apply(
+                                toApply,
+                                toApply
+                                    .where(
+                                      (c) =>
+                                          c.kind == UnitChangeKind.convertStock,
+                                    )
+                                    .length,
+                              ),
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -422,7 +421,7 @@ class _ReviewSheetState extends State<_ReviewSheet> {
       perUnitPrice(p.sellingPrice, f),
       listen: false,
     );
-    return '$stock · $before/${p.baseUnit} → $after/${rule.baseUnit}';
+    return '$stock\n$before for 1 ${p.baseUnit} → $after for 1 ${rule.baseUnit}';
   }
 }
 
@@ -431,16 +430,12 @@ class _ReviewSheetState extends State<_ReviewSheet> {
 class _Section extends StatelessWidget {
   const _Section({
     required this.title,
-    required this.icon,
-    required this.color,
     required this.rows,
     this.trailing,
     this.footnote,
   });
 
   final String title;
-  final IconData icon;
-  final Color color;
   final List<(String, String)> rows;
   final Widget? trailing;
   final String? footnote;
@@ -450,29 +445,48 @@ class _Section extends StatelessWidget {
     if (rows.isEmpty && trailing == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
-      child: Theme(
-        // ExpansionTile draws dividers above and below by default.
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          initiallyExpanded: rows.length <= 5,
-          leading: Icon(icon, color: color),
-          title: Text(
-            '$title (${rows.length})',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: footnote == null || rows.isEmpty ? null : Text(footnote!),
-          children: [
-            ?trailing,
-            for (final (name, detail) in rows)
-              ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.only(left: 40),
-                title: Text(name),
-                subtitle: Text(detail),
-              ),
-          ],
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        initiallyExpanded: rows.length <= 5,
+        title: Text(
+          '$title (${rows.length})',
+          style: Theme.of(context).textTheme.titleLarge,
         ),
+        subtitle: footnote == null || rows.isEmpty ? null : Text(footnote!),
+        children: [
+          ?trailing,
+          for (final (name, detail) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  ProductAvatar(look: ProductLook.named(name), size: 40),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          detail,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.35,
+                            color: AppTheme.textSec(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -504,8 +518,8 @@ class _ReportView extends StatelessWidget {
         if (report.failures.isNotEmpty) ...[
           SettingsNote(
             text:
-                '${products(report.failures.length)} not changed. They still show on the conversions page, so you '
-                'can try again.',
+                '${products(report.failures.length)} not changed. You can try '
+                'again from the conversions page.',
             icon: Icons.error_outline_rounded,
             color: AppTheme.warningColor,
           ),

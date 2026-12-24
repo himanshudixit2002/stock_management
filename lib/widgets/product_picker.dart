@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/product_model.dart';
-import '../utils/product_look.dart';
+import 'product_visuals.dart';
 import 'searchable_picker.dart';
 
 /// Centralized product picker that opens a [showSearchablePicker] sheet.
@@ -16,20 +16,19 @@ Future<ProductModel?> showProductPicker({
     title: title,
     selectedValue: selectedProductId,
     searchHint: 'Search by name or category...',
-    items: products.map((p) {
-      final look = ProductLook.of(p);
-      return PickerItem(
-        value: p.id,
-        label: p.name,
-        subtitle: [
-          if (p.categoryName.isNotEmpty) p.categoryName,
-          p.formatQuantity(p.quantity),
-          if (p.company.isNotEmpty) p.company,
-        ].join(' · '),
-        icon: look.icon ?? Icons.inventory_2_rounded,
-        iconColor: look.color(context),
-      );
-    }).toList(),
+    items: [
+      for (final p in products)
+        PickerItem(
+          value: p.id,
+          label: p.name,
+          subtitle: [
+            if (p.categoryName.isNotEmpty) p.categoryName,
+            p.formatQuantity(p.quantity),
+            if (p.company.isNotEmpty) p.company,
+          ].join(' · '),
+          leading: ProductAvatar.of(p, size: 36),
+        ),
+    ],
   );
   if (selectedId == null) return null;
   return products.where((p) => p.id == selectedId).firstOrNull;

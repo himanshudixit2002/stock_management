@@ -97,11 +97,10 @@ void main() {
     await tester.pumpWidget(
       _host(_scan(includeAmbiguous: false, includeUnmatched: false)),
     );
-    expect(find.text('✓ Matched'), findsOneWidget);
+    expect(find.text('In your shop'), findsOneWidget);
     expect(find.textContaining('Fresh Apples (kg)'), findsWidgets);
-    expect(find.textContaining('Before → After'), findsOneWidget);
-    expect(find.textContaining('15 → 25'), findsOneWidget);
-    expect(find.text('Confirm & Add 1 items'), findsOneWidget);
+    expect(find.text('Stock goes from 15 to 25'), findsOneWidget);
+    expect(find.text('Add 1 item to stock'), findsOneWidget);
   });
 
   testWidgets('amber row blocks commit until a candidate is picked', (
@@ -109,19 +108,19 @@ void main() {
   ) async {
     await _phone(tester);
     await tester.pumpWidget(_host(_scan(includeUnmatched: false)));
-    expect(find.text('⚠ Pick item'), findsOneWidget);
-    expect(find.text('Check 1 yellow items to go on'), findsOneWidget);
+    expect(find.text('Choose which'), findsOneWidget);
+    expect(find.text('1 item still needs a choice'), findsOneWidget);
     final blocked = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, 'Check 1 yellow items to go on'),
+      find.widgetWithText(ElevatedButton, '1 item still needs a choice'),
     );
     expect(blocked.onPressed, isNull);
 
-    await tester.tap(find.text('Cannula 18G (100)'));
+    await tester.tap(find.text('Cannula 18G'));
     await tester.pump();
-    expect(find.text('⚠ Pick item'), findsNothing);
-    expect(find.text('Confirm & Add 2 items'), findsOneWidget);
+    expect(find.text('Choose which'), findsNothing);
+    expect(find.text('Add 2 items to stock'), findsOneWidget);
     final open = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, 'Confirm & Add 2 items'),
+      find.widgetWithText(ElevatedButton, 'Add 2 items to stock'),
     );
     expect(open.onPressed, isNotNull);
   });
@@ -131,11 +130,11 @@ void main() {
   ) async {
     await _phone(tester);
     await tester.pumpWidget(_host(_scan(includeAmbiguous: false)));
-    expect(find.text('+ New item'), findsOneWidget);
+    expect(find.text('New item'), findsOneWidget);
     expect(find.text('Unknown Masala 200g'), findsWidgets);
     expect(find.text('Create & add stock'), findsOneWidget);
     expect(find.text('Link to a product you have'), findsOneWidget);
-    expect(find.text('Check'), findsOneWidget);
+    expect(find.text('Check the price'), findsOneWidget);
   });
 
   testWidgets('confirm writes only after tap and then locks the screen', (
@@ -153,14 +152,14 @@ void main() {
       ),
     );
     expect(writes, 0);
-    await tester.tap(find.text('Confirm & Add 1 items'));
+    await tester.tap(find.text('Add 1 item to stock'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(writes, 1);
-    expect(find.text('✓ 1 items added to stock'), findsOneWidget);
+    expect(find.text('1 item added to stock'), findsOneWidget);
     expect(find.text('Scan next bill'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
-    expect(find.text('Confirm & Add 1 items'), findsNothing);
+    expect(find.text('Add 1 item to stock'), findsNothing);
   });
 
   testWidgets('typing 12 in qty keeps focus and updates preview', (
@@ -177,7 +176,7 @@ void main() {
     await tester.pump();
 
     expect(scan.lines.first.qty, 12);
-    expect(find.textContaining('15 → 27'), findsOneWidget);
+    expect(find.text('Stock goes from 15 to 27'), findsOneWidget);
     expect(
       tester
           .widget<EditableText>(
@@ -206,13 +205,13 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Confirm & Add 1 items'));
+    await tester.tap(find.text('Add 1 item to stock'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('Backend rejected bill'), findsOneWidget);
     expect(find.text('Scan next bill'), findsNothing);
-    expect(find.text('Confirm & Add 1 items'), findsOneWidget);
+    expect(find.text('Add 1 item to stock'), findsOneWidget);
   });
 
   testWidgets('cancelling Link to a product does not flip createNew to false', (
@@ -243,7 +242,7 @@ void main() {
     await tester.pump();
 
     final button = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, 'Confirm & Add 1 items'),
+      find.widgetWithText(ElevatedButton, 'Add 1 item to stock'),
     );
     expect(button.onPressed, isNull);
   });

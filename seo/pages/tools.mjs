@@ -60,7 +60,6 @@ function toolPage({ slug, title, h1, description, lead, fields, compute, prose, 
 
   const body = `
 <section class="hero" style="padding-bottom:34px">${wrap(`
-  <p class="eyebrow">Free tool</p>
   <h1 style="max-width:24ch">${h1}</h1>
   <p class="hero__lead">${lead}</p>
 `)}</section>
@@ -512,7 +511,6 @@ const indexPage = {
   changefreq: 'monthly',
   body: `
 <section class="hero">${wrap(`
-  <p class="eyebrow">Free tools</p>
   <h1 style="max-width:20ch">Inventory calculators, free and without a sign-up wall</h1>
   <p class="hero__lead">The four calculations that decide how much stock you carry and when you reorder. Each page shows the formula, explains where every input comes from, and works through a real example — so you can check the answer rather than trust it.</p>
   <p class="hero__note">No account, no email, nothing stored. All four run entirely in your browser.</p>

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import 'motion.dart';
+import 'permissions.dart';
 import 'routes.dart';
 import '../models/product_model.dart';
 import '../models/vendor_model.dart';
@@ -14,6 +15,7 @@ import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/home_screen.dart';
 import '../widgets/deferred_screen_loader.dart';
+import '../widgets/permission_gate.dart';
 import '../screens/products/add_edit_product_screen.dart';
 import '../screens/products/product_detail_screen.dart';
 import '../screens/products/product_tidy_screen.dart';
@@ -81,6 +83,9 @@ import '../screens/audit/audit_log_screen.dart' deferred as audit_log;
 import '../screens/notifications/notifications_screen.dart' deferred as notifs;
 import '../screens/search/global_search_screen.dart' deferred as search_all;
 import '../screens/onboarding/onboarding_screen.dart' deferred as onboarding;
+import '../screens/setup/everything_screen.dart' deferred as setup_everything;
+import '../screens/setup/setup_chat_screen.dart' deferred as setup_talk;
+import '../screens/setup/setup_home_screen.dart' deferred as setup_home;
 import '../screens/features/all_features_screen.dart' deferred as all_features;
 import '../screens/company/company_switcher_screen.dart'
     deferred as company_switch;
@@ -976,6 +981,39 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       DeferredLibraryLoader(
         loadLibrary: onboarding.loadLibrary,
         builder: (_) => onboarding.OnboardingScreen(),
+      ),
+    ),
+    AppRoutes.setupGuide => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: setup_home.loadLibrary,
+        builder: (_) => PermissionGate(
+          permission: AppPermissions.manageCompanySettings,
+          featureName: 'Set up your shop',
+          child: setup_home.SetupHomeScreen(),
+        ),
+      ),
+    ),
+    AppRoutes.setupTalk => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: setup_talk.loadLibrary,
+        builder: (_) => PermissionGate(
+          permission: AppPermissions.manageCompanySettings,
+          featureName: 'Set up your shop',
+          child: setup_talk.SetupChatScreen(
+            args: settings.arguments is SetupTalkArgs
+                ? settings.arguments! as SetupTalkArgs
+                : const SetupTalkArgs(),
+          ),
+        ),
+      ),
+    ),
+    AppRoutes.setupEverything => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: setup_everything.loadLibrary,
+        builder: (_) => setup_everything.EverythingScreen(),
       ),
     ),
     AppRoutes.allFeatures => _slideRoute(

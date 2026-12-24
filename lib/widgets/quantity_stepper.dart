@@ -6,6 +6,7 @@ import '../config/motion.dart';
 import '../config/theme.dart';
 import '../utils/unit_conversion.dart';
 import 'animations.dart';
+import 'brand/toy_block.dart';
 
 class QuantityStepper extends StatefulWidget {
   final TextEditingController controller;
@@ -37,6 +38,11 @@ class _QuantityStepperState extends State<QuantityStepper> {
   bool _bump = false;
   Timer? _bumpTimer;
 
+  /// While a box or a piece is typed, the total written for it must not come
+  /// back and split the pieces again: "15" turned into "1 box 5" under the
+  /// cursor, and the next figure went in front of it.
+  bool _typing = false;
+
   bool get _isMixed => widget.unitsPerPack > 1;
 
   void _triggerBump() {
@@ -52,10 +58,19 @@ class _QuantityStepperState extends State<QuantityStepper> {
     final current = int.tryParse(widget.controller.text) ?? 0;
     final newVal = current + amount;
     if (newVal >= 0) {
-      widget.controller.text = '$newVal';
-      _syncFromTotal();
+      _put(widget.controller, '$newVal');
       _triggerBump();
     }
+  }
+
+  /// Leaves the cursor behind the last figure. Setting only the text loses it,
+  /// and what is typed next lands in front.
+  static void _put(TextEditingController controller, String text) {
+    if (controller.text == text) return;
+    controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 
   @override
@@ -91,20 +106,16 @@ class _QuantityStepperState extends State<QuantityStepper> {
   }
 
   void _syncFromTotal() {
-    if (!_isMixed) return;
+    if (!_isMixed || _typing) return;
     final total = int.tryParse(widget.controller.text) ?? 0;
     final split = splitBaseQuantity(
       baseQuantity: total,
       unitsPerPack: widget.unitsPerPack,
     );
-    final nextPack = split.packs.toString();
-    final nextPiece = split.pieces.toString();
-    if (_packController.text != nextPack) {
-      _packController.text = nextPack;
-    }
-    if (_pieceController.text != nextPiece) {
-      _pieceController.text = nextPiece;
-    }
+    // Nothing is an empty field with a grey 0, so a figure typed into it does
+    // not have to share it with one.
+    _put(_packController, split.packs == 0 ? '' : '${split.packs}');
+    _put(_pieceController, split.pieces == 0 ? '' : '${split.pieces}');
   }
 
   void _updateTotalFromMixed() {
@@ -115,9 +126,14 @@ class _QuantityStepperState extends State<QuantityStepper> {
       pieces: pieces,
       unitsPerPack: widget.unitsPerPack,
     );
-    if (widget.controller.text != total.toString()) {
-      widget.controller.text = '$total';
-    }
+    _typing = true;
+    _put(
+      widget.controller,
+      _packController.text.isEmpty && _pieceController.text.isEmpty
+          ? ''
+          : '$total',
+    );
+    _typing = false;
   }
 
   /// Wraps [child] in a quick scale bounce when the value changes via the
@@ -151,208 +167,197 @@ class _QuantityStepperState extends State<QuantityStepper> {
               ),
             ),
           ),
-        Row(
-          children: [
-            _StepperButton(
-              icon: Icons.remove_rounded,
-              onTap: () => _increment(-1),
-              onLongPress: () => _increment(-(_isMixed ? widget.unitsPerPack : 10)),
-              color: AppTheme.danger(context),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _isMixed
-                  ? Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: _packController,
-                                keyboardType: TextInputType.number,
-                                textAlign: TextAlign.center,
-                                decoration: InputDecoration(
-                                  labelText: widget.packUnit,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  filled: true,
-                                  fillColor: AppTheme.inputFill(context),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                ),
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                onChanged: (_) => _updateTotalFromMixed(),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _pieceController,
-                                keyboardType: TextInputType.number,
-                                textAlign: TextAlign.center,
-                                decoration: InputDecoration(
-                                  labelText: widget.baseUnit,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  filled: true,
-                                  fillColor: AppTheme.inputFill(context),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                ),
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                onChanged: (_) => _updateTotalFromMixed(),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        _bounce(
-                          context,
-                          TextFormField(
-                            controller: widget.controller,
-                            readOnly: true,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textSec(context),
-                            ),
-                            decoration: InputDecoration(
-                              labelText: 'Total (${widget.baseUnit})',
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                              filled: true,
-                              fillColor: AppTheme.inputFill(context),
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 12,
-                              ),
-                            ),
-                            validator: widget.validator,
-                          ),
-                        ),
-                      ],
-                    )
-                  : _bounce(
-                      context,
-                      TextFormField(
-                        controller: widget.controller,
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        decoration: InputDecoration(
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,
-                          ),
-                          filled: true,
-                          fillColor: AppTheme.inputFill(context),
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 16,
-                          ),
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        validator: widget.validator,
-                      ),
+        if (_isMixed)
+          LayoutBuilder(
+            builder: (context, box) {
+              final parts = Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: _part(
+                      _packController,
+                      widget.packUnit,
+                      TextInputAction.next,
                     ),
+                  ),
+                  Expanded(
+                    child: _part(
+                      _pieceController,
+                      widget.baseUnit,
+                      TextInputAction.done,
+                    ),
+                  ),
+                ],
+              );
+              // On a small phone, or with large letters, two numbers do not fit
+              // between the buttons. Then they stand above them.
+              final roomy =
+                  box.maxWidth >= MediaQuery.textScalerOf(context).scale(260);
+              final total = _total(
+                context,
+                roomy ? 'Total (${widget.baseUnit})' : 'Total',
+              );
+              return Column(
+                spacing: 8,
+                children: [
+                  if (!roomy) parts,
+                  _between(
+                    roomy
+                        ? Column(spacing: 8, children: [parts, total])
+                        : total,
+                  ),
+                ],
+              );
+            },
+          )
+        else
+          _between(
+            _bounce(
+              context,
+              Semantics(
+                label: widget.label ?? 'How many',
+                child: TextFormField(
+                  controller: widget.controller,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: AppTheme.display(28, color: AppTheme.textPri(context)),
+                  decoration: const InputDecoration(
+                    contentPadding: EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: widget.validator,
+                ),
+              ),
             ),
-            const SizedBox(width: 12),
-            _StepperButton(
-              icon: Icons.add_rounded,
-              onTap: () => _increment(1),
-              onLongPress: () => _increment(_isMixed ? widget.unitsPerPack : 10),
-              color: AppTheme.success(context),
-            ),
-          ],
-        ),
+          ),
         const SizedBox(height: 12),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: (_isMixed
-                  ? [widget.unitsPerPack, widget.unitsPerPack * 2, widget.unitsPerPack * 5]
-                  : [5, 10, 25, 50, 100])
-              .map(
-                (v) => ActionChip(
-                  label: Text('+$v'),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    _increment(v);
-                  },
-                  backgroundColor: AppTheme.primaryTint(context),
-                  side: BorderSide(
-                    color: AppTheme.primary(context).withValues(alpha: 0.25),
-                  ),
-                  labelStyle: TextStyle(
-                    color: AppTheme.primaryText(context),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-              )
-              .toList(),
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final v
+                in _isMixed
+                    ? [
+                        widget.unitsPerPack,
+                        widget.unitsPerPack * 2,
+                        widget.unitsPerPack * 5,
+                      ]
+                    : const [5, 10, 25, 50, 100])
+              ActionChip(
+                label: Text('+$v'),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  _increment(v);
+                },
+              ),
+          ],
         ),
       ],
     );
   }
+
+  /// [child] between the button that takes away and the one that adds.
+  Widget _between(Widget child) => Row(
+    spacing: 12,
+    children: [
+      _StepperButton(
+        icon: Icons.remove_rounded,
+        label: 'One less',
+        onTap: () => _increment(-1),
+        onLongPress: () => _increment(-(_isMixed ? widget.unitsPerPack : 10)),
+      ),
+      Expanded(child: child),
+      _StepperButton(
+        icon: Icons.add_rounded,
+        label: 'One more',
+        adds: true,
+        onTap: () => _increment(1),
+        onLongPress: () => _increment(_isMixed ? widget.unitsPerPack : 10),
+      ),
+    ],
+  );
+
+  /// The boxes, or the loose pieces.
+  Widget _part(
+    TextEditingController controller,
+    String unit,
+    TextInputAction action,
+  ) => TextFormField(
+    controller: controller,
+    keyboardType: TextInputType.number,
+    textInputAction: action,
+    textAlign: TextAlign.center,
+    decoration: InputDecoration(
+      labelText: unit,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      hintText: '0',
+      contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+    ),
+    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+    onChanged: (_) => _updateTotalFromMixed(),
+  );
+
+  Widget _total(BuildContext context, String label) => _bounce(
+    context,
+    TextFormField(
+      controller: widget.controller,
+      readOnly: true,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.textSec(context),
+      ),
+      decoration: InputDecoration(
+        labelText: label,
+        contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+      ),
+      validator: widget.validator,
+    ),
+  );
 }
 
+/// A painted block with a foot, big enough for a thumb. Held down, it goes ten
+/// at a time (or a whole pack).
 class _StepperButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-  final Color color;
-
   const _StepperButton({
     required this.icon,
+    required this.label,
     required this.onTap,
     required this.onLongPress,
-    required this.color,
+    this.adds = false,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final visual = Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Icon(icon, color: color, size: 24),
-    );
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final bool adds;
 
+  static const double _size = 52;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
     // PlayfulPressable owns the tap (press scale + haptic). A wrapping
-    // GestureDetector keeps the existing long-press bulk increment; tap and
-    // long-press still compete correctly in the shared pointer arena.
-    return GestureDetector(
+    // GestureDetector keeps the long press; the two still compete correctly in
+    // the shared pointer arena.
+    child: GestureDetector(
       onLongPress: () {
         HapticFeedback.selectionClick();
         onLongPress();
       },
       child: PlayfulPressable(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: visual,
+        borderRadius: BorderRadius.circular(_size * .28),
+        child: ToyBlock(
+          icon: icon,
+          size: _size,
+          color: adds ? AppTheme.leaf : AppTheme.peacockLit,
+        ),
       ),
-    );
-  }
+    ),
+  );
 }

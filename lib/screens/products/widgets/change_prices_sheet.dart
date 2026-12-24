@@ -188,6 +188,7 @@ class _ChangePricesSheetState extends State<ChangePricesSheet> {
                   onChanged: (_) => setState(() => _error = null),
                   onSubmitted: (_) => _save(plan),
                   style: const TextStyle(
+                    fontFamily: AppTheme.displayFamily,
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
                   ),

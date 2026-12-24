@@ -99,8 +99,9 @@ class _Key extends StatelessWidget {
                 label,
                 textScaler: TextScaler.noScaling,
                 style: TextStyle(
+                  fontFamily: AppTheme.displayFamily,
                   fontSize: 23,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: AppTheme.textPri(context),
                 ),
               ),

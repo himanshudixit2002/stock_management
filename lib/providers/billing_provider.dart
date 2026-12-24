@@ -221,7 +221,7 @@ class BillingProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = friendlyError(
           error,
-          fallback: 'Could not load invoices.',
+          fallback: 'Could not load your bills.',
         );
         _isLoading = false;
         notifyListeners();
@@ -591,7 +591,7 @@ class BillingProvider extends ChangeNotifier {
 
       return id;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not create invoice.');
+      _errorMessage = friendlyError(e, fallback: 'Could not make the bill.');
       notifyListeners();
       return null;
     }
@@ -680,7 +680,7 @@ class BillingProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not issue credit note.',
+        fallback: 'Could not make the credit note.',
       );
       notifyListeners();
       return null;
@@ -693,7 +693,7 @@ class BillingProvider extends ChangeNotifier {
       await _databaseService.updateInvoice(invoice);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not update invoice.');
+      _errorMessage = friendlyError(e, fallback: 'Could not save the bill.');
       notifyListeners();
       return false;
     }
@@ -705,7 +705,7 @@ class BillingProvider extends ChangeNotifier {
       await _databaseService.deleteInvoice(id);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not delete invoice.');
+      _errorMessage = friendlyError(e, fallback: 'Could not delete the bill.');
       notifyListeners();
       return false;
     }
@@ -899,7 +899,7 @@ class BillingProvider extends ChangeNotifier {
       await _databaseService.recordPaymentOnInvoice(invoiceId, payment);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not record payment.');
+      _errorMessage = friendlyError(e, fallback: 'Could not save the payment.');
       notifyListeners();
       return false;
     }
@@ -940,7 +940,7 @@ class BillingProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not make invoice number.',
+        fallback: 'Could not make a bill number.',
       );
       notifyListeners();
       return null;

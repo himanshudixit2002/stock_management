@@ -38,7 +38,7 @@ class MetricCard extends StatelessWidget {
   final VoidCallback? onTap;
   final int index;
 
-  /// Lays the icon beside the number instead of above it, for 2-up grids.
+  /// Less room around it, for 2-up grids.
   final bool dense;
 
   /// Counts the number up on first paint when it parses as a number.
@@ -65,18 +65,21 @@ class MetricCard extends StatelessWidget {
     final numeric = token != null
         ? double.tryParse(token.replaceAll(',', ''))
         : null;
-    final decimals =
-        token != null && token.contains('.') ? token.split('.').last.length : 0;
+    final decimals = token != null && token.contains('.')
+        ? token.split('.').last.length
+        : 0;
     final hasCommas = token != null && token.contains(',');
     final suffix = decimals > 0 ? '.${'0' * decimals}' : '';
     final numberFmt = hasCommas
         ? NumberFormat(
-            _indianGrouping.hasMatch(token) ? '#,##,##0$suffix' : '#,##0$suffix',
+            _indianGrouping.hasMatch(token)
+                ? '#,##,##0$suffix'
+                : '#,##0$suffix',
           )
         : null;
-    final valueStyle = Theme.of(context).textTheme.headlineMedium?.copyWith(
-      fontFeatures: AppTheme.tabular,
-    );
+    final valueStyle = Theme.of(
+      context,
+    ).textTheme.headlineMedium?.copyWith(fontFeatures: AppTheme.tabular);
 
     final valueText = match != null && numeric != null && numeric.abs() < 1e9
         ? CountUpText(
@@ -101,27 +104,31 @@ class MetricCard extends StatelessWidget {
             style: valueStyle,
           );
 
-    final iconChip = Container(
-      width: dense ? 36 : 42,
-      height: dense ? 36 : 42,
-      decoration: BoxDecoration(
-        color: AppTheme.well(context),
-        shape: BoxShape.circle,
-        boxShadow: AppTheme.shadowFor(context, level: 0),
-        border: Border.all(
-          color: accent.withValues(alpha: AppTheme.isDark(context) ? 0.25 : 0.16),
-          width: 1,
+    // The number is what people look for, so nothing stands above it but its
+    // name. The icon was in a ring of its own, bigger than the number.
+    final name = Row(
+      children: [
+        Icon(icon, size: 16, color: accent),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textSec(context),
+            ),
+          ),
         ),
-      ),
-      alignment: Alignment.center,
-      child: Icon(icon, size: dense ? 17 : 20, color: accent),
-    );
-
-    final labelText = Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.labelMedium,
+        if (onTap != null)
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: AppTheme.iconMute(context),
+          ),
+      ],
     );
 
     return FadeSlideIn(
@@ -130,52 +137,38 @@ class MetricCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: AppTheme.radiusLG,
         child: Padding(
-          padding: const EdgeInsets.all(AppTheme.spacingLG),
-          child: dense
-              ? Row(
-                  children: [
-                    iconChip,
-                    const SizedBox(width: AppTheme.spacingMD),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [valueText, labelText],
-                      ),
-                    ),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        iconChip,
-                        const Spacer(),
-                        if (onTap != null)
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: AppTheme.iconMute(context),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: AppTheme.spacingMD),
-                    valueText,
-                    labelText,
-                    if (caption != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        caption!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: accent, fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ],
+          padding: EdgeInsets.fromLTRB(
+            16,
+            dense ? 11 : 14,
+            12,
+            dense ? 11 : 14,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              name,
+              SizedBox(height: dense ? 3 : 6),
+              // A long amount gets smaller. Cut off with dots it is no amount.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: valueText,
+              ),
+              if (caption != null && !dense) ...[
+                const SizedBox(height: 2),
+                Text(
+                  caption!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
+              ],
+            ],
+          ),
         ),
       ),
     );

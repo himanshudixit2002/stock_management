@@ -36,6 +36,10 @@ enum FeaturePlacement {
 /// never invents destinations.
 class FeatureEntry {
   final String id;
+
+  /// What the page calls itself at the top, word for word. When it changes, the
+  /// old name goes to the search words in `feature_visibility.dart` and
+  /// `nova_open.dart`.
   final String label;
 
   /// One-line description so users know what the feature does.
@@ -85,7 +89,7 @@ class FeatureMap {
   static const Map<FeatureCategory, FeatureCategoryMeta> categoryMeta = {
     FeatureCategory.dailyOps: FeatureCategoryMeta(
       title: 'Daily work',
-      subtitle: 'Move, hold and adjust stock in a tap',
+      subtitle: 'Move stock, keep it aside, put wrong numbers right',
       icon: Icons.bolt_rounded,
     ),
     FeatureCategory.orders: FeatureCategoryMeta(
@@ -95,7 +99,7 @@ class FeatureMap {
     ),
     FeatureCategory.inventory: FeatureCategoryMeta(
       title: 'Smart Stock',
-      subtitle: 'Batches, future sales, counting and buying again',
+      subtitle: 'Batches, counting, buying again, how long stock lasts',
       icon: Icons.layers_rounded,
     ),
     FeatureCategory.billing: FeatureCategoryMeta(
@@ -121,9 +125,9 @@ class FeatureMap {
     // ---------------- Daily operations (Quick Actions sheet) ----------------
     FeatureEntry(
       id: 'aiAssistant',
-      label: 'AI Assistant (Bot)',
-      subtitle: 'Ask questions about your stock and sales',
-      icon: Icons.auto_awesome_rounded,
+      label: 'Nova, the assistant',
+      subtitle: 'Ask about your stock and your sales',
+      icon: Icons.forum_rounded,
       route: AppRoutes.home,
       category: FeatureCategory.dailyOps,
       placement: FeaturePlacement.homeSecondary,
@@ -175,8 +179,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'adjust',
-      label: 'Adjust',
-      subtitle: 'Change stock numbers by hand',
+      label: 'Correct stock',
+      subtitle: 'Adjust a number that is wrong',
       icon: Icons.tune_rounded,
       route: AppRoutes.stockAdjustment,
       category: FeatureCategory.dailyOps,
@@ -186,8 +190,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'hold',
-      label: 'Hold Stock',
-      subtitle: 'Keep stock aside for later',
+      label: 'Keep stock aside',
+      subtitle: 'Hold it until the customer takes it',
       icon: Icons.pause_circle_rounded,
       route: AppRoutes.stockHold,
       category: FeatureCategory.dailyOps,
@@ -197,8 +201,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'release',
-      label: 'Release Hold',
-      subtitle: 'Free stock that you kept aside',
+      label: 'Free or send',
+      subtitle: 'Release kept-aside stock, or send it',
       icon: Icons.play_circle_rounded,
       route: AppRoutes.stockRelease,
       category: FeatureCategory.dailyOps,
@@ -327,8 +331,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'reorder',
-      label: 'Reorder',
-      subtitle: 'See what to buy again',
+      label: 'Buy again',
+      subtitle: 'What to reorder, and how many',
       icon: Icons.shopping_cart_checkout,
       route: AppRoutes.reorderSuggestions,
       category: FeatureCategory.inventory,
@@ -338,8 +342,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'stockForecast',
-      label: 'Future sales',
-      subtitle: 'Project demand and runway',
+      label: 'How long stock lasts',
+      subtitle: 'When each thing will be finished (stock forecast)',
       icon: Icons.trending_up,
       route: AppRoutes.stockForecast,
       category: FeatureCategory.inventory,
@@ -349,8 +353,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'stockTake',
-      label: 'Stock Take',
-      subtitle: 'Count your stock and fix the numbers',
+      label: 'Count stock',
+      subtitle: 'Count the shelf and fix the numbers (stock take)',
       icon: Icons.fact_check,
       route: AppRoutes.stockTakes,
       category: FeatureCategory.inventory,
@@ -360,8 +364,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'stockHolds',
-      label: 'Stock Holds',
-      subtitle: 'Dashboard of active stock holds',
+      label: 'Kept aside',
+      subtitle: 'What is on hold, for whom and where',
       icon: Icons.lock_clock_rounded,
       route: AppRoutes.stockHolds,
       category: FeatureCategory.inventory,
@@ -374,7 +378,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'lowStock',
       label: 'Low Stock',
-      subtitle: 'Products below their reorder level',
+      subtitle: 'Products below their low stock limit',
       icon: Icons.warning_amber_rounded,
       route: AppRoutes.lowStock,
       category: FeatureCategory.inventory,
@@ -648,8 +652,8 @@ class FeatureMap {
     // ---------------- Smart Inventory (later additions) ----------------
     FeatureEntry(
       id: 'boms',
-      label: 'Bills of Materials',
-      subtitle: 'Make finished goods from parts',
+      label: 'Recipes',
+      subtitle: 'Make finished goods from parts (bill of materials)',
       icon: Icons.account_tree_rounded,
       route: AppRoutes.boms,
       category: FeatureCategory.inventory,

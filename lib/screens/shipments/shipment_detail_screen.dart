@@ -11,11 +11,16 @@ import '../../providers/sales_order_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/shipment_provider.dart';
 import '../../services/database_service.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/record_card.dart';
+import '../orders/widgets/order_kit.dart';
 import 'shipment_list_screen.dart' show ShipmentCard;
 
 /// One shipment: pick it, pack it, send it.
@@ -42,94 +47,26 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
   }
 
   Future<void> _editPick(ShipmentModel shipment) async {
-    final controllers = {
-      for (var i = 0; i < shipment.lines.length; i++)
-        i: TextEditingController(text: '${shipment.lines[i].pickedQuantity}'),
-    };
-
-    final saved = await showModalBottomSheet<bool>(
+    final picks = await showModalBottomSheet<List<int>>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetCtx) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Record what was picked',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < shipment.lines.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${shipment.lines[i].productName}\n'
-                        'ordered ${shipment.lines[i].orderedQuantity}',
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 90,
-                      child: TextField(
-                        controller: controllers[i],
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        textAlign: TextAlign.center,
-                        decoration: const InputDecoration(
-                          labelText: 'Picked',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(sheetCtx, true),
-                child: const Text('Save pick'),
-              ),
-            ),
-          ],
-        ),
-      ),
+      useSafeArea: true,
+      constraints: Responsive.sheetConstraints(context),
+      backgroundColor: Colors.transparent,
+      builder: (_) => _PickSheet(lines: shipment.lines),
     );
-
-    final picks = {
-      for (final entry in controllers.entries)
-        entry.key: int.tryParse(entry.value.text) ?? 0,
-    };
-    for (final c in controllers.values) {
-      c.dispose();
-    }
-    if (saved != true || !mounted) return;
+    if (picks == null || !mounted) return;
 
     final user = context.read<AuthProvider>().currentUser;
     final provider = context.read<ShipmentProvider>();
     final lines = [
       for (var i = 0; i < shipment.lines.length; i++)
         shipment.lines[i].copyWith(
-          pickedQuantity: picks[i] ?? shipment.lines[i].pickedQuantity,
+          pickedQuantity: picks[i],
           // Packing a line you have not picked is not a thing, so packed
           // follows picked down but is set deliberately when packing.
-          packedQuantity:
-              (picks[i] ?? shipment.lines[i].pickedQuantity) <
-                  shipment.lines[i].packedQuantity
-              ? (picks[i] ?? 0)
+          packedQuantity: picks[i] < shipment.lines[i].packedQuantity
+              ? picks[i]
               : shipment.lines[i].packedQuantity,
         ),
     ];
@@ -188,11 +125,12 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
       context,
       title: 'Dispatch this shipment?',
       message:
-          '${shipment.totalPacked} unit(s) go out from ${shipment.location}, and the sales order changes. You '
-          'cannot undo this here.',
+          'Stock for ${howMany(shipment.totalPacked, 'unit')} goes out from '
+          '${shipment.location}, and the sales order changes. You cannot undo '
+          'this here.',
       confirmLabel: 'Dispatch',
       icon: Icons.local_shipping_rounded,
-      iconColor: AppTheme.infoColor,
+      iconColor: AppTheme.primaryColor,
     );
     if (!confirmed || !mounted) return;
 
@@ -306,7 +244,6 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
       return AppScreenScaffold(
         icon: Icons.inventory_rounded,
         title: 'Shipment',
-        iconColor: AppTheme.indigoColor,
         isLoading: provider.isLoading,
         body: const NotFoundState(
           icon: Icons.inventory_rounded,
@@ -322,235 +259,204 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
     final canDispatch =
         user?.hasPermission(AppPermissions.dispatchShipments) ?? false;
     final busy = provider.isBusy;
+    final onBench = shipment.canEdit;
+    final canPack = canManage && shipment.canPack;
+    // Packing is next once everything is picked. A box that goes out short can
+    // still be packed, from the ordinary button.
+    final packNext = canPack && shipment.isFullyPicked;
+    final day = AppDates.day;
 
-    return AppScreenScaffold(
+    return OrderPage(
       icon: Icons.inventory_rounded,
-      title: shipment.shipmentNumber.isEmpty
-          ? 'Shipment'
-          : shipment.shipmentNumber,
-      subtitle: shipment.customerName,
-      iconColor: ShipmentCard.statusColor(shipment.status),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          GlassPanel(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  shipment.statusLabel,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: ShipmentCard.statusColor(shipment.status),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _Stat(
-                        label: 'Ordered',
-                        value: '${shipment.totalOrdered}',
-                      ),
-                    ),
-                    Expanded(
-                      child: _Stat(
-                        label: 'Picked',
-                        value: '${shipment.totalPicked}',
-                        warn: shipment.totalPicked < shipment.totalOrdered,
-                      ),
-                    ),
-                    Expanded(
-                      child: _Stat(
-                        label: 'Packed',
-                        value: '${shipment.totalPacked}',
-                      ),
-                    ),
-                    Expanded(
-                      child: _Stat(
-                        label: 'Packages',
-                        value: '${shipment.packageCount}',
-                      ),
-                    ),
-                  ],
-                ),
-                if (shipment.carrier.isNotEmpty ||
-                    shipment.trackingReference.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    [
-                      if (shipment.carrier.isNotEmpty) shipment.carrier,
-                      if (shipment.trackingReference.isNotEmpty)
-                        shipment.trackingReference,
-                    ].join(' · '),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+      title: 'Shipment',
+      number: shipment.shipmentNumber,
+      head: OrderHead(
+        picture: LetterBlock(ShipmentCard.nameOf(shipment), size: 52),
+        title: ShipmentCard.nameOf(shipment),
+        line: [
+          if (shipment.location.isNotEmpty) 'From ${shipment.location}',
+          howMany(shipment.packageCount, 'package'),
+        ].join(', '),
+        amount: ShipmentCard.countOf(shipment),
+        badges: [
+          StatusBadge(
+            shipment.statusLabel,
+            color: ShipmentCard.statusColor(context, shipment.status),
           ),
-          const SizedBox(height: 12),
-          GlassSectionCard(
-            title: 'Lines',
-            icon: Icons.playlist_add_check_rounded,
-            child: Column(
-              children: [
-                for (final line in shipment.lines)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                line.productName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                'ordered ${line.orderedQuantity} · picked '
-                                '${line.pickedQuantity} · packed '
-                                '${line.packedQuantity}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: line.shortPicked > 0
-                                      ? AppTheme.warningColor
-                                      : AppTheme.textSec(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (line.shortPicked > 0)
-                          Text(
-                            'short ${line.shortPicked}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.warningColor,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (canManage && shipment.canEdit)
-            _ActionButton(
-              icon: Icons.edit_note_rounded,
-              label: 'Record the pick',
-              onPressed: busy ? null : () => _editPick(shipment),
-            ),
-          if (canManage && shipment.canPack)
-            _ActionButton(
-              icon: Icons.inventory_2_rounded,
-              label: 'Mark packed',
-              color: AppTheme.infoColor,
-              onPressed: busy ? null : () => _pack(shipment),
-            ),
-          if (canDispatch && shipment.canDispatch)
-            _ActionButton(
-              icon: Icons.local_shipping_rounded,
-              label: 'Dispatch (moves stock)',
-              color: AppTheme.violetColor,
-              onPressed: busy ? null : () => _dispatch(shipment),
-            ),
-          if (canManage && shipment.canDeliver)
-            _ActionButton(
-              icon: Icons.task_alt_rounded,
-              label: 'Mark delivered',
-              color: AppTheme.successColor,
-              onPressed: busy ? null : () => _deliver(shipment),
-            ),
-          if (canManage && shipment.canCancel)
-            _ActionButton(
-              icon: Icons.cancel_rounded,
-              label: 'Cancel shipment',
-              color: AppTheme.dangerColor,
-              onPressed: busy ? null : () => _cancel(shipment),
-            ),
-          if (shipment.status == ShipmentStatus.packed && !canDispatch)
-            Text(
-              'This shipment is packed. You need the Dispatch Shipments '
-              'permission to send it.',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
+        ],
+        footer: onBench
+            ? OrderProgress(
+                done: shipment.totalPicked,
+                of: shipment.totalOrdered,
+              )
+            : null,
+      ),
+      goods: OrderGoods(
+        lines: [
+          for (final line in shipment.lines)
+            OrderLine(
+              name: line.productName,
+              words: onBench
+                  ? 'Ordered ${line.orderedQuantity}, '
+                        'picked ${line.pickedQuantity}'
+                  : 'Ordered ${line.orderedQuantity}, '
+                        'packed ${line.packedQuantity}',
+              note:
+                  line.shortPicked == 0 ||
+                      shipment.status == ShipmentStatus.cancelled
+                  ? null
+                  : onBench
+                  ? '${line.shortPicked} left to pick'
+                  : '${line.shortPicked} missing',
+              noteColor: AppTheme.warning(context),
             ),
         ],
       ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value, this.warn = false});
-
-  final String label;
-  final String value;
-  final bool warn;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: warn ? AppTheme.warningColor : null,
+      facts: [
+        ('Carrier', shipment.carrier),
+        ('Tracking number', shipment.trackingReference),
+        if (shipment.weightKg > 0)
+          ('Weight', '${plainNumber(shipment.weightKg)} kg'),
+        ('Picked by', shipment.pickedByName),
+        if (shipment.dispatchedAt != null)
+          ('Sent on', day.format(shipment.dispatchedAt!)),
+        if (shipment.deliveredAt != null)
+          ('Delivered on', day.format(shipment.deliveredAt!)),
+        ('Made by', shipment.createdByName),
+        ('Note', shipment.notes),
+      ],
+      next: packNext
+          ? ShimmerButton(
+              icon: Icons.inventory_2_rounded,
+              label: 'Mark packed',
+              onPressed: busy ? null : () => _pack(shipment),
+            )
+          : canManage && onBench
+          ? ShimmerButton(
+              icon: Icons.edit_note_rounded,
+              label: 'Record the pick',
+              onPressed: busy ? null : () => _editPick(shipment),
+            )
+          : canDispatch && shipment.canDispatch
+          ? ShimmerButton(
+              icon: Icons.local_shipping_rounded,
+              label: 'Dispatch',
+              onPressed: busy ? null : () => _dispatch(shipment),
+            )
+          : canManage && shipment.canDeliver
+          ? ShimmerButton(
+              icon: Icons.task_alt_rounded,
+              label: 'Mark delivered',
+              onPressed: busy ? null : () => _deliver(shipment),
+            )
+          : null,
+      more: [
+        if (packNext)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.edit_note_rounded),
+            label: const Text('Record the pick'),
+            onPressed: busy ? null : () => _editPick(shipment),
           ),
-        ),
-        Text(
-          label,
-          style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
-        ),
+        if (canPack && !packNext)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.inventory_2_rounded),
+            label: const Text('Mark packed'),
+            onPressed: busy ? null : () => _pack(shipment),
+          ),
+        if (canManage && shipment.canCancel)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.cancel_rounded),
+            label: const Text('Cancel shipment'),
+            onPressed: busy ? null : () => _cancel(shipment),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.danger(context),
+            ),
+          ),
+        if (shipment.status == ShipmentStatus.packed && !canDispatch)
+          Text(
+            'This shipment is packed. You need the Dispatch Shipments '
+            'permission to send it.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: AppTheme.textSec(context),
+            ),
+          ),
       ],
     );
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.color,
-  });
+/// How many of each were picked. Closes with the numbers, line by line.
+class _PickSheet extends StatefulWidget {
+  const _PickSheet({required this.lines});
 
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-  final Color? color;
+  final List<ShipmentLine> lines;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          style: color == null
-              ? null
-              : FilledButton.styleFrom(backgroundColor: color),
-          onPressed: onPressed,
-          icon: Icon(icon),
-          label: Text(label),
+  State<_PickSheet> createState() => _PickSheetState();
+}
+
+class _PickSheetState extends State<_PickSheet> {
+  // The sheet owns its fields: it is still drawn while it slides away.
+  late final List<TextEditingController> _fields = [
+    for (final line in widget.lines)
+      TextEditingController(text: '${line.pickedQuantity}'),
+  ];
+
+  @override
+  void dispose() {
+    for (final field in _fields) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SlideUpSheet(
+      title: 'What was picked?',
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, line) in widget.lines.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: OrderLine(
+                  name: line.productName,
+                  words: 'Ordered ${line.orderedQuantity}',
+                  trailing: Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: SizedBox(
+                      width: 90,
+                      child: TextField(
+                        controller: _fields[i],
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        textAlign: TextAlign.center,
+                        decoration: slimField('Picked'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 4),
+            ShimmerButton(
+              onPressed: () => Navigator.pop(context, [
+                for (final field in _fields) int.tryParse(field.text) ?? 0,
+              ]),
+              icon: Icons.check_rounded,
+              label: 'Save pick',
+            ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }

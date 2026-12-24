@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -13,9 +15,12 @@ import '../../providers/vendor_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/stock_calculations.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animated_list_item.dart';
@@ -23,6 +28,7 @@ import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
+import 'stock_forecast_screen.dart' show StockLasts;
 
 class _ReorderItem {
   final ProductModel product;
@@ -48,6 +54,9 @@ class ReorderSuggestionsScreen extends StatefulWidget {
 }
 
 class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
+  /// Wider than this, the number to buy is too far from the name to read across.
+  static const double _width = 860;
+
   String? _categoryFilter;
   bool _creatingPO = false;
   final Set<String> _selectedIds = {};
@@ -123,7 +132,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     final result = await showDialog<int>(
       context: context,
       builder: (_) => _EditReorderQtyDialog(
-        productName: item.product.name,
+        product: item.product,
         initialQty: _getQty(item),
         suggestedQty: item.suggestedQty,
       ),
@@ -166,16 +175,13 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => _ConfirmPOSheet(
+      builder: (ctx) => _ConfirmOrderSheet(
         vendorName: vendorResult['name']!,
-        itemCount: selected.length,
-        totalAmount: Money.withSymbol(symbol, totalAmount),
-        items: selected
-            .map(
-              (i) =>
-                  '${i.product.name}  x${_getQty(i)}  @ ${Money.withSymbol(symbol, i.product.costPrice)}',
-            )
-            .toList(),
+        symbol: symbol,
+        total: totalAmount,
+        items: [
+          for (final i in selected) (product: i.product, qty: _getQty(i)),
+        ],
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -225,7 +231,8 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     if (poId != null) {
       showSuccessOverlay(
         context,
-        message: 'Draft PO created with ${selected.length} item(s)',
+        message:
+            'Order saved with ${selected.length == 1 ? '1 item' : '${selected.length} items'}',
         popAfter: false,
       );
       await Future.delayed(const Duration(milliseconds: 600));
@@ -236,17 +243,15 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
       showErrorSnackBar(
         context,
         context.read<PurchaseOrderProvider>().errorMessage ??
-            'Could not create PO',
+            'Could not make the order',
       );
     }
   }
 
-  Color _urgencyColor(int days) {
-    if (days <= 3) return AppTheme.dangerColor;
-    if (days <= 7) return AppTheme.warningColor;
-    if (days <= 14) return const Color(0xFFFB8C00);
-    return AppTheme.primaryColor;
-  }
+  void _toggle(_ReorderItem item) => setState(() {
+    final id = item.product.id;
+    if (!_selectedIds.remove(id)) _selectedIds.add(id);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -282,6 +287,10 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     final visibleSelectedCount = visibleSelected.length;
     final allVisibleSelected =
         filtered.isNotEmpty && filtered.every((i) => i.selected);
+    final side = math.max(
+      Responsive.horizontalPadding(context),
+      (MediaQuery.sizeOf(context).width - _width) / 2,
+    );
 
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
@@ -291,37 +300,28 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
           title: const AppBarTitleRow(
             icon: Icons.shopping_cart_checkout_rounded,
             color: AppTheme.warningColor,
-            title: 'Reorder Suggestions',
+            title: 'Buy again',
           ),
         ),
         bottomNavigationBar: visibleSelectedCount > 0
             ? SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: ElevatedButton.icon(
+                  padding: EdgeInsets.fromLTRB(side, 8, side, 16),
+                  child: ShimmerButton(
+                    label: _creatingPO
+                        ? 'Making the order...'
+                        : visibleSelectedCount == 1
+                        ? 'Order 1 item'
+                        : 'Order $visibleSelectedCount items',
                     onPressed: _creatingPO
                         ? null
                         : () => _createPO(visibleSelected),
-                    icon: _creatingPO
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.receipt_long_rounded),
-                    label: Text(
-                      _creatingPO
-                          ? 'Creating...'
-                          : 'Create PO ($visibleSelectedCount items)',
-                    ),
                   ),
                 ),
               )
             : null,
         body: _buildBody(
+          side: side,
           isLoading: isLoading,
           items: items,
           filtered: filtered,
@@ -333,6 +333,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
   }
 
   Widget _buildBody({
+    required double side,
     required bool isLoading,
     required List<_ReorderItem> items,
     required List<_ReorderItem> filtered,
@@ -340,96 +341,78 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     required bool allVisibleSelected,
   }) {
     if (isLoading && items.isEmpty) {
-      return const ShimmerLoading(layout: ShimmerLayout.card);
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: side - 16),
+        child: const ShimmerLoading(layout: ShimmerLayout.card),
+      );
     }
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (sortedCategories.isNotEmpty)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: side, vertical: 8),
             child: Row(
+              spacing: 8,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('All'),
-                    selected: _categoryFilter == null,
-                    onSelected: (_) => setState(() => _categoryFilter = null),
-                    selectedColor: AppTheme.primaryColor,
-                    labelStyle: TextStyle(
-                      color: _categoryFilter == null
-                          ? Colors.white
-                          : AppTheme.textPri(context),
-                      fontWeight: FontWeight.w500,
-                    ),
-                    checkmarkColor: Colors.white,
-                  ),
+                FilterChip(
+                  label: const Text('All'),
+                  selected: _categoryFilter == null,
+                  onSelected: (_) => setState(() => _categoryFilter = null),
                 ),
-                ...sortedCategories.map(
-                  (cat) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(cat),
-                      selected: _categoryFilter == cat,
-                      onSelected: (_) => setState(() => _categoryFilter = cat),
-                      selectedColor: AppTheme.primaryColor,
-                      labelStyle: TextStyle(
-                        color: _categoryFilter == cat
-                            ? Colors.white
-                            : AppTheme.textPri(context),
-                        fontWeight: FontWeight.w500,
-                      ),
-                      checkmarkColor: Colors.white,
-                    ),
+                for (final cat in sortedCategories)
+                  FilterChip(
+                    label: Text(cat),
+                    selected: _categoryFilter == cat,
+                    onSelected: (_) => setState(() => _categoryFilter = cat),
                   ),
-                ),
               ],
             ),
           ),
         if (filtered.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 8),
             child: Row(
               children: [
-                Text(
-                  '${filtered.length} item${filtered.length == 1 ? '' : 's'} need reorder',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textSec(context),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        filtered.length == 1
+                            ? '1 item to buy'
+                            : '${filtered.length} items to buy',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Going by what was sold in the last 30 days.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.35,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      if (allVisibleSelected) {
-                        for (final i in filtered) {
-                          _selectedIds.remove(i.product.id);
-                        }
-                      } else {
-                        for (final i in filtered) {
-                          _selectedIds.add(i.product.id);
-                        }
-                      }
-                    });
-                  },
-                  icon: Icon(
-                    allVisibleSelected
-                        ? Icons.deselect_rounded
-                        : Icons.select_all_rounded,
-                    size: 18,
-                  ),
-                  label: Text(
-                    allVisibleSelected ? 'Deselect All' : 'Select All',
-                    style: const TextStyle(fontSize: 13),
-                  ),
+                const SizedBox(width: 8),
+                TextButton(
                   style: TextButton.styleFrom(
-                    foregroundColor: AppTheme.primaryColor,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: () => setState(() {
+                    final ids = filtered.map((i) => i.product.id);
+                    if (allVisibleSelected) {
+                      _selectedIds.removeAll(ids);
+                    } else {
+                      _selectedIds.addAll(ids);
+                    }
+                  }),
+                  child: Text(
+                    allVisibleSelected ? 'Select none' : 'Select all',
                   ),
                 ),
               ],
@@ -438,197 +421,25 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
         Expanded(
           child: filtered.isEmpty
               ? const EmptyStateWidget(
-                  icon: Icons.check_circle_outline_rounded,
-                  title: 'No Reorders Needed',
-                  subtitle: 'All products are above their low stock limit.',
+                  icon: Icons.shopping_basket_rounded,
+                  title: 'Nothing to buy now',
+                  subtitle: 'Everything is above its low stock limit.',
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+                  padding: EdgeInsets.fromLTRB(side, 0, side, 24),
                   itemCount: filtered.length,
                   itemBuilder: (context, index) {
                     final item = filtered[index];
-                    final color = _urgencyColor(item.daysUntilStockout);
-                    final qty = _getQty(item);
-                    final isEdited = _editedQty.containsKey(item.product.id);
-
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: AnimatedListItem(
                         index: index,
-                        child: GlassCard(
-                          onTap: () => setState(() {
-                            if (_selectedIds.contains(item.product.id)) {
-                              _selectedIds.remove(item.product.id);
-                            } else {
-                              _selectedIds.add(item.product.id);
-                            }
-                          }),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              border: Border(
-                                left: BorderSide(color: color, width: 4),
-                              ),
-                            ),
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Checkbox(
-                                      value: item.selected,
-                                      onChanged: (v) => setState(() {
-                                        if (v == true) {
-                                          _selectedIds.add(item.product.id);
-                                        } else {
-                                          _selectedIds.remove(item.product.id);
-                                        }
-                                      }),
-                                      activeColor: AppTheme.primaryColor,
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            item.product.name,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 14,
-                                              color: AppTheme.textPri(context),
-                                            ),
-                                          ),
-                                          if (item
-                                              .product
-                                              .categoryName
-                                              .isNotEmpty)
-                                            Text(
-                                              item.product.categoryName,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: AppTheme.textSec(
-                                                  context,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: color.withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        item.daysUntilStockout >= 999
-                                            ? 'No usage'
-                                            : '${item.daysUntilStockout}d left',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: color,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    _StatChip(
-                                      label: 'Stock',
-                                      value: '${item.product.quantity}',
-                                      color: AppTheme.textPri(context),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    _StatChip(
-                                      label: 'Low stock limit',
-                                      value:
-                                          '${item.product.lowStockThreshold}',
-                                      color: AppTheme.warningColor,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    _StatChip(
-                                      label: 'Avg/Day',
-                                      value: item.avgDailyUsage.toStringAsFixed(
-                                        1,
-                                      ),
-                                      color: AppTheme.infoColor,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: InkWell(
-                                        onTap: () => _showEditQtyDialog(item),
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: isEdited
-                                                ? AppTheme.primaryColor
-                                                      .withValues(alpha: 0.1)
-                                                : null,
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            border: Border.all(
-                                              color: AppTheme.primaryColor
-                                                  .withValues(alpha: 0.3),
-                                            ),
-                                          ),
-                                          child: Column(
-                                            children: [
-                                              Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    '$qty',
-                                                    style: TextStyle(
-                                                      fontSize: 15,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color:
-                                                          AppTheme.primaryColor,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 2),
-                                                  Icon(
-                                                    Icons.edit_rounded,
-                                                    size: 12,
-                                                    color:
-                                                        AppTheme.primaryColor,
-                                                  ),
-                                                ],
-                                              ),
-                                              Text(
-                                                'Reorder',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: AppTheme.textSec(
-                                                    context,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
+                        child: _ReorderCard(
+                          item: item,
+                          quantity: _getQty(item),
+                          changed: _editedQty.containsKey(item.product.id),
+                          onToggle: () => _toggle(item),
+                          onQuantity: () => _showEditQtyDialog(item),
                         ),
                       ),
                     );
@@ -640,286 +451,356 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Confirmation sheet shown before creating the PO
-// ---------------------------------------------------------------------------
-class _ConfirmPOSheet extends StatelessWidget {
-  final String vendorName;
-  final int itemCount;
-  final String totalAmount;
-  final List<String> items;
+/// One product to buy: how long what is there will last, and how many to order.
+class _ReorderCard extends StatelessWidget {
+  const _ReorderCard({
+    required this.item,
+    required this.quantity,
+    required this.changed,
+    required this.onToggle,
+    required this.onQuantity,
+  });
 
-  const _ConfirmPOSheet({
+  final _ReorderItem item;
+  final int quantity;
+
+  /// The number is the user's own, not the suggested one.
+  final bool changed;
+  final VoidCallback onToggle;
+  final VoidCallback onQuantity;
+
+  /// The same colours as on "How long stock will last".
+  StatusBadge _state(BuildContext context) {
+    final days = item.daysUntilStockout;
+    if (item.product.availableQuantity <= 0) {
+      return StatusBadge('Finished', color: AppTheme.danger(context));
+    }
+    if (item.avgDailyUsage <= 0) {
+      return StatusBadge('Not selling now', color: AppTheme.textSec(context));
+    }
+    return StatusBadge(
+      days == 0
+          ? 'Finishes today'
+          : days == 1
+          ? 'Lasts 1 day'
+          : 'Lasts $days days',
+      color: days <= 7
+          ? AppTheme.danger(context)
+          : days <= 30
+          ? AppTheme.warning(context)
+          : AppTheme.success(context),
+    );
+  }
+
+  /// What is left, the limit that put it on this list, and how fast it goes.
+  String get _why {
+    final p = item.product;
+    final left = p.availableQuantity;
+    final limit = p.lowStockThreshold;
+    final speed = StockLasts(p, item.avgDailyUsage, null).speed;
+    return [
+      if (left > 0)
+        limit > 0 ? '$left left, limit $limit.' : '$left left.'
+      else if (limit > 0)
+        'Your limit is $limit.',
+      if (item.avgDailyUsage > 0) 'Sells ${speed.toLowerCase()}.',
+    ].join(' ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final howMany = _HowMany(
+      quantity: quantity,
+      changed: changed,
+      onTap: onQuantity,
+    );
+    // On a small phone, or with big letters, the name would be left with a
+    // word's width. Then the number stands under it.
+    final under =
+        MediaQuery.sizeOf(context).width /
+            MediaQuery.textScalerOf(context).scale(1) <
+        330;
+    return RecordCard(
+      leading: ProductAvatar.of(item.product),
+      title: item.product.name,
+      subtitle: _why,
+      badges: [_state(context), if (under) howMany],
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!under) ...[const SizedBox(width: 10), howMany],
+          Checkbox(
+            value: item.selected,
+            onChanged: (_) => onToggle(),
+            semanticLabel: item.product.name,
+          ),
+        ],
+      ),
+      onTap: onToggle,
+    );
+  }
+}
+
+/// How many to order, in a box like a field, because it can be changed.
+class _HowMany extends StatelessWidget {
+  const _HowMany({
+    required this.quantity,
+    required this.changed,
+    required this.onTap,
+  });
+
+  final int quantity;
+  final bool changed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: changed
+        ? AppTheme.primaryTint(context)
+        : AppTheme.inputFill(context),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      side: BorderSide(
+        color: changed
+            ? AppTheme.primary(context)
+            : AppTheme.inputBorder(context),
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 64, minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              '$quantity',
+              style: AppTheme.display(
+                18,
+                weight: FontWeight.w700,
+                color: AppTheme.textPri(context),
+              ),
+            ),
+            Text(
+              'to buy',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.25,
+                color: AppTheme.textSec(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// What is about to be ordered, from whom, and what it comes to.
+class _ConfirmOrderSheet extends StatelessWidget {
+  const _ConfirmOrderSheet({
     required this.vendorName,
-    required this.itemCount,
-    required this.totalAmount,
+    required this.symbol,
+    required this.total,
     required this.items,
   });
 
+  final String vendorName;
+  final String symbol;
+  final double total;
+  final List<({ProductModel product, int qty})> items;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+    final small = TextStyle(
+      fontSize: 12.5,
+      height: 1.4,
+      color: AppTheme.textSec(context),
+    );
+    return SlideUpSheet(
+      title: 'Is this right?',
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 8),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppTheme.dividerC(context),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              'Confirm Purchase Order',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
-          Divider(height: 1, color: AppTheme.dividerC(context)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
             child: Row(
               children: [
-                Icon(
-                  Icons.local_shipping_rounded,
-                  size: 18,
-                  color: AppTheme.primaryColor,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Supplier: ',
-                  style: TextStyle(
-                    color: AppTheme.textSec(context),
-                    fontSize: 13,
-                  ),
-                ),
+                LetterBlock(vendorName),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    vendorName,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.inventory_2_rounded,
-                  size: 18,
-                  color: AppTheme.infoColor,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '$itemCount item${itemCount == 1 ? '' : 's'}',
-                  style: TextStyle(
-                    color: AppTheme.textSec(context),
-                    fontSize: 13,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  'Total: $totalAmount',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (items.isNotEmpty)
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.25,
-              ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                itemCount: items.length,
-                separatorBuilder: (_, _) =>
-                    Divider(height: 1, color: AppTheme.dividerC(context)),
-                itemBuilder: (_, i) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    items[i],
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Cancel'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        vendorName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        items.length == 1 ? '1 item' : '${items.length} items',
+                        style: small,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => Navigator.pop(context, true),
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    label: const Text('Create Draft PO'),
+                // Not a share of the row: the name gets what is over, and the
+                // sum stands at the edge, above the figures of the items.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .4,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      Money.withSymbol(symbol, total),
+                      style: AppTheme.display(
+                        20,
+                        color: AppTheme.textPri(context),
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          SizedBox(height: MediaQuery.paddingOf(context).bottom),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Vendor picker sheet
-// ---------------------------------------------------------------------------
-class _VendorPickerSheet extends StatelessWidget {
-  final List<VendorModel> vendors;
-  const _VendorPickerSheet({required this.vendors});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 8),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppTheme.dividerC(context),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              'Select Supplier for PO',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          Divider(height: 1, color: AppTheme.dividerC(context)),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+              ),
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                itemCount: items.length,
+                itemBuilder: (context, i) {
+                  final (:product, :qty) = items[i];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      children: [
+                        ProductAvatar.of(product, size: 38),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                product.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  height: 1.25,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textPri(context),
+                                ),
+                              ),
+                              Text(
+                                product.costPrice > 0
+                                    ? '${Money.withSymbol(symbol, product.costPrice)} each'
+                                    : 'No buying price yet',
+                                style: small,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          '$qty',
+                          style: AppTheme.display(
+                            16,
+                            weight: FontWeight.w700,
+                            color: AppTheme.textPri(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
           Divider(height: 1, color: AppTheme.dividerC(context)),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.4,
-            ),
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: vendors.length,
-              itemBuilder: (context, index) {
-                final v = vendors[index];
-                return ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: AppTheme.primaryColor.withValues(
-                      alpha: 0.1,
-                    ),
-                    child: Text(
-                      v.name.isNotEmpty ? v.name[0].toUpperCase() : '?',
-                      style: const TextStyle(
-                        color: AppTheme.primaryColor,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  title: Text(v.name),
-                  subtitle: v.contactName.isNotEmpty
-                      ? Text(
-                          v.contactName,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppTheme.textSec(context),
-                          ),
-                        )
-                      : null,
-                  onTap: () => Navigator.pop<Map<String, String>>(
-                    context,
-                    <String, String>{'id': v.id, 'name': v.name},
-                  ),
-                );
-              },
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'It is saved as a draft. You can change it before you send it.',
+                  style: small,
+                ),
+                const SizedBox(height: 12),
+                ShimmerButton(
+                  label: 'Make the order',
+                  onPressed: () => Navigator.pop(context, true),
+                ),
+              ],
             ),
           ),
-          SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
         ],
       ),
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Stat chip
-// ---------------------------------------------------------------------------
-class _StatChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
+class _VendorPickerSheet extends StatelessWidget {
+  const _VendorPickerSheet({required this.vendors});
 
-  const _StatChip({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+  final List<VendorModel> vendors;
 
   @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-          ),
-        ],
+  Widget build(BuildContext context) => SlideUpSheet(
+    title: 'Buy from which supplier?',
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.6,
       ),
-    );
-  }
+      // The ripple of a row lands on the nearest Material, which without this
+      // one is behind the sheet's own colour.
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListView.builder(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+          itemCount: vendors.length,
+          itemBuilder: (context, index) {
+            final v = vendors[index];
+            return ListTile(
+              leading: LetterBlock(v.name, size: 42),
+              title: Text(v.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: v.contactName.isNotEmpty ? Text(v.contactName) : null,
+              onTap: () => Navigator.pop<Map<String, String>>(
+                context,
+                <String, String>{'id': v.id, 'name': v.name},
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }
 
 class _EditReorderQtyDialog extends StatefulWidget {
-  final String productName;
+  final ProductModel product;
   final int initialQty;
   final int suggestedQty;
 
   const _EditReorderQtyDialog({
-    required this.productName,
+    required this.product,
     required this.initialQty,
     required this.suggestedQty,
   });
@@ -953,32 +834,55 @@ class _EditReorderQtyDialogState extends State<_EditReorderQtyDialog> {
     return AlertDialog(
       scrollable: true,
       constraints: const BoxConstraints(maxWidth: 440),
-      title: Text(
-        'Reorder Qty: ${widget.productName}',
-        style: const TextStyle(fontSize: 16),
-      ),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-        scrollPadding: const EdgeInsets.only(bottom: 100),
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: InputDecoration(
-          labelText: 'Quantity',
-          hintText: 'Suggested: ${widget.suggestedQty}',
-        ),
-        onSubmitted: (_) => _submit(),
+      title: const Text('How many to buy?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              ProductAvatar.of(widget.product),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  widget.product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            scrollPadding: const EdgeInsets.only(bottom: 100),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: AppTheme.display(
+              22,
+              weight: FontWeight.w700,
+              color: AppTheme.textPri(context),
+            ),
+            decoration: InputDecoration(
+              labelText: 'Quantity',
+              suffixText: widget.product.baseUnit,
+              helperText: 'We suggest ${widget.suggestedQty}',
+            ),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, 0),
-          child: const Text('Reset'),
+          child: Text('Use ${widget.suggestedQty}'),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
           onPressed: _submit,
-          child: const Text('Set'),
+          child: const Text('Save'),
         ),
       ],
     );

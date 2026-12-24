@@ -28,6 +28,14 @@ node seo/build.mjs            # or: npm run seo
 publishes a site with no indexable content at all** — `build/web/index.html`
 would still be the Flutter shell.
 
+## The look
+
+`shop.mjs` holds the toy shop on the first page: the elephant, the goods and the
+script. The app draws the same toys from the same path text in
+`lib/widgets/brand/`. The lettering is Anek, served from `assets/fonts`; give a
+font file a new number when it changes, because browsers keep it for a year.
+Keep the first page short: what needs explaining has a page of its own.
+
 ## What the generator does
 
 1. Content-hashes `site.css` into `/static/site.<hash>.css` (safe to cache for
@@ -43,8 +51,9 @@ would still be the Flutter shell.
    unregisters itself; that file is left unchanged because it no longer caches
    `/` or the app shell.
 4. Renders every page from `pages/*.mjs` through `layout.mjs`.
-5. Adds canonical, description, Open Graph and a home link to the four
-   hand-written legal pages.
+5. Dresses the four hand-written pages of `web/` (support, privacy policy, terms,
+   data deletion) like the rest of the site. Their words stay in `web/*.html`,
+   where the white-label builds use them as they are.
 6. Writes `sitemap.xml` and `robots.txt`.
 7. Checks: every internal link resolves, titles are under 65 chars,
    descriptions are 110–175, no duplicate titles or descriptions, exactly one
@@ -60,8 +69,10 @@ would still be the Flutter shell.
 | `plans.mjs` | Reads the tier catalogue and the founding-member offer from Firestore, plus every helper that turns them into copy. |
 | `layout.mjs` | HTML shell, header, footer, JSON-LD graph, breadcrumbs. |
 | `blocks.mjs` | Reusable sections: cards, tables, FAQ, CTA, schema helpers. |
-| `site.css` | The whole stylesheet. System fonts only — no webfont request. |
-| `pages/*.mjs` | Page content. Each exports an array of page objects. |
+| `site.css` | The whole stylesheet. The lettering is Anek, served from `/static/fonts/` and not from Google. |
+| `shop.mjs`, `toys.mjs` | The shop to play with on the first page, the elephant and the goods, as SVG. The app draws the same ones in `lib/widgets/brand/`. |
+| `scenes.mjs` | The pictures of the day page. The page of each feature opens with one of them. |
+| `pages/*.mjs` | Page content. Each exports an array of page objects. `day.mjs` is `/features`, `price.mjs` is `/pricing`. |
 | `build.mjs` | The generator. |
 
 ## Adding a page
@@ -76,6 +87,7 @@ Add a page object to one of `pages/*.mjs`:
   description: '…',                     // 110–175 chars
   trail: [{href:'/',label:'Home'}, …],  // breadcrumbs, visible + schema
   schema: [faqLd(faqs)],                // extra JSON-LD nodes
+  scene: 'day',                         // optional: opens with a coloured scene, header on it
   body: '…',
 }
 ```
@@ -123,6 +135,9 @@ or promises the offer ends at the cap.
   GST pages say plainly what is *not* supported (the product does not file
   the return on the GST or IRP portal) because discovering that in the last
   week of a quarter is worse than reading it here.
+- **Never say more than the app does.** The limits on bills and orders count
+  everything ever made, not one month, so no page says "a month" for them. If
+  the app learns to count by month, change the pages with it.
 - **Never quote a price the product does not charge.** Every tier is at ₹0
   during launch; the list price is shown struck through.
 - Prices, limits and which tiers unlock the AI assistant are read from the

@@ -169,10 +169,14 @@ class _PackQuantityFieldState extends State<PackQuantityField> {
               child: TextField(
                 controller: _packs,
                 keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
                 inputFormatters: digits,
                 autofocus: widget.autofocus,
                 decoration: InputDecoration(
                   labelText: widget.label,
+                  // Half a row is narrow: in the field "How many" became "How…",
+                  // and which of the two is the box showed only after a tap.
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
                   hintText: '0',
                   suffixText: widget.packUnit,
                   isDense: widget.dense,
@@ -188,6 +192,7 @@ class _PackQuantityFieldState extends State<PackQuantityField> {
                 inputFormatters: digits,
                 decoration: InputDecoration(
                   labelText: '+ loose',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
                   hintText: '0',
                   suffixText: widget.baseUnit,
                   isDense: widget.dense,

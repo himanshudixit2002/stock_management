@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stock_management/config/business_needs.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
@@ -16,9 +17,13 @@ import 'package:stock_management/models/workspace_setup_plan.dart';
 import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/providers/category_provider.dart';
+import 'package:stock_management/providers/home_customization_provider.dart';
+import 'package:stock_management/providers/notification_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
+import 'package:stock_management/providers/theme_provider.dart';
 import 'package:stock_management/screens/onboarding/onboarding_screen.dart';
+import 'package:stock_management/screens/setup/scenes/scene_kit.dart';
 import 'package:stock_management/services/business_description_reader.dart';
 import 'package:stock_management/services/workspace_setup_service.dart';
 import 'package:stock_management/services/workspace_usage_probe.dart';
@@ -44,10 +49,23 @@ class _Settings extends SettingsProvider {
   final bool existing;
   int failures = 0;
   Set<String>? savedNeeds;
+  final answered = <String>{};
+
+  @override
+  Set<String> get guideAnswered => answered;
+
+  @override
+  Future<void> markGuideAnswered(Iterable<String> ids) async =>
+      answered.addAll(ids);
+
   WorkspaceSetupRecord? savedSetup;
   List<String> savedLocations = const [];
   List<String> savedUnits = const [];
   bool? fromScratch;
+  Set<String> hidden = const {};
+
+  @override
+  Set<String> get hiddenFeatures => hidden;
 
   @override
   String get companyId => 'c1';
@@ -75,12 +93,24 @@ class _Settings extends SettingsProvider {
     savedLocations = locations;
     savedUnits = units;
     this.fromScratch = fromScratch;
+    hidden = BusinessNeeds.hiddenFeaturesFor(needs);
     return true;
   }
 }
 
 class _Billing extends BillingSettingsProvider {
   BillingSettings? saved;
+
+  @override
+  BillingSettings get settings => saved ?? const BillingSettings();
+
+  @override
+  Future<bool> change(
+    BillingSettings Function(BillingSettings now) edit,
+  ) async {
+    saved = edit(settings);
+    return true;
+  }
 
   @override
   Future<bool> updateSettings(BillingSettings updated) async {
@@ -168,6 +198,13 @@ class _Harness {
           ChangeNotifierProvider<BillingSettingsProvider>.value(value: billing),
           ChangeNotifierProvider<CategoryProvider>.value(value: categories),
           ChangeNotifierProvider<ProductProvider>.value(value: products),
+          ChangeNotifierProvider<NotificationProvider>(
+            create: (_) => NotificationProvider(),
+          ),
+          ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+          ChangeNotifierProvider<HomeCustomizationProvider>(
+            create: (_) => HomeCustomizationProvider(),
+          ),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -178,6 +215,13 @@ class _Harness {
           ),
           home: OnboardingScreen(service: using ?? service, probe: _Probe()),
           routes: {
+            AppRoutes.setupGuide: (_) =>
+                const Scaffold(body: Text('All parts')),
+            AppRoutes.setupTalk: (context) => Scaffold(
+              body: Text(
+                'Talk about ${(ModalRoute.of(context)!.settings.arguments! as SetupTalkArgs).part}',
+              ),
+            ),
             AppRoutes.home: (_) => const Scaffold(body: Text('Home')),
             AppRoutes.addProduct: (_) => const Scaffold(body: Text('Add it')),
             AppRoutes.excelImport: (_) => const Scaffold(body: Text('Import')),
@@ -203,7 +247,7 @@ void main() {
   testWidgets('one question, and nothing to fill in to begin', (tester) async {
     final h = _Harness();
     await h.pump(tester);
-    expect(find.text('Tell me about your business'), findsOneWidget);
+    expect(find.text('What do you sell?'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Speak'), findsOneWidget);
     expect(find.text('Skip for now'), findsOneWidget);
@@ -233,7 +277,7 @@ void main() {
 
     await _tap(tester, find.text('Looks good, set it up'));
 
-    expect(find.text('Sharma Medical is ready'), findsOneWidget);
+    expect(find.text('Sharma Medical is open!'), findsOneWidget);
     expect(h.auth.renamedTo, 'Sharma Medical');
     expect(h.billing.saved?.businessName, 'Sharma Medical');
     expect(h.settings.savedSetup?.businessType, 'pharmacy');
@@ -252,6 +296,49 @@ void main() {
     await _tap(tester, find.text('Go to Home'));
     expect(find.text('Home'), findsOneWidget);
   });
+
+  testWidgets('each line can be looked at before saying yes', (tester) async {
+    final h = _Harness();
+    await h.pump(tester);
+    await _tap(tester, find.text('Kirana / Grocery'));
+    await _tap(tester, find.text('Track expiry dates'));
+    expect(find.byType(SceneStage), findsOneWidget);
+    expect(find.text('Get a warning in time'), findsOneWidget);
+    // Nothing is saved yet, so there is nothing to open.
+    expect(find.text('Open it'), findsNothing);
+    await _tap(tester, find.text('Turn it off'));
+    await _tap(tester, find.byTooltip('Close'));
+    expect(find.byTooltip('Remove Track expiry dates'), findsNothing);
+    await _tap(tester, find.text('Looks good, set it up'));
+    expect(h.settings.savedNeeds, isNot(contains('expiry')));
+    // It has been answered, so the talk will not ask it again.
+    expect(h.settings.answered, containsAll(['expiry', 'billing']));
+  });
+
+  testWidgets(
+    'a setting they mention is kept, and the talk goes on from there',
+    (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+      await tester.enterText(
+        find.byType(TextField),
+        'Kirana shop, we give udhaar. Credit days 15.',
+      );
+      await tester.pump();
+      await _tap(tester, find.text('Set it up for me'));
+      expect(find.text('You also told me'), findsOneWidget);
+      expect(find.text('15 days'), findsOneWidget);
+      await _tap(tester, find.text('Looks good, set it up'));
+      expect(h.billing.saved?.defaultPaymentTermDays, 15);
+
+      await _tap(tester, find.byKey(const Key('setup-go-on')));
+      expect(find.text('Talk about shop'), findsOneWidget);
+      // Back from it is where setup stands, not the end of this screen again.
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('All parts'), findsOneWidget);
+    },
+  );
 
   testWidgets('one tap on a kind of business is enough', (tester) async {
     final h = _Harness();
@@ -346,7 +433,7 @@ void main() {
     await _tap(tester, find.text('Try again'));
     expect(h.settings.savedNeeds, isNotNull);
     expect(h.categories.names, hasLength(made));
-    expect(find.text('Your app is ready'), findsOneWidget);
+    expect(find.text('Your shop is open!'), findsOneWidget);
   });
 
   testWidgets('waiting can be cancelled, and a late answer is ignored', (
@@ -363,7 +450,7 @@ void main() {
     await _tap(tester, find.text('Cancel'));
     late.complete(readBusinessDescription('kirana shop'));
     await tester.pumpAndSettle();
-    expect(find.text('Tell me about your business'), findsOneWidget);
+    expect(find.text('What do you sell?'), findsOneWidget);
     expect(find.text('kirana shop'), findsOneWidget);
   });
 
@@ -385,7 +472,7 @@ void main() {
     ) async {
       final h = _Harness(existing: true);
       await h.pump(tester);
-      expect(find.text('What does your business do?'), findsOneWidget);
+      expect(find.text('What do you sell?'), findsOneWidget);
       await _tap(tester, find.textContaining('go by what I already use'));
       expect(
         find.text('This is what your records show you use.'),

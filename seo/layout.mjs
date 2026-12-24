@@ -1,4 +1,5 @@
 import { site, nav } from './site.mjs';
+import { boardScript, elephant } from './shop.mjs';
 
 /* ------------------------------------------------------------------ */
 /* escaping                                                            */
@@ -32,8 +33,12 @@ const logoImg = (px, cls = 'brand__mark', priority = false) =>
   `srcset="/static/logo-${px}.png 1x, /static/logo-${px * 2}.png 2x" ` +
   `width="${px}" height="${px}" alt=""${priority ? ' fetchpriority="high" decoding="sync"' : ' loading="lazy" decoding="async"'}>`;
 
+/* On a page that opens with a scene the elephant stands on the page itself: its
+   tile and the page are the same teal, so a tile would only draw a box. */
+const brandOnScene = `<a class="brand" href="/">${elephant({ cls: 'el--mark' })}<span class="brand__word">SmartShelfKart</span></a>`;
+
 const brandLink = (px, priority) =>
-  `<a class="brand" href="/">${logoImg(px, 'brand__mark', priority)}<span class="brand__word">SmartShelf<em>Kart</em></span></a>`;
+  `<a class="brand" href="/">${logoImg(px, 'brand__mark', priority)}<span class="brand__word">SmartShelfKart</span></a>`;
 
 /* ------------------------------------------------------------------ */
 /* chrome                                                              */
@@ -47,27 +52,28 @@ const themeToggle = `<button class="themebtn" type="button" data-theme-toggle ar
   </svg>
 </button>`;
 
-function header(current) {
+function header(current, scene) {
   const links = nav
     .map((n) => {
       const on = current === n.href || (n.href !== '/' && current.startsWith(n.href + '/'));
       return `<li><a href="${n.href}"${on ? ' aria-current="page"' : ''}>${esc(n.label)}</a></li>`;
     })
     .join('');
-  return `<header class="site-head">
+  return `<header class="site-head${scene ? ' site-head--scene' : ''}">
   <div class="wrap site-head__in">
-    ${brandLink(32, true)}
+    ${scene ? brandOnScene : brandLink(36, true)}
     <input type="checkbox" id="navtog" class="navtog" aria-label="Open menu">
-    <nav class="site-nav" aria-label="Primary"><ul>${links}</ul></nav>
+    <nav class="site-nav" aria-label="Primary"><ul>${links}<li><a href="${site.appUrl}?go=signin" data-app-link>Sign in</a></li></ul></nav>
     <div class="site-head__act">
-      ${themeToggle}
-      <a class="btn btn--sm" href="${site.appUrl}" data-app-link><span class="lbl-full">Start free</span><span class="lbl-tight">Start</span></a>
-      <label for="navtog" class="navbtn"><span></span><span></span><span></span></label>
+      <a class="btn btn--sm" href="${site.appUrl}?go=start" data-app-link>Open my shop</a>
+      <label for="navtog" class="navbtn"><span></span><span></span></label>
     </div>
   </div>
 </header>`;
 }
 
+/* A short footer for everyone, and the whole list one tap away. The links stay
+   in the page either way, so search engines still walk all of them. */
 function footer() {
   const col = (title, items) =>
     `<div class="site-foot__col"><h2>${esc(title)}</h2><ul>${items
@@ -76,39 +82,44 @@ function footer() {
 
   return `<footer class="site-foot">
   <div class="wrap">
-    <div class="site-foot__grid">
-      <div class="site-foot__brand">
-        ${brandLink(36)}
-        <p>GST billing, live stock and profit for kirana, pharmacy, hardware and wholesale shops — on the web, Android and iOS.</p>
-        <p class="site-foot__made">Built with Flutter and Firebase in India.</p>
-        <div class="site-foot__links">
-          <a href="${site.playStoreUrl}" rel="noopener">Google Play</a>
-          <a href="${site.appUrl}" data-app-link>Web app</a>
-          <a href="/feed.xml">RSS</a>
-        </div>
-      </div>
-      ${col('Product', [
-        ['/features', 'All features'],
-        ['/features/barcode-inventory-management', 'Barcode inventory'],
-        ['/features/low-stock-alerts-and-reorder-points', 'Low-stock alerts'],
-        ['/features/purchase-orders-and-sales-orders', 'Purchase &amp; sales orders'],
-        ['/features/gst-billing-and-invoicing', 'Billing &amp; invoicing'],
+    <div class="site-foot__top">
+      ${brandLink(36)}
+      <ul class="site-foot__main">
+        <li><a href="/features">Features</a></li>
+        <li><a href="/pricing">Pricing</a></li>
+        <li><a href="/faq">Questions</a></li>
+        <li><a href="/contact">Contact</a></li>
+        <li><a href="${site.playStoreUrl}" rel="noopener">Google Play</a></li>
+      </ul>
+      ${themeToggle}
+    </div>
+    <details class="site-foot__all">
+      <summary>All pages</summary>
+      <div class="site-foot__grid">
+      ${col('What it does', [
+        ['/features', 'Everything it does'],
+        ['/features/gst-billing-and-invoicing', 'GST bills'],
+        ['/features/barcode-inventory-management', 'Barcodes'],
+        ['/features/low-stock-alerts-and-reorder-points', 'Low stock'],
+        ['/features/purchase-orders-and-sales-orders', 'Orders'],
         ['/features/inventory-reports-and-analytics', 'Reports'],
-        ['/features/ai-inventory-assistant', 'Nova AI assistant'],
-        ['/pricing', 'Pricing'],
+        ['/features/ai-inventory-assistant', 'Nova, the assistant'],
+      ])}
+      ${col('Compare', [
+        ['/compare/smartshelfkart-vs-vyapar', 'With Vyapar'],
+        ['/compare/smartshelfkart-vs-mybillbook', 'With myBillBook'],
+        ['/compare/smartshelfkart-vs-khatabook', 'With Khatabook'],
+        ['/compare/inventory-management-software-vs-excel', 'With Excel'],
+        ['/compare/switch-from-billing-apps', 'Moving from another app'],
+        ['/compare/free-inventory-management-software-india', 'Free stock software'],
       ])}
       ${col('Free tools', [
-        ['/tools/reorder-point-calculator', 'Reorder point calculator'],
-        ['/tools/safety-stock-calculator', 'Safety stock calculator'],
-        ['/tools/economic-order-quantity-calculator', 'EOQ calculator'],
-        ['/tools/inventory-turnover-calculator', 'Turnover calculator'],
-        ['/glossary', 'Inventory glossary'],
-        ['/compare/inventory-management-software-vs-excel', 'vs. Excel &amp; Sheets'],
-        ['/compare/free-inventory-management-software-india', 'Free inventory software'],
-        ['/compare/smartshelfkart-vs-vyapar', 'vs. Vyapar'],
-        ['/compare/smartshelfkart-vs-mybillbook', 'vs. myBillBook'],
-        ['/compare/smartshelfkart-vs-khatabook', 'vs. Khatabook'],
-        ['/compare/switch-from-billing-apps', 'Switching from a billing app'],
+        ['/tools', 'All tools'],
+        ['/tools/reorder-point-calculator', 'When to reorder'],
+        ['/tools/safety-stock-calculator', 'Safety stock'],
+        ['/tools/economic-order-quantity-calculator', 'How much to order'],
+        ['/tools/inventory-turnover-calculator', 'Stock turnover'],
+        ['/glossary', 'Word list'],
       ])}
       ${col('Guides', [
         ['/blog', 'All guides'],
@@ -118,19 +129,17 @@ function footer() {
         ['/blog/abc-analysis-inventory', 'ABC analysis'],
         ['/blog/inventory-turnover-ratio', 'Inventory turnover'],
       ])}
-      ${col('Company', [
+      ${col('About', [
         ['/about', 'About'],
-        ['/contact', 'Contact'],
-        ['/support', 'Support'],
-        ['/privacy-policy', 'Privacy policy'],
+        ['/support', 'Help'],
+        ['/privacy-policy', 'Privacy'],
         ['/terms', 'Terms'],
         ['/data-deletion', 'Delete my data'],
+        ['/feed.xml', 'RSS'],
       ])}
-    </div>
-    <div class="site-foot__bar">
-      <p>&copy; ${new Date().getFullYear()} SmartShelfKart. All rights reserved.</p>
-      <p>₹0 Founding User · Free Launch on every plan tier.</p>
-    </div>
+      </div>
+    </details>
+    <p class="site-foot__bar">&copy; ${new Date().getFullYear()} SmartShelfKart. Made in India.</p>
   </div>
 </footer>`;
 }
@@ -155,7 +164,7 @@ export const organizationLd = {
   },
   image: { '@id': site.origin + '/#logo' },
   description:
-    'SmartShelfKart is GST billing and inventory software for Indian shops, covering stock, purchase and sales orders, WhatsApp invoice sharing, supplier-bill scan and reporting on web, Android and iOS.',
+    'SmartShelfKart is GST billing and inventory software for Indian shops, covering stock, purchase and sales orders, WhatsApp invoice sharing, supplier-bill scan and reporting in the browser and on Android.',
   sameAs: [site.playStoreUrl, site.github],
   contactPoint: [
     {
@@ -330,8 +339,7 @@ ${themeBoot}
 <meta name="description" content="${esc(p.description)}">
 <link rel="canonical" href="${canonical}">
 ${p.noindex ? '<meta name="robots" content="noindex, follow">' : '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">'}
-<meta name="theme-color" content="#0B7B70" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#08100F" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0A5566">
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="${p.ogType || 'website'}">
 <meta property="og:site_name" content="${site.name}">
@@ -354,24 +362,21 @@ ${p.modified ? `<meta property="article:modified_time" content="${p.modified}">`
 <link rel="apple-touch-icon" href="/icons/Icon-192.png?v=2">
 <link rel="sitemap" type="application/xml" href="/sitemap.xml">
 <link rel="alternate" type="application/rss+xml" title="SmartShelfKart guides" href="/feed.xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="image" href="/static/logo-32.png" imagesrcset="/static/logo-32.png 1x, /static/logo-64.png 2x" fetchpriority="high">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="preload" as="font" type="font/woff2" href="/static/fonts/anek-latin-1.woff2" crossorigin>
 <link rel="stylesheet" href="${p.cssHref}">
 ${p.head || ''}
 <script type="application/ld+json">${jsonSafe(ld)}</script>
 </head>
-<body>
+<body${p.home || p.scene ? ` class="${[p.home && 'is-home', p.scene && `is-${p.scene}`].filter(Boolean).join(' ')}"` : ''}>
 <a class="skip" href="#main">Skip to content</a>
-${header(p.path)}
-${breadcrumbNav(p.trail)}
+${header(p.path, p.home || p.scene)}
+${p.scene ? '' : breadcrumbNav(p.trail)}
 <main id="main">
 ${p.body}
 </main>
 ${footer()}
 ${themeScript}
-${p.script || ''}
+${p.script || ''}${p.body.includes('id="open"') && !p.home ? boardScript : ''}
 </body>
 </html>
 `;

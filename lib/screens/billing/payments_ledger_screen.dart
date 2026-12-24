@@ -9,10 +9,12 @@ import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/metric_card.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/shimmer_loading.dart';
+import 'widgets/row_amount.dart';
 
 /// One payment, lifted out of the invoice it is embedded in.
 class _LedgerEntry {
@@ -55,8 +57,9 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
     }
     entries.sort((a, b) => b.payment.date.compareTo(a.payment.date));
 
-    final methods = <String>{for (final e in entries) e.payment.method}
-      ..removeWhere((m) => m.isEmpty);
+    final methods = <String, String>{
+      for (final e in entries) e.payment.method: e.payment.methodLabel,
+    }..remove('');
 
     final filtered = entries.where((e) {
       if (_salesOnly != null && e.invoice.isSales != _salesOnly) return false;
@@ -76,13 +79,24 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
     final paidOut = filtered
         .where((e) => !e.invoice.isSales)
         .fold<double>(0, (s, e) => s + e.payment.amount);
+    final range = _range;
+    final symbol = Money.symbolOf(context);
+    // Until the bills have come, none does not mean that there are none.
+    final waiting =
+        invoices.isEmpty &&
+        (billing.isLoading ||
+            (!billing.hasLoaded && billing.errorMessage == null));
 
     return Scaffold(
       appBar: AppBar(
-        title: const AppBarTitleRow(
+        title: AppBarTitleRow(
           icon: Icons.payments_rounded,
           color: AppTheme.successColor,
           title: 'Payments',
+          subtitle: range == null
+              ? null
+              : '${AppDates.day.format(range.start)} to '
+                    '${AppDates.day.format(range.end)}',
         ),
         actions: [
           IconButton(
@@ -115,82 +129,113 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
               maxWidth: Responsive.formMaxWidth(context),
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (billing.errorMessage != null)
                   ProviderErrorBanner(message: billing.errorMessage!),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 0),
-                  child: GlassPanel(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
+                if (entries.isNotEmpty) ...[
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 0),
+                    // One height for both, also when one amount is so long that
+                    // it is drawn smaller.
+                    child: IntrinsicHeight(
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(
-                            child: _Total(
+                            child: MetricCard(
                               label: 'Received',
-                              value: received,
+                              value: Money.short(symbol, received),
+                              icon: Icons.south_west_rounded,
                               color: AppTheme.successColor,
+                              dense: true,
                             ),
                           ),
+                          const SizedBox(width: 12),
                           Expanded(
-                            child: _Total(
+                            child: MetricCard(
                               label: 'Paid out',
-                              value: paidOut,
+                              value: Money.short(symbol, paidOut),
+                              icon: Icons.north_east_rounded,
                               color: AppTheme.warningColor,
+                              dense: true,
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
-                  child: Row(
-                    children: [
-                      _Chip(
-                        label: 'All',
-                        selected: _salesOnly == null,
-                        onTap: () => setState(() => _salesOnly = null),
-                      ),
-                      _Chip(
-                        label: 'Received',
-                        selected: _salesOnly == true,
-                        onTap: () => setState(() => _salesOnly = true),
-                      ),
-                      _Chip(
-                        label: 'Paid out',
-                        selected: _salesOnly == false,
-                        onTap: () => setState(() => _salesOnly = false),
-                      ),
-                      const SizedBox(width: 8),
-                      ...methods.map(
-                        (m) => _Chip(
-                          label: m,
-                          selected: _method == m,
-                          onTap: () =>
-                              setState(() => _method = _method == m ? '' : m),
-                        ),
-                      ),
-                    ],
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: hPad,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        for (final (label, salesOnly) in const [
+                          ('All', null),
+                          ('Received', true),
+                          ('Paid out', false),
+                        ])
+                          ChoiceChip(
+                            label: Text(label),
+                            selected: _salesOnly == salesOnly,
+                            onSelected: (_) =>
+                                setState(() => _salesOnly = salesOnly),
+                          ),
+                        if (methods.isNotEmpty)
+                          Container(
+                            width: 1,
+                            height: 22,
+                            color: AppTheme.dividerStrongC(context),
+                          ),
+                        for (final MapEntry(key: method, value: label)
+                            in methods.entries)
+                          FilterChip(
+                            label: Text(label),
+                            selected: _method == method,
+                            onSelected: (_) => setState(
+                              () => _method = _method == method ? '' : method,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
                 Expanded(
-                  child: billing.isLoading && invoices.isEmpty
+                  child: waiting
                       ? const ShimmerLoading(itemCount: 6)
                       : filtered.isEmpty
-                      ? const EmptyStateWidget(
+                      ? EmptyStateWidget(
                           icon: Icons.payments_rounded,
-                          title: 'No payments',
-                          subtitle:
-                              'Nothing found with these filters. Payments show here when you save them.',
+                          title: entries.isEmpty
+                              ? 'No payments yet'
+                              : 'No payments found',
+                          subtitle: entries.isEmpty
+                              ? 'When a bill is paid, the payment shows here.'
+                              : 'Try All, or choose other dates.',
                         )
                       : ListView.builder(
-                          padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 32),
+                          padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 32),
                           itemCount: filtered.length,
-                          itemBuilder: (context, i) =>
-                              _PaymentTile(entry: filtered[i]),
+                          itemBuilder: (context, i) => _PaymentRow(
+                            entry: filtered[i],
+                            symbol: symbol,
+                            firstOfDay:
+                                i == 0 ||
+                                !DateUtils.isSameDay(
+                                  filtered[i - 1].payment.date,
+                                  filtered[i].payment.date,
+                                ),
+                            lastOfDay:
+                                i == filtered.length - 1 ||
+                                !DateUtils.isSameDay(
+                                  filtered[i].payment.date,
+                                  filtered[i + 1].payment.date,
+                                ),
+                          ),
                         ),
                 ),
               ],
@@ -202,110 +247,133 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
   }
 }
 
-class _Total extends StatelessWidget {
-  const _Total({required this.label, required this.value, required this.color});
-
-  final String label;
-  final double value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-        Text(
-          Money.of(context, value),
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
+/// One payment. The payments of a day stand together as one panel under the
+/// name of the day; each draws its own part of it, so a busy day is still built
+/// row by row while it is scrolled.
+class _PaymentRow extends StatelessWidget {
+  const _PaymentRow({
+    required this.entry,
+    required this.symbol,
+    required this.firstOfDay,
+    required this.lastOfDay,
   });
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onTap(),
-      ),
-    );
-  }
-}
-
-class _PaymentTile extends StatelessWidget {
-  const _PaymentTile({required this.entry});
-
   final _LedgerEntry entry;
+  final String symbol;
+  final bool firstOfDay;
+  final bool lastOfDay;
+
+  static String _dayName(DateTime date) {
+    final now = DateTime.now();
+    if (DateUtils.isSameDay(date, now)) return 'Today';
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    if (DateUtils.isSameDay(date, yesterday)) return 'Yesterday';
+    return AppDates.day.format(date);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final inbound = entry.invoice.isSales;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassPanel(
-        // ListTile draws its ink on the nearest Material, which sat behind
-        // the panel's fill, so taps showed no feedback.
-        child: Material(
-          type: MaterialType.transparency,
-          child: ListTile(
-            leading: Icon(
-              inbound
-                  ? Icons.arrow_downward_rounded
-                  : Icons.arrow_upward_rounded,
-              color: inbound ? AppTheme.successColor : AppTheme.warningColor,
+    final invoice = entry.invoice;
+    final payment = entry.payment;
+    final inbound = invoice.isSales;
+    final name = invoice.partyName.trim();
+    const corner = Radius.circular(AppTheme.radiusLG);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (firstOfDay)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+            child: Text(
+              _dayName(payment.date),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            title: Text(
-              entry.invoice.partyName.isNotEmpty
-                  ? entry.invoice.partyName
-                  : entry.invoice.invoiceNumber,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              [
-                entry.invoice.invoiceNumber,
-                AppDates.day.format(entry.payment.date),
-                entry.payment.methodLabel,
-                if (entry.payment.referenceNumber.isNotEmpty)
-                  'Ref ${entry.payment.referenceNumber}',
-              ].join(' • '),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            trailing: Text(
-              Money.of(context, entry.payment.amount),
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: inbound ? AppTheme.successColor : AppTheme.warningColor,
-              ),
-            ),
+          ),
+        Material(
+          color: AppTheme.glassContent(context),
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.vertical(
+            top: firstOfDay ? corner : Radius.zero,
+            bottom: lastOfDay ? corner : Radius.zero,
+          ),
+          child: InkWell(
             // The route takes the invoice id. Passing the model made the route
             // builder's `as String?` cast throw, so tapping a payment failed.
             onTap: () => Navigator.pushNamed(
               context,
               AppRoutes.invoiceDetail,
-              arguments: entry.invoice.id,
+              arguments: invoice.id,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  LetterBlock(
+                    name.isEmpty ? invoice.invoiceNumber : name,
+                    size: 40,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name.isEmpty ? invoice.invoiceNumber : name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.25,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textPri(context),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            payment.methodLabel,
+                            if (name.isNotEmpty) invoice.invoiceNumber,
+                            if (payment.referenceNumber.isNotEmpty)
+                              'ref ${payment.referenceNumber}',
+                          ].join(', '),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.35,
+                            color: AppTheme.textSec(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  RowAmount(
+                    '${inbound ? '+' : '-'} ${Money.withSymbol(symbol, payment.amount)}',
+                    style: AppTheme.display(
+                      15,
+                      weight: FontWeight.w700,
+                      color: inbound
+                          ? AppTheme.success(context)
+                          : AppTheme.warning(context),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
+        if (lastOfDay)
+          const SizedBox(height: 8)
+        else
+          ColoredBox(
+            color: AppTheme.glassContent(context),
+            child: Divider(
+              height: 1,
+              indent: 66,
+              color: AppTheme.dividerC(context),
+            ),
+          ),
+      ],
     );
   }
 }

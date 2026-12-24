@@ -467,7 +467,7 @@ print("hidden");
   });
 
   group('AutonomousDashboardWidget', () {
-    testWidgets('filters insight categories and shows honest error notices', (
+    testWidgets('says in words what to look at, the worst first', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -476,21 +476,27 @@ print("hidden");
           home: Scaffold(
             body: SingleChildScrollView(
               child: AutonomousDashboardWidget(
-                loader: () async => const NovaInsightsData(
-                  anomalies: [
+                loader: () async => NovaInsightsData(
+                  anomalies: const [
                     {
                       'product_name': 'Milk 1L',
                       'description': 'Unexpected drop of 20 units',
                       'severity': 'CRITICAL',
                     },
+                    {
+                      'product_name': 'Sugar 1kg',
+                      'description': 'Went out at midnight',
+                      'severity': 'WARNING',
+                    },
                   ],
                   reorders: [
-                    {
-                      'product_name': 'Rice 5kg',
-                      'current_stock': 3,
-                      'weekly_sales_velocity': 12,
-                      'suggested_reorder_qty': 25,
-                    },
+                    for (final name in ['Rice 5kg', 'Salt 1kg', 'Tea 250g'])
+                      {
+                        'product_name': name,
+                        'current_stock': 3,
+                        'weekly_sales_velocity': 12,
+                        'suggested_reorder_qty': 25,
+                      },
                   ],
                 ),
               ),
@@ -501,15 +507,21 @@ print("hidden");
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('2 signals'), findsOneWidget);
-      expect(find.text('Milk 1L'), findsOneWidget);
-      expect(find.text('Rice 5kg'), findsOneWidget);
+      expect(find.text('5 things to look at'), findsOneWidget);
+      expect(find.text('Check now'), findsOneWidget);
+      expect(find.text('3 left. You sell 12 a week.'), findsNWidgets(2));
+      expect(find.text('Buy 25'), findsNWidgets(2));
+      // One of each kind before the second of any.
+      final milk = tester.getTopLeft(find.text('Milk 1L')).dy;
+      final rice = tester.getTopLeft(find.text('Rice 5kg')).dy;
+      final sugar = tester.getTopLeft(find.text('Sugar 1kg')).dy;
+      expect(milk < rice && rice < sugar, isTrue);
+      expect(find.text('Tea 250g'), findsNothing);
 
-      await tester.tap(find.text('Unusual changes'));
+      await tester.tap(find.text('Show all 5'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Milk 1L'), findsOneWidget);
-      expect(find.text('Rice 5kg'), findsNothing);
+      expect(find.text('Tea 250g'), findsOneWidget);
+      expect(find.text('Show less'), findsOneWidget);
     });
 
     testWidgets('never renders a load error as all clear', (tester) async {
@@ -528,7 +540,7 @@ print("hidden");
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Offline'), findsOneWidget);
+      expect(find.text('Nova could not look just now'), findsOneWidget);
       expect(
         find.textContaining('does not mean everything is fine'),
         findsOneWidget,
@@ -536,9 +548,7 @@ print("hidden");
       expect(find.byKey(const ValueKey('all-clear')), findsNothing);
     });
 
-    testWidgets('shows celebratory all-clear when healthy and synced', (
-      tester,
-    ) async {
+    testWidgets('says all good when healthy and synced', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
@@ -552,7 +562,7 @@ print("hidden");
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('All clear'), findsOneWidget);
+      expect(find.text('All good'), findsOneWidget);
       expect(find.byKey(const ValueKey('all-clear')), findsOneWidget);
     });
   });

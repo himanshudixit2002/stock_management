@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/date_formats.dart';
 import '../utils/parse_helpers.dart';
 
 /// Where an outsourced job has got to.
@@ -244,7 +245,7 @@ class JobWorkOrderModel {
   bool get canCancel => status == JobWorkStatus.draft;
 
   bool get isOverdue =>
-      isOut && expectedAt != null && expectedAt!.isBefore(DateTime.now());
+      isOut && expectedAt != null && AppDates.isOver(expectedAt!);
 
   int? get daysOut {
     if (!isOut || issuedAt == null) return null;
@@ -253,12 +254,14 @@ class JobWorkOrderModel {
 
   String get statusLabel => statusLabelOf(status);
 
+  /// Words for people. What is saved is [statusToString], and the place the
+  /// parts are counted at is `DatabaseService.atVendorLocation`.
   static String statusLabelOf(JobWorkStatus s) => switch (s) {
     JobWorkStatus.draft => 'Draft',
-    JobWorkStatus.issued => 'At vendor',
-    JobWorkStatus.partiallyReceived => 'Part received',
+    JobWorkStatus.issued => 'With supplier',
+    JobWorkStatus.partiallyReceived => 'Some came back',
     JobWorkStatus.completed => 'Completed',
-    JobWorkStatus.closed => 'Closed short',
+    JobWorkStatus.closed => 'Closed early',
     JobWorkStatus.cancelled => 'Cancelled',
   };
 

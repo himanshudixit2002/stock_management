@@ -33,8 +33,9 @@ void main() {
 
   group('floating nav geometry', () {
     for (final inset in <double>[0, 34, 48]) {
-      testWidgets('content inset clears the pill (bottom inset $inset)',
-          (tester) async {
+      testWidgets('content inset clears the pill (bottom inset $inset)', (
+        tester,
+      ) async {
         late double contentInset;
         late double topOffset;
         await pumpPhone(
@@ -58,8 +59,9 @@ void main() {
       });
     }
 
-    testWidgets('the Ask-AI button clears the pill on every device inset',
-        (tester) async {
+    testWidgets('the Ask-AI button clears the pill on every device inset', (
+      tester,
+    ) async {
       // Mirrors HomeScreen: the button is 56px tall and sits at
       // floatingNavTopOffset + 12 from the bottom edge.
       const askAiHeight = 56.0;
@@ -84,8 +86,9 @@ void main() {
       }
     });
 
-    testWidgets('with the Ask-AI button shown, content clears it too',
-        (tester) async {
+    testWidgets('content clears Nova too, who stands out above the pill', (
+      tester,
+    ) async {
       for (final inset in <double>[0, 34, 48]) {
         late double contentInset;
         late double fabTop;
@@ -96,10 +99,7 @@ void main() {
             child: Builder(
               builder: (context) {
                 contentInset = floatingNavContentInset(context);
-                fabTop =
-                    floatingNavTopOffset(context) +
-                    kAskAiButtonGap +
-                    kAskAiButtonHeight;
+                fabTop = floatingNavTopOffset(context) + kNavCenterRise;
                 return const SizedBox();
               },
             ),
@@ -109,13 +109,14 @@ void main() {
         expect(
           contentInset,
           greaterThan(fabTop),
-          reason: 'the last row would sit under the Ask-AI button',
+          reason: 'the last row would sit under Nova',
         );
       }
     });
 
-    testWidgets('wide layouts with the Ask-AI pill reserve room for it',
-        (tester) async {
+    testWidgets('wide layouts with the Ask-AI pill reserve room for it', (
+      tester,
+    ) async {
       late double contentInset;
       await pumpPhone(
         tester,
@@ -133,8 +134,9 @@ void main() {
       expect(contentInset, greaterThan(16 + 52));
     });
 
-    testWidgets('wide layouts reserve nothing (NavigationRail, no pill)',
-        (tester) async {
+    testWidgets('wide layouts reserve nothing (NavigationRail, no pill)', (
+      tester,
+    ) async {
       late double contentInset;
       late double topOffset;
       await pumpPhone(
@@ -153,8 +155,9 @@ void main() {
       expect(topOffset, 0);
     });
 
-    testWidgets('FloatingNavPadding matches the computed inset',
-        (tester) async {
+    testWidgets('FloatingNavPadding matches the computed inset', (
+      tester,
+    ) async {
       await pumpPhone(
         tester,
         const Center(child: FloatingNavPadding()),

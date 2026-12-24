@@ -8,14 +8,15 @@ import '../../providers/auth_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_list.dart';
 import '../../config/routes.dart';
 import '../../utils/currency.dart';
-import '../../utils/date_formats.dart';
+import 'widgets/order_kit.dart';
 
 class PurchaseOrderListScreen extends StatefulWidget {
   const PurchaseOrderListScreen({super.key});
@@ -36,14 +37,6 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
     super.dispose();
   }
 
-  Color _statusColor(BuildContext context, POStatus status) => switch (status) {
-    POStatus.draft => Theme.of(context).colorScheme.outline,
-    POStatus.sent => AppTheme.infoColor,
-    POStatus.partial => AppTheme.warningColor,
-    POStatus.received => AppTheme.successColor,
-    POStatus.cancelled => AppTheme.dangerColor,
-  };
-
   List<PurchaseOrderModel> _filteredOrders(List<PurchaseOrderModel> orders) {
     var result = orders;
     if (_statusFilter != null) {
@@ -56,6 +49,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
             (o) =>
                 o.vendorName.toLowerCase().contains(q) ||
                 o.id.toLowerCase().contains(q) ||
+                orderNumber('PO', o.id).toLowerCase().contains(q) ||
                 o.notes.toLowerCase().contains(q),
           )
           .toList();
@@ -74,28 +68,24 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
 
   Widget _buildContent(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
+    final canCreate =
+        user?.hasPermission(AppPermissions.createPurchaseOrders) ?? false;
 
     final allOrders = context.watch<PurchaseOrderProvider>().orders;
     final isLoading = context.watch<PurchaseOrderProvider>().isLoading;
     final errorMessage = context.watch<PurchaseOrderProvider>().errorMessage;
     final filtered = _filteredOrders(allOrders);
-    final dateFormat = AppDates.day;
     final symbol = Money.symbolOf(context);
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.shopping_cart_rounded,
-      iconColor: AppTheme.primaryColor,
       title: 'Purchase Orders',
       body: Column(
         children: [
           if (errorMessage != null)
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                Responsive.horizontalPadding(context),
-                8,
-                Responsive.horizontalPadding(context),
-                0,
-              ),
+              padding: EdgeInsets.fromLTRB(side, 8, side, 0),
               child: ProviderErrorBanner(
                 message: errorMessage,
                 onDismiss: () =>
@@ -109,12 +99,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
               ),
             ),
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              0,
-            ),
+            padding: EdgeInsets.fromLTRB(side, 12, side, 4),
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
@@ -123,6 +108,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.close_rounded, size: 18),
+                        tooltip: 'Clear search',
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
@@ -133,49 +119,33 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
               onChanged: (v) => setState(() => _searchQuery = v),
             ),
           ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-              ),
-              children: [
-                _buildFilterChip('All', null),
-                _buildFilterChip('Draft', POStatus.draft),
-                _buildFilterChip('Sent', POStatus.sent),
-                _buildFilterChip('Partial', POStatus.partial),
-                _buildFilterChip('Received', POStatus.received),
-                _buildFilterChip('Cancelled', POStatus.cancelled),
-              ],
-            ),
+          OrderChips(
+            children: [
+              _buildFilterChip('All', null),
+              _buildFilterChip('Draft', POStatus.draft),
+              _buildFilterChip('Sent', POStatus.sent),
+              _buildFilterChip('Some received', POStatus.partial),
+              _buildFilterChip('Received', POStatus.received),
+              _buildFilterChip('Cancelled', POStatus.cancelled),
+            ],
           ),
-          const SizedBox(height: 8),
           Expanded(
             child: isLoading && allOrders.isEmpty
                 ? const ShimmerLoading(layout: ShimmerLayout.listTile)
                 : filtered.isEmpty
                 ? EmptyStateWidget(
-                    icon: Icons.shopping_cart_outlined,
-                    title: 'No Purchase Orders',
-                    subtitle: _statusFilter != null || _searchQuery.isNotEmpty
-                        ? 'Try changing filters or search query.'
-                        : 'Create your first purchase order to get started.',
-                    buttonText:
-                        allOrders.isEmpty &&
-                            (user?.hasPermission(
-                                  AppPermissions.createPurchaseOrders,
-                                ) ??
-                                false)
-                        ? 'Create Order'
+                    icon: Icons.shopping_cart_rounded,
+                    title: allOrders.isEmpty
+                        ? 'No purchase orders yet'
+                        : 'Nothing found',
+                    subtitle: allOrders.isEmpty
+                        ? 'Write down what you order from a supplier, and tick '
+                              'it off when it comes.'
+                        : 'Try other words, or tap All.',
+                    buttonText: allOrders.isEmpty && canCreate
+                        ? 'Create order'
                         : null,
-                    onButtonPressed:
-                        allOrders.isEmpty &&
-                            (user?.hasPermission(
-                                  AppPermissions.createPurchaseOrders,
-                                ) ??
-                                false)
+                    onButtonPressed: allOrders.isEmpty && canCreate
                         ? () => Navigator.pushNamed(
                             context,
                             AppRoutes.createPurchaseOrder,
@@ -183,7 +153,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                         : null,
                   )
                 : RefreshIndicator(
-                    color: AppTheme.primaryColor,
+                    color: AppTheme.primary(context),
                     onRefresh: () async {
                       final companyId = context
                           .read<AuthProvider>()
@@ -193,349 +163,111 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                         companyId: companyId,
                       );
                     },
-                    child: Responsive.listGridColumns(context) > 1
-                        ? GridView.builder(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: Responsive.horizontalPadding(context),
-                              vertical: 4,
-                            ),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: Responsive.listGridColumns(
-                                    context,
-                                  ),
-                                  crossAxisSpacing: 12,
-                                  mainAxisSpacing: 0,
-                                  mainAxisExtent: 120,
-                                ),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              final order = filtered[index];
-                              final statusColor = _statusColor(
-                                context,
-                                order.status,
-                              );
-                              return AnimatedListItem(
-                                index: index,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: GlassCard(
-                                    onTap: () => Navigator.pushNamed(
-                                      context,
-                                      AppRoutes.purchaseOrderDetail,
-                                      arguments: order.id,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(16),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Container(
-                                                width: 40,
-                                                height: 40,
-                                                decoration: BoxDecoration(
-                                                  color: statusColor.withValues(
-                                                    alpha: 0.12,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(10),
-                                                ),
-                                                child: Icon(
-                                                  Icons.shopping_cart_rounded,
-                                                  color: statusColor,
-                                                  size: 20,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      order
-                                                              .vendorName
-                                                              .isNotEmpty
-                                                          ? order.vendorName
-                                                          : 'Unknown Supplier',
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        fontSize: 15,
-                                                        color: AppTheme.textPri(
-                                                          context,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      'PO-${order.id.substring(0, 6).toUpperCase()}',
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        color: AppTheme.textSec(
-                                                          context,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 10,
-                                                      vertical: 4,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: statusColor.withValues(
-                                                    alpha: 0.12,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                ),
-                                                child: Text(
-                                                  order.statusLabel,
-                                                  style: TextStyle(
-                                                    color: statusColor,
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Row(
-                                            children: [
-                                              _infoChip(
-                                                Icons.inventory_2_outlined,
-                                                '${order.items.length} items',
-                                              ),
-                                              const SizedBox(width: 16),
-                                              _infoChip(
-                                                Icons.calendar_today_rounded,
-                                                dateFormat.format(
-                                                  order.expectedDate,
-                                                ),
-                                              ),
-                                              const Spacer(),
-                                              Text(
-                                                Money.withSymbol(
-                                                  symbol,
-                                                  order.totalAmount,
-                                                ),
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 15,
-                                                  color: AppTheme.textPri(
-                                                    context,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          )
-                        : ListView.builder(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: Responsive.horizontalPadding(context),
-                              vertical: 4,
-                            ),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              final order = filtered[index];
-                              final statusColor = _statusColor(
-                                context,
-                                order.status,
-                              );
-                              return AnimatedListItem(
-                                index: index,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: GlassCard(
-                                    onTap: () => Navigator.pushNamed(
-                                      context,
-                                      AppRoutes.purchaseOrderDetail,
-                                      arguments: order.id,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(16),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Container(
-                                                width: 40,
-                                                height: 40,
-                                                decoration: BoxDecoration(
-                                                  color: statusColor.withValues(
-                                                    alpha: 0.12,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(10),
-                                                ),
-                                                child: Icon(
-                                                  Icons.shopping_cart_rounded,
-                                                  color: statusColor,
-                                                  size: 20,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      order
-                                                              .vendorName
-                                                              .isNotEmpty
-                                                          ? order.vendorName
-                                                          : 'Unknown Supplier',
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        fontSize: 15,
-                                                        color: AppTheme.textPri(
-                                                          context,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      'PO-${order.id.substring(0, 6).toUpperCase()}',
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        color: AppTheme.textSec(
-                                                          context,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 10,
-                                                      vertical: 4,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: statusColor.withValues(
-                                                    alpha: 0.12,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                ),
-                                                child: Text(
-                                                  order.statusLabel,
-                                                  style: TextStyle(
-                                                    color: statusColor,
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Row(
-                                            children: [
-                                              _infoChip(
-                                                Icons.inventory_2_outlined,
-                                                '${order.items.length} items',
-                                              ),
-                                              const SizedBox(width: 16),
-                                              _infoChip(
-                                                Icons.calendar_today_rounded,
-                                                dateFormat.format(
-                                                  order.expectedDate,
-                                                ),
-                                              ),
-                                              const Spacer(),
-                                              Text(
-                                                Money.withSymbol(
-                                                  symbol,
-                                                  order.totalAmount,
-                                                ),
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 15,
-                                                  color: AppTheme.textPri(
-                                                    context,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                    child: RecordList(
+                      count: filtered.length,
+                      top: 4,
+                      card: (_, index) => PurchaseOrderCard(
+                        order: filtered[index],
+                        symbol: symbol,
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.purchaseOrderDetail,
+                          arguments: filtered[index].id,
+                        ),
+                      ),
+                    ),
                   ),
           ),
         ],
       ),
-      floatingActionButton:
-          (user?.hasPermission(AppPermissions.createPurchaseOrders) ?? false)
+      floatingActionButton: canCreate && allOrders.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () =>
                   Navigator.pushNamed(context, AppRoutes.createPurchaseOrder),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('New PO'),
+              label: const Text('New order'),
             )
           : null,
     );
   }
 
-  Widget _buildFilterChip(String label, POStatus? status) {
-    final isSelected = _statusFilter == status;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: FilterChip(
-        label: Text(label),
-        selected: isSelected,
-        onSelected: (_) => setState(() => _statusFilter = status),
-        selectedColor: AppTheme.primaryColor,
-        backgroundColor: AppTheme.card(context),
-        side: BorderSide(
-          color: isSelected ? Colors.transparent : AppTheme.dividerC(context),
-        ),
-        labelStyle: TextStyle(
-          color: isSelected ? Colors.white : AppTheme.textPri(context),
-          fontWeight: FontWeight.w500,
-        ),
-        checkmarkColor: Colors.white,
-      ),
-    );
-  }
+  Widget _buildFilterChip(String label, POStatus? status) => FilterChip(
+    label: Text(label),
+    selected: _statusFilter == status,
+    onSelected: (_) => setState(() => _statusFilter = status),
+  );
+}
 
-  Widget _infoChip(IconData icon, String text) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: AppTheme.textTer(context)),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-        ),
-      ],
-    );
-  }
+/// One purchase order, summarised.
+class PurchaseOrderCard extends StatelessWidget {
+  const PurchaseOrderCard({
+    super.key,
+    required this.order,
+    required this.symbol,
+    this.goods,
+    this.onTap,
+  });
+
+  final PurchaseOrderModel order;
+  final String symbol;
+
+  /// What is on it, where it has to be told from others of the same supplier.
+  final String? goods;
+  final VoidCallback? onTap;
+
+  static Color statusColor(BuildContext context, POStatus status) =>
+      switch (status) {
+        POStatus.draft => AppTheme.textTer(context),
+        POStatus.sent => AppTheme.info(context),
+        POStatus.partial => AppTheme.warning(context),
+        POStatus.received => AppTheme.success(context),
+        POStatus.cancelled => AppTheme.danger(context),
+      };
+
+  static String nameOf(PurchaseOrderModel order) =>
+      order.vendorName.isNotEmpty ? order.vendorName : 'Unknown supplier';
+
+  /// "due 30 Dec". When there is nothing left to wait for, the day it came or
+  /// was ordered.
+  static String whenOf(PurchaseOrderModel order) => switch (order.status) {
+    POStatus.draft ||
+    POStatus.sent ||
+    POStatus.partial => 'due ${shortDate(order.expectedDate)}',
+    POStatus.received when order.receivedDate != null =>
+      'received ${shortDate(order.receivedDate!)}',
+    _ => 'ordered ${shortDate(order.createdAt)}',
+  };
+
+  /// "3 items, due 30 Dec".
+  static String lineOf(PurchaseOrderModel order) =>
+      '${howMany(order.items.length, 'item')}, ${whenOf(order)}';
+
+  @override
+  Widget build(BuildContext context) => RecordCard(
+    leading: LetterBlock(nameOf(order)),
+    title: nameOf(order),
+    // The count comes last: on a small phone the end is what gets cut.
+    subtitle: [
+      orderNumber('PO', order.id),
+      whenOf(order),
+      howMany(order.items.length, 'item'),
+    ].join(', '),
+    badges: [
+      StatusBadge(order.statusLabel, color: statusColor(context, order.status)),
+    ],
+    amount: Money.short(symbol, order.totalAmount),
+    footer: goods == null
+        ? null
+        : Text(
+            goods!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.35,
+              color: AppTheme.textSec(context),
+            ),
+          ),
+    onTap: onTap,
+  );
 }

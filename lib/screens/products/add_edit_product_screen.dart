@@ -26,6 +26,7 @@ import '../../utils/product_hints.dart';
 import '../../utils/product_look.dart';
 import '../../utils/shop_barcode.dart';
 import '../../utils/unit_conversion.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/burst.dart';
 import '../../widgets/custom_text_field.dart';
@@ -170,7 +171,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _useRule = !p.customConversion;
       _showMore = isEditing;
     } else {
-      _lowStock.text = '10';
+      _lowStock.text = '$_lowStockDefault';
       _barcode.text = widget.initialBarcode?.trim() ?? '';
       _showMore = _barcode.text.isNotEmpty;
     }
@@ -185,6 +186,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       });
     }
   }
+
+  /// Where the shop wants a new product's low stock limit to start.
+  int get _lowStockDefault => context.read<SettingsProvider>().lowStockDefault;
 
   /// `140`, not `140.0`, which is what the box used to show.
   static String _amount(double value) => value > 0 ? plainNumber(value) : '';
@@ -428,7 +432,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       heldQuantity: old?.heldQuantity ?? 0,
       heldLocationQuantities: old?.heldLocationQuantities ?? const {},
       description: _description.text.trim(),
-      lowStockThreshold: int.tryParse(_lowStock.text) ?? 10,
+      lowStockThreshold: int.tryParse(_lowStock.text) ?? _lowStockDefault,
       costPrice: _read(_cost),
       sellingPrice: _read(_price),
       mrp: _read(_mrp),
@@ -571,7 +575,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         _baseUnit = 'pcs';
         _packUnit = 'box';
         _unitsPerPack.text = '1';
-        _lowStock.text = '10';
+        _lowStock.text = '$_lowStockDefault';
         _useRule = true;
       }
       _submitted = false;
@@ -1046,7 +1050,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               HapticFeedback.selectionClick();
               setState(() => _barcode.text = newShopBarcode());
             },
-            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+            icon: const Icon(Icons.qr_code_2_rounded, size: 20),
             label: const Text('No code on it? Make one'),
           ),
         ),
@@ -1218,16 +1222,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   }
 
   Widget _bottomBar(BuildContext context) {
-    final save = FilledButton(
+    final save = ShimmerButton(
       key: const Key('form-save'),
-      style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+      label: _saving
+          ? 'Saving…'
+          : isEditing
+          ? 'Save'
+          : 'Add product',
       onPressed: _saving ? null : _save,
-      child: _saving
-          ? const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2.4),
-            )
-          : Text(isEditing ? 'Save' : 'Add product'),
     );
     return Material(
       color: AppTheme.surface(context),
@@ -1323,9 +1325,7 @@ class _PickField extends StatelessWidget {
             labelText: label,
             floatingLabelBehavior: FloatingLabelBehavior.always,
             helperText: helper,
-            prefixIcon: Icon(
-              helper == null ? icon : Icons.auto_awesome_rounded,
-            ),
+            prefixIcon: Icon(helper == null ? icon : Icons.lightbulb_rounded),
             suffixIcon: value == null
                 ? const Icon(Icons.expand_more_rounded)
                 : IconButton(
@@ -1511,13 +1511,15 @@ class _ConversionRuleTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
-        color: AppTheme.violetColor.withValues(alpha: 0.08),
+        color: AppTheme.violet(context).withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.violetColor.withValues(alpha: 0.25)),
+        border: Border.all(
+          color: AppTheme.violet(context).withValues(alpha: 0.25),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.autorenew_rounded, color: AppTheme.violetColor),
+          Icon(Icons.autorenew_rounded, color: AppTheme.violet(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

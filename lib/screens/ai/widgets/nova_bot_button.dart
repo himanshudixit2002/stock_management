@@ -92,25 +92,33 @@ class _NovaBotButtonState extends State<NovaBotButton> {
                   clipBehavior: Clip.none,
                   children: [
                     Container(
-                      constraints: const BoxConstraints(
-                        minWidth: 46,
-                        minHeight: 46,
+                      constraints: BoxConstraints(
+                        minWidth: isWide ? 46 : 62,
+                        minHeight: isWide ? 46 : 62,
                       ),
                       padding: isWide
                           ? const EdgeInsets.fromLTRB(8, 6, 14, 6)
-                          : const EdgeInsets.all(6),
+                          : const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         gradient: AppTheme.heroGrad(context),
                         shape: isWide ? BoxShape.rectangle : BoxShape.circle,
                         borderRadius: isWide ? radius : null,
                         border: Border.all(
+                          // In the bar it has a rim of the bar's own colour,
+                          // which lifts it off.
                           color: _focused
                               ? primary
-                              : Colors.white.withValues(alpha: 0.22),
-                          width: _focused ? 2.5 : 1.0,
+                              : isWide
+                              ? Colors.white.withValues(alpha: 0.22)
+                              : AppTheme.card(context),
+                          width: !isWide
+                              ? 4
+                              : _focused
+                              ? 2.5
+                              : 1,
                         ),
                         boxShadow: [
-                          ...AppTheme.coloredShadow(primary),
+                          if (isWide) ...AppTheme.coloredShadow(primary),
                           if (holding)
                             BoxShadow(
                               color: AppTheme.violet(
@@ -125,7 +133,7 @@ class _NovaBotButtonState extends State<NovaBotButton> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           NovaOrb(
-                            size: isWide ? 30 : 32,
+                            size: isWide ? 30 : 46,
                             mood: holding ? NovaMood.listening : NovaMood.idle,
                             showAura: false,
                           ),
@@ -167,11 +175,11 @@ class _NovaBotButtonState extends State<NovaBotButton> {
                     ),
                     if (!isWide)
                       Positioned(
-                        right: -1,
-                        bottom: -1,
+                        right: 0,
+                        bottom: 0,
                         child: Container(
-                          width: 18,
-                          height: 18,
+                          width: 20,
+                          height: 20,
                           decoration: BoxDecoration(
                             color: holding
                                 ? AppTheme.danger(context)
@@ -184,7 +192,7 @@ class _NovaBotButtonState extends State<NovaBotButton> {
                           ),
                           child: Icon(
                             Icons.mic_rounded,
-                            size: 10,
+                            size: 12,
                             color: holding ? onDanger : primary,
                           ),
                         ),

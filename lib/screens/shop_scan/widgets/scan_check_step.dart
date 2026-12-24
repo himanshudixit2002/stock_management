@@ -1012,6 +1012,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
+                    fontFamily: AppTheme.displayFamily,
                     fontSize: 21,
                     height: 1.2,
                     fontWeight: FontWeight.w800,
@@ -1465,6 +1466,7 @@ class _Tile extends StatelessWidget {
                   child: Text(
                     typed.isEmpty ? value : typed,
                     style: TextStyle(
+                      fontFamily: AppTheme.displayFamily,
                       fontSize: 24,
                       height: 1.3,
                       fontWeight: FontWeight.w800,

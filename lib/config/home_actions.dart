@@ -8,6 +8,9 @@ enum HomeActionFeatureGate { billing, barcode, vendors, pricing }
 
 class HomeAction {
   final String id;
+
+  /// The name in `feature_map.dart`. Only a name too long for a block on the
+  /// shelf is shorter here.
   final String label;
   final IconData icon;
   final LinearGradient gradient;
@@ -28,15 +31,15 @@ class HomeAction {
   });
 
   /// The [FeatureMap] entry this action opens, so the plan and the workspace's
-  /// module switches apply to it too. Ids match except for the hold dashboard.
+  /// module switches apply to it too. Ids match except for Kept aside.
   String get featureId => id == 'holds' ? 'stockHolds' : id;
 }
 
 class HomeActionsRegistry {
-  /// The everyday basics. Three of the six used to be stock-hold actions
-  /// (Hold Stock, Release Hold and the Hold Dashboard), a workflow most shops
-  /// never touch, while Billing and Low Stock were not there at all. Each one
-  /// still hides itself for anyone without the permission or the module.
+  /// The everyday basics. Three of the six used to be about keeping stock aside
+  /// for a customer, which most shops never do, while Billing and Low Stock were
+  /// not there at all. Each one still hides itself for anyone without the
+  /// permission or the module.
   static const List<String> defaultActionIds = [
     'fastPos',
     'stockIn',
@@ -91,7 +94,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'adjust',
-      label: 'Adjust',
+      label: 'Correct stock',
       icon: Icons.tune_rounded,
       gradient: AppTheme.warningGradient,
       route: AppRoutes.stockAdjustment,
@@ -99,7 +102,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'hold',
-      label: 'Hold Stock',
+      label: 'Keep stock aside',
       icon: Icons.pause_circle_rounded,
       gradient: AppTheme.warningGradient,
       route: AppRoutes.stockHold,
@@ -107,7 +110,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'release',
-      label: 'Release Hold',
+      label: 'Free or send',
       icon: Icons.play_circle_rounded,
       gradient: AppTheme.successGradient,
       route: AppRoutes.stockRelease,
@@ -115,7 +118,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'holds',
-      label: 'Hold Dashboard',
+      label: 'Kept aside',
       icon: Icons.lock_clock_rounded,
       gradient: AppTheme.indigoGradient,
       route: AppRoutes.stockHolds,
@@ -163,7 +166,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'reorder',
-      label: 'Reorder',
+      label: 'Buy again',
       icon: Icons.shopping_cart_checkout,
       gradient: AppTheme.dangerGradient,
       route: AppRoutes.reorderSuggestions,
@@ -171,7 +174,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'stockForecast',
-      label: 'Future sales',
+      label: 'How long stock lasts',
       icon: Icons.trending_up,
       gradient: AppTheme.primaryGradient,
       route: AppRoutes.stockForecast,
@@ -179,7 +182,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'stockTake',
-      label: 'Stock Take',
+      label: 'Count stock',
       icon: Icons.fact_check,
       gradient: AppTheme.successGradient,
       route: AppRoutes.stockTakes,
@@ -213,7 +216,7 @@ class HomeActionsRegistry {
       id: 'fastPos',
       label: 'Fast POS',
       icon: Icons.point_of_sale_rounded,
-      gradient: AppTheme.successGradient,
+      gradient: AppTheme.marigoldGradient,
       route: AppRoutes.fastPos,
       permissionKey: AppPermissions.useFastPos,
       featureGates: [HomeActionFeatureGate.billing],
@@ -222,14 +225,14 @@ class HomeActionsRegistry {
       id: 'invoices',
       label: 'Billing',
       icon: Icons.receipt_long_rounded,
-      gradient: AppTheme.successGradient,
+      gradient: AppTheme.raniGradient,
       route: AppRoutes.invoices,
       permissionKey: AppPermissions.viewInvoices,
       featureGates: [HomeActionFeatureGate.billing],
     ),
     HomeAction(
       id: 'billingReports',
-      label: 'Billing Reports',
+      label: 'Bills and payments',
       icon: Icons.bar_chart_rounded,
       gradient: AppTheme.primaryGradient,
       route: AppRoutes.billingReports,

@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../models/pos_cart.dart';
+import '../../../widgets/animations.dart';
+import '../../../widgets/brand/toy_elephant.dart';
 import '../pos_controller.dart';
 import 'pos_ui.dart';
 import 'product_panel.dart' show PosKeyCap;
+import 'toy_flight.dart';
 
 /// The open bill: who it is for, what is on it, and what it comes to.
 class PosBillPanel extends StatefulWidget {
@@ -27,6 +30,7 @@ class PosBillPanel extends StatefulWidget {
     this.showLocations = false,
     this.keyHints = false,
     this.inSheet = false,
+    this.crateKey,
   });
 
   final PosController pos;
@@ -50,6 +54,9 @@ class PosBillPanel extends StatefulWidget {
   final bool showLocations;
   final bool keyHints;
   final bool inSheet;
+
+  /// Goes on the elephant, for toys to know where to fly.
+  final GlobalKey? crateKey;
 
   @override
   State<PosBillPanel> createState() => _PosBillPanelState();
@@ -123,7 +130,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _header(context, cart),
+                _header(context, cart, short: short),
                 _customer(context, cart),
                 Divider(height: 1, color: AppTheme.dividerC(context)),
                 Expanded(
@@ -146,87 +153,131 @@ class _PosBillPanelState extends State<PosBillPanel> {
     );
   }
 
-  Widget _header(BuildContext context, PosCart cart) {
+  /// The elephant with what is on the bill in its crate, and how much that is.
+  /// It stands on the shop's own teal, by day and by night.
+  Widget _header(BuildContext context, PosCart cart, {required bool short}) {
     final held = pos.held.length;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      padding: const EdgeInsets.fromLTRB(16, 6, 6, 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                cart.isEmpty
-                    ? 'New bill'
-                    : '${cart.unitCount} '
-                          '${cart.unitCount == 1 ? 'item' : 'items'}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
+    const width = 84.0;
+    return ColoredBox(
+      color: AppTheme.peacock,
+      child: SizedBox(
+        height: short ? 56 : 88,
+        child: Stack(
+          children: [
+            if (!short) ...[
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 14,
+                child: ColoredBox(color: AppTheme.sceneFloor),
+              ),
+              Positioned(
+                left: 12,
+                bottom: 6,
+                child: KeyedSubtree(
+                  key: widget.crateKey,
+                  child: ToyElephant(
+                    width: width,
+                    load: ElephantLoad.crate,
+                    goods: goodsOnBill(pos),
+                  ),
+                ),
+              ),
+            ],
+            Positioned.fill(
+              left: short ? 16 : width + 26,
+              right: 4,
+              bottom: short ? 0 : 14,
+              child: IconTheme.merge(
+                data: const IconThemeData(color: Colors.white),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          cart.isEmpty
+                              ? 'New bill'
+                              : '${cart.unitCount} '
+                                    '${cart.unitCount == 1 ? 'item' : 'items'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.display(
+                            20,
+                            weight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (held > 0)
+                      TextButton.icon(
+                        key: const Key('pos-held'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 44),
+                        ),
+                        onPressed: widget.onShowHeld,
+                        icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                        label: Text('$held held'),
+                      ),
+                    if (cart.isNotEmpty)
+                      IconButton(
+                        key: const Key('pos-hold'),
+                        color: Colors.white,
+                        tooltip: widget.keyHints
+                            ? 'Hold this bill (F8)'
+                            : 'Hold bill',
+                        onPressed: widget.onHold,
+                        icon: const Icon(Icons.pause_circle_outline_rounded),
+                      ),
+                    if (cart.isNotEmpty) _more(cart),
+                    if (widget.inSheet)
+                      IconButton(
+                        color: Colors.white,
+                        tooltip: 'Back to products',
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                  ],
                 ),
               ),
             ),
-          ),
-          if (held > 0)
-            TextButton.icon(
-              key: const Key('pos-held'),
-              style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: widget.onShowHeld,
-              icon: const Icon(Icons.receipt_long_rounded, size: 18),
-              label: Text('$held held'),
-            ),
-          if (cart.isNotEmpty)
-            IconButton(
-              key: const Key('pos-hold'),
-              tooltip: widget.keyHints ? 'Hold this bill (F8)' : 'Hold bill',
-              onPressed: widget.onHold,
-              icon: const Icon(Icons.pause_circle_outline_rounded),
-            ),
-          if (cart.isNotEmpty)
-            PopupMenuButton<String>(
-              tooltip: 'More for this bill',
-              icon: const Icon(Icons.more_vert_rounded),
-              onSelected: (action) {
-                switch (action) {
-                  case 'discount':
-                    widget.onDiscount();
-                  case 'note':
-                    widget.onNote();
-                  case 'clear':
-                    pos.clear();
-                    widget.onRemoved('Bill cleared');
-                }
-              },
-              itemBuilder: (_) => [
-                if (pos.settings().enableDiscounts)
-                  const PopupMenuItem(
-                    value: 'discount',
-                    child: Text('Discount on the bill'),
-                  ),
-                PopupMenuItem(
-                  value: 'note',
-                  child: Text(cart.note.isEmpty ? 'Add a note' : 'Edit note'),
-                ),
-                const PopupMenuItem(
-                  value: 'clear',
-                  child: Text('Clear the bill'),
-                ),
-              ],
-            ),
-          if (widget.inSheet)
-            IconButton(
-              tooltip: 'Back to products',
-              onPressed: () => Navigator.maybePop(context),
-              icon: const Icon(Icons.close_rounded),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
+
+  Widget _more(PosCart cart) => PopupMenuButton<String>(
+    tooltip: 'More for this bill',
+    iconColor: Colors.white,
+    icon: const Icon(Icons.more_vert_rounded),
+    onSelected: (action) {
+      switch (action) {
+        case 'discount':
+          widget.onDiscount();
+        case 'note':
+          widget.onNote();
+        case 'clear':
+          pos.clear();
+          widget.onRemoved('Bill cleared');
+      }
+    },
+    itemBuilder: (_) => [
+      if (pos.settings().enableDiscounts)
+        const PopupMenuItem(
+          value: 'discount',
+          child: Text('Discount on the bill'),
+        ),
+      PopupMenuItem(
+        value: 'note',
+        child: Text(cart.note.isEmpty ? 'Add a note' : 'Edit note'),
+      ),
+      const PopupMenuItem(value: 'clear', child: Text('Clear the bill')),
+    ],
+  );
 
   Widget _customer(BuildContext context, PosCart cart) {
     final named = cart.hasCustomer;
@@ -444,23 +495,17 @@ class PosPayButton extends StatelessWidget {
   final bool keyHint;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
+  Widget build(BuildContext context) => ShimmerButton.child(
     key: const Key('pos-pay'),
-    style: FilledButton.styleFrom(
-      minimumSize: const Size(0, 56),
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-    ),
+    height: 60,
     onPressed: onPressed,
     child: Row(
       children: [
-        const Text('Pay', style: TextStyle(fontSize: 17)),
+        const Text('Pay'),
         if (keyHint && onPressed != null) ...[
           const SizedBox(width: 10),
-          ExcludeSemantics(
-            child: PosKeyCap(
-              'F9',
-              color: Theme.of(context).colorScheme.onPrimary,
-            ),
+          const ExcludeSemantics(
+            child: PosKeyCap('F9', color: AppTheme.toyInk),
           ),
         ],
         const SizedBox(width: 12),
@@ -470,10 +515,7 @@ class PosPayButton extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: Text(
               fullMoney(symbol, amount),
-              style: posFigures.copyWith(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             ),
           ),
         ),
@@ -601,24 +643,20 @@ class _EmptyBill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.barcode_reader,
-            size: 36,
-            color: AppTheme.iconMute(context),
-          ),
-          const SizedBox(height: 12),
           Text(
-            'Scan an item or tap a product to start.',
+            'Tap something on the shelf, or scan it.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.45,
-              color: AppTheme.textSec(context),
-            ),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'The bill makes itself here.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           ),
         ],
       ),

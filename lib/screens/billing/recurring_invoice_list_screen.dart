@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -12,13 +11,17 @@ import '../../providers/billing_settings_provider.dart';
 import '../../providers/recurring_invoice_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
 
 /// Recurring billing schedules, and the button that issues what they owe.
 class RecurringInvoiceListScreen extends StatefulWidget {
@@ -31,8 +34,6 @@ class RecurringInvoiceListScreen extends StatefulWidget {
 
 class _RecurringInvoiceListScreenState
     extends State<RecurringInvoiceListScreen> {
-  static final DateFormat _dateFormat = DateFormat('dd MMM yyyy');
-
   @override
   void initState() {
     super.initState();
@@ -52,7 +53,7 @@ class _RecurringInvoiceListScreenState
     if (user == null) return;
     final provider = context.read<RecurringInvoiceProvider>();
     final due = provider.due;
-    final symbol = Money.symbolOf(context);
+    final symbol = Money.symbolOf(context, listen: false);
 
     final confirmed = await showConfirmDialog(
       context,
@@ -62,8 +63,8 @@ class _RecurringInvoiceListScreenState
           'billed twice if you press again.',
       confirmLabel: 'Make',
       icon: Icons.autorenew_rounded,
-      iconColor: AppTheme.infoColor,
-      confirmColor: AppTheme.infoColor,
+      iconColor: AppTheme.primaryColor,
+      confirmColor: AppTheme.peacock,
     );
     if (!confirmed || !mounted) return;
 
@@ -121,10 +122,11 @@ class _RecurringInvoiceListScreenState
     return AppScreenScaffold(
       icon: Icons.event_repeat_rounded,
       title: 'Billing Schedules',
-      subtitle: '${provider.schedules.length} schedules',
-      iconColor: AppTheme.infoColor,
+      subtitle: provider.schedules.length == 1
+          ? '1 schedule'
+          : '${provider.schedules.length} schedules',
       isLoading: provider.isLoading && provider.schedules.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.schedules.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () =>
                   context.pushAppRoute(AppRoutes.recurringInvoiceEditor),
@@ -144,88 +146,102 @@ class _RecurringInvoiceListScreenState
             ? () => context.pushAppRoute(AppRoutes.recurringInvoiceEditor)
             : null,
       ),
-      body: Column(
-        children: [
-          if (provider.errorMessage != null)
-            ProviderErrorBanner(
-              message: provider.errorMessage!,
-              onDismiss: provider.clearError,
-            ),
-          if (due.isNotEmpty && canManage)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: GlassPanel(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.notifications_active_rounded,
-                      color: AppTheme.warningColor,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${due.length} schedule${due.length == 1 ? '' : 's'} due',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            Money.withSymbol(symbol, provider.dueValue),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                        ],
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: Column(
+          children: [
+            if (provider.errorMessage != null)
+              ProviderErrorBanner(
+                message: provider.errorMessage!,
+                onDismiss: provider.clearError,
+              ),
+            if (due.isNotEmpty && canManage)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: GlassPanel(
+                  useContentVariant: true,
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const ToyBlock(
+                        icon: Icons.notifications_active_rounded,
+                        color: AppTheme.warningColor,
+                        size: 44,
                       ),
-                    ),
-                    FilledButton(
-                      onPressed: provider.isBusy ? null : _generateAll,
-                      child: const Text('Make'),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              due.length == 1
+                                  ? '1 bill to make now'
+                                  : '${due.length} bills to make now',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textSec(context),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                Money.withSymbol(symbol, provider.dueValue),
+                                style: AppTheme.display(
+                                  20,
+                                  color: AppTheme.textPri(context),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        onPressed: provider.isBusy ? null : _generateAll,
+                        child: const Text('Make'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                itemCount: provider.schedules.length,
+                itemBuilder: (context, i) {
+                  final schedule = provider.schedules[i];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: AnimatedListItem(
+                      index: i,
+                      child: _ScheduleCard(
+                        schedule: schedule,
+                        symbol: symbol,
+                        onTap: canManage
+                            ? () => context.pushAppRoute(
+                                AppRoutes.recurringInvoiceEditor,
+                                extra: schedule,
+                              )
+                            : null,
+                        onTogglePause: canManage
+                            ? () => provider.setStatus(
+                                schedule,
+                                schedule.status == RecurringInvoiceStatus.paused
+                                    ? RecurringInvoiceStatus.active
+                                    : RecurringInvoiceStatus.paused,
+                              )
+                            : null,
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              itemCount: provider.schedules.length,
-              itemBuilder: (context, i) {
-                final schedule = provider.schedules[i];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _ScheduleCard(
-                    schedule: schedule,
-                    index: i,
-                    symbol: symbol,
-                    canManage: canManage,
-                    dateFormat: _dateFormat,
-                    onTap: canManage
-                        ? () => context.pushAppRoute(
-                            AppRoutes.recurringInvoiceEditor,
-                            extra: schedule,
-                          )
-                        : null,
-                    onTogglePause: canManage
-                        ? () => provider.setStatus(
-                            schedule,
-                            schedule.status == RecurringInvoiceStatus.paused
-                                ? RecurringInvoiceStatus.active
-                                : RecurringInvoiceStatus.paused,
-                          )
-                        : null,
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -234,137 +250,82 @@ class _RecurringInvoiceListScreenState
 class _ScheduleCard extends StatelessWidget {
   const _ScheduleCard({
     required this.schedule,
-    required this.index,
     required this.symbol,
-    required this.canManage,
-    required this.dateFormat,
     this.onTap,
     this.onTogglePause,
   });
 
   final RecurringInvoiceModel schedule;
-  final int index;
   final String symbol;
-  final bool canManage;
-  final DateFormat dateFormat;
   final VoidCallback? onTap;
   final VoidCallback? onTogglePause;
 
   @override
   Widget build(BuildContext context) {
     final due = schedule.isDue();
-    final days = schedule.daysUntilDue();
-    final color = switch (schedule.status) {
-      RecurringInvoiceStatus.active =>
-        due ? AppTheme.warningColor : AppTheme.successColor,
-      RecurringInvoiceStatus.paused => AppTheme.textMuted,
-      RecurringInvoiceStatus.ended => AppTheme.textMuted,
-    };
+    final late = -schedule.daysUntilDue();
+    final paused = schedule.status == RecurringInvoiceStatus.paused;
+    final ended = schedule.status == RecurringInvoiceStatus.ended;
+    final items = schedule.items.length;
+    final made = schedule.generatedCount;
+    final next = AppDates.day.format(schedule.nextRunAt);
 
-    return AnimatedListItem(
-      index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      schedule.title.isEmpty
-                          ? schedule.customerName
-                          : schedule.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      due ? 'Due now' : schedule.statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  schedule.cadenceLabel,
-                  Money.withSymbol(
-                    symbol,
-                    RecurringInvoiceProvider.totalOf(schedule),
-                  ),
-                  '${schedule.items.length} line'
-                      '${schedule.items.length == 1 ? '' : 's'}',
-                  if (schedule.generatedCount > 0)
-                    '${schedule.generatedCount} issued',
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(
-                    Icons.event_rounded,
-                    size: 14,
-                    color: AppTheme.textSec(context),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      schedule.status == RecurringInvoiceStatus.ended
-                          ? 'Ended'
-                          : 'Next ${dateFormat.format(schedule.nextRunAt)}'
-                                '${days < 0 ? ' (${-days} days late)' : ''}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  ),
-                  if (canManage &&
-                      schedule.status != RecurringInvoiceStatus.ended)
-                    IconButton(
-                      onPressed: onTogglePause,
-                      icon: Icon(
-                        schedule.status == RecurringInvoiceStatus.paused
-                            ? Icons.play_arrow_rounded
-                            : Icons.pause_rounded,
-                      ),
-                      tooltip: schedule.status == RecurringInvoiceStatus.paused
-                          ? 'Resume'
-                          : 'Pause',
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
+    return RecordCard(
+      leading: LetterBlock(
+        schedule.customerName.isEmpty ? schedule.title : schedule.customerName,
       ),
+      title: schedule.title.isEmpty ? schedule.customerName : schedule.title,
+      // The name last: it can be long, and then only its end is cut off.
+      subtitle: [
+        schedule.cadenceLabel,
+        items == 1 ? '1 item' : '$items items',
+        if (made > 0) made == 1 ? '1 bill made' : '$made bills made',
+        if (schedule.title.isNotEmpty && schedule.customerName.isNotEmpty)
+          schedule.customerName,
+      ].join(', '),
+      badges: [
+        StatusBadge(
+          due ? 'Due now' : schedule.statusLabel,
+          color: switch (schedule.status) {
+            RecurringInvoiceStatus.active =>
+              due ? AppTheme.warning(context) : AppTheme.success(context),
+            _ => AppTheme.textMute(context),
+          },
+        ),
+      ],
+      amount: Money.withSymbol(
+        symbol,
+        RecurringInvoiceProvider.totalOf(schedule),
+      ),
+      onTap: onTap,
+      footer: ended
+          ? null
+          : Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    late <= 0
+                        ? 'Next bill on $next'
+                        : late == 1
+                        ? 'Was due on $next, 1 day late'
+                        : 'Was due on $next, $late days late',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.textPri(context),
+                    ),
+                  ),
+                ),
+                if (onTogglePause != null)
+                  IconButton(
+                    onPressed: onTogglePause,
+                    icon: Icon(
+                      paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    ),
+                    tooltip: paused ? 'Resume' : 'Pause',
+                  ),
+              ],
+            ),
     );
   }
 }

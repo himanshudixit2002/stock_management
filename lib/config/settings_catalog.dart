@@ -926,6 +926,21 @@ class SettingsCatalog {
       sortOrder: 5,
     ),
     SettingsLeaf(
+      id: 'catalog.lowStock',
+      category: SettingsCategoryId.catalog,
+      group: 'Stock',
+      title: 'When stock counts as low',
+      subtitle: 'Where the low stock limit of a new product starts',
+      keywords: ['low stock', 'limit', 'minimum', 'reorder', 'threshold'],
+      icon: Icons.trending_down_rounded,
+      accent: AppTheme.warningColor,
+      destination: InlineTarget(AppRoutes.settingsCatalog, 'catalog.lowStock'),
+      visibility: SettingsVisibility(
+        permissionAny: [AppPermissions.manageCompanySettings],
+      ),
+      sortOrder: 7,
+    ),
+    SettingsLeaf(
       id: 'catalog.unitConversions',
       category: SettingsCategoryId.catalog,
       group: 'Units',
@@ -1125,8 +1140,10 @@ class SettingsCatalog {
       id: 'features.setup',
       category: SettingsCategoryId.features,
       title: 'Set up with AI',
-      subtitle: 'Say what your business does and it chooses for you',
+      subtitle: 'One question at a time, with pictures',
       keywords: [
+        'guide',
+        'talk',
         'onboarding',
         'wizard',
         'setup',
@@ -1135,9 +1152,9 @@ class SettingsCatalog {
         'simple',
         'ai',
       ],
-      icon: Icons.auto_awesome_rounded,
+      icon: Icons.checklist_rounded,
       accent: AppTheme.accentColor,
-      destination: RouteTarget(AppRoutes.onboarding),
+      destination: RouteTarget(AppRoutes.setupGuide),
       // Setup saves workspace settings.
       visibility: SettingsVisibility(
         permissionAll: [AppPermissions.manageCompanySettings],

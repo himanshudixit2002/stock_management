@@ -15,10 +15,8 @@ void main() {
     test('one that happens to contain a keyword', () {
       // "not found" used to turn this into "The requested item was not found."
       expect(
-        friendlyError(
-          Exception('Product not found for one of the held items.'),
-        ),
-        'Product not found for one of the held items.',
+        friendlyError(Exception('One of these products was not found.')),
+        'One of these products was not found.',
       );
     });
 
@@ -57,7 +55,7 @@ void main() {
         friendlyError(
           Exception('[cloud_firestore/unavailable] The service is down'),
         ),
-        'Network error. Please check your connection and try again.',
+        'Could not reach the server. Check your internet and try again.',
       );
     });
 

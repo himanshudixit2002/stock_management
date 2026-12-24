@@ -17,12 +17,12 @@ class PrivacyPolicyScreen extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.contentMaxWidth(context),
+              maxWidth: Responsive.formMaxWidth(context),
             ),
             child: ListView(
               padding: EdgeInsets.symmetric(
                 horizontal: Responsive.horizontalPadding(context),
-                vertical: 20,
+                vertical: 12,
               ),
               physics: Responsive.scrollPhysics(context),
               children: [
@@ -30,7 +30,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   child: legalHero(
                     context,
                     icon: Icons.privacy_tip_rounded,
-                    title: 'Privacy Policy',
                     subtitle: 'SmartShelfKart App',
                     meta: const [
                       'Effective Date: February 19, 2026',

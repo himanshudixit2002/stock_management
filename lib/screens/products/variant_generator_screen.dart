@@ -8,12 +8,17 @@ import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../utils/variant_helpers.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/success_overlay.dart';
 
 /// Bulk-creates product SKUs for every combination of attribute axes
@@ -31,13 +36,24 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
   final _hsnCtrl = TextEditingController();
   final _costCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
-  final _lowStockCtrl = TextEditingController(text: '10');
+  final _lowStockCtrl = TextEditingController();
+
+  /// Where the shop wants a new product's low stock limit to start.
+  int get _lowStockDefault => context.read<SettingsProvider>().lowStockDefault;
   final _attr1KeyCtrl = TextEditingController(text: 'Size');
   final _attr1ValsCtrl = TextEditingController();
   final _attr2KeyCtrl = TextEditingController(text: 'Color');
   final _attr2ValsCtrl = TextEditingController();
   String? _selectedCategoryId;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Not when the box is first drawn: somebody who may not add products never
+    // sees it, and then leaving the page looked for the shop's settings too late.
+    _lowStockCtrl.text = '$_lowStockDefault';
+  }
 
   @override
   void dispose() {
@@ -72,14 +88,14 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
   Future<void> _generate() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedCategoryId == null) {
-      showErrorSnackBar(context, 'Select a category first');
+      showErrorSnackBar(context, 'Choose what kind of product it is');
       return;
     }
     final combos = _previewCombos;
     if (combos.isEmpty) {
       showErrorSnackBar(
         context,
-        'Write a type, like Size, and its values with commas between them',
+        'Write the sizes with commas between them: S, M, L',
       );
       return;
     }
@@ -90,7 +106,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
 
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) {
-      showErrorSnackBar(context, 'Please sign in again to continue.');
+      showErrorSnackBar(context, 'Sign in again to go on.');
       return;
     }
 
@@ -103,7 +119,8 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
     final hsn = _hsnCtrl.text.trim();
     final cost = double.tryParse(_costCtrl.text.trim()) ?? 0;
     final price = double.tryParse(_priceCtrl.text.trim()) ?? 0;
-    final lowStock = int.tryParse(_lowStockCtrl.text.trim()) ?? 10;
+    final lowStock =
+        int.tryParse(_lowStockCtrl.text.trim()) ?? _lowStockDefault;
     final now = DateTime.now();
 
     setState(() => _saving = true);
@@ -187,16 +204,28 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextFormField(
-                    controller: _baseNameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Base Item Name *',
-                      hintText: 'e.g. Cotton T-Shirt',
-                    ),
-                    onChanged: (_) => setState(() {}),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Enter a base item name'
-                        : null,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ProductAvatar(
+                        look: ProductLook.named(_baseNameCtrl.text),
+                        size: 52,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _baseNameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Product name',
+                            hintText: 'Cotton T-shirt',
+                          ),
+                          onChanged: (_) => setState(() {}),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Write the name of the product'
+                              : null,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
@@ -204,7 +233,9 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                         categories.any((c) => c.id == _selectedCategoryId)
                         ? _selectedCategoryId
                         : null,
-                    decoration: const InputDecoration(labelText: 'Category *'),
+                    decoration: const InputDecoration(
+                      labelText: 'What kind of product is it?',
+                    ),
                     items: [
                       for (final c in categories)
                         DropdownMenuItem(value: c.id, child: Text(c.name)),
@@ -217,8 +248,9 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                     children: [
                       TextFormField(
                         controller: _costCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Cost Price',
+                        decoration: InputDecoration(
+                          labelText: 'You buy at',
+                          prefixText: '${Money.symbolOf(context)} ',
                         ),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -226,8 +258,9 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                       ),
                       TextFormField(
                         controller: _priceCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Selling Price',
+                        decoration: InputDecoration(
+                          labelText: 'You sell at',
+                          prefixText: '${Money.symbolOf(context)} ',
                         ),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -242,7 +275,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                       TextFormField(
                         controller: _hsnCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'HSN / SAC (optional)',
+                          labelText: 'HSN / SAC (if you know it)',
                         ),
                       ),
                       TextFormField(
@@ -270,10 +303,9 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                 children: [
                   Text(
                     'Sizes and colours',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textTer(context),
+                    style: AppTheme.display(
+                      17,
+                      color: AppTheme.textPri(context),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -283,15 +315,14 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                       TextFormField(
                         controller: _attr1KeyCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Type 1 (like Size)',
+                          labelText: 'What is different?',
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
                       TextFormField(
                         controller: _attr1ValsCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Values (comma-separated)',
-                          hintText: 'S, M, L',
+                          labelText: 'Write them with commas: S, M, L',
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
@@ -304,15 +335,14 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                       TextFormField(
                         controller: _attr2KeyCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Type 2 (if you want)',
+                          labelText: 'And what else? (if you want)',
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
                       TextFormField(
                         controller: _attr2ValsCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Values (comma-separated)',
-                          hintText: 'Red, Blue',
+                          labelText: 'Write them with commas: Red, Blue',
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
@@ -331,11 +361,10 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Preview (${combos.length} products)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textTer(context),
+                      'You will get ${combos.length} products',
+                      style: AppTheme.display(
+                        17,
+                        color: AppTheme.textPri(context),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -358,26 +387,14 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
               ),
             ],
             const SizedBox(height: 20),
-            FilledButton.icon(
+            ShimmerButton(
+              label: _saving
+                  ? 'Saving…'
+                  : combos.isEmpty
+                  ? 'Add sizes and colours'
+                  : 'Add ${combos.length} products',
+              icon: Icons.add_rounded,
               onPressed: _saving ? null : _generate,
-              icon: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.auto_awesome_rounded),
-              label: Text(
-                combos.isEmpty
-                    ? 'Add sizes and colours'
-                    : 'Add ${combos.length} products',
-              ),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(double.infinity, 50),
-              ),
             ),
           ],
         ),

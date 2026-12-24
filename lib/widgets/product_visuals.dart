@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../config/motion.dart';
 import '../config/theme.dart';
 import '../models/product_model.dart';
 import '../utils/product_look.dart';
+import 'brand/toy_block.dart';
+import 'brand/toys.dart';
 
 /// Colour, icon and words for a [StockLevel], the same everywhere.
 extension StockLevelLook on StockLevel {
@@ -26,7 +30,7 @@ extension StockLevelLook on StockLevel {
   };
 }
 
-/// The picture of a product: see [ProductLook].
+/// The picture of a product: its toy, standing on a tile. See [ProductLook].
 class ProductAvatar extends StatelessWidget {
   const ProductAvatar({super.key, required this.look, this.size = 44});
 
@@ -38,27 +42,26 @@ class ProductAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = look.color(context);
+    final id = look.toy;
+    if (id == null) {
+      return LetterBlock(look.letter, size: size, paint: look.paint);
+    }
+    final toy = toys[id]!;
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
-        alignment: Alignment.center,
+        alignment: Alignment.bottomCenter,
+        padding: EdgeInsets.only(bottom: size * .1),
         decoration: BoxDecoration(
-          color: AppTheme.tint(context, color),
-          borderRadius: BorderRadius.circular(size * 0.3),
+          color: AppTheme.toyTile(context),
+          borderRadius: BorderRadius.circular(size * .28),
         ),
-        child: look.icon != null
-            ? Icon(look.icon, size: size * 0.52, color: color)
-            : Text(
-                look.letter,
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  fontSize: size * 0.44,
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                ),
-              ),
+        // As big as the tile allows, whichever way it is long.
+        child: ToyView(
+          id,
+          height: math.min(size * .76, size * .82 * toy.height / toy.width),
+        ),
       ),
     );
   }

@@ -17,12 +17,15 @@ import '../../providers/product_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/product_visuals.dart';
 import '../../utils/currency.dart';
 import '../../utils/debouncer.dart';
 import '../../utils/date_formats.dart';
+import '../products/widgets/product_row.dart' show StockPill;
+import 'panel_sliver.dart';
 
 enum _SearchCategory { all, products, customers, vendors, invoices, features }
 
@@ -49,17 +52,16 @@ class _SearchAccess {
     _SearchCategory.invoices => invoices,
   };
 
-  /// "products, customers and features", for the hint and empty state.
+  /// "name, barcode, phone or bill number": what can be typed.
   String describe() {
     final parts = [
-      if (products) 'products',
-      if (customers) 'customers',
-      if (vendors) 'vendors',
-      if (invoices) 'invoices',
-      'features',
+      'name',
+      if (products) 'barcode',
+      if (customers) 'phone',
+      if (invoices) 'bill number',
     ];
     if (parts.length == 1) return parts.first;
-    return '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+    return '${parts.sublist(0, parts.length - 1).join(', ')} or ${parts.last}';
   }
 }
 
@@ -209,7 +211,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
       _vendorResults = access.vendors
           ? vendors
-                .where((v) => v.name.toLowerCase().contains(lower))
+                .where(
+                  (v) =>
+                      v.name.toLowerCase().contains(lower) ||
+                      v.email.toLowerCase().contains(lower) ||
+                      v.phone.toLowerCase().contains(lower),
+                )
                 .take(10)
                 .toList()
           : [];
@@ -267,7 +274,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   Widget build(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
     final access = _SearchAccess(FeatureVisibility.watch(context));
-    final searchHint = 'Search ${access.describe()}…';
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
@@ -281,7 +287,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             controller: _searchController,
             autofocus: true,
             decoration: InputDecoration(
-              hintText: searchHint,
+              hintText: 'Search everything',
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
@@ -295,6 +301,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         actions: [
           if (_searchController.text.isNotEmpty)
             IconButton(
+              tooltip: 'Clear search',
               icon: const Icon(Icons.close_rounded, size: 20),
               onPressed: () {
                 _searchController.clear();
@@ -306,7 +313,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: Responsive.contentMaxWidth(context),
+            maxWidth: Responsive.formMaxWidth(context),
           ),
           child: Container(
             decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
@@ -326,7 +333,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       child: Text(
                         'Your products are still loading. You will see more soon.',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           color: AppTheme.textSec(context),
                         ),
                       ),
@@ -335,7 +342,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 Expanded(
                   child: _query.isEmpty
                       ? _buildRecentSearches(access)
-                      : _buildResults(access),
+                      : _buildResults(),
                 ),
               ],
             ),
@@ -347,63 +354,44 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Widget _buildRecentSearches(_SearchAccess access) {
     if (_recentSearches.isEmpty) {
-      final what = access.describe();
       return EmptyStateWidget(
         icon: Icons.search_rounded,
-        title: 'Search Everything',
-        subtitle: access.products
-            ? 'Find $what. For products, try a name, barcode or place, or '
-                  'stock:low or cat:snacks.'
-            : 'Find $what by name.',
+        title: 'What are you looking for?',
+        subtitle: [
+          'Type a ${access.describe()}.',
+          if (access.products) 'Or type stock:low to see what is running low.',
+        ].join(' '),
       );
     }
 
     return ListView(
       padding: EdgeInsets.symmetric(
         horizontal: Responsive.horizontalPadding(context),
-        vertical: 16,
+        vertical: 8,
       ),
       children: [
         Row(
           children: [
-            Icon(
-              Icons.history_rounded,
-              size: 18,
-              color: AppTheme.textSec(context),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Recent Searches',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textSec(context),
+            Expanded(
+              child: Text(
+                'You looked for',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            const Spacer(),
             TextButton(
               onPressed: () {
                 setState(() => _recentSearches.clear());
                 _saveRecentSearches();
               },
-              child: const Text('Clear', style: TextStyle(fontSize: 13)),
+              child: const Text('Clear'),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
           children: _recentSearches.map((q) {
-            return ActionChip(
-              avatar: Icon(
-                Icons.history_rounded,
-                size: 16,
-                color: AppTheme.textSec(context),
-              ),
-              label: Text(q),
-              onPressed: () => _onRecentTap(q),
-            );
+            return ActionChip(label: Text(q), onPressed: () => _onRecentTap(q));
           }).toList(),
         ),
       ],
@@ -412,18 +400,13 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Widget _buildCategoryTabs(_SearchAccess access) {
     final categories = _SearchCategory.values.where(access.allows).toList();
-    // The selected chip's label sat in light teal on a pale teal fill, about
-    // 1.4:1; the darker shade reads in light mode and the lighter in dark.
-    final selectedFg = AppTheme.isDark(context)
-        ? AppTheme.primaryLight
-        : AppTheme.primaryDark;
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: Responsive.horizontalPadding(context),
-        vertical: 8,
-      ),
+      padding: EdgeInsets.symmetric(vertical: 4),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(
+          horizontal: Responsive.horizontalPadding(context),
+        ),
         child: Row(
           children: categories.map((cat) {
             final isSelected = _selectedCategory == cat;
@@ -438,23 +421,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             return Padding(
               padding: const EdgeInsets.only(right: 8),
               child: FilterChip(
-                label: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: isSelected ? selectedFg : AppTheme.textPri(context),
-                  ),
-                ),
+                label: Text(label),
                 selected: isSelected,
-                selectedColor: AppTheme.primaryTint(context),
-                backgroundColor: AppTheme.card(context),
-                checkmarkColor: selectedFg,
-                side: BorderSide(
-                  color: isSelected
-                      ? Colors.transparent
-                      : AppTheme.dividerC(context),
-                ),
                 onSelected: (_) {
                   setState(() => _selectedCategory = cat);
                   if (_query.isNotEmpty) _performSearch(_query);
@@ -467,15 +435,14 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     );
   }
 
-  Widget _buildResults(_SearchAccess access) {
+  Widget _buildResults() {
     if (!_hasFilteredResults()) {
       return EmptyStateWidget(
         icon: Icons.search_off_rounded,
         title: 'Nothing found',
-        subtitle: access.products
-            ? 'Nothing found for "$_query". Try other words, or a part of the '
-                  'name. You can also type stock:low or stock:out.'
-            : 'Nothing found for "$_query". Try other words.',
+        subtitle:
+            'Nothing here is called "$_query". Try other words, or a part of '
+            'the name.',
       );
     }
 
@@ -495,101 +462,44 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         _selectedCategory == _SearchCategory.all ||
         _selectedCategory == _SearchCategory.invoices;
 
-    // Build results with a running stagger index so every tile (across all
-    // sections) fades + slides in sequentially.
-    var staggerIndex = 0;
-    Widget staggered(Widget child) =>
-        FadeSlideIn(index: staggerIndex++, child: child);
+    final sections = [
+      // Features first: there are only a few, and someone typing "ledger" or
+      // "ageing" is looking for the screen, not a product.
+      if (showFeatures) ('Features', _featureResults.map(_buildFeatureTile)),
+      if (showProducts) ('Products', _productResults.map(_buildProductTile)),
+      if (showVendors) ('Suppliers', _vendorResults.map(_buildVendorTile)),
+      if (showCustomers)
+        ('Customers', _customerResults.map(_buildCustomerTile)),
+      if (showInvoices) ('Invoices', _invoiceResults.map(_buildInvoiceTile)),
+    ].where((section) => section.$2.isNotEmpty);
 
-    final children = <Widget>[];
-    // Features first: there are only a few, and someone typing "ledger" or
-    // "ageing" is looking for the screen, not a product.
-    if (showFeatures && _featureResults.isNotEmpty) {
-      children.add(
-        staggered(
-          _sectionHeader(
-            Icons.apps_rounded,
-            'Features',
-            _featureResults.length,
-          ),
-        ),
-      );
-      children.add(const SizedBox(height: 8));
-      children.addAll(
-        _featureResults.map((e) => staggered(_buildFeatureTile(e))),
-      );
-      children.add(const SizedBox(height: 16));
-    }
-    if (showProducts && _productResults.isNotEmpty) {
-      children.add(
-        staggered(
-          _sectionHeader(
-            Icons.inventory_2_rounded,
-            'Products',
-            _productResults.length,
-          ),
-        ),
-      );
-      children.add(const SizedBox(height: 8));
-      children.addAll(
-        _productResults.map((p) => staggered(_buildProductTile(p))),
-      );
-      children.add(const SizedBox(height: 16));
-    }
-    if (showVendors && _vendorResults.isNotEmpty) {
-      children.add(
-        staggered(
-          _sectionHeader(
-            Icons.local_shipping_rounded,
-            'Suppliers',
-            _vendorResults.length,
-          ),
-        ),
-      );
-      children.add(const SizedBox(height: 8));
-      children.addAll(
-        _vendorResults.map((v) => staggered(_buildVendorTile(v))),
-      );
-      children.add(const SizedBox(height: 16));
-    }
-    if (showCustomers && _customerResults.isNotEmpty) {
-      children.add(
-        staggered(
-          _sectionHeader(
-            Icons.people_rounded,
-            'Customers',
-            _customerResults.length,
-          ),
-        ),
-      );
-      children.add(const SizedBox(height: 8));
-      children.addAll(
-        _customerResults.map((c) => staggered(_buildCustomerTile(c))),
-      );
-      children.add(const SizedBox(height: 16));
-    }
-    if (showInvoices && _invoiceResults.isNotEmpty) {
-      children.add(
-        staggered(
-          _sectionHeader(
-            Icons.receipt_long_rounded,
-            'Invoices',
-            _invoiceResults.length,
-          ),
-        ),
-      );
-      children.add(const SizedBox(height: 8));
-      children.addAll(
-        _invoiceResults.map((i) => staggered(_buildInvoiceTile(i))),
-      );
-    }
+    final side = Responsive.horizontalPadding(context);
 
-    return ListView(
-      padding: EdgeInsets.symmetric(
-        horizontal: Responsive.horizontalPadding(context),
-        vertical: 16,
+    return FadeSlideIn(
+      child: CustomScrollView(
+        slivers: [
+          for (final (title, tiles) in sections) ...[
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(side, 12, side, 8),
+              sliver: SliverToBoxAdapter(
+                child: Text(
+                  '$title (${tiles.length})',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(side, 0, side, 8),
+              sliver: PanelSliver(
+                count: tiles.length,
+                indent: 66,
+                row: tiles.elementAt,
+              ),
+            ),
+          ],
+          const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
+        ],
       ),
-      children: children,
     );
   }
 
@@ -651,300 +561,149 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     );
   }
 
-  Widget _sectionHeader(IconData icon, String title, int count) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: AppTheme.primary(context)),
-        const SizedBox(width: 8),
-        Text(
-          '$title ($count)',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPri(context),
-          ),
+  /// One line of the results: what it is, with what was typed picked out.
+  Widget _tile({
+    required Widget picture,
+    required String title,
+    required String about,
+    required VoidCallback onOpen,
+    Widget? end,
+  }) {
+    return InkWell(
+      onTap: () {
+        _addToRecentSearches(_query);
+        onOpen();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            picture,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _highlightedText(
+                    title,
+                    _query,
+                    baseStyle: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      height: 1.25,
+                      color: AppTheme.textPri(context),
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (about.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    _highlightedText(
+                      about,
+                      _query,
+                      baseStyle: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        color: AppTheme.textSec(context),
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (end != null) ...[
+              const SizedBox(width: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 130),
+                child: end,
+              ),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
 
   Widget _buildProductTile(RankedProductSearchItem item) {
     final product = item.product;
-    final stockColor = AppTheme.stockColorFor(
-      context,
-      product.availableQuantity,
-      threshold: product.lowStockThreshold,
-    );
-    final baseLine =
-        '${product.categoryName.isNotEmpty ? product.categoryName : "—"} • ${product.formatQuantity(product.quantity)}';
-    final subtitle = item.matchHint != null
-        ? '$baseLine · ${item.matchHint}'
-        : baseLine;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: GlassPanel(
-        useContentVariant: true,
-        borderRadius: 14,
-        child: ListTile(
-          onTap: () {
-            _addToRecentSearches(_query);
-            Navigator.pushNamed(
-              context,
-              AppRoutes.productDetail,
-              arguments: product,
-            );
-          },
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: stockColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(Icons.inventory_2_rounded, color: stockColor, size: 20),
-          ),
-          title: _highlightedText(
-            product.name,
-            _query,
-            baseStyle: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-          subtitle: _highlightedText(
-            subtitle,
-            _query,
-            baseStyle: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textSec(context),
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: AppTheme.textSec(context),
-          ),
-        ),
+    return _tile(
+      picture: ProductAvatar.of(product, size: 40),
+      title: product.name,
+      about: [product.kindLabel, ?item.matchHint].join(' · '),
+      // As in the product list: a sign says "low" to those who miss the colour.
+      end: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: StockPill(product: product),
+      ),
+      onOpen: () => Navigator.pushNamed(
+        context,
+        AppRoutes.productDetail,
+        arguments: product,
       ),
     );
   }
 
-  Widget _buildFeatureTile(FeatureEntry entry) {
-    final color = FeatureMap.categoryColor(entry.category, context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: GlassPanel(
-        useContentVariant: true,
-        borderRadius: 14,
-        child: ListTile(
-          onTap: () {
-            _addToRecentSearches(_query);
-            Navigator.pushNamed(context, entry.route);
-          },
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(entry.icon, color: color, size: 20),
-          ),
-          title: _highlightedText(
-            entry.label,
-            _query,
-            baseStyle: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-          subtitle: _highlightedText(
-            entry.subtitle,
-            _query,
-            baseStyle: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textSec(context),
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: AppTheme.textSec(context),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildFeatureTile(FeatureEntry entry) => _tile(
+    picture: ToyBlock(
+      icon: entry.icon,
+      color: FeatureMap.categoryColor(entry.category, context),
+    ),
+    title: entry.label,
+    about: entry.subtitle,
+    onOpen: () => Navigator.pushNamed(context, entry.route),
+  );
 
-  Widget _buildVendorTile(VendorModel vendor) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: GlassPanel(
-        useContentVariant: true,
-        borderRadius: 14,
-        child: ListTile(
-          onTap: () {
-            _addToRecentSearches(_query);
-            Navigator.pushNamed(
-              context,
-              AppRoutes.vendorDetail,
-              arguments: vendor,
-            );
-          },
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppTheme.info(context).withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.local_shipping_rounded,
-              color: AppTheme.info(context),
-              size: 20,
-            ),
-          ),
-          title: _highlightedText(
-            vendor.name,
-            _query,
-            baseStyle: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-          subtitle: _highlightedText(
-            vendor.phone.isNotEmpty ? vendor.phone : vendor.email,
-            _query,
-            baseStyle: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textSec(context),
-            ),
-          ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: AppTheme.textSec(context),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildVendorTile(VendorModel vendor) => _tile(
+    picture: LetterBlock(vendor.name, size: 40),
+    title: vendor.name,
+    about: vendor.phone.isNotEmpty ? vendor.phone : vendor.email,
+    onOpen: () =>
+        Navigator.pushNamed(context, AppRoutes.vendorDetail, arguments: vendor),
+  );
 
   Widget _buildInvoiceTile(InvoiceModel invoice) {
-    final dateFmt = AppDates.day;
-    final symUse = Money.symbolOf(context, listen: false);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: GlassPanel(
-        useContentVariant: true,
-        borderRadius: 14,
-        child: ListTile(
-          onTap: () {
-            _addToRecentSearches(_query);
-            Navigator.pushNamed(
-              context,
-              AppRoutes.invoiceDetail,
-              arguments: invoice.id,
-            );
-          },
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppTheme.primaryTint(context),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              invoice.isPurchase
-                  ? Icons.shopping_bag_rounded
-                  : Icons.receipt_long_rounded,
-              color: AppTheme.primary(context),
-              size: 20,
-            ),
-          ),
-          title: _highlightedText(
-            invoice.invoiceNumber,
-            _query,
-            baseStyle: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-          subtitle: _highlightedText(
-            '${invoice.partyName.isNotEmpty ? invoice.partyName : "—"} • ${dateFmt.format(invoice.invoiceDate)} • ${Money.withSymbol(symUse, invoice.grandTotal)}',
-            _query,
-            baseStyle: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textSec(context),
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: AppTheme.textSec(context),
+    final symbol = Money.symbolOf(context, listen: false);
+    final day = AppDates.day.format(invoice.invoiceDate);
+    return _tile(
+      picture: ToyBlock(
+        icon: invoice.isPurchase
+            ? Icons.shopping_bag_rounded
+            : Icons.receipt_long_rounded,
+        color: invoice.isPurchase
+            ? AppTheme.indigoColor
+            : AppTheme.primaryColor,
+      ),
+      title: invoice.invoiceNumber,
+      about: invoice.partyName.isEmpty ? day : '${invoice.partyName}, $day',
+      end: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          Money.short(symbol, invoice.grandTotal),
+          style: AppTheme.display(
+            15,
+            weight: FontWeight.w700,
+            color: AppTheme.textPri(context),
           ),
         ),
+      ),
+      onOpen: () => Navigator.pushNamed(
+        context,
+        AppRoutes.invoiceDetail,
+        arguments: invoice.id,
       ),
     );
   }
 
-  Widget _buildCustomerTile(CustomerModel customer) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: GlassPanel(
-        useContentVariant: true,
-        borderRadius: 14,
-        child: ListTile(
-          onTap: () {
-            _addToRecentSearches(_query);
-            Navigator.pushNamed(
-              context,
-              AppRoutes.customerDetail,
-              arguments: customer.id,
-            );
-          },
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppTheme.indigo(context).withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.person_rounded,
-              color: AppTheme.indigo(context),
-              size: 20,
-            ),
-          ),
-          title: _highlightedText(
-            customer.name,
-            _query,
-            baseStyle: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-          subtitle: _highlightedText(
-            customer.phone.isNotEmpty ? customer.phone : customer.email,
-            _query,
-            baseStyle: TextStyle(
-              fontSize: 12,
-              color: AppTheme.textSec(context),
-            ),
-          ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: AppTheme.textSec(context),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildCustomerTile(CustomerModel customer) => _tile(
+    picture: LetterBlock(customer.name, size: 40),
+    title: customer.name,
+    about: customer.phone.isNotEmpty ? customer.phone : customer.email,
+    onOpen: () => Navigator.pushNamed(
+      context,
+      AppRoutes.customerDetail,
+      arguments: customer.id,
+    ),
+  );
 }

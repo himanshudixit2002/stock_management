@@ -14,19 +14,18 @@ const double kFloatingNavBarBottomGap = 16;
 /// Extra breathing room so the last scrollable item clears the pill.
 const double kFloatingNavExtraGap = 32;
 
-/// Height of the shell's Ask-AI button: the compact round button above the pill
-/// on phones, the sleek pill in the corner on wide layouts.
+/// Height of the shell's Ask-AI button in the corner of wide layouts.
 const double kAskAiButtonHeight = 46;
 
-/// Gap above and below the Ask-AI button.
-const double kAskAiButtonGap = 14;
+/// On phones the Ask-AI button sits in the middle of the pill, and stands out
+/// this far above it.
+const double kNavCenterRise = 16;
 
-/// Tells the tab bodies whether the shell is showing its floating Ask-AI
-/// button, so their bottom inset can clear it as well as the pill.
+/// Tells the tab bodies whether the shell is showing its Ask-AI button, so that
+/// on wide layouts their bottom inset can clear it.
 ///
-/// Without it the last row of every tab ended up under the button: 12 to 36 px
-/// of it on phones, and on wide layouts the button sat on the last row and on
-/// the product list's scroll-to-top button.
+/// Without it the button sat on the last row and on the product list's
+/// scroll-to-top button. On phones it is part of the pill.
 class FloatingNavExtras extends InheritedWidget {
   const FloatingNavExtras({
     super.key,
@@ -56,8 +55,9 @@ class FloatingNavExtras extends InheritedWidget {
 /// inset here left the last 14-28px of every tab's content underneath the pill
 /// on devices with a gesture bar or a 3-button navigation bar.
 ///
-/// When the shell shows its Ask-AI button (see [FloatingNavExtras]) the inset
-/// clears that too.
+/// On phones the Ask-AI button stands [kNavCenterRise] above the pill, which
+/// [kFloatingNavExtraGap] has room for. It used to float over the page, and
+/// whatever was in that corner could not be read.
 ///
 /// Returns `0` on wide screens (>=560) where the [NavigationRail] is used
 /// instead of the floating pill, so those layouts stay flush — and `0` while
@@ -76,9 +76,7 @@ double floatingNavContentInset(BuildContext context) {
   return MediaQuery.viewPaddingOf(context).bottom +
       kFloatingNavBarBottomGap +
       kFloatingNavBarHeight +
-      (askAi
-          ? kAskAiButtonGap + kAskAiButtonHeight + kAskAiButtonGap
-          : kFloatingNavExtraGap);
+      kFloatingNavExtraGap;
 }
 
 /// The smallest bottom inset treated as "a keyboard is open".
@@ -101,7 +99,7 @@ bool floatingNavHidden(BuildContext context) =>
     MediaQuery.viewInsetsOf(context).bottom > kKeyboardInsetThreshold;
 
 /// Distance from the bottom edge to the top of the floating pill — the lowest a
-/// floating overlay (e.g. the Ask-AI button) may sit without covering it.
+/// floating overlay may sit without covering it.
 double floatingNavTopOffset(BuildContext context) {
   if (Responsive.isWide(context) || floatingNavHidden(context)) return 0;
   return MediaQuery.viewPaddingOf(context).bottom +

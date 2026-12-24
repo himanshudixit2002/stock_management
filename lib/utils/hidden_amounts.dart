@@ -13,16 +13,20 @@ class HiddenAmounts extends ValueNotifier<bool> {
   static final HiddenAmounts instance = HiddenAmounts._();
   static const _key = 'hide_amounts';
 
+  /// Changed since the app started, so what was saved before is old.
+  bool _changed = false;
+
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      value = prefs.getBool(_key) ?? false;
+      if (!_changed) value = prefs.getBool(_key) ?? false;
     } catch (_) {
       // Shown, as if nobody had ever asked.
     }
   }
 
   Future<void> toggle() async {
+    _changed = true;
     value = !value;
     try {
       final prefs = await SharedPreferences.getInstance();

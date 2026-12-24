@@ -90,6 +90,7 @@ WRITE_PATHS = {
     # Writes nothing itself, but only someone who may save workspace settings
     # can use what it returns.
     "/api/setup/plan",
+    "/api/setup/chat",
 }
 for r in main.app.routes:
     if not isinstance(r, APIRoute) or r.path not in WRITE_PATHS:

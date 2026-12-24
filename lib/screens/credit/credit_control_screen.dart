@@ -11,13 +11,18 @@ import '../../providers/customer_provider.dart';
 import '../../services/credit_control_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/sheet_fields.dart';
+import '../pos/widgets/pos_ui.dart' show plainNumber;
 
 /// Who owes what, against the credit you gave them.
 class CreditControlScreen extends StatefulWidget {
@@ -32,9 +37,7 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
 
   Future<void> _editTerms(CustomerModel customer) async {
     final limitController = TextEditingController(
-      text: customer.creditLimit == 0
-          ? ''
-          : customer.creditLimit.toStringAsFixed(0),
+      text: customer.creditLimit == 0 ? '' : plainNumber(customer.creditLimit),
     );
     final termsController = TextEditingController(
       text: customer.paymentTermDays == 0 ? '' : '${customer.paymentTermDays}',
@@ -44,69 +47,62 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 16,
-            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                customer.name,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
+      builder: (sheetCtx) => SheetFields(
+        controllers: [limitController, termsController],
+        child: StatefulBuilder(
+          builder: (sheetCtx, setSheet) => SlideUpSheet(
+            title: customer.name,
+            subtitle: 'How much may they buy without paying?',
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                14,
+                20,
+                MediaQuery.viewInsetsOf(sheetCtx).bottom + 20,
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Zero means no limit. Credit sales will not stop.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(sheetCtx),
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: limitController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Credit limit',
+                      prefixText: '${Money.symbolOf(context, listen: false)} ',
+                      helperText:
+                          'Zero means no limit. Credit sales will not stop.',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: termsController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Days to pay',
+                      helperText: 'If empty, the business setting is used',
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: hold,
+                    onChanged: (value) => setSheet(() => hold = value),
+                    title: const Text('Stop credit'),
+                    subtitle: const Text(
+                      'No more credit for this customer, whatever the limit is',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ShimmerButton(
+                    label: 'Save',
+                    onPressed: () => Navigator.pop(sheetCtx, true),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: limitController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(labelText: 'Credit limit'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: termsController,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Payment terms (days)',
-                  helperText: 'If empty, the business setting is used',
-                ),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: hold,
-                onChanged: (value) => setSheet(() => hold = value),
-                title: const Text('Credit hold'),
-                subtitle: const Text(
-                  'No more credit for this customer, whatever the limit is',
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(sheetCtx, true),
-                  child: const Text('Save terms'),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -114,8 +110,6 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
 
     final limit = double.tryParse(limitController.text.trim()) ?? 0;
     final terms = int.tryParse(termsController.text.trim()) ?? 0;
-    limitController.dispose();
-    termsController.dispose();
     if (saved != true || !mounted) return;
 
     final provider = context.read<CustomerProvider>();
@@ -146,7 +140,8 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
 
   Widget _buildContent(BuildContext context) {
     final customers = context.watch<CustomerProvider>().customers;
-    final invoices = context.watch<BillingProvider>().invoices;
+    final billing = context.watch<BillingProvider>();
+    final invoices = billing.invoices;
     final symbol = Money.symbolOf(context);
     final canManage = context.select<AuthProvider, bool>(
       (a) =>
@@ -166,8 +161,14 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
     return AppScreenScaffold(
       icon: Icons.credit_score_rounded,
       title: 'Credit Control',
-      subtitle: '${book.exposures.length} customers have credit',
-      iconColor: AppTheme.violetColor,
+      subtitle: book.exposures.length == 1
+          ? '1 customer has credit'
+          : '${book.exposures.length} customers have credit',
+      // Until the bills have come, "Nobody is on credit" may not be true.
+      isLoading:
+          book.exposures.isEmpty &&
+          !billing.hasLoaded &&
+          billing.errorMessage == null,
       isEmpty: book.exposures.isEmpty,
       emptyState: const EmptyStateWidget(
         icon: Icons.credit_score_rounded,
@@ -176,112 +177,127 @@ class _CreditControlScreenState extends State<CreditControlScreen> {
             'When a customer owes you money or has a credit limit, you see it '
             'here. The app checks it before the next credit sale.',
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: MetricCard(
-                  label: 'Owed',
-                  value: Money.compactWithSymbol(symbol, book.totalOutstanding),
-                  icon: Icons.account_balance_rounded,
-                  color: AppTheme.violetColor,
-                  caption:
-                      '${Money.compactWithSymbol(symbol, book.totalOverdue)} overdue',
-                  dense: true,
-                  index: 0,
-                ),
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            // One height for both, also when the amount is so long that it is
+            // drawn smaller.
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: MetricCard(
+                      label: 'Owed',
+                      value: Money.withSymbol(
+                        symbol,
+                        book.totalOutstanding,
+                        decimals: 0,
+                      ),
+                      icon: Icons.account_balance_wallet_rounded,
+                      color: book.totalOverdue > 0
+                          ? AppTheme.warningColor
+                          : AppTheme.successColor,
+                      caption: book.totalOverdue > 0
+                          ? '${Money.withSymbol(symbol, book.totalOverdue, decimals: 0)} late'
+                          : 'Nothing late',
+                      index: 0,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: MetricCard(
+                      label: 'Blocked',
+                      value: '${book.blockedCount}',
+                      icon: Icons.block_rounded,
+                      color: book.blockedCount == 0
+                          ? AppTheme.successColor
+                          : AppTheme.dangerColor,
+                      caption: '${book.warningCount} to watch',
+                      index: 1,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: MetricCard(
-                  label: 'Blocked',
-                  value: '${book.blockedCount}',
-                  icon: Icons.block_rounded,
-                  color: book.blockedCount == 0
-                      ? AppTheme.successColor
-                      : AppTheme.dangerColor,
-                  caption: '${book.warningCount} to watch',
-                  dense: true,
-                  index: 1,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
+            ),
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              // Up to the edge of the screen, so it is seen that there is more.
+              clipBehavior: Clip.none,
+              child: Row(
+                spacing: 8,
+                children: [
+                  FilterChip(
                     label: const Text('All'),
                     selected: _filter == null,
                     onSelected: (_) => setState(() => _filter = null),
                   ),
-                ),
-                for (final verdict in CreditVerdict.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
+                  for (final verdict in CreditVerdict.values)
+                    FilterChip(
                       label: Text(CreditControlService.verdictLabel(verdict)),
                       selected: _filter == verdict,
                       onSelected: (_) => setState(
                         () => _filter = _filter == verdict ? null : verdict,
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          for (var i = 0; i < exposures.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: AnimatedListItem(
-                index: i,
-                child: _ExposureCard(
-                  exposure: exposures[i],
-                  symbol: symbol,
-                  onRemind: () {
-                    final idx = customers.indexWhere(
-                      (c) => c.id == exposures[i].customerId,
-                    );
-                    if (idx == -1) return;
-                    final c = customers[idx];
-                    final overdueCount = invoices
-                        .where(
-                          (inv) =>
-                              inv.customerId == c.id &&
-                              !inv.isVendorSide &&
-                              !inv.isCreditNote &&
-                              !inv.isNonTaxDocument &&
-                              inv.outstanding > 0 &&
-                              inv.overdueDays > 0,
-                        )
-                        .length;
-                    shareCustomerReminderOnWhatsApp(
-                      context,
-                      phone: c.phone,
-                      customerName: c.name,
-                      totalDue: exposures[i].outstanding,
-                      overdueCount: overdueCount,
-                    );
-                  },
-                  onEdit: canManage
-                      ? () {
-                          final idx = customers.indexWhere(
-                            (c) => c.id == exposures[i].customerId,
-                          );
-                          if (idx != -1) _editTerms(customers[idx]);
-                        }
-                      : null,
-                ),
+                ],
               ),
             ),
-        ],
+            const SizedBox(height: 4),
+            if (exposures.isEmpty)
+              const EmptyStateWidget(
+                icon: Icons.credit_score_rounded,
+                title: 'Nobody in this group',
+              ),
+            for (var i = 0; i < exposures.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: AnimatedListItem(
+                  index: i,
+                  child: _ExposureCard(
+                    exposure: exposures[i],
+                    symbol: symbol,
+                    onRemind: () {
+                      final idx = customers.indexWhere(
+                        (c) => c.id == exposures[i].customerId,
+                      );
+                      if (idx == -1) return;
+                      final c = customers[idx];
+                      final overdueCount = invoices
+                          .where(
+                            (inv) =>
+                                inv.customerId == c.id &&
+                                !inv.isVendorSide &&
+                                !inv.isCreditNote &&
+                                !inv.isNonTaxDocument &&
+                                inv.outstanding > 0 &&
+                                inv.overdueDays > 0,
+                          )
+                          .length;
+                      shareCustomerReminderOnWhatsApp(
+                        context,
+                        phone: c.phone,
+                        customerName: c.name,
+                        totalDue: exposures[i].outstanding,
+                        overdueCount: overdueCount,
+                      );
+                    },
+                    onEdit: canManage
+                        ? () {
+                            final idx = customers.indexWhere(
+                              (c) => c.id == exposures[i].customerId,
+                            );
+                            if (idx != -1) _editTerms(customers[idx]);
+                          }
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -307,130 +323,96 @@ class _ExposureCard extends StatelessWidget {
         CreditVerdict.blocked => AppTheme.danger(context),
       };
 
+  String get _facts {
+    final open = exposure.openInvoices;
+    final days = exposure.oldestOverdueDays;
+    return [
+      switch (open) {
+        0 => 'No open bills',
+        1 => '1 open bill',
+        _ => '$open open bills',
+      },
+      if (exposure.overdueAmount > 0)
+        '${Money.withSymbol(symbol, exposure.overdueAmount)} late'
+            '${switch (days) {
+              0 => '',
+              1 => ' by 1 day',
+              _ => ' by up to $days days',
+            }}',
+    ].join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = verdictColor(context, exposure.verdict);
     final utilisation = exposure.utilisation;
+    final name = exposure.customerName;
+    final remind = exposure.outstanding > 0 && onRemind != null;
 
-    return GlassCard(
+    return RecordCard(
       onTap: onEdit,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    exposure.customerName.isEmpty
-                        ? 'Unnamed customer'
-                        : exposure.customerName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    CreditControlService.verdictLabel(exposure.verdict),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    exposure.hasLimit
-                        ? '${Money.withSymbol(symbol, exposure.outstanding)} of '
-                              '${Money.withSymbol(symbol, exposure.creditLimit)}'
-                        : '${Money.withSymbol(symbol, exposure.outstanding)} owed · no limit set',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (exposure.openInvoices > 0)
-                  Text(
-                    '${exposure.openInvoices} open',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-              ],
-            ),
-            if (utilisation != null) ...[
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  value: utilisation > 1 ? 1 : utilisation,
-                  minHeight: 5,
-                  backgroundColor: color.withValues(alpha: 0.15),
-                  valueColor: AlwaysStoppedAnimation(color),
-                ),
-              ),
-            ],
-            if (exposure.reason.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                exposure.reason,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
-              ),
-            ],
-            if (exposure.overdueAmount > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '${Money.withSymbol(symbol, exposure.overdueAmount)} overdue'
-                  '${exposure.oldestOverdueDays > 0 ? ' · oldest ${exposure.oldestOverdueDays} days' : ''}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              ),
-            if (exposure.outstanding > 0 && onRemind != null) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: onRemind,
-                  icon: const Icon(Icons.chat_rounded, size: 16),
-                  label: const Text('WhatsApp Reminder'),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ),
-            ],
-          ],
+      leading: LetterBlock(name),
+      title: name.isEmpty ? 'Unnamed customer' : name,
+      subtitle: _facts,
+      badges: [
+        StatusBadge(
+          CreditControlService.verdictLabel(exposure.verdict),
+          color: color,
         ),
-      ),
+      ],
+      amount: Money.withSymbol(symbol, exposure.outstanding),
+      note: exposure.hasLimit
+          ? 'of ${Money.short(symbol, exposure.creditLimit)}'
+          : 'no limit set',
+      footer: utilisation == null && exposure.reason.isEmpty && !remind
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (utilisation != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: utilisation > 1 ? 1 : utilisation,
+                      minHeight: 7,
+                      color: color,
+                      backgroundColor: AppTheme.well(context),
+                    ),
+                  ),
+                if (exposure.reason.isNotEmpty || remind)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 12,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (exposure.reason.isNotEmpty)
+                          Text(
+                            exposure.reason,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              fontWeight: FontWeight.w600,
+                              color: color,
+                            ),
+                          ),
+                        if (remind)
+                          TextButton.icon(
+                            onPressed: onRemind,
+                            icon: const Icon(Icons.chat_rounded, size: 16),
+                            label: const Text('WhatsApp Reminder'),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

@@ -9,12 +9,14 @@ import '../../models/commission_plan_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/commission_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
 
 /// The commission schemes a workspace runs.
 class CommissionPlanListScreen extends StatefulWidget {
@@ -59,9 +61,8 @@ class _CommissionPlanListScreenState extends State<CommissionPlanListScreen> {
       icon: Icons.percent_rounded,
       title: 'Commission Plans',
       subtitle: '${provider.activePlans.length} active',
-      iconColor: AppTheme.violetColor,
       isLoading: provider.isLoading && provider.plans.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.plans.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () =>
                   context.pushAppRoute(AppRoutes.commissionPlanEditor),
@@ -81,87 +82,82 @@ class _CommissionPlanListScreenState extends State<CommissionPlanListScreen> {
             ? () => context.pushAppRoute(AppRoutes.commissionPlanEditor)
             : null,
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        itemCount: provider.plans.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return provider.errorMessage == null
-                ? const SizedBox.shrink()
-                : ProviderErrorBanner(
-                    message: provider.errorMessage!,
-                    onDismiss: provider.clearError,
-                  );
-          }
-          final plan = provider.plans[index - 1];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: AnimatedListItem(
-              index: index - 1,
-              child: GlassCard(
-                onTap: canManage
-                    ? () => context.pushAppRoute(
-                        AppRoutes.commissionPlanEditor,
-                        extra: plan,
-                      )
-                    : null,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              plan.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${plan.defaultPercent.toStringAsFixed(1)}%',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        [
-                          CommissionPlanModel.basisLabelOf(plan.basis),
-                          plan.appliesToEveryone
-                              ? 'everyone'
-                              : '${plan.userIds.length} people',
-                          if (plan.categoryRates.isNotEmpty)
-                            '${plan.categoryRates.length} category rates',
-                          plan.includeUnpaid
-                              ? 'paid on issue'
-                              : 'paid on collection',
-                          if (!plan.isActive) 'inactive',
-                        ].join(' · '),
-                        maxLines: 2,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: plan.isActive
-                              ? AppTheme.textSec(context)
-                              : AppTheme.dangerColor,
-                        ),
-                      ),
-                    ],
-                  ),
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          itemCount: provider.plans.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return provider.errorMessage == null
+                  ? const SizedBox.shrink()
+                  : ProviderErrorBanner(
+                      message: provider.errorMessage!,
+                      onDismiss: provider.clearError,
+                    );
+            }
+            final plan = provider.plans[index - 1];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AnimatedListItem(
+                index: index - 1,
+                child: _PlanCard(
+                  plan: plan,
+                  onTap: canManage
+                      ? () => context.pushAppRoute(
+                          AppRoutes.commissionPlanEditor,
+                          extra: plan,
+                        )
+                      : null,
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
+    );
+  }
+}
+
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({required this.plan, this.onTap});
+
+  final CommissionPlanModel plan;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = plan.defaultPercent;
+    final people = plan.userIds.length;
+    final rates = plan.categoryRates.length;
+    return RecordCard(
+      onTap: onTap,
+      leading: ToyBlock(
+        icon: Icons.percent_rounded,
+        color: plan.isActive ? AppTheme.violetColor : AppTheme.iconMuted,
+        size: 44,
+      ),
+      title: plan.name,
+      subtitle: [
+        plan.appliesToEveryone
+            ? 'For everyone'
+            : people == 1
+            ? 'For 1 person'
+            : 'For $people people',
+        plan.includeUnpaid ? 'when a bill is made' : 'when a bill is paid',
+        if (rates > 0) rates == 1 ? '1 category rate' : '$rates category rates',
+      ].join(', '),
+      badges: [
+        StatusBadge(
+          plan.isActive ? 'Active' : 'Off',
+          color: plan.isActive
+              ? AppTheme.success(context)
+              : AppTheme.textMute(context),
+        ),
+      ],
+      amount:
+          '${percent == percent.roundToDouble() ? percent.round() : percent}%',
+      note: plan.basis == CommissionBasis.margin ? 'of profit' : 'of sales',
     );
   }
 }

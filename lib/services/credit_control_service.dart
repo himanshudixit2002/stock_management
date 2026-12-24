@@ -129,6 +129,9 @@ class CreditControlService {
   /// two months late is not a credit risk in theory, it is one in fact.
   static const int blockOverdueDays = 60;
 
+  static String _howLate(int days) =>
+      'The oldest bill is ${days == 1 ? '1 day' : '$days days'} late.';
+
   static bool _countsTowardsBalance(InvoiceModel invoice) =>
       invoice.isSales && !invoice.isCancelled && !invoice.isDraft;
 
@@ -165,21 +168,21 @@ class CreditControlService {
 
     if (customer.creditHold) {
       verdict = CreditVerdict.blocked;
-      reason = 'This account is on credit hold.';
+      reason = 'Credit is stopped for this customer.';
     } else if (limit > 0 && outstanding >= limit) {
       verdict = CreditVerdict.blocked;
       reason =
           'Over the credit limit by ${Money.withSymbol(symbol, outstanding - limit)}.';
     } else if (oldestOverdueDays >= blockOverdueDays) {
       verdict = CreditVerdict.blocked;
-      reason = '$oldestOverdueDays days past due on an open invoice.';
+      reason = _howLate(oldestOverdueDays);
     } else if (limit > 0 && outstanding >= limit * warnAtUtilisation) {
       verdict = CreditVerdict.warning;
       final left = limit - outstanding;
       reason = 'Only ${Money.withSymbol(symbol, left)} of credit left.';
     } else if (oldestOverdueDays >= warnOverdueDays) {
       verdict = CreditVerdict.warning;
-      reason = '$oldestOverdueDays days past due on an open invoice.';
+      reason = _howLate(oldestOverdueDays);
     }
 
     return CreditExposure(
@@ -299,7 +302,7 @@ class CreditControlService {
   }
 
   static String verdictLabel(CreditVerdict verdict) => switch (verdict) {
-    CreditVerdict.ok => 'Within terms',
+    CreditVerdict.ok => 'All good',
     CreditVerdict.warning => 'Watch',
     CreditVerdict.blocked => 'Blocked',
   };

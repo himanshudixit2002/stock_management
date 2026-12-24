@@ -11,9 +11,10 @@ import '../../utils/dialogs.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/success_overlay.dart';
 
@@ -27,7 +28,7 @@ class StaffPermissionsScreen extends StatelessWidget {
       featureName: 'Special permissions',
       child: AppScreenScaffold(
         icon: Icons.shield_rounded,
-        title: 'Special permissions for one person',
+        title: 'Special permissions',
         iconColor: AppTheme.warningColor,
         constrainWidth: false,
         body: StreamBuilder<List<UserModel>>(
@@ -36,6 +37,13 @@ class StaffPermissionsScreen extends StatelessWidget {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const ShimmerLoading(layout: ShimmerLayout.listTile);
             }
+            if (snapshot.hasError) {
+              return const EmptyStateWidget(
+                icon: Icons.cloud_off_rounded,
+                title: 'Could not load the staff',
+                subtitle: 'Check the internet, then open this page again.',
+              );
+            }
             final currentUid = context.read<AuthProvider>().currentUser?.uid;
             final users = (snapshot.data ?? [])
                 .where((u) => u.uid != currentUid)
@@ -43,13 +51,14 @@ class StaffPermissionsScreen extends StatelessWidget {
 
             if (users.isEmpty) {
               return const EmptyStateWidget(
-                icon: Icons.people_outline,
-                title: 'No other users yet',
+                icon: Icons.people_rounded,
+                title: 'Nobody else yet',
                 subtitle:
                     'People you add show here. You can give them special permissions.',
               );
             }
 
+            final side = Responsive.horizontalPadding(context);
             return Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
@@ -59,23 +68,18 @@ class StaffPermissionsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        Responsive.horizontalPadding(context),
-                        16,
-                        Responsive.horizontalPadding(context),
-                        8,
-                      ),
+                      padding: EdgeInsets.fromLTRB(side, 8, side, 8),
                       child: Text(
                         'Give one person more or less than their role allows.',
                         style: TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.textTer(context),
+                          fontSize: 14,
+                          color: AppTheme.textSec(context),
                         ),
                       ),
                     ),
                     Expanded(
                       child: RefreshIndicator(
-                        color: AppTheme.primaryColor,
+                        color: AppTheme.primary(context),
                         onRefresh: () async {
                           await Future.delayed(
                             const Duration(milliseconds: 300),
@@ -83,12 +87,10 @@ class StaffPermissionsScreen extends StatelessWidget {
                         },
                         child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.all(
-                            Responsive.horizontalPadding(context),
-                          ),
+                          padding: EdgeInsets.fromLTRB(side, 8, side, 32),
                           itemCount: users.length,
                           separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 10),
                           itemBuilder: (context, i) {
                             final card = _UserOverrideCard(user: users[i]);
                             return i < 15
@@ -117,95 +119,26 @@ class _UserOverrideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final roleProvider = context.watch<RoleProvider>();
     final role = roleProvider.getRoleById(user.roleId);
-    final roleName = role?.name ?? 'Unknown';
 
     final overrideCount = user.permissions.entries.where((e) {
       final roleVal = role?.permissions[e.key] ?? false;
       return e.value != roleVal;
     }).length;
 
-    final initials = user.name.trim().isNotEmpty
-        ? user.name
-              .trim()
-              .split(' ')
-              .where((w) => w.isNotEmpty)
-              .map((w) => w[0])
-              .take(2)
-              .join()
-              .toUpperCase()
-        : '?';
-
-    return GlassCard(
-      borderRadius: 14,
+    return RecordCard(
+      leading: LetterBlock(user.name),
+      title: user.name,
+      subtitle: role?.name ?? 'No role',
+      badges: [
+        if (overrideCount > 0)
+          StatusBadge(
+            overrideCount == 1
+                ? '1 special permission'
+                : '$overrideCount special permissions',
+            color: AppTheme.warningColor,
+          ),
+      ],
       onTap: () => _showOverrideSheet(context, user, role),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
-              child: Text(
-                initials,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.primaryColor,
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Text(
-                        roleName,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.primaryColor,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (overrideCount > 0) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.warningColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            '$overrideCount override${overrideCount > 1 ? 's' : ''}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.warningColor,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: AppTheme.textSec(context)),
-          ],
-        ),
-      ),
     );
   }
 
@@ -272,6 +205,37 @@ class _OverrideEditorState extends State<_OverrideEditor> {
     }
   }
 
+  Widget _header() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 16, 12, 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'What ${widget.user.name} can do',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                widget.role == null
+                    ? 'They have no role.'
+                    : 'Their role is ${widget.role!.name}. Change what should be different.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+        TextButton(onPressed: _clearOverrides, child: const Text('Reset all')),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final rolePerms = widget.role?.permissions ?? AppPermissions.allFalse();
@@ -293,143 +257,71 @@ class _OverrideEditorState extends State<_OverrideEditor> {
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.user.name,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Role: ${widget.role?.name ?? "Unknown"}. Choose special permissions',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _clearOverrides,
-                    child: const Text(
-                      'Reset All',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(),
             Expanded(
               child: ListView(
                 controller: scrollCtrl,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                children: AppPermissions.groups.map((group) {
-                  final perms = AppPermissions.byGroup(group.id);
-                  return ExpansionTile(
-                    leading: Icon(
-                      group.icon,
-                      size: 20,
-                      color: AppTheme.primaryColor,
-                    ),
-                    title: Text(
-                      group.label,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                children: [
+                  // It scrolls along: a long name in big letters left no room
+                  // for the list under it.
+                  _header(),
+                  const Divider(),
+                  ...AppPermissions.groups.map((group) {
+                    final perms = AppPermissions.byGroup(group.id);
+                    return ExpansionTile(
+                      leading: ToyBlock(
+                        icon: group.icon,
+                        color: LetterBlock.paintOf(group.label),
+                        size: 36,
                       ),
-                    ),
-                    children: perms.map((perm) {
-                      final roleVal = rolePerms[perm.key] ?? false;
-                      final overrideVal = _overrides[perm.key];
-                      final effectiveVal = overrideVal ?? roleVal;
-                      final isOverridden =
-                          overrideVal != null && overrideVal != roleVal;
+                      title: Text(group.label),
+                      children: perms.map((perm) {
+                        final roleVal = rolePerms[perm.key] ?? false;
+                        final overrideVal = _overrides[perm.key];
+                        final effectiveVal = overrideVal ?? roleVal;
+                        final isOverridden =
+                            overrideVal != null && overrideVal != roleVal;
 
-                      return SwitchListTile(
-                        value: effectiveVal,
-                        onChanged: (v) {
-                          setState(() {
-                            if (v == roleVal) {
-                              _overrides.remove(perm.key);
-                            } else {
-                              _overrides[perm.key] = v;
-                            }
-                          });
-                        },
-                        title: Row(
-                          children: [
-                            Text(
-                              perm.label,
-                              style: const TextStyle(fontSize: 14),
-                            ),
-                            if (isOverridden) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.warningColor.withValues(
-                                    alpha: 0.1,
-                                  ),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                                child: const Text(
-                                  'OVERRIDE',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.warningColor,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        subtitle: Text(
-                          isOverridden
-                              ? 'Role default: ${roleVal ? "ON" : "OFF"}'
-                              : 'From role',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isOverridden
-                                ? AppTheme.warningColor
-                                : AppTheme.textTer(context),
+                        return SwitchListTile(
+                          value: effectiveVal,
+                          onChanged: (v) {
+                            setState(() {
+                              if (v == roleVal) {
+                                _overrides.remove(perm.key);
+                              } else {
+                                _overrides[perm.key] = v;
+                              }
+                            });
+                          },
+                          title: Text(perm.label),
+                          subtitle: Text(
+                            !isOverridden
+                                ? 'As their role says'
+                                : roleVal
+                                ? 'Special: their role allows it'
+                                : 'Special: their role does not allow it',
+                            style: isOverridden
+                                ? TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.warning(context),
+                                  )
+                                : null,
                           ),
-                        ),
-                        secondary: Icon(
-                          perm.icon,
-                          size: 18,
-                          color: effectiveVal
-                              ? AppTheme.primaryColor
-                              : AppTheme.iconMute(context),
-                        ),
-                        dense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                        ),
-                      );
-                    }).toList(),
-                  );
-                }).toList(),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  }),
+                ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               child: ShimmerButton(
-                label: _saving ? 'Saving...' : 'Save special permissions',
-                icon: _saving ? null : Icons.save_rounded,
+                label: _saving ? 'Saving…' : 'Save',
+                icon: _saving ? null : Icons.check_rounded,
                 onPressed: _saving ? null : _save,
               ),
             ),

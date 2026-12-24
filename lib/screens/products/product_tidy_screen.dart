@@ -15,6 +15,7 @@ import '../../utils/currency.dart';
 import '../../utils/price_change.dart';
 import '../../utils/product_hints.dart';
 import '../../utils/product_tidy.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/burst.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
@@ -238,10 +239,10 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
+                    fontFamily: AppTheme.displayFamily,
                     fontSize: 20,
                     height: 1.25,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
                     color: AppTheme.textPri(context),
                   ),
                 ),
@@ -331,7 +332,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
             // The best guess stands out. It is still their tap that decides.
             selected: likely.isNotEmpty && c == likely.first,
             icon: likely.isNotEmpty && c == likely.first
-                ? Icons.auto_awesome_rounded
+                ? Icons.lightbulb_rounded
                 : null,
             onTap: () => _save(
               task,
@@ -440,16 +441,10 @@ class _PriceAnswerState extends State<_PriceAnswer> {
             unit: p.baseUnit,
           ),
         const SizedBox(height: 14),
-        FilledButton(
+        ShimmerButton(
           key: const Key('tidy-save'),
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+          label: widget.saving ? 'Saving…' : 'Save, next one',
           onPressed: widget.saving ? null : _save,
-          child: widget.saving
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2.4),
-                )
-              : const Text('Save, next one'),
         ),
       ],
     );
@@ -489,6 +484,7 @@ class _Finished extends StatelessWidget {
               done ? 'Your list is perfect' : 'That is all for now',
               textAlign: TextAlign.center,
               style: TextStyle(
+                fontFamily: AppTheme.displayFamily,
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.textPri(context),
@@ -508,10 +504,10 @@ class _Finished extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(200, 50)),
+            ShimmerButton(
+              label: 'Back to products',
+              fullWidth: false,
               onPressed: () => Navigator.maybePop(context),
-              child: const Text('Back to products'),
             ),
             if (!done)
               TextButton(

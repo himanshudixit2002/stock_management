@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
@@ -22,14 +21,21 @@ import '../../providers/sales_order_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/invoice_barcode_scan.dart';
 import '../../utils/linked_order_policy.dart';
 import '../../utils/invoice_totals.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../utils/unit_conversion.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/searchable_picker.dart'
     show showSearchablePicker, PickerItem;
 import '../../widgets/success_overlay.dart';
@@ -631,49 +637,12 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     if (!context.watch<BillingSettingsProvider>().billingEnabled) {
       return Scaffold(
         appBar: AppBar(title: const Text('Billing Disabled')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.receipt_long_rounded,
-                  size: 64,
-                  color: AppTheme.warningColor,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Billing is turned off',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textPri(context),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'An admin can turn it on in Settings → What the app shows.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  label: const Text('Go Back'),
-                  // The theme makes buttons full width; a lone back button
-                  // stretched across a desktop window.
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(160, 48),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        body: EmptyStateWidget(
+          icon: Icons.receipt_long_rounded,
+          title: 'Billing is turned off',
+          subtitle: 'An admin can turn it on in Settings → What the app shows.',
+          buttonText: 'Go Back',
+          onButtonPressed: () => Navigator.of(context).maybePop(),
         ),
       );
     }
@@ -683,9 +652,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
 
     final isSales = !_isVendorDoc;
     final appBarTitle = widget.salesOrderId != null
-        ? 'Invoice from Order'
+        ? 'Invoice from order'
         : widget.purchaseOrderId != null
-        ? 'Bill from PO'
+        ? 'Bill from order'
         : switch (_invoiceType) {
             InvoiceType.purchase => 'New Purchase Bill',
             InvoiceType.deliveryChallan => 'New Delivery Challan',
@@ -740,8 +709,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                           if (widget.salesOrderId == null &&
                               widget.purchaseOrderId == null &&
                               _canBillPurchases(context)) ...[
-                            _buildTypeToggle(),
-                            const SizedBox(height: 16),
+                            _buildKindChips(),
+                            const SizedBox(height: 8),
                           ],
                           KeyedSubtree(
                             key: _partySectionKey,
@@ -755,22 +724,16 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          _buildDateSection(bs),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
                           KeyedSubtree(
                             key: _itemsSectionKey,
                             child: _buildItemsSection(bs),
                           ),
                           _SectionError(message: _itemsError),
-                          if (bs.enableDiscounts) ...[
-                            const SizedBox(height: 16),
-                            _buildDiscountSection(),
-                          ],
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
                           _buildTotals(sym, bs),
-                          const SizedBox(height: 16),
-                          _buildNotesField(),
+                          const SizedBox(height: 14),
+                          _buildDetails(bs),
                         ],
                       ),
                     ),
@@ -809,253 +772,131 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         icon: const Icon(Icons.add_rounded, size: 18),
         label: Text(label),
         style: TextButton.styleFrom(
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          alignment: Alignment.centerLeft,
-          textStyle: const TextStyle(
-            fontFamily: AppTheme.fontFamily,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
         ),
       ),
     );
   }
 
-  Widget _buildTypeToggle() {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Invoice Type',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _TypeChip(
-                label: 'Sales',
-                icon: Icons.receipt_long_rounded,
-                selected: _invoiceType == InvoiceType.sales,
-                onTap: () => setState(() => _invoiceType = InvoiceType.sales),
-              ),
-              _TypeChip(
-                label: 'Purchase',
-                icon: Icons.shopping_bag_rounded,
-                selected: _invoiceType == InvoiceType.purchase,
-                onTap: () =>
-                    setState(() => _invoiceType = InvoiceType.purchase),
-              ),
-              _TypeChip(
-                label: 'Challan',
-                icon: Icons.local_shipping_outlined,
-                selected: _invoiceType == InvoiceType.deliveryChallan,
-                onTap: () =>
-                    setState(() => _invoiceType = InvoiceType.deliveryChallan),
-              ),
-              _TypeChip(
-                label: 'Proforma',
-                icon: Icons.description_outlined,
-                selected: _invoiceType == InvoiceType.proforma,
-                onTap: () =>
-                    setState(() => _invoiceType = InvoiceType.proforma),
-              ),
-              _TypeChip(
-                label: 'Debit Note',
-                icon: Icons.note_alt_outlined,
-                selected: _invoiceType == InvoiceType.debitNote,
-                onTap: () =>
-                    setState(() => _invoiceType = InvoiceType.debitNote),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  static const _kinds = [
+    ('Sales', InvoiceType.sales),
+    ('Purchase', InvoiceType.purchase),
+    ('Challan', InvoiceType.deliveryChallan),
+    ('Proforma', InvoiceType.proforma),
+    ('Debit Note', InvoiceType.debitNote),
+  ];
+
+  Widget _buildKindChips() => Wrap(
+    spacing: 8,
+    children: [
+      for (final (label, type) in _kinds)
+        ChoiceChip(
+          label: Text(label),
+          selected: _invoiceType == type,
+          onSelected: (_) => setState(() => _invoiceType = type),
+        ),
+    ],
+  );
+
+  /// A white panel with a heading, one for each question of the form.
+  Widget _section(String title, List<Widget> children) => GlassPanel(
+    useContentVariant: true,
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        ...children,
+      ],
+    ),
+  );
 
   Widget _buildVendorSection() {
     final vendors = context.watch<VendorProvider>().activeVendors;
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Supplier',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
-            ),
-          ),
-          const SizedBox(height: 8),
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () async {
-              final value = await showSearchablePicker(
-                context: context,
-                items: vendors
-                    .map(
-                      (v) => PickerItem(
-                        value: v.id,
-                        label: v.name,
-                        subtitle: v.phone,
-                      ),
-                    )
-                    .toList(),
-                selectedValue: _selectedVendorId,
-                title: 'Select Supplier',
+    return _section('Supplier', [
+      _PickField(
+        hint: 'Select supplier',
+        value: _selectedVendorName,
+        leading: LetterBlock(_selectedVendorName, size: 38),
+        onTap: () async {
+          final value = await showSearchablePicker(
+            context: context,
+            items: vendors
+                .map(
+                  (v) =>
+                      PickerItem(value: v.id, label: v.name, subtitle: v.phone),
+                )
+                .toList(),
+            selectedValue: _selectedVendorId,
+            title: 'Select Supplier',
+          );
+          if (value != null && mounted) {
+            final v = vendors.firstWhere((v) => v.id == value);
+            setState(() {
+              _selectedVendorId = v.id;
+              _selectedVendorName = v.name;
+              _selectedVendorGstin = v.gstin;
+              _selectedVendorState = v.state;
+              _placeOfSupply = GstHelpers.stateCodeOf(
+                v.state.isNotEmpty ? v.state : v.gstin,
               );
-              if (value != null) {
-                final v = vendors.firstWhere((v) => v.id == value);
-                setState(() {
-                  _selectedVendorId = v.id;
-                  _selectedVendorName = v.name;
-                  _selectedVendorGstin = v.gstin;
-                  _selectedVendorState = v.state;
-                  _placeOfSupply = GstHelpers.stateCodeOf(
-                    v.state.isNotEmpty ? v.state : v.gstin,
-                  );
-                });
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                border: Border.all(color: AppTheme.dividerC(context)),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selectedVendorName.isEmpty
-                          ? 'Select supplier'
-                          : _selectedVendorName,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: _selectedVendorName.isEmpty
-                            ? AppTheme.textMuted
-                            : AppTheme.textPri(context),
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.arrow_drop_down, size: 20),
-                ],
-              ),
-            ),
-          ),
-          _addPartyLink(
-            label: 'Add new vendor',
-            permission: AppPermissions.addVendors,
-            onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
-          ),
-        ],
+            });
+          }
+        },
       ),
-    );
+      _addPartyLink(
+        label: 'Add new supplier',
+        permission: AppPermissions.addVendors,
+        onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
+      ),
+    ]);
   }
 
   Widget _buildCustomerSection() {
     final customers = context.watch<CustomerProvider>().activeCustomers;
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Customer',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
-            ),
-          ),
-          const SizedBox(height: 8),
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () async {
-              final value = await showSearchablePicker(
-                context: context,
-                items: customers
-                    .map(
-                      (c) => PickerItem(
-                        value: c.id,
-                        label: c.name,
-                        subtitle: c.phone,
-                      ),
-                    )
-                    .toList(),
-                selectedValue: _selectedCustomerId,
-                title: 'Select Customer',
+    return _section('Customer', [
+      _PickField(
+        hint: 'Select customer',
+        value: _selectedCustomerName,
+        detail: _selectedCustomerPhone,
+        leading: LetterBlock(_selectedCustomerName, size: 38),
+        onTap: () async {
+          final value = await showSearchablePicker(
+            context: context,
+            items: customers
+                .map(
+                  (c) =>
+                      PickerItem(value: c.id, label: c.name, subtitle: c.phone),
+                )
+                .toList(),
+            selectedValue: _selectedCustomerId,
+            title: 'Select Customer',
+          );
+          if (value != null && mounted) {
+            final c = customers.firstWhere((c) => c.id == value);
+            setState(() {
+              _selectedCustomerId = c.id;
+              _selectedCustomerName = c.name;
+              _selectedCustomerPhone = c.phone;
+              _selectedCustomerAddress = c.address;
+              _selectedCustomerGstin = c.gstin;
+              _selectedCustomerState = c.state;
+              _placeOfSupply = GstHelpers.stateCodeOf(
+                c.state.isNotEmpty ? c.state : c.gstin,
               );
-              if (value != null) {
-                final c = customers.firstWhere((c) => c.id == value);
-                setState(() {
-                  _selectedCustomerId = c.id;
-                  _selectedCustomerName = c.name;
-                  _selectedCustomerPhone = c.phone;
-                  _selectedCustomerAddress = c.address;
-                  _selectedCustomerGstin = c.gstin;
-                  _selectedCustomerState = c.state;
-                  _placeOfSupply = GstHelpers.stateCodeOf(
-                    c.state.isNotEmpty ? c.state : c.gstin,
-                  );
-                });
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                border: Border.all(color: AppTheme.dividerC(context)),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selectedCustomerName.isEmpty
-                          ? 'Select customer'
-                          : _selectedCustomerName,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: _selectedCustomerName.isEmpty
-                            ? AppTheme.textMuted
-                            : AppTheme.textPri(context),
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.arrow_drop_down, size: 20),
-                ],
-              ),
-            ),
-          ),
-          _addPartyLink(
-            label: 'Add new customer',
-            permission: AppPermissions.addCustomers,
-            onTap: () => Navigator.pushNamed(context, AppRoutes.addCustomer),
-          ),
-        ],
+            });
+          }
+        },
       ),
-    );
+      _addPartyLink(
+        label: 'Add new customer',
+        permission: AppPermissions.addCustomers,
+        onTap: () => Navigator.pushNamed(context, AppRoutes.addCustomer),
+      ),
+    ]);
   }
 
-  /// One line inside Invoice details. It used to be a card of its own, a
-  /// screen's height away from the dates it belongs with.
   Widget _buildNextNumberLine(BillingSettings bs) {
     final preview = switch (_invoiceType) {
       InvoiceType.purchase => bs.formatPurchaseNumber(bs.nextPurchaseNumber),
@@ -1077,122 +918,85 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       message:
           'You get the final number when you save. If someone else saves '
           'first, you get the next number.',
-      child: Row(
-        children: [
-          Icon(Icons.tag_rounded, size: 16, color: AppTheme.textSec(context)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: preview,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPri(context),
-                    ),
-                  ),
-                  const TextSpan(text: '  ·  assigned when you save'),
-                ],
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: preview,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPri(context),
               ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
-          ),
-        ],
+            const TextSpan(text: ', given when you save'),
+          ],
+        ),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
       ),
     );
   }
 
-  Widget _buildDateSection(BillingSettings bs) {
+  Widget _buildDetails(BillingSettings bs) {
     final termOptions = [0, 15, 30, 60, 90];
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return _section('Number and dates', [
+      _buildNextNumberLine(bs),
+      const SizedBox(height: 12),
+      Row(
         children: [
-          Text(
-            'Invoice Details',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
+          Expanded(
+            child: _DateField(
+              label: 'Invoice Date',
+              date: _invoiceDate,
+              onPicked: (d) => setState(() {
+                _invoiceDate = d;
+                _dueDate = d.add(Duration(days: _paymentTermDays));
+              }),
             ),
           ),
-          const SizedBox(height: 10),
-          _buildNextNumberLine(bs),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _DateField(
-                  label: 'Invoice Date',
-                  date: _invoiceDate,
-                  onPicked: (d) => setState(() {
-                    _invoiceDate = d;
-                    _dueDate = d.add(Duration(days: _paymentTermDays));
-                  }),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _DateField(
-                  label: 'Due Date',
-                  date: _dueDate,
-                  onPicked: (d) => setState(() => _dueDate = d),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            initialValue: termOptions.contains(_paymentTermDays)
-                ? _paymentTermDays
-                : null,
-            // Outlined and unfilled like the date boxes above it; the theme's
-            // filled grey made it look like a different kind of control.
-            decoration: InputDecoration(
-              labelText: 'Payment Terms',
-              isDense: true,
-              filled: false,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: AppTheme.dividerC(context)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: AppTheme.dividerC(context)),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _DateField(
+              label: 'Due Date',
+              date: _dueDate,
+              onPicked: (d) => setState(() => _dueDate = d),
             ),
-            items: termOptions
-                .map(
-                  (d) => DropdownMenuItem(
-                    value: d,
-                    child: Text(
-                      d == 0 ? 'Due on Receipt' : 'Net $d days',
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) {
-              if (v == null) return;
-              setState(() {
-                _paymentTermDays = v;
-                _dueDate = _invoiceDate.add(Duration(days: v));
-              });
-            },
           ),
         ],
       ),
-    );
+      const SizedBox(height: 14),
+      DropdownButtonFormField<int>(
+        initialValue: termOptions.contains(_paymentTermDays)
+            ? _paymentTermDays
+            : null,
+        decoration: const InputDecoration(labelText: 'When to pay'),
+        items: termOptions
+            .map(
+              (d) => DropdownMenuItem(
+                value: d,
+                child: Text(d == 0 ? 'The same day' : 'Within $d days'),
+              ),
+            )
+            .toList(),
+        onChanged: (v) {
+          if (v == null) return;
+          setState(() {
+            _paymentTermDays = v;
+            _dueDate = _invoiceDate.add(Duration(days: v));
+          });
+        },
+      ),
+      const SizedBox(height: 14),
+      TextFormField(
+        controller: _notesCtrl,
+        decoration: const InputDecoration(
+          labelText: 'Notes (optional)',
+          alignLabelWithHint: true,
+        ),
+        maxLines: 3,
+      ),
+    ]);
   }
 
   void _applyProductToLine(_LineItem item, ProductModel result) {
@@ -1238,12 +1042,20 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
 
     final catalog = await _catalogForScan();
     if (!mounted) return;
-    final product = findProductByBarcodeScan(catalog, code.trim());
-    if (product == null) {
+    final matches = productsWithBarcode(catalog, code);
+    if (matches.isEmpty) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       showErrorSnackBar(context, 'Item not found');
       return;
     }
+    final product = matches.length == 1
+        ? matches.single
+        : await showProductPicker(
+            context: context,
+            products: matches,
+            title: '${matches.length} products share this code. Which one?',
+          );
+    if (product == null || !mounted) return;
 
     final existingIndex = indexOfInvoiceLineForProduct(
       _items.map((i) => i.productId).toList(),
@@ -1284,139 +1096,91 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   }
 
   Widget _buildItemsSection(dynamic bs) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final beside = OutlinedButton.styleFrom(
+      minimumSize: const Size.fromHeight(48),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+    );
+    return _section('Items', [
+      ...List.generate(_items.length, (i) => _buildItemRow(i, bs)),
+      const SizedBox(height: 14),
+      // Thumb-zone actions under the lines they change. Scan sits beside
+      // Add item so a counter sale can stay on the barcode gun.
+      Row(
         children: [
-          Text(
-            'Line Items',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => setState(
+                () => _items.add(
+                  _LineItem()..taxCtrl.text = bs.defaultTaxRate.toString(),
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add item'),
+              style: beside,
             ),
           ),
-          const SizedBox(height: 10),
-          ...List.generate(_items.length, (i) => _buildItemRow(i, bs)),
-          // Thumb-zone actions under the lines they change. Scan sits beside
-          // Add item so a counter sale can stay on the barcode gun.
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => setState(
-                    () => _items.add(
-                      _LineItem()..taxCtrl.text = bs.defaultTaxRate.toString(),
-                    ),
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add item'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () => _scanItem(bs),
-                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                  label: const Text('Scan item'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _scanItem(bs),
+              icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+              label: const Text('Scan item'),
+              style: beside,
+            ),
           ),
         ],
       ),
-    );
+    ]);
   }
 
   Widget _buildItemRow(int index, dynamic bs) {
     final item = _items[index];
     final products = context.watch<ProductProvider>().allProducts;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () async {
-                    final result = await showSearch(
-                      context: context,
-                      delegate: _ProductSearchDelegate(products),
+    return Column(
+      // So that a row keeps its fields, and the cursor in one of them, when the
+      // one above is taken away.
+      key: ObjectKey(item),
+      children: [
+        if (index > 0) Divider(height: 29, color: AppTheme.dividerC(context)),
+        Row(
+          children: [
+            Expanded(
+              child: _PickField(
+                hint: 'Select product',
+                value: item.productName,
+                leading: ProductAvatar(
+                  look: ProductLook.named(item.productName),
+                  size: 38,
+                ),
+                onTap: () async {
+                  final result = await showSearch(
+                    context: context,
+                    delegate: _ProductSearchDelegate(products),
+                  );
+                  if (result != null && mounted) {
+                    setState(
+                      () => _applyProductToLine(item, result as ProductModel),
                     );
-                    if (result != null && mounted) {
-                      setState(
-                        () => _applyProductToLine(item, result as ProductModel),
-                      );
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: AppTheme.dividerC(context)),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      item.productName.isEmpty
-                          ? 'Select product'
-                          : item.productName,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: item.productName.isEmpty
-                            ? AppTheme.textMuted
-                            : AppTheme.textPri(context),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
+                  }
+                },
               ),
-              if (_items.length > 1) ...[
-                const SizedBox(width: 4),
-                IconButton(
-                  icon: Icon(
-                    Icons.remove_circle_outline,
-                    color: AppTheme.dangerColor.withValues(alpha: 0.7),
-                    size: 20,
-                  ),
-                  tooltip: 'Remove line item',
-                  onPressed: () => setState(() {
-                    _items[index].dispose();
-                    _items.removeAt(index);
-                  }),
-                  constraints: const BoxConstraints(
-                    minWidth: 40,
-                    minHeight: 40,
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (item.productId != null) ...[
-            const SizedBox(height: 8),
-            _buildItemFields(item, bs),
+            ),
+            if (_items.length > 1)
+              IconButton(
+                icon: const Icon(Icons.close_rounded, size: 20),
+                tooltip: 'Remove line item',
+                onPressed: () => setState(() {
+                  _items[index].dispose();
+                  _items.removeAt(index);
+                }),
+              ),
           ],
+        ),
+        if (item.productId != null) ...[
+          const SizedBox(height: 10),
+          _buildItemFields(item, bs),
         ],
-      ),
+      ],
     );
   }
 
@@ -1445,10 +1209,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
 
     final quantities = <Widget>[
       if (item.unitsPerPack > 1) ...[
-        field(item.qtyCtrl, 'Qty (${item.packUnit})'),
-        field(item.pieceCtrl, '+ ${item.baseUnit}'),
+        field(item.qtyCtrl, 'How many (${item.packUnit})'),
+        field(item.pieceCtrl, 'Loose (${item.baseUnit})'),
       ] else
-        field(item.qtyCtrl, 'Qty (${item.baseUnit})'),
+        field(item.qtyCtrl, 'How many (${item.baseUnit})'),
     ];
     final money = <(Widget, int)>[
       (field(item.priceCtrl, 'Price', decimal: true), 2),
@@ -1471,8 +1235,21 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 520) return row([...qtyCells, ...money]);
+        // On a small phone, or with big letters, a quarter of the line shows
+        // "18." of a tax of 18.0. Then the two percents get a line of their own.
+        final roomy =
+            constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(270);
         return Column(
-          children: [row(qtyCells), const SizedBox(height: 8), row(money)],
+          spacing: 10,
+          children: [
+            row(qtyCells),
+            if (roomy || money.length < 3)
+              row(money)
+            else ...[
+              row(money.take(1).toList()),
+              row(money.skip(1).toList()),
+            ],
+          ],
         );
       },
     );
@@ -1481,57 +1258,30 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   InputDecoration _fieldDeco(String label) => InputDecoration(
     labelText: label,
     isDense: true,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-    labelStyle: const TextStyle(fontSize: 12),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
   );
 
-  Widget _buildDiscountSection() {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Invoice Discount',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _discountPctCtrl,
-                  decoration: _fieldDeco('Discount %'),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: _discountAmtCtrl,
-                  decoration: _fieldDeco('Flat Discount'),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-            ],
-          ),
-        ],
+  Widget _buildDiscountFields(String sym) => Row(
+    children: [
+      Expanded(
+        child: TextFormField(
+          controller: _discountPctCtrl,
+          decoration: _fieldDeco('Discount %'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+        ),
       ),
-    );
-  }
+      const SizedBox(width: 12),
+      Expanded(
+        child: TextFormField(
+          controller: _discountAmtCtrl,
+          decoration: _fieldDeco('Discount in $sym'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+        ),
+      ),
+    ],
+  );
 
   Widget _buildTotals(String sym, dynamic bs) {
     final t = _totals;
@@ -1552,80 +1302,62 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       placeOfSupply: posCode,
     );
     final split = GstHelpers.splitTax(t.totalTax, isInterState: isInter);
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
+    return _section('Total', [
+      if (bs.enableDiscounts) ...[
+        _buildDiscountFields(sym),
+        const SizedBox(height: 12),
+      ],
+      _TotalRow(label: 'Subtotal', value: Money.withSymbol(sym, t.subtotal)),
+      if (bs.enableDiscounts && t.totalDiscount > 0)
+        _TotalRow(
+          label: 'Discount',
+          value: '- ${Money.withSymbol(sym, t.totalDiscount)}',
+        ),
+      if (bs.enableTax && t.totalTax > 0)
+        if (isInter)
+          _TotalRow(label: 'IGST', value: Money.withSymbol(sym, split.igst))
+        else ...[
+          _TotalRow(label: 'CGST', value: Money.withSymbol(sym, split.cgst)),
+          _TotalRow(label: 'SGST', value: Money.withSymbol(sym, split.sgst)),
+        ],
+      if (t.roundOff.abs() >= 0.005)
+        _TotalRow(
+          label: 'Round off',
+          value:
+              '${t.roundOff > 0 ? '+' : '-'} ${Money.withSymbol(sym, t.roundOff.abs())}',
+        ),
+      Divider(height: 21, color: AppTheme.dividerC(context)),
+      Row(
         children: [
-          _TotalRow(
-            label: 'Subtotal',
-            value: Money.withSymbol(sym, t.subtotal),
+          Text('Grand Total', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(width: 16),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                Money.withSymbol(sym, t.grandTotal),
+                style: AppTheme.display(24, color: AppTheme.textPri(context)),
+              ),
+            ),
           ),
-          if (bs.enableDiscounts && t.totalDiscount > 0)
-            _TotalRow(
-              label: 'Discount',
-              value: '- ${Money.withSymbol(sym, t.totalDiscount)}',
-              color: AppTheme.dangerColor,
-            ),
-          if (bs.enableTax && t.totalTax > 0)
-            if (isInter)
-              _TotalRow(label: 'IGST', value: Money.withSymbol(sym, split.igst))
-            else ...[
-              _TotalRow(
-                label: 'CGST',
-                value: Money.withSymbol(sym, split.cgst),
-              ),
-              _TotalRow(
-                label: 'SGST',
-                value: Money.withSymbol(sym, split.sgst),
-              ),
-            ],
-          if (t.roundOff.abs() >= 0.005)
-            _TotalRow(
-              label: 'Round Off',
-              value:
-                  '${t.roundOff > 0 ? '+' : '-'} ${Money.withSymbol(sym, t.roundOff.abs())}',
-            ),
-          const Divider(height: 16),
-          _TotalRow(
-            label: 'Grand Total',
-            value: Money.withSymbol(sym, t.grandTotal),
-            bold: true,
-            size: 16,
-          ),
-          if (bs.enableTax && !_isNonTaxDoc) ...[
-            const SizedBox(height: 6),
-            CheckboxListTile(
-              value: _reverseCharge,
-              onChanged: (v) => setState(() => _reverseCharge = v ?? false),
-              title: const Text(
-                'Reverse charge applies',
-                style: TextStyle(fontSize: 12.5),
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-            ),
-          ],
         ],
       ),
-    );
-  }
-
-  Widget _buildNotesField() {
-    return TextFormField(
-      controller: _notesCtrl,
-      decoration: InputDecoration(
-        labelText: 'Notes (optional)',
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 12,
+      if (bs.enableTax && !_isNonTaxDoc) ...[
+        const SizedBox(height: 8),
+        CheckboxListTile(
+          value: _reverseCharge,
+          onChanged: (v) => setState(() => _reverseCharge = v ?? false),
+          title: Text(
+            'Reverse charge applies',
+            style: TextStyle(fontSize: 14, color: AppTheme.textPri(context)),
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+          dense: true,
+          contentPadding: EdgeInsets.zero,
         ),
-      ),
-      maxLines: 3,
-    );
+      ],
+    ]);
   }
 
   Widget _buildBottomBar() {
@@ -1637,7 +1369,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         10,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.surface(context),
+        // On a wide window the form is a column in the middle, and a coloured
+        // bar as wide as that column would float in the page like a box.
+        color: Responsive.isMobile(context) ? AppTheme.surface(context) : null,
         border: Border(top: BorderSide(color: AppTheme.dividerC(context))),
       ),
       child: SafeArea(
@@ -1648,44 +1382,34 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
               child: OutlinedButton(
                 onPressed: _isSaving ? null : () => _save(asDraft: true),
                 style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                 ),
-                child: const Text(
-                  'Save Draft',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Save Draft'),
                 ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: ElevatedButton(
+              child: ShimmerButton.child(
                 onPressed: _isSaving ? null : () => _save(asDraft: false),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
                 child: _isSaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(switch (_invoiceType) {
-                        InvoiceType.purchase => 'Create Bill',
-                        InvoiceType.deliveryChallan => 'Create Challan',
-                        InvoiceType.proforma => 'Create Proforma',
-                        InvoiceType.debitNote => 'Create Debit Note',
-                        _ => 'Create Invoice',
-                      }, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(switch (_invoiceType) {
+                          InvoiceType.purchase => 'Create Bill',
+                          InvoiceType.deliveryChallan => 'Create Challan',
+                          InvoiceType.proforma => 'Create Proforma',
+                          InvoiceType.debitNote => 'Create Debit Note',
+                          _ => 'Create Invoice',
+                        }),
+                      ),
               ),
             ),
           ],
@@ -1693,6 +1417,70 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       ),
     );
   }
+}
+
+/// Looks like the text fields around it, and opens a list to choose from.
+class _PickField extends StatelessWidget {
+  const _PickField({
+    required this.hint,
+    required this.value,
+    required this.leading,
+    required this.onTap,
+    this.detail = '',
+  });
+
+  final String hint;
+  final String value;
+  final String detail;
+
+  /// Shown with a [value]. A name nobody chose has no picture yet.
+  final Widget leading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _FieldBox(
+    onTap: onTap,
+    children: [
+      if (value.isNotEmpty) ...[leading, const SizedBox(width: 12)],
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              value.isEmpty ? hint : value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: value.isEmpty
+                  ? TextStyle(fontSize: 14.5, color: AppTheme.textTer(context))
+                  : TextStyle(
+                      fontSize: 15,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPri(context),
+                    ),
+            ),
+            if (value.isNotEmpty && detail.isNotEmpty)
+              Text(
+                detail,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(width: 8),
+      Icon(
+        Icons.expand_more_rounded,
+        size: 22,
+        color: AppTheme.iconMute(context),
+      ),
+    ],
+  );
 }
 
 class _DateField extends StatelessWidget {
@@ -1707,8 +1495,7 @@ class _DateField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
+    return _FieldBox(
       onTap: () async {
         final picked = await showDatePicker(
           context: context,
@@ -1716,100 +1503,105 @@ class _DateField extends StatelessWidget {
           firstDate: DateTime(2020),
           lastDate: DateTime(2100),
         );
-        if (picked != null) onPicked(picked);
+        if (picked != null && context.mounted) onPicked(picked);
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          border: Border.all(color: AppTheme.dividerC(context)),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.calendar_today,
-              size: 16,
-              color: AppTheme.textSec(context),
-            ),
-            const SizedBox(width: 8),
-            // Expanded so the label and date shorten rather than overflow on
-            // a narrow phone or at larger text sizes.
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                  Text(
-                    DateFormat('dd MMM yyyy').format(date),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: AppTheme.textPri(context),
-                    ),
-                  ),
-                ],
+      children: [
+        // Expanded so the label and date shorten rather than overflow on
+        // a narrow phone or at larger text sizes.
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSec(context),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 1),
+              // Smaller on a narrow phone. "24 De…" is no date.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  AppDates.day.format(date),
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPri(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+        const SizedBox(width: 6),
+        Icon(
+          Icons.calendar_today_rounded,
+          size: 16,
+          color: AppTheme.iconMute(context),
+        ),
+      ],
     );
   }
+}
+
+/// The box of a text field, for something that is chosen and not typed.
+class _FieldBox extends StatelessWidget {
+  const _FieldBox({required this.children, required this.onTap});
+
+  final List<Widget> children;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppTheme.inputFill(context),
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      side: BorderSide(color: AppTheme.dividerC(context)),
+    ),
+    child: InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 54),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(children: children),
+        ),
+      ),
+    ),
+  );
 }
 
 class _TotalRow extends StatelessWidget {
   final String label;
   final String value;
-  final bool bold;
-  final double size;
-  final Color? color;
-  const _TotalRow({
-    required this.label,
-    required this.value,
-    this.bold = false,
-    this.size = 13,
-    this.color,
-  });
+  const _TotalRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          // The label gives way to the amount; neither could shrink before,
-          // and both inherited the theme's grey body text.
           Expanded(
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: size,
-                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-                color: bold
-                    ? AppTheme.textPri(context)
-                    : AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
             ),
           ),
           const SizedBox(width: 12),
           Text(
             value,
             style: TextStyle(
-              fontSize: size,
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-              color: color ?? AppTheme.textPri(context),
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textPri(context),
+              fontFeatures: AppTheme.tabular,
             ),
           ),
         ],
@@ -1818,80 +1610,23 @@ class _TotalRow extends StatelessWidget {
   }
 }
 
-class _TypeChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-  const _TypeChip({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            color: selected
-                ? AppTheme.tint(context, AppTheme.primary(context))
-                : Colors.transparent,
-            border: Border.all(
-              color: selected
-                  ? AppTheme.primary(context)
-                  : AppTheme.dividerC(context),
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: selected
-                    ? AppTheme.primary(context)
-                    : AppTheme.textTer(context),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected
-                      ? AppTheme.primary(context)
-                      : AppTheme.textSec(context),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ProductSearchDelegate extends SearchDelegate {
-  final List products;
-  _ProductSearchDelegate(this.products);
+  final List<ProductModel> products;
+  _ProductSearchDelegate(this.products)
+    : super(searchFieldLabel: 'Search products');
 
   @override
   List<Widget>? buildActions(BuildContext context) => [
-    IconButton(icon: const Icon(Icons.clear), onPressed: () => query = ''),
+    IconButton(
+      tooltip: 'Clear search',
+      icon: const Icon(Icons.clear),
+      onPressed: () => query = '',
+    ),
   ];
 
   @override
   Widget? buildLeading(BuildContext context) => IconButton(
+    tooltip: 'Back',
     icon: const Icon(Icons.arrow_back),
     onPressed: () => close(context, null),
   );
@@ -1912,11 +1647,16 @@ class _ProductSearchDelegate extends SearchDelegate {
       itemBuilder: (context, i) {
         final p = filtered[i];
         return ListTile(
+          leading: ProductAvatar.of(p),
           title: Text(p.name),
-          subtitle: Text('Stock: ${p.formatQuantity(p.quantity)}'),
+          subtitle: Text('${p.formatQuantity(p.quantity)} in stock'),
           trailing: Text(
             Money.of(context, p.sellingPrice),
-            style: const TextStyle(fontWeight: FontWeight.w600),
+            style: AppTheme.display(
+              15,
+              weight: FontWeight.w700,
+              color: AppTheme.textPri(context),
+            ),
           ),
           onTap: () => close(context, p),
         );

@@ -15,7 +15,6 @@ class NeumorphicWell extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final Color? color;
   final Color? borderColor;
-  final double depth;
 
   const NeumorphicWell({
     super.key,
@@ -24,122 +23,21 @@ class NeumorphicWell extends StatelessWidget {
     this.padding,
     this.color,
     this.borderColor,
-    this.depth = 1.0,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final fill = color ?? AppTheme.well(context);
-    final rim =
-        borderColor ??
-        (isDark
-            ? const Color(0xFF1F2B38)
-            : const Color(0xFFCFD8E3).withValues(alpha: 0.95));
-
-    return RepaintBoundary(
-      child: CustomPaint(
-        painter: _InnerShadowPainter(
-          fillColor: fill,
-          rimColor: rim,
-          borderRadius: borderRadius,
-          topShadow: isDark
-              ? Colors.black.withValues(alpha: (0.48 * depth).clamp(0.0, 1.0))
-              : const Color(
-                  0xFF0F172A,
-                ).withValues(alpha: (0.08 * depth).clamp(0.0, 1.0)),
-          bottomHighlight: isDark
-              ? const Color(
-                  0xFF334155,
-                ).withValues(alpha: (0.28 * depth).clamp(0.0, 1.0))
-              : Colors.white.withValues(alpha: (0.85 * depth).clamp(0.0, 1.0)),
-        ),
-        child: Padding(
-          padding: padding ?? EdgeInsets.zero,
-          child: RepaintBoundary(child: child),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: color ?? AppTheme.well(context),
+      borderRadius: BorderRadius.circular(borderRadius),
+      border: Border.all(color: borderColor ?? Colors.transparent, width: 1.6),
+    ),
+    child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
+  );
 }
 
-class _InnerShadowPainter extends CustomPainter {
-  final Color fillColor;
-  final Color rimColor;
-  final double borderRadius;
-  final Color topShadow;
-  final Color bottomHighlight;
-
-  const _InnerShadowPainter({
-    required this.fillColor,
-    required this.rimColor,
-    required this.borderRadius,
-    required this.topShadow,
-    required this.bottomHighlight,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(borderRadius));
-    canvas.save();
-    canvas.clipRRect(rrect);
-
-    canvas.drawRRect(rrect, Paint()..color = fillColor);
-
-    // Dual gradient bevels simulate recessed depth without MaskFilter.blur
-    // shader passes during scrolling or transitions.
-    final shadowPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [topShadow, topShadow.withValues(alpha: 0)],
-        stops: const [0.0, 0.55],
-      ).createShader(rect);
-    canvas.drawRRect(
-      rrect.deflate(1.0).shift(const Offset(0.5, 0.5)),
-      shadowPaint,
-    );
-
-    final highlightPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [bottomHighlight.withValues(alpha: 0), bottomHighlight],
-        stops: const [0.45, 1.0],
-      ).createShader(rect);
-    canvas.drawRRect(
-      rrect.deflate(1.0).shift(const Offset(-0.5, -0.5)),
-      highlightPaint,
-    );
-
-    canvas.restore();
-
-    canvas.drawRRect(
-      rrect.deflate(0.5),
-      Paint()
-        ..color = rimColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _InnerShadowPainter oldDelegate) =>
-      oldDelegate.fillColor != fillColor ||
-      oldDelegate.rimColor != rimColor ||
-      oldDelegate.borderRadius != borderRadius ||
-      oldDelegate.topShadow != topShadow ||
-      oldDelegate.bottomHighlight != bottomHighlight;
-}
-
-/// Crisp machined sun/moon pill switch bound to [ThemeProvider].
-/// Clear rim border keeps it visible on both porcelain light and carbon dark,
-/// with a >=44dp accessible hit box.
+/// Sun and moon switch bound to [ThemeProvider].
+/// Its outline keeps it visible on any ground, and it is 44dp to touch.
 class NeumorphicThemeToggle extends StatelessWidget {
   final double width;
   final double height;
@@ -203,14 +101,8 @@ class NeumorphicThemeToggle extends StatelessWidget {
                   height: height,
                   child: NeumorphicWell(
                     borderRadius: AppTheme.radiusPill,
-                    color: isDark
-                        ? const Color(0xFF0E141C)
-                        : const Color(0xFFDDE5EE),
-                    borderColor: isDark
-                        ? const Color(0xFF2B3A4B)
-                        : const Color(0xFFBFCBD9),
+                    borderColor: AppTheme.dividerStrongC(context),
                     padding: const EdgeInsets.all(4),
-                    depth: 0.7,
                     child: Stack(
                       children: [
                         Row(
@@ -223,7 +115,7 @@ class NeumorphicThemeToggle extends StatelessWidget {
                                 Icons.wb_sunny_rounded,
                                 size: 12,
                                 color: isDark
-                                    ? const Color(0xFF64748B)
+                                    ? AppTheme.textMute(context)
                                     : Colors.transparent,
                               ),
                             ),
@@ -235,7 +127,7 @@ class NeumorphicThemeToggle extends StatelessWidget {
                                 size: 12,
                                 color: isDark
                                     ? Colors.transparent
-                                    : const Color(0xFF64748B),
+                                    : AppTheme.textMute(context),
                               ),
                             ),
                           ],
@@ -261,7 +153,7 @@ class NeumorphicThemeToggle extends StatelessWidget {
                                     ? AppTheme.primary(
                                         context,
                                       ).withValues(alpha: 0.45)
-                                    : const Color(0xFFD5DDE7),
+                                    : AppTheme.dividerC(context),
                                 width: 0.8,
                               ),
                               boxShadow: [
@@ -296,236 +188,7 @@ class NeumorphicThemeToggle extends StatelessWidget {
   }
 }
 
-/// Recessed pill track with a crisp raised sliding thumb ("Sign in" | "Join").
-class NeumorphicSegmentedPill extends StatelessWidget {
-  final List<String> labels;
-  final int selectedIndex;
-  final ValueChanged<int> onChanged;
-  final double height;
-
-  const NeumorphicSegmentedPill({
-    super.key,
-    required this.labels,
-    required this.selectedIndex,
-    required this.onChanged,
-    this.height = 46,
-  }) : assert(labels.length >= 2),
-       assert(selectedIndex >= 0 && selectedIndex < labels.length);
-
-  @override
-  Widget build(BuildContext context) {
-    final reduce = reduceMotion(context);
-    final isDark = AppTheme.isDark(context);
-    final safeIndex = selectedIndex.clamp(0, labels.length - 1);
-
-    return SizedBox(
-      height: height < 44 ? 44 : height,
-      child: NeumorphicWell(
-        borderRadius: AppTheme.radiusPill,
-        padding: const EdgeInsets.all(4),
-        depth: 0.65,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final segmentW = constraints.maxWidth / labels.length;
-            return Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: reduce
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  left: segmentW * safeIndex,
-                  top: 0,
-                  bottom: 0,
-                  width: segmentW,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppTheme.card(context),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                      border: Border.all(
-                        color: isDark
-                            ? AppTheme.primary(context).withValues(alpha: 0.35)
-                            : const Color(0xFFD5DDE7),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: isDark ? 0.35 : 0.08,
-                          ),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < labels.length; i++)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: i == safeIndex,
-                          label: labels[i],
-                          child: ExcludeSemantics(
-                            child: FocusableActionDetector(
-                              mouseCursor: SystemMouseCursors.click,
-                              actions: {
-                                ActivateIntent: CallbackAction<ActivateIntent>(
-                                  onInvoke: (_) {
-                                    if (i == safeIndex) return null;
-                                    HapticFeedback.selectionClick();
-                                    onChanged(i);
-                                    return null;
-                                  },
-                                ),
-                              },
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  if (i == safeIndex) return;
-                                  HapticFeedback.selectionClick();
-                                  onChanged(i);
-                                },
-                                child: SizedBox.expand(
-                                  child: Center(
-                                    child: AnimatedDefaultTextStyle(
-                                      duration: reduce
-                                          ? Duration.zero
-                                          : const Duration(milliseconds: 180),
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontFamily,
-                                        fontSize: 13.5,
-                                        fontWeight: i == safeIndex
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        color: i == safeIndex
-                                            ? AppTheme.primaryText(context)
-                                            : AppTheme.textTer(context),
-                                      ),
-                                      child: Text(
-                                        labels[i],
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// Precision emblem frame for icons: circular by default, or a rounded-square
-/// bezel with `circular: false`. Not for the logo: `BrandLogo` is already a
-/// finished tile.
-class NeumorphicEmblem extends StatelessWidget {
-  final Widget child;
-  final double outerSize;
-  final double innerSize;
-  final bool circular;
-  final bool darkCore;
-
-  /// Force dark-surface bezel/shadow styling when mounted on an always-dark
-  /// container (e.g. a hero gradient panel) while the app is in light mode.
-  final bool onDarkSurface;
-
-  const NeumorphicEmblem({
-    super.key,
-    required this.child,
-    this.outerSize = 88,
-    this.innerSize = 68,
-    this.circular = true,
-    this.darkCore = false,
-    this.onDarkSurface = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final useDarkOuter = isDark || onDarkSurface;
-    final outerRadius = circular ? outerSize / 2 : outerSize * 0.27;
-    final innerRadius = circular ? innerSize / 2 : innerSize * 0.25;
-    final accent = onDarkSurface
-        ? const Color(0xFF22D3EE)
-        : AppTheme.primary(context);
-
-    return Container(
-      width: outerSize,
-      height: outerSize,
-      decoration: BoxDecoration(
-        color: useDarkOuter ? const Color(0xFF0E141C) : const Color(0xFFE7EDF4),
-        shape: circular ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: circular ? null : BorderRadius.circular(outerRadius),
-        border: Border.all(
-          color: useDarkOuter
-              ? accent.withValues(alpha: 0.28)
-              : const Color(0xFFD2DCE8),
-          width: 1,
-        ),
-        boxShadow: useDarkOuter
-            ? [
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.14),
-                  blurRadius: 20,
-                  spreadRadius: 0,
-                ),
-                const BoxShadow(
-                  color: Color(0x99000000),
-                  blurRadius: 14,
-                  offset: Offset(0, 6),
-                ),
-              ]
-            : [
-                const BoxShadow(
-                  color: Color(0xE6FFFFFF),
-                  blurRadius: 10,
-                  offset: Offset(-3, -3),
-                ),
-                const BoxShadow(
-                  color: Color(0x180F172A),
-                  blurRadius: 14,
-                  offset: Offset(0, 6),
-                ),
-              ],
-      ),
-      alignment: Alignment.center,
-      child: Container(
-        width: innerSize,
-        height: innerSize,
-        decoration: BoxDecoration(
-          color: darkCore
-              ? const Color(0xFF0B0F14)
-              : (isDark ? const Color(0xFF1A232E) : Colors.white),
-          shape: circular ? BoxShape.circle : BoxShape.rectangle,
-          borderRadius: circular ? null : BorderRadius.circular(innerRadius),
-          border: Border.all(
-            color: darkCore
-                ? const Color(0xFF22D3EE).withValues(alpha: 0.25)
-                : (isDark ? const Color(0xFF2B3A4B) : const Color(0xFFDCE4EE)),
-            width: 1,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: child,
-      ),
-    );
-  }
-}
-
-/// Crisp machined circular icon button (back arrow, Search, Notifications).
+/// Round icon button (back arrow, Search, Notifications).
 /// Guarantees a >=44dp touch target even when rendered visually smaller.
 class NeumorphicCircleButton extends StatefulWidget {
   final Widget child;
@@ -562,33 +225,21 @@ class _NeumorphicCircleButtonState extends State<NeumorphicCircleButton> {
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
     final reduce = reduceMotion(context);
-    final isDark = AppTheme.isDark(context);
     final fill = widget.accent
         ? AppTheme.primary(context)
-        : (isDark ? const Color(0xFF161F2A) : Colors.white);
+        : AppTheme.card(context);
 
     final border = _focused || _hovered
         ? Border.all(
             color: AppTheme.primary(context).withValues(alpha: 0.7),
             width: 1.5,
           )
-        : Border.all(
-            color: widget.accent
-                ? Colors.transparent
-                : (isDark ? const Color(0xFF263445) : const Color(0xFFD3DCE7)),
-            width: 1,
-          );
+        : Border.all(color: Colors.transparent, width: 1.5);
 
     final shadows = !_pressed && enabled
         ? (widget.accent
               ? AppTheme.coloredShadow(AppTheme.primary(context))
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                    blurRadius: _hovered ? 12 : 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ])
+              : AppTheme.shadowFor(context))
         : const <BoxShadow>[];
 
     Widget button = FocusableActionDetector(
@@ -660,52 +311,6 @@ class _NeumorphicCircleButtonState extends State<NeumorphicCircleButton> {
       label: widget.tooltip,
       child: button,
     );
-  }
-}
-
-/// Active accent pill + subtle muted dots for actual multi-step indicators.
-class NeumorphicStepDots extends StatelessWidget {
-  final int count;
-  final int activeIndex;
-  final bool decorative;
-
-  const NeumorphicStepDots({
-    super.key,
-    required this.count,
-    required this.activeIndex,
-    this.decorative = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final reduce = reduceMotion(context);
-    final inactiveColor = AppTheme.dividerStrongC(context);
-    final activeColor = AppTheme.primary(context);
-    final clamped = activeIndex.clamp(0, count > 0 ? count - 1 : 0);
-
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < count; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          AnimatedContainer(
-            duration: reduce
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            width: i == clamped ? 18 : 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: i == clamped ? activeColor : inactiveColor,
-              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-            ),
-          ),
-        ],
-      ],
-    );
-
-    if (decorative) return ExcludeSemantics(child: row);
-    return Semantics(label: 'Step ${clamped + 1} of $count', child: row);
   }
 }
 
@@ -807,8 +412,6 @@ class _NeumorphicTextFieldState extends State<NeumorphicTextField> {
 
   @override
   Widget build(BuildContext context) {
-    final reduce = reduceMotion(context);
-    final isDark = AppTheme.isDark(context);
     return _ControllerSyncedFormField(
       key: _fieldKey,
       controller: widget.controller,
@@ -818,11 +421,7 @@ class _NeumorphicTextFieldState extends State<NeumorphicTextField> {
         final accent = AppTheme.primary(context);
         final borderColor = hasError
             ? AppTheme.danger(context)
-            : (_hasFocus
-                  ? accent
-                  : (isDark
-                        ? const Color(0xFF233040)
-                        : const Color(0xFFCFD8E3)));
+            : (_hasFocus ? accent : AppTheme.inputBorder(context));
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -833,7 +432,7 @@ class _NeumorphicTextFieldState extends State<NeumorphicTextField> {
               child: Text(
                 widget.label,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: hasError
                       ? AppTheme.danger(context)
@@ -843,75 +442,55 @@ class _NeumorphicTextFieldState extends State<NeumorphicTextField> {
                 ),
               ),
             ),
-            AnimatedContainer(
-              duration: reduce
-                  ? Duration.zero
-                  : const Duration(milliseconds: 150),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                boxShadow: _hasFocus && !hasError
-                    ? [
-                        BoxShadow(
-                          color: accent.withValues(alpha: isDark ? 0.20 : 0.16),
-                          blurRadius: 10,
-                          spreadRadius: 0,
-                        ),
-                      ]
-                    : const [],
-              ),
-              child: NeumorphicWell(
-                borderRadius: AppTheme.radiusMD,
-                color: _hasFocus
-                    ? (isDark ? const Color(0xFF101720) : Colors.white)
-                    : AppTheme.inputFill(context),
-                borderColor: borderColor,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                depth: _hasFocus ? 0.35 : 0.75,
-                child: Semantics(
-                  label: widget.label,
-                  child: TextField(
-                    controller: widget.controller,
-                    focusNode: _focusNode,
-                    obscureText: widget.obscureText,
-                    keyboardType: widget.keyboardType,
-                    autofillHints: widget.autofillHints,
-                    textInputAction: widget.textInputAction,
-                    onSubmitted: widget.onSubmitted,
-                    onChanged: (v) {
-                      fieldState.didChange(v);
-                      widget.onChanged?.call(v);
-                    },
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      color: AppTheme.textPri(context),
-                      fontWeight: FontWeight.w500,
+            NeumorphicWell(
+              borderRadius: AppTheme.radiusMD,
+              color: _hasFocus
+                  ? AppTheme.card(context)
+                  : AppTheme.inputFill(context),
+              borderColor: borderColor,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Semantics(
+                label: widget.label,
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: _focusNode,
+                  obscureText: widget.obscureText,
+                  keyboardType: widget.keyboardType,
+                  autofillHints: widget.autofillHints,
+                  textInputAction: widget.textInputAction,
+                  onSubmitted: widget.onSubmitted,
+                  onChanged: (v) {
+                    fieldState.didChange(v);
+                    widget.onChanged?.call(v);
+                  },
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: AppTheme.textPri(context),
+                    fontWeight: FontWeight.w500,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: widget.hint ?? widget.label,
+                    hintStyle: TextStyle(
+                      fontSize: 15.5,
+                      color: AppTheme.textTer(context),
                     ),
-                    decoration: InputDecoration(
-                      hintText: widget.hint ?? widget.label,
-                      hintStyle: TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.textTer(
-                          context,
-                        ).withValues(alpha: 0.78),
-                      ),
-                      prefixIcon: Icon(
-                        widget.prefixIcon,
-                        size: 18,
-                        color: hasError
-                            ? AppTheme.danger(context)
-                            : (_hasFocus ? accent : AppTheme.textTer(context)),
-                      ),
-                      suffixIcon: widget.suffix,
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 14,
-                      ),
+                    prefixIcon: Icon(
+                      widget.prefixIcon,
+                      size: 18,
+                      color: hasError
+                          ? AppTheme.danger(context)
+                          : (_hasFocus ? accent : AppTheme.textTer(context)),
+                    ),
+                    suffixIcon: widget.suffix,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 14,
                     ),
                   ),
                 ),

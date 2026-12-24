@@ -144,10 +144,7 @@ class RecurringInvoiceProvider extends ChangeNotifier {
         userName: userName,
       );
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not make that invoice.',
-      );
+      _errorMessage = friendlyError(e, fallback: 'Could not make that bill.');
       return null;
     } finally {
       _isBusy = false;
@@ -193,7 +190,7 @@ class RecurringInvoiceProvider extends ChangeNotifier {
         } catch (e) {
           failures[_labelOf(schedule)] = friendlyError(
             e,
-            fallback: 'Generation failed.',
+            fallback: 'Could not make the bill.',
           );
         }
       }

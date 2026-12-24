@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/feature_visibility.dart';
+import '../../../config/permissions.dart';
 import '../../../config/routes.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/customer_provider.dart';
@@ -14,6 +15,7 @@ import '../../../utils/currency.dart';
 import '../../../utils/whatsapp_share_ui.dart';
 import 'nova_actions.dart';
 import 'nova_open.dart';
+import 'nova_settings.dart';
 
 /// Carries out a card from wherever Nova is on screen, chat or voice.
 ///
@@ -24,7 +26,9 @@ Future<NovaOutcome> carryOutNovaAction(
   Map<String, dynamic> action,
 ) async {
   final tool = action['tool']?.toString() ?? '';
-  final needed = NovaActionRunner.permissions[tool];
+  final needed = tool == NovaSettings.tool
+      ? AppPermissions.manageCompanySettings
+      : NovaActionRunner.permissions[tool];
   final who = FeatureVisibility.read(context);
   if (needed == null) {
     return const NovaOutcome.failed(
@@ -37,6 +41,8 @@ Future<NovaOutcome> carryOutNovaAction(
       'You are not allowed to do that. An admin can turn it on for you.',
     );
   }
+
+  if (tool == NovaSettings.tool) return NovaSettings.run(context, action);
 
   final args = Map<String, dynamic>.from(action['args'] as Map? ?? const {});
   if (tool == 'remind_customer') return _remind(context, args);

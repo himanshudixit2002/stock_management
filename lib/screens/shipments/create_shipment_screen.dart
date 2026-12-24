@@ -12,13 +12,16 @@ import '../../providers/sales_order_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/shipment_provider.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
-import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/searchable_picker.dart';
+import '../orders/sales_order_list_screen.dart' show SalesOrderCard;
+import '../orders/widgets/order_kit.dart';
 
 /// Raises a pick list against a sales order.
 class CreateShipmentScreen extends StatefulWidget {
@@ -90,6 +93,12 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
       )
       .toList();
 
+  /// Tells it from another order of the same customer.
+  static String _orderWords(SalesOrderModel order) =>
+      '${orderNumber('SO', order.id)}, '
+      '${howMany(order.remainingUnits, 'unit')} left to send, '
+      'ordered ${shortDate(order.createdAt)}';
+
   void _selectOrder(SalesOrderModel order) {
     final shipments = context.read<ShipmentProvider>();
     setState(() {
@@ -128,17 +137,15 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     }
     final selected = await showSearchablePicker(
       context: context,
-      title: 'Which order is being shipped?',
+      title: 'Which order?',
       selectedValue: _order?.id,
       items: [
         for (final order in orders)
           PickerItem(
             value: order.id,
-            label: order.customerName.isEmpty
-                ? 'Order ${order.id.substring(0, 6)}'
-                : order.customerName,
-            subtitle: '${order.remainingUnits} units left to send',
-            icon: Icons.receipt_long_rounded,
+            label: SalesOrderCard.nameOf(order),
+            subtitle: _orderWords(order),
+            leading: LetterBlock(SalesOrderCard.nameOf(order), size: 36),
           ),
       ],
     );
@@ -195,7 +202,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     if (!mounted) return;
     if (id != null) {
       Navigator.of(context).pop();
-      showSuccessSnackBar(context, 'Shipment raised.');
+      showSuccessSnackBar(context, 'Shipment made.');
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Save failed.');
     }
@@ -214,109 +221,108 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     final locations = context.watch<SettingsProvider>().locations;
     final busy = context.watch<ShipmentProvider>().isBusy;
     final products = context.watch<ProductProvider>().analyticsProducts;
+    final side = Responsive.horizontalPadding(context);
+    final order = _order;
 
     return AppScreenScaffold(
       icon: Icons.inventory_rounded,
-      title: 'New Shipment',
-      iconColor: AppTheme.indigoColor,
+      title: 'New shipment',
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'What is being sent',
-              icon: Icons.receipt_long_rounded,
-              index: 0,
-              children: [
-                EntityPickerField(
-                  label: 'Sales order',
-                  icon: Icons.receipt_long_rounded,
-                  value: _order == null
-                      ? null
-                      : (_order!.customerName.isEmpty
-                            ? _order!.id
-                            : _order!.customerName),
-                  detail: _order == null
-                      ? null
-                      : '${_order!.remainingUnits} units left to send',
-                  onTap: _pickOrder,
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: locations.contains(_location)
-                      ? _location
-                      : null,
-                  decoration: const InputDecoration(labelText: 'Picking from'),
-                  items: [
-                    for (final location in locations)
-                      DropdownMenuItem(value: location, child: Text(location)),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _location = value;
-                      _lines = [
-                        for (final line in _lines)
-                          line.copyWith(location: value),
-                      ];
-                    });
-                  },
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _shipmentNumber,
-                  label: 'Shipment number (optional)',
-                  hint: 'Your own docket or challan number',
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Pick list',
-              icon: Icons.playlist_add_check_rounded,
-              index: 1,
-              children: [
-                if (_lines.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      _order == null
-                          ? 'Choose an order to build its pick list.'
-                          : 'Every line on this order is already on a shipment.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
+        child: ResponsiveBody(
+          useFormWidth: true,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+            children: [
+              FormSection(
+                title: 'What is being sent',
+                icon: Icons.receipt_long_rounded,
+                index: 0,
+                children: [
+                  OrderPickField(
+                    label: 'Sales order',
+                    icon: Icons.receipt_long_rounded,
+                    name: order == null ? '' : SalesOrderCard.nameOf(order),
+                    detail: order == null ? '' : _orderWords(order),
+                    hint: 'Choose an order',
+                    onTap: _pickOrder,
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: locations.contains(_location)
+                        ? _location
+                        : null,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Picking from',
+                    ),
+                    items: [
+                      for (final location in locations)
+                        DropdownMenuItem(
+                          value: location,
+                          child: Text(
+                            location,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _location = value;
+                        _lines = [
+                          for (final line in _lines)
+                            line.copyWith(location: value),
+                        ];
+                      });
+                    },
+                  ),
+                  CustomTextField(
+                    controller: _shipmentNumber,
+                    label: 'Shipment number (optional)',
+                    hint: 'Your own docket or challan number',
+                  ),
+                ],
+              ),
+              FormSection(
+                title: 'Pick list',
+                icon: Icons.playlist_add_check_rounded,
+                index: 1,
+                children: [
+                  if (_lines.isEmpty)
+                    Text(
+                      order == null
+                          ? 'Choose an order. What it needs shows here.'
+                          : 'Everything on this order is already on a shipment.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    )
+                  else
+                    for (var i = 0; i < _lines.length; i++) ...[
+                      if (i > 0) const Divider(height: 1, indent: 56),
+                      _PickLineEditor(
+                        key: ValueKey('${_lines[i].productId}-$i'),
+                        line: _lines[i],
+                        available: products
+                            .where((p) => p.id == _lines[i].productId)
+                            .map((p) => p.availableAtLocation(_location))
+                            .firstOrNull,
+                        onChanged: (line) => setState(() {
+                          final next = [..._lines];
+                          next[i] = line;
+                          _lines = next;
+                        }),
                       ),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < _lines.length; i++)
-                    _PickLineEditor(
-                      key: ValueKey('${_lines[i].productId}-$i'),
-                      line: _lines[i],
-                      available: products
-                          .where((p) => p.id == _lines[i].productId)
-                          .map((p) => p.availableAtLocation(_location))
-                          .firstOrNull,
-                      onChanged: (line) => setState(() {
-                        final next = [..._lines];
-                        next[i] = line;
-                        _lines = next;
-                      }),
-                    ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Packing & carrier',
-              icon: Icons.local_shipping_outlined,
-              index: 2,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: CustomTextField(
+                    ],
+                ],
+              ),
+              FormSection(
+                title: 'Packing and carrier',
+                icon: Icons.local_shipping_rounded,
+                index: 2,
+                children: [
+                  OrderFieldRow(
+                    under: 340,
+                    children: [
+                      CustomTextField(
                         controller: _packages,
                         label: 'Packages',
                         keyboardType: TextInputType.number,
@@ -324,62 +330,49 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
                           FilteringTextInputFormatter.digitsOnly,
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: CustomTextField(
+                      CustomTextField(
                         controller: _weight,
                         label: 'Weight (kg)',
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _carrier,
-                  label: 'Carrier (optional)',
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _tracking,
-                  label: 'Tracking reference (optional)',
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _notes,
-                  label: 'Notes',
-                  maxLines: 2,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
+                    ],
+                  ),
+                  CustomTextField(
+                    controller: _carrier,
+                    label: 'Carrier (optional)',
+                    hint: 'Who takes it there',
+                  ),
+                  CustomTextField(
+                    controller: _tracking,
+                    label: 'Tracking number (optional)',
+                  ),
+                  CustomTextField(
+                    controller: _notes,
+                    label: 'Notes',
+                    maxLines: 2,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ShimmerButton(
                 onPressed: busy ? null : _save,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: const Text('Create shipment'),
+                icon: Icons.check_rounded,
+                label: busy ? 'Saving…' : 'Create shipment',
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Making a shipment does not change stock. Stock goes out when you '
-              'send the packed shipment.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSec(context),
+              const SizedBox(height: 12),
+              Text(
+                'Making a shipment does not change stock. Stock goes out when '
+                'you send the packed shipment.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: AppTheme.textSec(context),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -408,6 +401,15 @@ class _PickLineEditorState extends State<_PickLineEditor> {
   );
 
   @override
+  void didUpdateWidget(_PickLineEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Another order with the same product: the number of the first one stood
+    // here, and the number of the second was saved.
+    final picked = widget.line.pickedQuantity;
+    if (picked != (int.tryParse(_picked.text) ?? 0)) _picked.text = '$picked';
+  }
+
+  @override
   void dispose() {
     _picked.dispose();
     super.dispose();
@@ -416,64 +418,36 @@ class _PickLineEditorState extends State<_PickLineEditor> {
   @override
   Widget build(BuildContext context) {
     final available = widget.available;
-    final short = widget.line.pickedQuantity < widget.line.orderedQuantity;
+    final short = widget.line.orderedQuantity - widget.line.pickedQuantity;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.line.productName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    'Ordered ${widget.line.orderedQuantity}'
-                    '${available == null ? '' : ' · $available on the shelf'}'
-                    '${short ? ' · short by ${widget.line.orderedQuantity - widget.line.pickedQuantity}' : ''}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: short
-                          ? AppTheme.warningColor
-                          : AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: 88,
-              child: TextField(
-                controller: _picked,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(
-                  labelText: 'Picked',
-                  isDense: true,
+    return OrderLine(
+      name: widget.line.productName,
+      words: [
+        'Ordered ${widget.line.orderedQuantity}',
+        if (available != null) '$available on the shelf',
+      ].join(', '),
+      note: short > 0 ? '$short missing' : null,
+      noteColor: AppTheme.warning(context),
+      trailing: Padding(
+        padding: const EdgeInsets.only(left: 12),
+        child: SizedBox(
+          width: 88,
+          child: TextField(
+            controller: _picked,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.center,
+            decoration: slimField('Picked'),
+            onChanged: (value) {
+              final picked = int.tryParse(value) ?? 0;
+              widget.onChanged(
+                widget.line.copyWith(
+                  pickedQuantity: picked,
+                  packedQuantity: picked,
                 ),
-                onChanged: (value) {
-                  final picked = int.tryParse(value) ?? 0;
-                  widget.onChanged(
-                    widget.line.copyWith(
-                      pickedQuantity: picked,
-                      packedQuantity: picked,
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -21,8 +22,9 @@ import '../../providers/purchase_order_provider.dart';
 import '../../providers/sales_order_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/animated_list_item.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/brand/nova_says.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
 import '../home_screen.dart';
 import '../../widgets/floating_bottom_nav.dart';
@@ -49,15 +51,15 @@ class HomeActionCard extends StatefulWidget {
   State<HomeActionCard> createState() => _HomeActionCardState();
 }
 
+/// Height of the board the blocks stand on.
+const double _boardHeight = 9;
+
 class _HomeActionCardState extends State<HomeActionCard> {
   bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
     final reduce = reduceMotion(context);
-    final accent = widget.gradient.colors.first;
-    final tileBg = isDark ? AppTheme.card(context) : AppTheme.surface(context);
 
     void activate() {
       HapticFeedback.lightImpact();
@@ -84,75 +86,51 @@ class _HomeActionCardState extends State<HomeActionCard> {
             onTapUp: (_) => setState(() => _pressed = false),
             onTapCancel: () => setState(() => _pressed = false),
             onTap: activate,
-            child: AnimatedScale(
-              scale: !reduce && _pressed ? 0.95 : 1.0,
-              duration: reduce
-                  ? Duration.zero
-                  : const Duration(milliseconds: 120),
-              curve: Curves.easeOut,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 14,
-                  horizontal: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: tileBg,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-                  boxShadow: AppTheme.shadowFor(
-                    context,
-                    level: _pressed ? 0 : 1,
-                  ),
-                  border: Border.all(
-                    color: AppTheme.glassBorderCont(context),
-                    width: 1,
+            child: Column(
+              children: [
+                // Gives under the finger, from the board up.
+                AnimatedScale(
+                  scale: !reduce && _pressed ? 0.88 : 1.0,
+                  alignment: Alignment.bottomCenter,
+                  duration: reduce
+                      ? Duration.zero
+                      : const Duration(milliseconds: 140),
+                  curve: Curves.easeOutBack,
+                  child: ToyBlock(
+                    icon: widget.icon,
+                    color: widget.gradient.colors.first,
+                    size: 58,
                   ),
                 ),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppTheme.well(context),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: accent.withValues(alpha: isDark ? 0.30 : 0.16),
-                          width: 1,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        widget.icon,
-                        color: isDark
-                            ? Color.lerp(accent, Colors.white, 0.25)
-                            : accent,
-                        size: 21,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    // Two lines, always the same height so every card in a row
-                    // matches whether its label wraps or not.
-                    SizedBox(
-                      height:
-                          MediaQuery.textScalerOf(context).scale(13) * 1.2 * 2,
-                      child: Center(
-                        child: Text(
-                          widget.label,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppTheme.textPri(context),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            height: 1.2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                // Each card brings its own piece, and in a row they make one
+                // board from wall to wall.
+                Container(
+                  height: _boardHeight,
+                  color: AppTheme.dividerStrongC(context),
                 ),
-              ),
+                const SizedBox(height: 8),
+                // Two lines, always the same height so every card in a row
+                // matches whether its label wraps or not.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: SizedBox(
+                    height:
+                        MediaQuery.textScalerOf(context).scale(13.5) * 1.2 * 2,
+                    child: Text(
+                      widget.label,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppTheme.textPri(context),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -251,26 +229,25 @@ class QuickStats extends StatelessWidget {
         _StatData(
           label: 'Products',
           value: totalProducts,
-          icon: Icons.inventory_2_rounded,
-          color: AppTheme.primary(context),
+          color: AppTheme.textPri(context),
           isLoading: isInitialLoading,
           onTap: () => goToTab(FloatingNavTabKind.products),
         ),
         _StatData(
           label: 'Low Stock',
           value: lowStock,
-          icon: Icons.warning_amber_rounded,
           color: lowStock > 0
               ? AppTheme.warning(context)
-              : AppTheme.success(context),
+              : AppTheme.textPri(context),
           isLoading: isInitialLoading,
           onTap: () => Navigator.pushNamed(context, AppRoutes.lowStock),
         ),
         _StatData(
           label: 'Out of Stock',
           value: outOfStock,
-          icon: Icons.remove_shopping_cart_rounded,
-          color: AppTheme.danger(context),
+          color: outOfStock > 0
+              ? AppTheme.danger(context)
+              : AppTheme.textPri(context),
           isLoading: isInitialLoading,
           onTap: () {
             context.read<ProductProvider>().filterByStockStatus('out_of_stock');
@@ -282,8 +259,7 @@ class QuickStats extends StatelessWidget {
         _StatData(
           label: 'Orders waiting',
           value: pendingSales + pendingPurchase,
-          icon: Icons.pending_actions_rounded,
-          color: AppTheme.indigo(context),
+          color: AppTheme.textPri(context),
           onTap: () => Navigator.pushNamed(
             context,
             canViewSO ? AppRoutes.salesOrders : AppRoutes.purchaseOrders,
@@ -293,8 +269,7 @@ class QuickStats extends StatelessWidget {
         _StatData(
           label: 'Today',
           value: todayTxns,
-          icon: Icons.receipt_long_rounded,
-          color: AppTheme.info(context),
+          color: AppTheme.textPri(context),
           onTap: () =>
               Navigator.pushNamed(context, AppRoutes.transactionHistory),
         ),
@@ -318,60 +293,95 @@ class QuickStats extends StatelessWidget {
               ),
             ),
           ),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            // A grid at every width. This used to be a horizontally scrolling
-            // strip of pills on mobile, which showed only about 2.5 of the four
-            // stats on a 375px screen — Out of Stock and Today were effectively
-            // invisible. Two columns fit all four in two compact rows.
-            // Every stat on one row where they fit; two rows of two on a phone.
-            // Three stats (no orders and no history access) sit on one row of
-            // three rather than leaving one stranded on a second row.
-            final cols = stats.length == 4
-                ? (constraints.maxWidth >= 560 ? 4 : 2)
-                : stats.length;
-            const spacing = 10.0;
-            final cardWidth =
-                (constraints.maxWidth - spacing * (cols - 1)) / cols;
-            return Wrap(
-              spacing: spacing,
-              runSpacing: spacing,
-              children: [
-                for (var i = 0; i < stats.length; i++)
-                  AnimatedListItem(
-                    index: i,
-                    child: SizedBox(
-                      width: cardWidth,
-                      child: _StatCard(
-                        label: stats[i].label,
-                        value: stats[i].value,
-                        icon: stats[i].icon,
-                        color: stats[i].color,
-                        isLoading: stats[i].isLoading,
-                        onTap: stats[i].onTap,
-                        // Icon beside the number rather than above it, so two
-                        // rows of stats stay short on a phone. Tied to the
-                        // column count, not the breakpoint: at four columns the
-                        // cards are too narrow for a side-by-side label.
-                        dense: cols == 2 && stats.length == 4,
-                      ),
-                    ),
+        GlassPanel(
+          useContentVariant: true,
+          padding: const EdgeInsets.fromLTRB(8, 16, 8, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (canViewProducts) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: _StockShelf(
+                    total: totalProducts,
+                    low: lowStock,
+                    out: outOfStock,
                   ),
+                ),
+                const SizedBox(height: 8),
               ],
-            );
-          },
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [for (final s in stats) Expanded(child: _Stat(s))],
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 }
 
-/// Lightweight value object describing one Home stat, shared by the desktop
-/// [_StatCard] grid and the mobile [_StatPill] strip.
+/// The whole shop as one shelf: how much of it is fine, low, or finished.
+///
+/// Three counts in three boxes never said whether two is a lot. Out of twelve
+/// it is, and here one can see it.
+class _StockShelf extends StatelessWidget {
+  const _StockShelf({
+    required this.total,
+    required this.low,
+    required this.out,
+  });
+
+  final int total;
+  final int low;
+  final int out;
+
+  @override
+  Widget build(BuildContext context) {
+    final fine = math.max(0, total - low - out);
+    final parts = [
+      (fine, AppTheme.leaf),
+      (low, AppTheme.marigoldDeep),
+      (out, AppTheme.rani),
+    ];
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 16,
+        child: total == 0
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppTheme.well(context),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 3,
+                children: [
+                  for (final (count, color) in parts)
+                    if (count > 0)
+                      Expanded(
+                        // One finished product among a thousand still shows.
+                        flex: math.max(count, (total * .03).ceil()),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// One number of the strip under the shelf.
 class _StatData {
   final String label;
   final int value;
-  final IconData icon;
   final Color color;
   final bool isLoading;
   final VoidCallback? onTap;
@@ -379,119 +389,62 @@ class _StatData {
   const _StatData({
     required this.label,
     required this.value,
-    required this.icon,
     required this.color,
     this.isLoading = false,
     this.onTap,
   });
 }
 
-/// Compact single-row stat pill for mobile Home. Keeps the seeded/cached value
-/// with a [CountUpText] reconcile (reduce-motion aware via [CountUpText]).
-class _StatCard extends StatelessWidget {
-  final String label;
-  final int value;
-  final IconData icon;
-  final Color color;
-  final bool isLoading;
-  final VoidCallback? onTap;
+/// One number under the shelf, with its name.
+class _Stat extends StatelessWidget {
+  const _Stat(this.data);
 
-  /// Lays the icon beside the number instead of above it, so a two-column grid
-  /// of stats stays short enough to sit above the fold on a phone.
-  final bool dense;
-
-  const _StatCard({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-    this.isLoading = false,
-    this.onTap,
-    this.dense = false,
-  });
+  final _StatData data;
 
   @override
-  Widget build(BuildContext context) {
-    final iconBadge = Container(
-      width: dense ? 38 : 42,
-      height: dense ? 38 : 42,
-      decoration: BoxDecoration(
-        color: AppTheme.well(context),
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: color.withValues(
-            alpha: AppTheme.isDark(context) ? 0.28 : 0.16,
-          ),
-          width: 1,
+  Widget build(BuildContext context) => Semantics(
+    button: data.onTap != null,
+    child: InkWell(
+      onTap: data.isLoading ? null : data.onTap,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (data.isLoading)
+              Container(
+                width: 40,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppTheme.well(context),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              )
+            else
+              CountUpText(
+                data.value,
+                style: AppTheme.display(24, color: data.color, height: 1.17),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            const SizedBox(height: 2),
+            Text(
+              data.label,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.2,
+                color: AppTheme.textSec(context),
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
-      alignment: Alignment.center,
-      child: Icon(icon, color: color, size: dense ? 18 : 20),
-    );
-
-    final valueText = isLoading
-        ? Container(
-            width: 40,
-            height: dense ? 22 : 26,
-            decoration: BoxDecoration(
-              color: AppTheme.dividerC(context),
-              borderRadius: BorderRadius.circular(8),
-            ),
-          )
-        : CountUpText(
-            value,
-            style: TextStyle(
-              fontSize: dense ? 20 : 24,
-              fontWeight: FontWeight.w800,
-              color: color,
-              fontFeatures: AppTheme.tabular,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          );
-
-    final labelText = Text(
-      label,
-      style: TextStyle(
-        fontSize: 12.5,
-        color: AppTheme.textSec(context),
-        fontWeight: FontWeight.w600,
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-
-    return GlassCard(
-      onTap: isLoading ? null : onTap,
-      borderRadius: 16,
-      child: Padding(
-        padding: EdgeInsets.all(dense ? 10 : 12),
-        child: dense
-            ? Row(
-                children: [
-                  iconBadge,
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [valueText, labelText],
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                children: [
-                  iconBadge,
-                  const SizedBox(height: 8),
-                  valueText,
-                  const SizedBox(height: 4),
-                  labelText,
-                ],
-              ),
-      ),
-    );
-  }
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -515,30 +468,18 @@ class HomeNavTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = color ?? AppTheme.primary(context);
-    return GlassCard(
-      onTap: onTap,
-      borderRadius: AppTheme.radiusLG,
+    // No box of its own: the tiles share the panel they lie on.
+    return InkWell(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         child: Row(
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: AppTheme.tint(
-                  context,
-                  AppTheme.adaptiveAccent(context, accent),
-                ),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                color: AppTheme.adaptiveAccent(context, accent),
-                size: 17,
-              ),
-            ),
+            ToyBlock(icon: icon, color: color ?? AppTheme.primaryColor),
             const SizedBox(width: 10),
             Expanded(
               // A fixed two-line block, so tiles side by side stay the same
@@ -546,10 +487,10 @@ class HomeNavTile extends StatelessWidget {
               // not.
               child: SizedBox(
                 // Round each line up so fractional text-scale metrics (e.g.
-                // 13 * 1.4 * 1.25 = 22.75 -> 23px/line) never overflow by 0.5px
+                // 13.5 * 1.4 * 1.25 = 23.6 -> 24px/line) never overflow by 0.5px
                 // while side-by-side tiles keep identical height.
                 height:
-                    (MediaQuery.textScalerOf(context).scale(13) * 1.25)
+                    (MediaQuery.textScalerOf(context).scale(13.5) * 1.25)
                         .ceilToDouble() *
                     2,
                 child: Column(
@@ -559,7 +500,7 @@ class HomeNavTile extends StatelessWidget {
                     Text(
                       label,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 13.5,
                         height: 1.25,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
@@ -613,20 +554,11 @@ class FavoritesSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Container(
-              width: 4,
-              height: 18,
-              decoration: BoxDecoration(
-                color: AppTheme.danger(context),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 8),
             Text(
               'Favorites',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
+              style: AppTheme.display(
+                18,
+                weight: FontWeight.w700,
                 color: AppTheme.textPri(context),
               ),
             ),
@@ -718,10 +650,10 @@ class FavoritesSection extends StatelessWidget {
 // Tip of the Day
 // ---------------------------------------------------------------------------
 class TipOfTheDay extends StatefulWidget {
-  const TipOfTheDay({super.key, this.onDismissed});
+  const TipOfTheDay({super.key, this.topGap = 0});
 
-  /// Called after the user dismisses today's tip.
-  final VoidCallback? onDismissed;
+  /// Space above it, applied only when it shows.
+  final double topGap;
 
   /// Each tip names the feature it is about, or null when it applies to
   /// everyone. Tips used to be shown regardless of access, so a Staff member
@@ -734,14 +666,14 @@ class TipOfTheDay extends StatefulWidget {
           'it finishes.',
     ),
     ('excelExport', 'Export your stock to Excel to share it with your team.'),
-    ('transfer', 'Use Stock Transfer to move items from one place to another.'),
+    ('transfer', 'Use Transfer to move stock from one place to another.'),
     ('dashboard', 'Open the Dashboard often to see how your stock is doing.'),
-    ('damage', 'Use Damage Report to write down damaged goods.'),
+    ('damage', 'Use Damage to write down what broke or went bad.'),
     ('purchaseOrders', 'Make purchase orders so buying again is easy.'),
     ('batchTracking', 'Use batches to follow expiry dates.'),
     (
       'abcAnalysis',
-      'The ABC report shows the products that bring the most money.',
+      'Best sellers shows the products that bring the most money.',
     ),
     ('userManagement', 'Choose what each staff member can do with stock.'),
     ('auditLog', 'The audit log shows every change and who made it.'),
@@ -768,11 +700,6 @@ class TipOfTheDay extends StatefulWidget {
 
   static String get _prefKey =>
       'tip_dismissed_${DateFormat('yyyy-MM-dd').format(DateTime.now())}';
-
-  static Future<bool> isDismissedToday() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_prefKey) ?? false;
-  }
 
   @override
   State<TipOfTheDay> createState() => _TipOfTheDayState();
@@ -805,7 +732,6 @@ class _TipOfTheDayState extends State<TipOfTheDay> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefKey, true);
     if (mounted) setState(() => _dismissed = true);
-    widget.onDismissed?.call();
   }
 
   @override
@@ -815,72 +741,9 @@ class _TipOfTheDayState extends State<TipOfTheDay> {
     final tip = TipOfTheDay.tipFor(FeatureVisibility.watch(context));
     if (tip == null) return const SizedBox.shrink();
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppTheme.info(context).withValues(alpha: 0.10),
-            AppTheme.primary(context).withValues(alpha: 0.06),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-        border: Border.all(
-          color: AppTheme.info(context).withValues(alpha: 0.16),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppTheme.info(context).withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.lightbulb_rounded,
-              color: AppTheme.info(context),
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Tip of the Day',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.info(context),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  tip,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    color: AppTheme.textPri(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: Icon(
-              Icons.close_rounded,
-              size: 18,
-              color: AppTheme.iconMute(context),
-            ),
-            tooltip: 'Dismiss',
-            onPressed: _dismiss,
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: EdgeInsets.only(top: widget.topGap),
+      child: NovaSays(text: tip, onClose: _dismiss),
     );
   }
 }
@@ -907,20 +770,11 @@ class RecentActivity extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 5,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: AppTheme.coralGlow(context),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 Text(
                   'Recent Activity',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                  style: AppTheme.display(
+                    18,
+                    weight: FontWeight.w700,
                     color: AppTheme.textPri(context),
                   ),
                 ),
@@ -948,8 +802,19 @@ class RecentActivity extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            ...recent.map((txn) => _TransactionTile(txn: txn)),
+            const SizedBox(height: 4),
+            GlassPanel(
+              useContentVariant: true,
+              child: Column(
+                children: [
+                  for (final (i, txn) in recent.indexed) ...[
+                    if (i > 0)
+                      Divider(indent: 64, color: AppTheme.dividerC(context)),
+                    _TransactionTile(txn: txn),
+                  ],
+                ],
+              ),
+            ),
           ],
         );
       },
@@ -963,163 +828,127 @@ class _TransactionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, color) = switch (txn.type) {
+    // What happened, in a word or two. It said "DMG 5" and "HLD 5" before.
+    final n = txn.quantity;
+    final (icon, color, what) = switch (txn.type) {
       TransactionType.stockIn => (
-        Icons.add_circle_rounded,
+        Icons.add_rounded,
         AppTheme.success(context),
+        '+$n',
       ),
       TransactionType.stockOut => (
-        Icons.remove_circle_rounded,
+        Icons.remove_rounded,
         AppTheme.primary(context),
+        '−$n',
       ),
       TransactionType.damage => (
         Icons.broken_image_rounded,
         AppTheme.danger(context),
+        '$n damaged',
       ),
       TransactionType.transfer => (
         Icons.swap_horiz_rounded,
         AppTheme.indigo(context),
+        '$n moved',
       ),
       TransactionType.adjustment => (
         Icons.tune_rounded,
         AppTheme.warning(context),
+        '$n corrected',
       ),
       TransactionType.hold => (
-        Icons.pause_circle_rounded,
+        Icons.pause_rounded,
         AppTheme.warning(context),
+        '$n kept aside',
       ),
       TransactionType.holdRelease => (
-        Icons.play_circle_rounded,
+        Icons.play_arrow_rounded,
         AppTheme.success(context),
+        '$n put back',
       ),
       TransactionType.unitConversion => (
         Icons.autorenew_rounded,
         AppTheme.violet(context),
+        txn.conversionSummary,
       ),
-    };
-
-    final typeLabel = switch (txn.type) {
-      TransactionType.stockIn => 'IN',
-      TransactionType.stockOut => 'OUT',
-      TransactionType.damage => 'DMG',
-      TransactionType.transfer => 'TFR',
-      TransactionType.adjustment => 'ADJ',
-      TransactionType.hold => 'HLD',
-      TransactionType.holdRelease => 'REL',
-      TransactionType.unitConversion => 'UNIT',
     };
 
     final now = DateTime.now();
     final diff = now.difference(txn.date);
     String timeAgo;
     if (diff.inMinutes < 1) {
-      timeAgo = 'Just now';
+      timeAgo = 'just now';
     } else if (diff.inMinutes < 60) {
-      timeAgo = '${diff.inMinutes}m ago';
+      timeAgo = '${diff.inMinutes} min ago';
     } else if (diff.inHours < 24) {
-      timeAgo = '${diff.inHours}h ago';
+      timeAgo = '${diff.inHours} h ago';
     } else {
-      timeAgo = '${diff.inDays}d ago';
+      timeAgo = diff.inDays == 1 ? '1 day ago' : '${diff.inDays} days ago';
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassCard(
-        onTap: () {
-          final product = context
-              .read<ProductProvider>()
-              .allProducts
-              .where((p) => p.id == txn.productId)
-              .firstOrNull;
-          if (product != null) {
-            Navigator.pushNamed(
-              context,
-              AppRoutes.productDetail,
-              arguments: product,
-            );
-          }
-        },
-        borderRadius: AppTheme.radiusLG,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppTheme.well(context),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: color.withValues(alpha: 0.2)),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, color: color, size: 17),
+    return InkWell(
+      onTap: () {
+        final product = context
+            .read<ProductProvider>()
+            .allProducts
+            .where((p) => p.id == txn.productId)
+            .firstOrNull;
+        if (product != null) {
+          Navigator.pushNamed(
+            context,
+            AppRoutes.productDetail,
+            arguments: product,
+          );
+        }
+      },
+      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            ToyBlock(icon: icon, color: color, size: 36),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    txn.productName,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPri(context),
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${txn.location}, $timeAgo',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textTer(context),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      txn.productName,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      txn.location,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textTer(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 160),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-                      ),
-                      child: Text(
-                        txn.type == TransactionType.unitConversion
-                            ? '$typeLabel ${txn.conversionSummary}'
-                            : '$typeLabel ${txn.quantity}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: color,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      timeAgo,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textTer(context),
-                      ),
-                    ),
-                  ],
+            ),
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: Text(
+                what,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.display(
+                  15.5,
+                  weight: FontWeight.w700,
+                  color: color,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

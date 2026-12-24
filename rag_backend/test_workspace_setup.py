@@ -99,18 +99,18 @@ def test_drops_what_the_owner_never_said():
         needs=["billing"],
         brands=["Amul"],
         items=[
-            {"name": "Maggi", "price": 14, "quantity": 100},
+            {"name": "Maggi Noodles", "price": 14, "quantity": 100},
             {"name": "Parle G", "price": 5},
         ],
     )
-    body = ask("I have a small kirana shop. I sell Maggi.").json()
+    body = ask("I have a small kirana shop. I sell Maggi Noodles.").json()
     assert set(body["details"].values()) == {""}
     assert body["tax_rate"] is None
     assert body["brands"] == []
     # The product was named; its price and stock were not.
     assert body["items"] == [
         {
-            "name": "Maggi", "category": "", "unit": "",
+            "name": "Maggi Noodles", "category": "", "unit": "",
             "price": None, "cost": None, "quantity": None,
         }
     ]

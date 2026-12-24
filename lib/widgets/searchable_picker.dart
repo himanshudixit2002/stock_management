@@ -10,6 +10,9 @@ class PickerItem {
   final String? subtitle;
   final IconData? icon;
   final Color? iconColor;
+
+  /// A picture of its own, in place of [icon].
+  final Widget? leading;
   final bool isAction;
 
   const PickerItem({
@@ -18,6 +21,7 @@ class PickerItem {
     this.subtitle,
     this.icon,
     this.iconColor,
+    this.leading,
     this.isAction = false,
   });
 }
@@ -234,7 +238,9 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                                   AppTheme.radiusSM + 2,
                                 ),
                               ),
-                              leading: item.icon != null
+                              leading: item.leading != null
+                                  ? item.leading
+                                  : item.icon != null
                                   ? Icon(
                                       item.icon,
                                       size: 20,

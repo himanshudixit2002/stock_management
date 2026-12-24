@@ -3,10 +3,17 @@ import 'package:flutter/services.dart';
 
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
+import '../../../widgets/animations.dart';
+import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../pos/widgets/pos_ui.dart';
 
-/// A card of settings with a quiet title.
+/// The block in front of a setting, and the room after it. The line between two
+/// settings starts where their words do.
+const double _block = 40;
+const double _blockGap = 12;
+
+/// A card of settings with its title above it.
 class SettingCard extends StatelessWidget {
   const SettingCard({
     super.key,
@@ -34,14 +41,7 @@ class SettingCard extends StatelessWidget {
           children: [
             Semantics(
               header: true,
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
-                ),
-              ),
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
             ),
             if (hint != null)
               Text(
@@ -74,12 +74,7 @@ class SettingCard extends StatelessWidget {
             child: Column(
               children: [
                 for (final (i, child) in children.indexed) ...[
-                  if (i > 0)
-                    Divider(
-                      height: 1,
-                      indent: 56,
-                      color: AppTheme.dividerC(context),
-                    ),
+                  if (i > 0) const Divider(indent: 16 + _block + _blockGap),
                   child,
                 ],
               ],
@@ -133,8 +128,12 @@ class SettingRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
             child: Row(
               children: [
-                Icon(icon, size: 22, color: AppTheme.primary(context)),
-                const SizedBox(width: 18),
+                ToyBlock(
+                  icon: icon,
+                  color: AppTheme.primary(context),
+                  size: _block,
+                ),
+                const SizedBox(width: _blockGap),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -231,8 +230,14 @@ class SettingSwitch extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
           child: Row(
             children: [
-              Icon(icon, size: 22, color: AppTheme.primary(context)),
-              const SizedBox(width: 18),
+              ToyBlock(
+                icon: icon,
+                color: value
+                    ? AppTheme.primary(context)
+                    : AppTheme.iconMute(context),
+                size: _block,
+              ),
+              const SizedBox(width: _blockGap),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -424,19 +429,10 @@ class _FieldsState extends State<_Fields> {
   @override
   Widget build(BuildContext context) => PosPanel(
     title: widget.title,
-    footer: SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        key: const Key('setting-save'),
-        style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
-        onPressed: _saving ? null : _save,
-        child: _saving
-            ? const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2.4),
-              )
-            : const Text('Save'),
-      ),
+    footer: ShimmerButton(
+      key: const Key('setting-save'),
+      label: _saving ? 'Saving…' : 'Save',
+      onPressed: _saving ? null : _save,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -542,6 +538,7 @@ class _ChoicesState<T> extends State<_Choices<T>> {
   final _other = TextEditingController();
   bool _typing = false;
   bool _wrong = false;
+  bool _failed = false;
 
   @override
   void dispose() {
@@ -556,13 +553,19 @@ class _ChoicesState<T> extends State<_Choices<T>> {
       Navigator.pop(context);
       return;
     }
-    setState(() => _saving = value);
+    setState(() {
+      _saving = value;
+      _failed = false;
+    });
     final ok = await widget.onSave(value);
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);
     } else {
-      setState(() => _saving = null);
+      setState(() {
+        _saving = null;
+        _failed = true;
+      });
     }
   }
 
@@ -657,6 +660,14 @@ class _ChoicesState<T> extends State<_Choices<T>> {
                   child: const Text('Save'),
                 ),
               ],
+            ),
+          ),
+        if (_failed)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: PosNotice(
+              'Not saved. Check your internet and try again.',
+              tone: PosTone.danger,
             ),
           ),
       ],

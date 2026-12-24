@@ -1,20 +1,21 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../config/motion.dart';
 import '../../config/theme.dart';
 import '../../models/stock_transaction_model.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../screens/ai/ask_ai_launcher.dart';
-import '../../screens/ai/widgets/hold_to_talk.dart';
 import '../../screens/ai/widgets/nova_orb.dart';
 import '../../services/ai_agent_service.dart';
+import '../../utils/product_look.dart';
 import '../animations.dart';
-
-enum _InsightFilter { anomalies, reorders, transfers, forecasts }
+import '../product_visuals.dart';
+import '../record_card.dart';
 
 /// Data bundle returned by the AI insights hub loader (injectable for tests).
 class NovaInsightsData {
@@ -38,8 +39,13 @@ class NovaInsightsData {
       anomalies.length + reorders.length + transfers.length + forecasts.length;
 }
 
-/// Home's live Nova assistant hub: anomalies, auto-reorder drafts, transfers,
-/// demand projections, and instant Ask / Voice launchers in one playful card.
+/// What Nova noticed, on Home: a short list of things to look at, each with
+/// its product and what to do about it.
+///
+/// It was four boxes with counts, four headings in four colours and a second
+/// place to ask Nova. Nobody could say which of the nine "signals" came first.
+/// Now it is one list in that order, and asking is what the elephant in the
+/// bar below is for.
 class AutonomousDashboardWidget extends StatefulWidget {
   const AutonomousDashboardWidget({super.key, this.loader});
 
@@ -59,7 +65,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
   List<Map<String, dynamic>> _transfers = [];
   String? _loadError;
   bool _syncFailed = false;
-  _InsightFilter? _activeFilter;
+  bool _showsAll = false;
 
   int get _totalCount =>
       _anomalies.length +
@@ -213,705 +219,157 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
     }
   }
 
-  void _toggleFilter(_InsightFilter filter) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      _activeFilter = _activeFilter == filter ? null : filter;
-    });
+  void _askNova(String prompt) => openAskAi(context, initialPrompt: prompt);
+
+  /// The worst of each kind first, then the second of each, and so on, so that
+  /// the first few rows never hide a whole kind.
+  List<_Tip> get _tips {
+    final kinds = [
+      [for (final a in _anomalies) _Tip.unusual(a)],
+      [for (final r in _autopilotRecs) _Tip.buy(r)],
+      [for (final t in _transfers) _Tip.move(t)],
+      [for (final f in _forecasts) _Tip.runsOut(f)],
+    ];
+    final longest = kinds.fold(0, (n, kind) => math.max(n, kind.length));
+    return [
+      for (var i = 0; i < longest; i++)
+        for (final kind in kinds)
+          if (i < kind.length) kind[i],
+    ];
   }
 
-  void _askNova([String? prompt]) {
-    openAskAi(context, initialPrompt: prompt);
+  (String, String) get _words {
+    if (_isLoading) return ('Nova is looking at your stock…', '');
+    if (_loadError != null) return ('Nova could not look just now', '');
+    return switch (_totalCount) {
+      0 when _syncFailed => ('Nova could not look at everything', ''),
+      0 => ('All good', 'Nothing unusual, and nothing to buy now.'),
+      1 => ('1 thing to look at', 'Tap it to talk it over with Nova.'),
+      final n => ('$n things to look at', 'Tap one to talk it over with Nova.'),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    final dark = AppTheme.isDark(context);
-    final reduce = reduceMotion(context);
-    final primary = AppTheme.primary(context);
-    final primaryInk = AppTheme.primaryText(context);
-    final violet = AppTheme.violet(context);
-    final danger = AppTheme.danger(context);
-    final dangerInk = dark ? danger : const Color(0xFF991B1B);
-    final warning = AppTheme.warning(context);
-    final transferInk = dark
-        ? AppTheme.accent(context)
-        : const Color(0xFF0369A1);
-    final indigo = AppTheme.indigo(context);
-    final success = AppTheme.success(context);
-    final successInk = dark ? success : const Color(0xFF065F46);
-
-    final (statusLabel, statusBgColor, statusTextColor) = _isLoading
-        ? ('Scanning', primary, primaryInk)
-        : _loadError != null
-        ? ('Offline', danger, dangerInk)
-        : _syncFailed
-        ? ('Old data', warning, warning)
-        : _totalCount == 0
-        ? ('All clear', success, successInk)
-        : ('$_totalCount signals', violet, violet);
+    final (title, line) = _words;
+    final tips = _isLoading ? const <_Tip>[] : _tips;
+    final shown = _showsAll ? tips : tips.take(_short).toList();
+    final allClear =
+        !_isLoading && _loadError == null && !_syncFailed && tips.isEmpty;
 
     return FadeSlideIn(
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: dark
-                ? [const Color(0xFF101C28), const Color(0xFF15192B)]
-                : [const Color(0xFFF6FBFE), const Color(0xFFF2EFFB)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
-          border: Border.all(
-            color: violet.withValues(alpha: dark ? 0.30 : 0.20),
-            width: 1.2,
-          ),
-          boxShadow: AppTheme.shadowFor(context, level: 1),
+          color: AppTheme.card(context),
+          borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+          boxShadow: AppTheme.shadowFor(context),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header: living Nova orb + wrapping title/badge + refresh
             Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              key: allClear ? const ValueKey('all-clear') : null,
               children: [
-                NovaOrb(size: 40, mood: _orbMood, showAura: true),
-                const SizedBox(width: 10),
+                NovaOrb(size: 46, mood: _orbMood),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              'Nova AI',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            style: AppTheme.display(
+                              18,
+                              color: AppTheme.textPri(context),
                             ),
                           ),
-                          Semantics(
-                            liveRegion: true,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.tint(context, statusBgColor),
-                                borderRadius: BorderRadius.circular(
-                                  AppTheme.radiusPill,
-                                ),
-                              ),
-                              child: Text(
-                                statusLabel,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: statusTextColor,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        'Unusual changes, what to buy and future sales',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.textSec(context),
                         ),
-                      ),
-                    ],
+                        if (line.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              line,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.35,
+                                color: AppTheme.textSec(context),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Look again',
                   constraints: const BoxConstraints(
                     minWidth: 48,
                     minHeight: 48,
                   ),
-                  icon: _isLoading
-                      ? (reduce
-                            ? Icon(Icons.hourglass_top_rounded, color: primary)
-                            : SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: primary,
-                                ),
-                              ))
-                      : Icon(
-                          Icons.refresh_rounded,
-                          color: AppTheme.textSec(context),
-                        ),
                   onPressed: _isLoading ? null : _loadAgentData,
-                  tooltip: 'Load tips again',
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            // Quick Ask + Voice bar directly inside the Home hub
-            Row(
-              children: [
-                Expanded(
-                  child: Material(
-                    color: AppTheme.card(context),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                      onTap: () => _askNova(),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 44),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
-                            AppTheme.radiusPill,
-                          ),
-                          border: Border.all(
-                            color: primary.withValues(alpha: 0.25),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 16,
-                              color: primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Ask Nova about your stock…',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: AppTheme.textSec(context),
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _QuickVoiceButton(
-                  onTap: () => openNovaVoice(context, startListening: true),
-                  onHold: (session) => openNovaVoice(
-                    context,
-                    startListening: true,
-                    holdSession: session,
+                  icon: Icon(
+                    Icons.refresh_rounded,
+                    color: _isLoading
+                        ? AppTheme.dividerStrongC(context)
+                        : AppTheme.textTer(context),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-
-            // Strict honesty notices: never render a failure as all-clear.
-            if (!_isLoading && _loadError != null) ...[
+            // A failure must never look like "all good".
+            if (!_isLoading && _loadError != null)
               _Notice(
                 icon: Icons.cloud_off_rounded,
-                color: danger,
-                message:
-                    '$_loadError The tips did not load. This does not mean everything is fine.',
-              ),
-              const SizedBox(height: 10),
-            ] else if (!_isLoading && _syncFailed) ...[
+                color: AppTheme.danger(context),
+                message: '$_loadError This does not mean everything is fine.',
+              )
+            else if (!_isLoading && _syncFailed)
               _Notice(
                 icon: Icons.sync_problem_rounded,
-                color: warning,
+                color: AppTheme.warning(context),
                 message:
-                    'Your latest stock did not reach the assistant, so these tips may '
-                    'use old numbers.',
+                    'Your latest stock did not reach Nova, so this may use '
+                    'old numbers.',
               ),
-              const SizedBox(height: 10),
+            if (shown.isNotEmpty) const SizedBox(height: 8),
+            for (final (i, tip) in shown.indexed) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  indent: 56,
+                  endIndent: 8,
+                  color: AppTheme.dividerC(context),
+                ),
+              _TipRow(tip: tip, onTap: () => _askNova(tip.question)),
             ],
-
-            // Interactive summary filter pills (text-scale & width aware)
-            if (!_isLoading) ...[
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  const gap = 8.0;
-                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-                  final cols = constraints.maxWidth >= 560 && textScale <= 1.25
-                      ? 4
-                      : (constraints.maxWidth >= 280 && textScale <= 1.4
-                            ? 2
-                            : 1);
-                  final pillW =
-                      (constraints.maxWidth - gap * (cols - 1)) / cols;
-                  final items = [
-                    (
-                      _InsightFilter.anomalies,
-                      'Unusual changes',
-                      _anomalies.length,
-                      Icons.warning_amber_rounded,
-                      dangerInk,
-                    ),
-                    (
-                      _InsightFilter.reorders,
-                      'Reorders',
-                      _autopilotRecs.length,
-                      Icons.shopping_cart_checkout_rounded,
-                      primaryInk,
-                    ),
-                    (
-                      _InsightFilter.transfers,
-                      'Transfers',
-                      _transfers.length,
-                      Icons.swap_horiz_rounded,
-                      transferInk,
-                    ),
-                    (
-                      _InsightFilter.forecasts,
-                      'Future sales',
-                      _forecasts.length,
-                      Icons.trending_up_rounded,
-                      indigo,
-                    ),
-                  ];
-                  return Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      for (final (filter, label, count, icon, color) in items)
-                        SizedBox(
-                          width: pillW,
-                          child: _SummaryPill(
-                            label: label,
-                            count: count,
-                            icon: icon,
-                            color: color,
-                            selected: _activeFilter == filter,
-                            onTap: () => _toggleFilter(filter),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-            ],
-
-            AnimatedSwitcher(
-              duration: reduce
-                  ? Duration.zero
-                  : const Duration(milliseconds: 240),
-              child: _isLoading
-                  ? Padding(
-                      key: const ValueKey('loading'),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Center(
-                        child: Text(
-                          'Checking stock patterns and demand…',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppTheme.textSec(context)),
-                        ),
-                      ),
-                    )
-                  : _buildInsightBody(
-                      context,
-                      danger: dangerInk,
-                      primary: primaryInk,
-                      transferInk: transferInk,
-                      indigo: indigo,
-                      success: successInk,
-                    ),
-            ),
+            if (tips.length > _short)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _showsAll = !_showsAll);
+                  },
+                  child: Text(
+                    _showsAll ? 'Show less' : 'Show all ${tips.length}',
+                  ),
+                ),
+              )
+            else
+              const SizedBox(height: 6),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildInsightBody(
-    BuildContext context, {
-    required Color danger,
-    required Color primary,
-    required Color transferInk,
-    required Color indigo,
-    required Color success,
-  }) {
-    final filter = _activeFilter;
-
-    if (filter == null &&
-        _totalCount == 0 &&
-        _loadError == null &&
-        !_syncFailed) {
-      return _AllClearBanner(
-        color: success,
-        onTap: () => _askNova('Show me my stock today'),
-      );
-    }
-
-    final sections = <Widget>[];
-    final showAll = filter == null;
-
-    if ((showAll && _anomalies.isNotEmpty) ||
-        filter == _InsightFilter.anomalies) {
-      sections.add(
-        _InsightSection(
-          title: 'Unusual changes and missing stock',
-          icon: Icons.warning_amber_rounded,
-          color: danger,
-          emptyText: 'Nothing unusual found.',
-          count: _anomalies.length,
-          children: _anomalies
-              .take(showAll ? 2 : 5)
-              .map((a) => _AnomalyTile(anomaly: a, onTap: _askNova))
-              .toList(),
-        ),
-      );
-    }
-
-    if ((showAll && _autopilotRecs.isNotEmpty) ||
-        filter == _InsightFilter.reorders) {
-      sections.add(
-        _InsightSection(
-          title: 'Auto-reorder drafts',
-          icon: Icons.shopping_cart_checkout_rounded,
-          color: primary,
-          emptyText: 'You have enough stock. Nothing to buy now.',
-          count: _autopilotRecs.length,
-          children: _autopilotRecs
-              .take(showAll ? 2 : 5)
-              .map((r) => _ReorderTile(rec: r, onTap: _askNova))
-              .toList(),
-        ),
-      );
-    }
-
-    if ((showAll && _transfers.isNotEmpty) ||
-        filter == _InsightFilter.transfers) {
-      sections.add(
-        _InsightSection(
-          title: 'Cross-location balance',
-          icon: Icons.swap_horiz_rounded,
-          color: transferInk,
-          emptyText: 'Warehouse & store front stock is balanced.',
-          count: _transfers.length,
-          children: _transfers
-              .take(showAll ? 2 : 5)
-              .map((t) => _TransferTile(transfer: t, onTap: _askNova))
-              .toList(),
-        ),
-      );
-    }
-
-    if ((showAll && _forecasts.isNotEmpty) ||
-        filter == _InsightFilter.forecasts) {
-      sections.add(
-        _InsightSection(
-          title: 'Sales in the next 30 days',
-          icon: Icons.trending_up_rounded,
-          color: indigo,
-          emptyText: 'Not enough sales yet to say.',
-          count: _forecasts.length,
-          children: _forecasts
-              .take(showAll ? 2 : 5)
-              .map((f) => _ForecastTile(forecast: f, onTap: _askNova))
-              .toList(),
-        ),
-      );
-    }
-
-    if (sections.isEmpty) return const SizedBox.shrink(key: ValueKey('empty'));
-
-    return Column(
-      key: ValueKey(filter?.name ?? 'all'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < sections.length; i++) ...[
-          if (i > 0) const SizedBox(height: 10),
-          sections[i],
-        ],
-      ],
-    );
-  }
-}
-
-class _QuickVoiceButton extends StatelessWidget {
-  const _QuickVoiceButton({required this.onTap, required this.onHold});
-
-  final VoidCallback onTap;
-  final ValueChanged<NovaHoldSession> onHold;
-
-  @override
-  Widget build(BuildContext context) {
-    final reduce = reduceMotion(context);
-    final primary = AppTheme.primary(context);
-
-    return Semantics(
-      button: true,
-      label: 'Talk to Nova. Tap or hold to speak.',
-      excludeSemantics: true,
-      child: Tooltip(
-        message: 'Tap or hold to speak',
-        excludeFromSemantics: true,
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          child: HoldToOpenNova(
-            onHold: onHold,
-            onTouch: warmNova,
-            builder: (context, pressed, holding) => InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () {
-                HapticFeedback.lightImpact();
-                onTap();
-              },
-              child: AnimatedScale(
-                scale: holding
-                    ? 1.12
-                    : pressed
-                    ? 0.92
-                    : 1.0,
-                duration: reduce
-                    ? Duration.zero
-                    : const Duration(milliseconds: 140),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    gradient: holding
-                        ? AppTheme.dangerGrad(context)
-                        : AppTheme.primaryGrad(context),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: primary.withValues(alpha: 0.28),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.mic_rounded,
-                    size: 21,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SummaryPill extends StatelessWidget {
-  const _SummaryPill({
-    required this.label,
-    required this.count,
-    required this.icon,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final int count;
-  final IconData icon;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = selected
-        ? AppTheme.tint(context, color)
-        : AppTheme.card(context);
-    final border = selected
-        ? color.withValues(alpha: 0.55)
-        : AppTheme.dividerC(context);
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label, $count',
-      excludeSemantics: true,
-      child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-              border: Border.all(color: border, width: selected ? 1.3 : 1.0),
-            ),
-            child: Row(
-              children: [
-                Icon(icon, size: 16, color: color),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$count',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: count > 0 ? color : AppTheme.textSec(context),
-                          fontFeatures: AppTheme.tabular,
-                          height: 1.1,
-                        ),
-                      ),
-                      Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AllClearBanner extends StatelessWidget {
-  const _AllClearBanner({required this.color, required this.onTap});
-
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      key: const ValueKey('all-clear'),
-      color: AppTheme.tint(context, color),
-      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-            border: Border.all(color: color.withValues(alpha: 0.28)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.verified_rounded, color: color, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'All good. Nothing unusual and nothing to buy now.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppTheme.textPri(context),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Icon(Icons.arrow_forward_ios_rounded, size: 13, color: color),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InsightSection extends StatelessWidget {
-  const _InsightSection({
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.emptyText,
-    required this.count,
-    required this.children,
-  });
-
-  final String title;
-  final IconData icon;
-  final Color color;
-  final String emptyText;
-  final int count;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 2,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 17),
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            if (count > children.length)
-              Text(
-                '+${count - children.length} more',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: AppTheme.textTer(context),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        if (children.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppTheme.card(context),
-              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-              border: Border.all(color: AppTheme.dividerC(context)),
-            ),
-            child: Text(
-              emptyText,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppTheme.textSec(context)),
-            ),
-          )
-        else
-          ...children,
-      ],
-    );
-  }
+  static const int _short = 4;
 }
 
 String _safeLabel(Object? value, String fallback) {
@@ -919,221 +377,150 @@ String _safeLabel(Object? value, String fallback) {
   return s.isEmpty || s == 'null' ? fallback : s;
 }
 
-class _AnomalyTile extends StatelessWidget {
-  const _AnomalyTile({required this.anomaly, required this.onTap});
+int? _whole(Object? value) => value is num ? value.toInt() : null;
 
-  final Map<String, dynamic> anomaly;
-  final ValueChanged<String> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isCritical = anomaly['severity'] == 'CRITICAL';
-    final color = isCritical
-        ? AppTheme.danger(context)
-        : AppTheme.warning(context);
-    final name = _safeLabel(anomaly['product_name'], 'Unusual change');
-    final severity = _safeLabel(anomaly['severity'], 'ALERT');
-
-    return _InsightRowCard(
-      icon: isCritical
-          ? Icons.error_outline_rounded
-          : Icons.warning_amber_rounded,
-      color: color,
-      tinted: true,
-      title: name,
-      subtitle: _safeLabel(anomaly['description'], 'Check the stock changes.'),
-      badgeLabel: severity,
-      badgeSolid: true,
-      onTap: () =>
-          onTap('What is unusual about "$name", and what should I check?'),
-    );
-  }
-}
-
-class _ReorderTile extends StatelessWidget {
-  const _ReorderTile({required this.rec, required this.onTap});
-
-  final Map<String, dynamic> rec;
-  final ValueChanged<String> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = AppTheme.primary(context);
-    final name = _safeLabel(rec['product_name'], 'Item');
-    final qty = rec['suggested_reorder_qty'] is num
-        ? (rec['suggested_reorder_qty'] as num).toInt()
-        : null;
-    final stock = _safeLabel(rec['current_stock'], '—');
-    final velocity = _safeLabel(rec['weekly_sales_velocity'], '—');
-
-    return _InsightRowCard(
-      icon: Icons.add_shopping_cart_rounded,
-      color: primary,
-      title: name,
-      subtitle: 'Stock: $stock · Sells $velocity a week',
-      badgeLabel: qty != null ? '+$qty' : null,
-      onTap: () => onTap(
-        qty != null
-            ? 'Review a purchase order for $qty units of "$name"'
-            : 'Review reorder plan for "$name"',
-      ),
-    );
-  }
-}
-
-class _TransferTile extends StatelessWidget {
-  const _TransferTile({required this.transfer, required this.onTap});
-
-  final Map<String, dynamic> transfer;
-  final ValueChanged<String> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.isDark(context)
-        ? AppTheme.accent(context)
-        : const Color(0xFF0369A1);
-    final name = _safeLabel(transfer['product_name'], 'Product');
-    final qty = transfer['suggested_transfer_qty'] is num
-        ? (transfer['suggested_transfer_qty'] as num).toInt()
-        : 0;
-    final from = _safeLabel(transfer['from_location'], 'Warehouse');
-    final to = _safeLabel(transfer['to_location'], 'Store');
-
-    return _InsightRowCard(
-      icon: Icons.swap_horiz_rounded,
-      color: accent,
-      title: name,
-      subtitle: 'Move $qty units: $from → $to',
-      onTap: () => onTap('Review transferring $qty units of "$name"'),
-    );
-  }
-}
-
-class _ForecastTile extends StatelessWidget {
-  const _ForecastTile({required this.forecast, required this.onTap});
-
-  final Map<String, dynamic> forecast;
-  final ValueChanged<String> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final days = forecast['days_until_stockout'] is num
-        ? (forecast['days_until_stockout'] as num).toInt()
-        : 999;
-    final isUrgent = days <= 7;
-    final color = isUrgent
-        ? AppTheme.warning(context)
-        : AppTheme.indigo(context);
-    final name = _safeLabel(forecast['product_name'], 'Item');
-    final demand = _safeLabel(forecast['projected_30d_demand'], '—');
-    final rate = _safeLabel(forecast['daily_sales_rate'], '—');
-
-    return _InsightRowCard(
-      icon: Icons.access_time_filled_rounded,
-      color: color,
-      title: name,
-      subtitle: '30D Demand: ~$demand units ($rate/day)',
-      badgeLabel: days >= 999 ? 'Stable' : '$days d',
-      onTap: () => onTap('Show future sales and what to buy for "$name"'),
-    );
-  }
-}
-
-class _InsightRowCard extends StatelessWidget {
-  const _InsightRowCard({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.badgeLabel,
-    this.badgeSolid = false,
-    this.tinted = false,
+/// One thing Nova noticed, in words, whichever kind it is.
+class _Tip {
+  const _Tip({
+    required this.name,
+    required this.text,
+    required this.question,
+    this.badge,
+    this.urgent = false,
   });
 
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
+  factory _Tip.unusual(Map<String, dynamic> a) {
+    final name = _safeLabel(a['product_name'], 'Unusual change');
+    final critical = a['severity'] == 'CRITICAL';
+    return _Tip(
+      name: name,
+      text: _safeLabel(a['description'], 'Check the stock changes.'),
+      badge: critical ? 'Check now' : 'Check',
+      urgent: critical,
+      question: 'What is unusual about "$name", and what should I check?',
+    );
+  }
+
+  factory _Tip.buy(Map<String, dynamic> r) {
+    final name = _safeLabel(r['product_name'], 'Item');
+    final amount = _whole(r['suggested_reorder_qty']);
+    final stock = _safeLabel(r['current_stock'], '—');
+    final sells = _safeLabel(r['weekly_sales_velocity'], '—');
+    return _Tip(
+      name: name,
+      text: '$stock left. You sell $sells a week.',
+      badge: amount == null ? null : 'Buy $amount',
+      question: amount == null
+          ? 'Review reorder plan for "$name"'
+          : 'Review a purchase order for $amount units of "$name"',
+    );
+  }
+
+  factory _Tip.move(Map<String, dynamic> t) {
+    final name = _safeLabel(t['product_name'], 'Product');
+    final amount = _whole(t['suggested_transfer_qty']) ?? 0;
+    final from = _safeLabel(t['from_location'], 'Warehouse');
+    final to = _safeLabel(t['to_location'], 'Store');
+    return _Tip(
+      name: name,
+      text: 'From $from to $to',
+      badge: 'Move $amount',
+      question: 'Review transferring $amount units of "$name"',
+    );
+  }
+
+  factory _Tip.runsOut(Map<String, dynamic> f) {
+    final name = _safeLabel(f['product_name'], 'Item');
+    final days = _whole(f['days_until_stockout']) ?? 999;
+    final month = _safeLabel(f['projected_30d_demand'], '—');
+    return _Tip(
+      name: name,
+      text: 'You may sell about $month in the next 30 days.',
+      badge: switch (days) {
+        >= 999 => null,
+        <= 0 => 'Finished',
+        1 => '1 day left',
+        _ => '$days days left',
+      },
+      urgent: days <= 7,
+      question: 'Show future sales and what to buy for "$name"',
+    );
+  }
+
+  final String name;
+  final String text;
+
+  /// What to do, or how long there is.
+  final String? badge;
+  final bool urgent;
+
+  /// What Nova is asked when the row is tapped.
+  final String question;
+}
+
+class _TipRow extends StatelessWidget {
+  const _TipRow({required this.tip, required this.onTap});
+
+  final _Tip tip;
   final VoidCallback onTap;
-  final String? badgeLabel;
-  final bool badgeSolid;
-  final bool tinted;
 
   @override
   Widget build(BuildContext context) {
-    // High-contrast ink on lifted dark-mode pastel danger/warning fills (~7.3:1).
-    final solidInk = AppTheme.isDark(context)
-        ? const Color(0xFF0B0F14)
-        : Colors.white;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Material(
-        color: tinted ? AppTheme.tint(context, color) : AppTheme.card(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-              border: Border.all(color: color.withValues(alpha: 0.28)),
-            ),
-            child: Row(
-              children: [
-                Icon(icon, color: color, size: 19),
+    final badge = tip.badge;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              ProductAvatar(look: ProductLook.named(tip.name)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tip.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPri(context),
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      tip.text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: AppTheme.textSec(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (badge != null) ...[
                 const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    ],
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * .42),
+                  child: StatusBadge(
+                    badge,
+                    color: tip.urgent
+                        ? AppTheme.dangerColor
+                        : AppTheme.primaryColor,
                   ),
                 ),
-                if (badgeLabel != null) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: badgeSolid ? color : AppTheme.tint(context, color),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                    ),
-                    child: Text(
-                      badgeLabel!,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: badgeSolid ? solidInk : color,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: AppTheme.tabular,
-                      ),
-                    ),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -1153,33 +540,27 @@ class _Notice extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppTheme.tint(context, color),
-          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                message,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  height: 1.35,
-                  color: AppTheme.textSec(context),
-                ),
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(0, 8, 8, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 46, child: Icon(icon, size: 20, color: color)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.4,
+                color: AppTheme.textSec(context),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

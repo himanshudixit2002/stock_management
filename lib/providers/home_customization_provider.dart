@@ -66,9 +66,9 @@ class HomeCustomizationProvider extends ChangeNotifier {
       Icons.flag_rounded,
     ),
     HomeSection.aiInsights: HomeSectionInfo(
-      'AI tips',
-      'Unusual changes, what to buy again and future sales',
-      Icons.auto_awesome_rounded,
+      'What Nova noticed',
+      'Unusual changes, what to buy and what will soon be finished',
+      Icons.tips_and_updates_rounded,
     ),
     HomeSection.favoritesAndTips: HomeSectionInfo(
       'Favorites and tips',

@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/app_navigation.dart';
 import '../../config/business_needs.dart';
 import '../../config/feature_visibility.dart';
+import '../../config/motion.dart';
 import '../../config/routes.dart';
+import '../../config/shop_options.dart';
 import '../../config/shop_type_presets.dart';
 import '../../config/theme.dart';
 import '../../models/workspace_setup_plan.dart';
@@ -16,20 +18,30 @@ import '../../providers/billing_settings_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/home_look.dart';
 import '../../services/nova_voice_service.dart';
+import '../../services/setup_guide.dart';
+import '../../services/setup_talk.dart';
+import '../../services/shop_settings.dart';
 import '../../services/workspace_needs.dart';
 import '../../services/workspace_setup_applier.dart';
 import '../../services/workspace_setup_service.dart';
 import '../../services/workspace_usage_probe.dart';
-import '../../utils/responsive.dart';
 import '../../utils/signup_defaults.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/bottom_action_bar.dart';
+import '../../widgets/brand/toys.dart';
+import '../../widgets/burst.dart';
 import '../../widgets/feature_tour.dart';
-import '../ai/widgets/nova_orb.dart';
 import '../bills/bill_scan_flow.dart';
+import '../setup/scenes/scene_kit.dart';
+import '../setup/widgets/need_preview_sheet.dart';
+import '../setup/widgets/previews.dart';
 import 'widgets/setup_describe_step.dart';
 import 'widgets/setup_finish_step.dart';
 import 'widgets/setup_review_step.dart';
+import 'widgets/setup_road.dart';
+import 'widgets/setup_waiting.dart';
 
 enum _Stage { describe, thinking, review, building, done }
 
@@ -106,6 +118,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       categories: categories,
       products: products,
       isNewWorkspace: !_isExisting,
+      shop: () => ShopSettings.read(context),
     );
     if (_isExisting && settings.companyId.isNotEmpty) {
       _inUse = (widget.probe ?? WorkspaceUsageProbe())
@@ -202,9 +215,50 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return _describe();
   }
 
+  /// Settings the description plainly names, read on the phone, with what the
+  /// assistant found on top. The details and the needs have their own places in
+  /// the plan.
+  ///
+  /// A description is about a shop, not about an app: "we sell light fittings"
+  /// is no wish for light colours, and "we do not have fixed prices" none for
+  /// hiding them. So the phone takes a number or a name from it, and never a
+  /// switch, or anything that belongs to one phone.
+  Map<String, Object> _settingsIn(WorkspaceSetupPlan plan) {
+    const elsewhere = {
+      'shop.name', 'shop.phone', 'shop.address', 'shop.email', 'shop.state', //
+      'gst.number', 'gst.rate', 'pay.upi', 'stock.categories', 'stock.units',
+      'stock.places', 'stock.brands', 'stock.sizes',
+    };
+    bool isExtra(ShopOption? option) =>
+        option != null &&
+        option is! NeedOption &&
+        !elsewhere.contains(option.id);
+    bool isPlain(SetupChange change) =>
+        isExtra(change.option) &&
+        change.option is! SwitchOption &&
+        !change.option.onThisPhone;
+    final shop = ShopSettings.read(context);
+    final talk = SetupTalk(shop);
+    return {
+      for (final line in _description.text.split(RegExp(r'[.!\n]\s*')))
+        for (final change in talk.changesIn(line))
+          if (isPlain(change) &&
+              !SetupTalk.isAlready(change.option, change.value, shop))
+            change.option.id: change.value,
+      for (final MapEntry(:key, :value) in plan.settings.entries)
+        if (ShopOptions.byId(key) case final option?
+            when isExtra(option) &&
+                !option.onThisPhone &&
+                option.id != 'money.prices')
+          if (SetupTalk.changeOf(key, value, shop) case final change?)
+            key: change.value,
+    };
+  }
+
   /// In a workspace already in use, keeps everything it has records for and
   /// leaves its own lists alone.
-  Future<WorkspaceSetupPlan> _fitToWorkspace(WorkspaceSetupPlan plan) async {
+  Future<WorkspaceSetupPlan> _fitToWorkspace(WorkspaceSetupPlan given) async {
+    final plan = given.copyWith(settings: _settingsIn(given));
     final known = _knownDetails();
     final named =
         (plan.details.businessName.isEmpty
@@ -275,7 +329,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     for (final step in _steps.keys.toList()) {
       if (_steps[step] == SetupStepState.done) continue;
       _mark(step, SetupStepState.running);
-      final ok = await _applier.run(step, plan);
+      // On a good line all of it is over in a blink. A beat for each step lets
+      // the owner see what was set up, and the elephant pick it up.
+      final beat = reduceMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 520);
+      final (ok, _) = await (
+        _applier.run(step, plan),
+        Future<void>.delayed(beat),
+      ).wait;
       if (!mounted) return;
       _mark(step, ok ? SetupStepState.done : SetupStepState.failed);
     }
@@ -290,7 +352,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await _markComplete();
     // Setup has just explained the app; a tour of it on top is one too many.
     await FeatureTour.markCompleted();
-    if (mounted) _go(_Stage.done);
+    if (!mounted) return;
+    // What was agreed or refused here is answered; the talk goes on from there.
+    // Not when it did not save: then it still has to be asked.
+    final (proposed, plan) = (_proposed!, _plan!);
+    if (_steps[SetupStep.screens] == SetupStepState.done) {
+      unawaited(
+        context.read<SettingsProvider>().markGuideAnswered({
+          ...plan.needs,
+          ...proposed.needs.difference(plan.needs),
+          ...proposed.ask.toSet().difference(plan.ask.toSet()),
+        }),
+      );
+    }
+    _go(_Stage.done);
+    showBurst(context);
   }
 
   Future<void> _markComplete() async {
@@ -314,6 +390,63 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await _markComplete();
     if (mounted) _leave();
   }
+
+  /// On to the talk, in place of this screen: Back from it goes to where setup
+  /// stands, and from there Home. That page may be underneath already, when
+  /// somebody came from it.
+  void _goOn() {
+    final next = SetupGuide(ShopSettings.read(context)).nextPart;
+    final navigator = Navigator.of(context);
+    var isThere = false;
+    if (navigator.canPop()) {
+      navigator
+        ..pop()
+        ..popUntil((route) {
+          isThere = route.settings.name == AppRoutes.setupGuide;
+          return true;
+        });
+      if (!isThere) navigator.pushNamed(AppRoutes.setupGuide);
+    } else {
+      navigator.pushReplacementNamed(AppRoutes.setupGuide);
+    }
+    navigator.pushNamed(
+      AppRoutes.setupTalk,
+      arguments: SetupTalkArgs(part: next?.name),
+    );
+  }
+
+  /// Back to where somebody came from, with nothing changed.
+  void _cancel() {
+    final navigator = Navigator.of(context);
+    navigator.canPop() ? navigator.pop() : _leave();
+  }
+
+  /// Nothing is saved yet, so the pictures go by what was just said.
+  SceneShop _scene() {
+    final plan = _plan!;
+    return SceneShop.of(
+      kind: plan.preset.id,
+      name: plan.details.businessName,
+      own: [
+        for (final item in plan.items)
+          if (item.price case final price? when price > 0) (item.name, price),
+      ],
+      symbol: sceneShopOf(ShopSettings.read(context)).symbol,
+    );
+  }
+
+  void _look(BusinessNeed need) => showNeedPreview(
+    context,
+    need,
+    on: _plan!.needs.contains(need.id),
+    shop: _scene(),
+    needs: _plan!.needs,
+    canOpen: false,
+    onChanged: (on) async {
+      setState(() => _plan = _plan!.withNeed(need.id, on));
+      return true;
+    },
+  );
 
   Future<void> _scanFirstItem() async {
     final code = await Navigator.pushNamed(
@@ -348,63 +481,125 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       },
       child: Scaffold(
         backgroundColor: AppTheme.bg(context),
-        body: Container(
-          decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                _topBar(context),
-                Expanded(
-                  child: SingleChildScrollView(
-                    controller: _scroll,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      AppTheme.spacingSM,
-                      20,
-                      AppTheme.spacingXL + MediaQuery.paddingOf(context).bottom,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: _body(context),
-                      ),
+        body: Column(
+          children: [
+            _road(context),
+            Expanded(
+              child: _besideHome(
+                context,
+                SingleChildScrollView(
+                  controller: _scroll,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    AppTheme.spacingXL,
+                    20,
+                    AppTheme.spacingXL + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: _body(context),
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
         bottomNavigationBar: _bottomBar(context),
       ),
     );
   }
 
-  Widget _topBar(BuildContext context) => SizedBox(
-    height: 52,
-    child: Row(
-      children: [
-        if (_stage == _Stage.review)
-          IconButton(
-            tooltip: 'Back',
-            onPressed: () => _go(_Stage.describe),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-        const Spacer(),
-        if (_stage == _Stage.describe || _stage == _Stage.review)
-          Padding(
-            padding: const EdgeInsets.only(right: AppTheme.spacingSM),
-            child: TextButton(
-              onPressed: _isExisting ? _leave : _skip,
-              child: Text(_isExisting ? 'Cancel' : 'Skip for now'),
+  /// While checking the setup, Home as it will be stands beside it where there
+  /// is room, and changes with every line that is put in or taken out.
+  Widget _besideHome(BuildContext context, Widget page) {
+    final room = MediaQuery.sizeOf(context);
+    if ((_stage != _Stage.review && _stage != _Stage.done) ||
+        room.width < 940 ||
+        room.height < 640) {
+      return page;
+    }
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1000),
+        child: Row(
+          children: [
+            Expanded(child: page),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 20, 32, 20),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: HomePreview(
+                      look: HomeLook.of(
+                        ShopSettings.read(context),
+                        needs: _plan!.needs,
+                      ),
+                      sells: _plan!.needs.contains('billing'),
+                      shop: _scene(),
+                      width: 230,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _stage == _Stage.done
+                        ? 'This is your Home now'
+                        : 'Your Home will look like this',
+                    style: TextStyle(color: AppTheme.textSec(context)),
+                  ),
+                ],
+              ),
             ),
-          ),
-      ],
-    ),
-  );
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// What this kind of shop sells, for the elephant to carry.
+  List<String> get _goods =>
+      goodsForShopType(_plan?.preset.id ?? 'other').toList();
+
+  Widget _road(BuildContext context) {
+    final done = _steps.values.where((s) => s == SetupStepState.done).length;
+    final white = TextButton.styleFrom(foregroundColor: Colors.white);
+    return SetupRoad(
+      progress: switch (_stage) {
+        _Stage.describe => 0,
+        _Stage.thinking => .28,
+        _Stage.review => .5,
+        _Stage.building => .5 + .42 * done / _steps.length,
+        _Stage.done => 1,
+      },
+      name: _plan?.details.businessName ?? _knownName,
+      // One thing in the crate for every step that has really been done.
+      goods: switch (_stage) {
+        _Stage.building => _goods.take(done).toList(),
+        _Stage.done => _goods,
+        _ => const [],
+      },
+      arrived: _stage == _Stage.done,
+      leading: _stage == _Stage.review
+          ? IconButton(
+              tooltip: 'Back',
+              color: Colors.white,
+              onPressed: () => _go(_Stage.describe),
+              icon: const Icon(Icons.arrow_back_rounded),
+            )
+          : null,
+      trailing: _stage == _Stage.describe || _stage == _Stage.review
+          ? TextButton(
+              style: white,
+              onPressed: _isExisting ? _cancel : _skip,
+              child: Text(_isExisting ? 'Cancel' : 'Skip for now'),
+            )
+          : null,
+    );
+  }
 
   Widget? _bottomBar(BuildContext context) {
     final (label, onPressed) = switch (_stage) {
@@ -418,17 +613,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       child: BottomActionBar(
         maxWidth: 560,
         minimum: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-        child: SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: ElevatedButton(
-            onPressed: onPressed,
-            // The theme's own padding leaves too little of this height for the
-            // text, and cut the tails off its letters.
-            style: ElevatedButton.styleFrom(padding: EdgeInsets.zero),
-            child: Text(label),
-          ),
-        ),
+        child: ShimmerButton(label: label, onPressed: onPressed),
       ),
     );
   }
@@ -442,13 +627,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       onUseRecords: _inUse == null ? null : _useRecords,
       createVoice: widget.createVoice,
     ),
-    _Stage.thinking => _Thinking(onCancel: _cancelThinking),
+    _Stage.thinking => SetupWaiting(onCancel: _cancelThinking),
     _Stage.review => SetupReviewStep(
       key: ValueKey(_answer),
       plan: _plan!,
       isExisting: _isExisting,
       onChanged: (plan) => setState(() => _plan = plan),
       onRefine: _refine,
+      onLook: _look,
+      settings: [
+        for (final MapEntry(:key, :value) in _plan!.settings.entries)
+          if (ShopOptions.byId(key) case final option?)
+            if (option.need == null || _plan!.needs.contains(option.need))
+              SetupChange(option, value),
+      ],
     ),
     _Stage.building => SetupBuildingStep(
       steps: _steps,
@@ -475,36 +667,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       onImport: () => Navigator.pushNamed(context, AppRoutes.excelImport),
       onScanBarcode: vis.allowsId('barcodeScanner') ? _scanFirstItem : null,
       onType: () => Navigator.pushNamed(context, AppRoutes.addProduct),
+      questionsLeft: SetupGuide(ShopSettings.watch(context)).progress.left,
+      onGoOn: _goOn,
     );
   }
-}
-
-class _Thinking extends StatelessWidget {
-  const _Thinking({required this.onCancel});
-
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(
-      top: Responsive.isMobile(context) ? 96 : 140,
-      bottom: AppTheme.spacingXL,
-    ),
-    child: Semantics(
-      liveRegion: true,
-      child: Column(
-        children: [
-          const NovaOrb(size: 96, mood: NovaMood.thinking),
-          const SizedBox(height: AppTheme.spacingXL),
-          Text(
-            'Working out what you need…',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: AppTheme.spacingLG),
-          TextButton(onPressed: onCancel, child: const Text('Cancel')),
-        ],
-      ),
-    ),
-  );
 }

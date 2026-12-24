@@ -6,7 +6,6 @@ import 'package:stock_management/config/home_actions.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
-import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
@@ -15,7 +14,6 @@ import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/screens/home/whats_new_card.dart';
 import 'package:stock_management/screens/products/widgets/add_products_ways.dart';
 import 'package:stock_management/services/feature_usage.dart';
-import 'package:stock_management/widgets/stock_badge.dart';
 
 import '../helpers/firebase_test_setup.dart';
 
@@ -230,27 +228,6 @@ void main() {
         }),
       );
       expect(find.text('New for you'), findsNothing);
-    });
-  });
-
-  group('the stock on a product', () {
-    ProductModel product({int held = 0}) => ProductModel(
-      id: 'p',
-      name: 'Maggi',
-      barcode: '1',
-      categoryId: 'c',
-      quantity: 30,
-      heldQuantity: held,
-      createdAt: DateTime(2026),
-      updatedAt: DateTime(2026),
-    );
-
-    testWidgets('is one number unless some is kept aside', (tester) async {
-      await _show(tester, StockBadge(product: product()));
-      expect(find.text('30 pcs'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      await _show(tester, StockBadge(product: product(held: 5)));
-      expect(find.text('25 pcs of 30 pcs'), findsOneWidget);
     });
   });
 }

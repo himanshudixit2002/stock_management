@@ -1,12 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
+import '../../../utils/product_look.dart';
+import '../../../widgets/brand/toys.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../../widgets/shimmer_loading.dart';
 import '../pos_catalog.dart';
 import '../pos_controller.dart';
 import 'pos_ui.dart';
+import 'shelf_view.dart';
+import 'toy_flight.dart';
 
 /// Search, categories and the products themselves.
 class PosProductPanel extends StatelessWidget {
@@ -45,7 +51,7 @@ class PosProductPanel extends StatelessWidget {
   final bool showRail;
   final ValueChanged<String> onSection;
   final ValueChanged<String> onSubmitSearch;
-  final ValueChanged<ProductModel> onAdd;
+  final PosAddFrom onAdd;
   final VoidCallback onCustomItem;
   final VoidCallback onReload;
   final VoidCallback? onScan;
@@ -212,18 +218,29 @@ class PosProductPanel extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minHeight: 44),
               alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Text(
-                item.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected
-                      ? AppTheme.primaryText(context)
-                      : AppTheme.textSec(context),
-                ),
+              padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+              child: Row(
+                children: [
+                  SizedBox(width: 30, child: Center(child: _SectionToy(item))),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      item.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.2,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected
+                            ? AppTheme.primaryText(context)
+                            : AppTheme.textSec(context),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -294,207 +311,18 @@ class PosProductPanel extends StatelessWidget {
                 product: shown[index],
                 pos: pos,
                 symbol: symbol,
-                onAdd: () => onAdd(shown[index]),
+                onAdd: (from) => onAdd(shown[index], from),
               ),
       );
     }
-    final scaler = MediaQuery.textScalerOf(context);
-    return GridView.builder(
-      padding: const EdgeInsets.only(bottom: 16, right: 4),
-      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: scaler.scale(190).clamp(190, 280),
-        mainAxisExtent: scaler.scale(14) * 2.6 + scaler.scale(16) * 1.4 + 38,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-      ),
-      itemCount: count,
-      itemBuilder: (context, index) => index == shown.length
-          ? _OtherItemTile(onTap: onCustomItem)
-          : _ProductTile(
-              product: shown[index],
-              pos: pos,
-              symbol: symbol,
-              // Enter adds this one, so it is marked while searching.
-              first: searching && index == 0,
-              onTap: () => onAdd(shown[index]),
-            ),
-    );
-  }
-}
-
-/// What a product looks like to this counter right now.
-class _Standing {
-  _Standing(PosController pos, ProductModel product)
-    : onBill = pos.cart.quantityOf(product.id),
-      price = pos.priceFor(product, pos.cart.customerId, 1) {
-    final here = pos.freeAt(product, pos.location);
-    final places = here > 0 ? const <String>[] : pos.placesWith(product);
-    canSell =
-        here > 0 || places.isNotEmpty || pos.settings().allowSaleBeyondStock;
-    if (here > 0) {
-      stock = '${product.formatQuantity(here)} left';
-      low = here <= product.lowStockThreshold;
-    } else if (places.isNotEmpty) {
-      stock = places.length == 1 ? 'In ${places.first}' : 'In other places';
-      low = false;
-    } else {
-      stock = onBill > 0 ? 'None left' : 'Out of stock';
-      low = true;
-    }
-    none = here <= 0 && places.isEmpty;
-  }
-
-  final int onBill;
-  final double price;
-  late final String stock;
-  late final bool low;
-  late final bool none;
-  late final bool canSell;
-
-  String priceLabel(String symbol) =>
-      price > 0 ? shortMoney(symbol, price) : 'No price';
-
-  Color color(BuildContext context) => none
-      ? AppTheme.danger(context)
-      : (low ? AppTheme.warning(context) : AppTheme.textTer(context));
-
-  String describe(ProductModel product, String symbol) => [
-    product.name,
-    priceLabel(symbol),
-    stock,
-    if (onBill > 0) '${product.formatQuantity(onBill)} on the bill',
-  ].join(', ');
-}
-
-class _ProductTile extends StatelessWidget {
-  const _ProductTile({
-    required this.product,
-    required this.pos,
-    required this.symbol,
-    required this.onTap,
-    required this.first,
-  });
-
-  final ProductModel product;
-  final PosController pos;
-  final String symbol;
-  final VoidCallback onTap;
-  final bool first;
-
-  @override
-  Widget build(BuildContext context) {
-    final standing = _Standing(pos, product);
-    final onBill = standing.onBill > 0;
-    return Semantics(
-      button: true,
-      label: standing.describe(product, symbol),
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Tooltip(
-        // Only where the name is cut short.
-        message: product.name.length > 34 ? product.name : '',
-        waitDuration: const Duration(milliseconds: 700),
-        excludeFromSemantics: true,
-        child: Material(
-          color: onBill
-              ? Color.alphaBlend(
-                  AppTheme.primaryTint(context),
-                  AppTheme.card(context),
-                )
-              : AppTheme.card(context),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-            side: BorderSide(
-              color: onBill || first
-                  ? AppTheme.primary(context)
-                  : AppTheme.dividerC(context),
-              width: onBill || first ? 1.5 : 1,
-            ),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ProductAvatar.of(product, size: 30),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            product.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              height: 1.25,
-                              fontWeight: FontWeight.w600,
-                              color: standing.canSell
-                                  ? AppTheme.textPri(context)
-                                  : AppTheme.textTer(context),
-                            ),
-                          ),
-                        ),
-                        if (onBill) ...[
-                          const SizedBox(width: 6),
-                          _CountBadge(standing.onBill),
-                        ],
-                      ],
-                    ),
-                  ),
-                  LayoutBuilder(
-                    builder: (context, box) => Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        // A long price shrinks rather than running off the tile.
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: box.maxWidth * 0.62,
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.bottomLeft,
-                            child: Text(
-                              standing.priceLabel(symbol),
-                              style: posFigures.copyWith(
-                                fontSize: 16,
-                                color: standing.canSell
-                                    ? AppTheme.textPri(context)
-                                    : AppTheme.textTer(context),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            standing.stock,
-                            textAlign: TextAlign.end,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: standing.low
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: standing.color(context),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return PosShelf(
+      products: shown,
+      pos: pos,
+      symbol: symbol,
+      // Enter adds this one, so it is marked while searching.
+      marksFirst: searching,
+      onAdd: onAdd,
+      onCustomItem: onCustomItem,
     );
   }
 }
@@ -510,23 +338,33 @@ class _ProductRow extends StatelessWidget {
   final ProductModel product;
   final PosController pos;
   final String symbol;
-  final VoidCallback onAdd;
+  final ValueChanged<Rect?> onAdd;
+
+  /// Tells where its picture stands, for the toy to start from.
+  void _add(BuildContext context) {
+    final row = context.findRenderObject() as RenderBox?;
+    onAdd(
+      row == null ? null : row.localToGlobal(const Offset(4, 10)) & _picture,
+    );
+  }
+
+  static const _picture = Size(44, 44);
 
   @override
   Widget build(BuildContext context) {
-    final standing = _Standing(pos, product);
+    final standing = PosStanding(pos, product);
     final onBill = standing.onBill > 0;
     return Container(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: AppTheme.dividerC(context))),
       ),
       child: InkWell(
-        onTap: onAdd,
+        onTap: () => _add(context),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 10, 0, 10),
           child: Row(
             children: [
-              ProductAvatar.of(product, size: 40),
+              ProductAvatar.of(product, size: _picture.width),
               const SizedBox(width: 12),
               Expanded(
                 child: Semantics(
@@ -578,13 +416,13 @@ class _ProductRow extends StatelessWidget {
                   label: '${standing.onBill}',
                   itemName: product.name,
                   quantity: standing.onBill,
-                  onChange: (by) => by > 0 ? onAdd() : _takeOne(),
+                  onChange: (by) => by > 0 ? _add(context) : _takeOne(),
                 )
               else
                 IconButton.filledTonal(
                   tooltip: 'Add ${product.name}',
                   style: IconButton.styleFrom(minimumSize: const Size(48, 44)),
-                  onPressed: onAdd,
+                  onPressed: () => _add(context),
                   icon: const Icon(Icons.add_rounded),
                 ),
             ],
@@ -602,64 +440,23 @@ class _ProductRow extends StatelessWidget {
   }
 }
 
-class _CountBadge extends StatelessWidget {
-  const _CountBadge(this.count);
+/// A toy for a kind of product, in front of its name.
+class _SectionToy extends StatelessWidget {
+  const _SectionToy(this.section);
 
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 24),
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-    decoration: BoxDecoration(
-      color: AppTheme.primary(context),
-      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-    ),
-    child: Text(
-      '$count',
-      textAlign: TextAlign.center,
-      style: posFigures.copyWith(
-        fontSize: 12.5,
-        color: Theme.of(context).colorScheme.onPrimary,
-      ),
-    ),
-  );
-}
-
-class _OtherItemTile extends StatelessWidget {
-  const _OtherItemTile({required this.onTap});
-
-  final VoidCallback onTap;
+  final PosSection section;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-    key: const Key('pos-other-item'),
-    style: OutlinedButton.styleFrom(
-      minimumSize: Size.zero,
-      padding: const EdgeInsets.all(8),
-      foregroundColor: AppTheme.textSec(context),
-      side: BorderSide(color: AppTheme.dividerStrongC(context)),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-      ),
-    ),
-    onPressed: onTap,
-    child: const Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.add_rounded, size: 20),
-        SizedBox(height: 4),
-        Flexible(
-          child: Text(
-            'Other item',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13),
-          ),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final id = switch (section.id) {
+      PosSection.best => 'bag',
+      PosSection.favourites => 'gift',
+      PosSection.all => 'racks',
+      _ => ProductLook.named(section.label).toy ?? 'box',
+    };
+    final toy = toys[id]!;
+    return ToyView(id, height: math.min(26, 28 * toy.height / toy.width));
+  }
 }
 
 class _OtherItemRow extends StatelessWidget {

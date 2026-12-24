@@ -92,6 +92,11 @@ class AppRoutes {
   static const String bulkEdit = '/bulk/edit';
   static const String notifications = '/notifications';
   static const String onboarding = '/onboarding';
+
+  /// Setup part by part, the talk itself, and everything the app can do.
+  static const String setupGuide = '/setup';
+  static const String setupTalk = '/setup/talk';
+  static const String setupEverything = '/setup/everything';
   static const String allFeatures = '/features';
   static const String companySwitcher = '/company-switcher';
   static const String favorites = '/favorites';
@@ -214,4 +219,18 @@ class AppRoutes {
   static const String jobWork = '/job-work';
   static const String createJobWork = '/job-work/create';
   static const String jobWorkDetail = '/job-work/detail';
+}
+
+/// Where the setup talk starts: a part of it, one setting, or a line that was
+/// typed before it opened. All by name, so that opening it does not bring the
+/// list of settings into every session.
+class SetupTalkArgs {
+  const SetupTalkArgs({this.part, this.optionId, this.say});
+
+  /// The name of a `SetupPart`.
+  final String? part;
+
+  /// The id of a `ShopOption`.
+  final String? optionId;
+  final String? say;
 }

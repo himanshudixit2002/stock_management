@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../config/motion.dart';
 import '../config/theme.dart';
+import 'brand/toy_block.dart';
 
 /// Fades + slides a widget in on first build. Pass [index] to stagger many of
 /// them (lists/grids). Honors reduce-motion: renders the final state instantly.
@@ -125,37 +126,6 @@ class CountUpText extends StatelessWidget {
   }
 }
 
-/// A scaffold-friendly static gradient background.
-///
-/// Previously animated gradient alignment every frame across `AppScreenScaffold`
-/// and every stock/excel screen, burning full-viewport GPU fillrate while idle.
-class AnimatedGradientBackground extends StatelessWidget {
-  final Widget child;
-  final List<Color> colors;
-  final Duration period;
-
-  const AnimatedGradientBackground({
-    super.key,
-    required this.child,
-    required this.colors,
-    this.period = const Duration(seconds: 12),
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: colors,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: child,
-    );
-  }
-}
-
 /// Wraps any [child] with a tactile press response: a subtle scale-down
 /// ([kCardPressScale]) + [HapticFeedback.selectionClick] on tap, plus an
 /// optional hover lift on web ([kHoverLiftOffset]). Honors reduce-motion by
@@ -238,16 +208,17 @@ class _PlayfulPressableState extends State<PlayfulPressable> {
   }
 }
 
-/// A primary call-to-action button with a subtle hover shimmer sweep on web.
-/// Falls back to a normally styled [ElevatedButton] when reduce-motion is on or
-/// the platform is not web. Defaults to a 52px-high, full-width primary button.
+/// The one next thing to do on a screen: a painted marigold block with a
+/// darker foot, which goes down when it is pressed.
+///
+/// There is at most one in view. Everything else is an ordinary button, and
+/// that is what makes this one easy to find.
 class ShimmerButton extends StatefulWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
 
-  /// When true, renders [icon] after [label] (natural for directional arrows
-  /// like "Get Started Free ->" and "Sign In ->").
+  /// When true, [icon] stands after [label].
   final bool trailingIcon;
   final bool fullWidth;
   final double height;
@@ -259,117 +230,101 @@ class ShimmerButton extends StatefulWidget {
     this.icon,
     this.trailingIcon = false,
     this.fullWidth = true,
-    this.height = 50,
-  });
+    this.height = 54,
+  }) : child = null;
+
+  /// With something of its own in it: an amount, the name of a key.
+  const ShimmerButton.child({
+    super.key,
+    required Widget this.child,
+    required this.onPressed,
+    this.fullWidth = true,
+    this.height = 54,
+  }) : label = '',
+       icon = null,
+       trailingIcon = false;
+
+  final Widget? child;
 
   @override
   State<ShimmerButton> createState() => _ShimmerButtonState();
 }
 
 class _ShimmerButtonState extends State<ShimmerButton> {
-  bool _hovered = false;
+  static const double _foot = 4;
+  bool _down = false;
+
+  void _press(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final reduce = reduceMotion(context);
-    final isDark = AppTheme.isDark(context);
+    final enabled = widget.onPressed != null;
+    final off = AppTheme.dividerC(context);
+    final offInk = AppTheme.textTer(context);
+    final radius = BorderRadius.circular(16);
+    final icon = widget.icon == null ? null : Icon(widget.icon, size: 20);
+    final foot = _down && enabled ? 1.0 : _foot;
 
-    final labelContent = widget.icon != null
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: widget.trailingIcon
-                ? [
-                    Flexible(
-                      child: Text(
-                        widget.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(widget.icon, size: 19),
-                  ]
-                : [
-                    Icon(widget.icon, size: 19),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        widget.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-          )
-        : Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis);
-
-    final child = ElevatedButton(
-      onPressed: widget.onPressed,
-      style: ElevatedButton.styleFrom(
-        minimumSize: Size(
-          widget.fullWidth ? double.infinity : 0,
-          widget.height,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-        disabledBackgroundColor: isDark
-            ? const Color(0xFF1F2B38)
-            : const Color(0xFFD5DDE7),
-        disabledForegroundColor: isDark
-            ? const Color(0xFF94A3B8)
-            : const Color(0xFF526071),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        ),
-        textStyle: const TextStyle(
-          fontFamily: AppTheme.fontFamily,
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.1,
-        ),
-      ),
-      child: labelContent,
-    );
-
-    final button = ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: widget.height,
-        minWidth: widget.fullWidth ? double.infinity : 0,
-      ),
-      child: DecoratedBox(
+    return Listener(
+      onPointerDown: (_) => _press(true),
+      onPointerUp: (_) => _press(false),
+      onPointerCancel: (_) => _press(false),
+      child: AnimatedContainer(
+        duration: reduceMotion(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 70),
+        margin: EdgeInsets.only(top: _foot - foot),
+        padding: EdgeInsets.only(bottom: foot),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-          boxShadow: widget.onPressed != null
-              ? AppTheme.coloredShadow(
-                  isDark ? const Color(0xFF0E7490) : AppTheme.primary(context),
-                )
-              : const [],
+          color: enabled ? AppTheme.marigoldFoot : Colors.transparent,
+          borderRadius: radius,
         ),
-        child: child,
+        child: ElevatedButton(
+          onPressed: widget.onPressed,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.marigold,
+            foregroundColor: AppTheme.toyInk,
+            disabledBackgroundColor: off,
+            disabledForegroundColor: offInk,
+            minimumSize: Size(
+              widget.fullWidth ? double.infinity : 0,
+              widget.height - _foot,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(borderRadius: radius),
+            textStyle: AppTheme.display(
+              17,
+              weight: FontWeight.w700,
+              height: 1.2,
+            ),
+          ),
+          child:
+              widget.child ??
+              // Smaller where it does not fit, and never cut: "Change 2
+              // produc…" does not say what a tap will do.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    if (icon != null && !widget.trailingIcon) icon,
+                    Text(widget.label, maxLines: 1),
+                    if (icon != null && widget.trailingIcon) icon,
+                  ],
+                ),
+              ),
+        ),
       ),
-    );
-
-    if (!kIsWeb || reduce || widget.onPressed == null) {
-      return button;
-    }
-
-    final sweep = _hovered
-        ? button.animate().shimmer(
-            duration: const Duration(milliseconds: 520),
-            color: Colors.white.withValues(alpha: 0.22),
-          )
-        : button;
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: sweep,
     );
   }
 }
 
-/// A section title preceded by a small gradient accent bar, with an optional
-/// [subtitle]. Wrapped in [FadeSlideIn] unless [animate] is false (or
+/// A section title with an optional [subtitle]. The size of the letters says it
+/// is a heading; it needs no bar beside it. Wrapped in [FadeSlideIn] unless [animate] is false (or
 /// reduce-motion is on, which [FadeSlideIn] already respects).
 class SectionHeader extends StatelessWidget {
   final String title;
@@ -392,15 +347,6 @@ class SectionHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 5,
-            height: subtitle != null ? 34 : 18,
-            margin: const EdgeInsets.only(top: 2, right: 10),
-            decoration: BoxDecoration(
-              color: AppTheme.coralGlow(context),
-              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-            ),
-          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -408,9 +354,10 @@ class SectionHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                  style: AppTheme.display(
+                    18,
+                    weight: FontWeight.w700,
+                    height: 1.2,
                     color: AppTheme.textPri(context),
                   ),
                 ),
@@ -452,17 +399,8 @@ class AnimatedIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final adapted = AppTheme.adaptiveAccent(context, color);
     return ScaleFadeIn(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: AppTheme.tint(context, adapted),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: adapted, size: size * 0.5),
-      ),
+      child: ToyBlock(icon: icon, color: color, size: size),
     );
   }
 }
@@ -637,11 +575,9 @@ class SlideUpSheet extends StatelessWidget {
                         children: [
                           Text(
                             title!,
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
+                            style: AppTheme.display(
+                              19,
                               color: AppTheme.textPri(context),
-                              letterSpacing: -0.2,
                             ),
                           ),
                           if (subtitle != null && subtitle!.trim().isNotEmpty)
@@ -676,7 +612,11 @@ class SlideUpSheet extends StatelessWidget {
                 ),
               ),
             ],
-            Flexible(child: child),
+            // Its own Material: without one the ripple of a row in the sheet
+            // was painted behind the sheet.
+            Flexible(
+              child: Material(type: MaterialType.transparency, child: child),
+            ),
           ],
         ),
       ),

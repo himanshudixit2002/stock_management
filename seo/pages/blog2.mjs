@@ -403,7 +403,7 @@ ${table(
 <li><b>Day 5.</b> Run a cycle count on one category, scanning. Compare the time taken with your last manual count; this is the number that convinces everyone else.</li>
 <li><b>Week 2 onwards.</b> Add point of sale and picking once receiving is habitual. Do not roll out five workflows simultaneously.</li>
 </ol>
-<p>In <a href="/features/barcode-inventory-management">SmartShelfKart</a> the camera works on Android and iOS, keyboard-wedge scanners work on the web, and a scan lands directly in the movement screen you were headed for — so the scan produces a recorded transaction rather than just a lookup.</p>`,
+<p>In <a href="/features/barcode-inventory-management">SmartShelfKart</a> the camera works on Android, USB and Bluetooth scanners work in the browser, and a scan lands directly in the movement screen you were headed for — so the scan produces a recorded transaction rather than just a lookup.</p>`,
   faqs: [
     { q: 'What hardware do I need for a barcode inventory system?', a: 'To start, nothing — a phone camera is a capable scanner for a few hundred scans a day. Add a USB keyboard-wedge scanner (₹1,000–₹2,500) where someone stands at a fixed desk scanning repeatedly.' },
     { q: 'What is a keyboard-wedge barcode scanner?', a: 'One that presents itself to the computer as a keyboard: it types the decoded digits and presses Enter. No driver and no integration are needed, which is why inexpensive models work with any software that has a text field.' },

@@ -77,27 +77,13 @@ class NovaStage extends StatelessWidget {
       decoration: BoxDecoration(
         color: Color.alphaBlend(
           edge.withValues(alpha: alert ? 0.55 : (dark ? 0.30 : 0.22)),
-          dark ? const Color(0xFF070C13) : const Color(0xFFF3F8FC),
+          AppTheme.bg(context),
         ),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: dark
-                ? const [
-                    Color(0xFF070C13),
-                    Color(0xFF0C1826),
-                    Color(0xFF111827),
-                  ]
-                : const [
-                    Color(0xFFF3F8FC),
-                    Color(0xFFE7F3F9),
-                    Color(0xFFECEBFA),
-                  ],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
+          color: AppTheme.bg(context),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(27)),
         ),
         child: SafeArea(

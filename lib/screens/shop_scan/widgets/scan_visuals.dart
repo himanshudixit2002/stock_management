@@ -6,6 +6,8 @@ import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../models/shop_scan_item.dart';
 import '../../../services/shop_scan/shop_scan_controller.dart';
+import '../../../widgets/brand/toy_pen.dart';
+import '../../../widgets/brand/toys.dart';
 
 /// Wide enough to read a pack on any screen, small enough that forty photos
 /// fit in a cheap phone's memory.
@@ -118,7 +120,7 @@ class PackPicture extends StatelessWidget {
   }
 }
 
-/// A photo being read: a beam passes over it, and each product found is
+/// A photo being read: a line passes over it, and each product found is
 /// outlined with its name.
 class ShelfPicture extends StatefulWidget {
   const ShelfPicture({
@@ -220,15 +222,14 @@ class _ShelfPictureState extends State<ShelfPicture>
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFF34D399), width: 2.5),
-            color: const Color(0x1F34D399),
+            border: Border.all(color: Colors.white, width: 2.5),
           ),
           child: Align(
             alignment: Alignment.bottomLeft,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               decoration: const BoxDecoration(
-                color: Color(0xE6065F46),
+                color: AppTheme.toyInk,
                 borderRadius: BorderRadius.only(
                   topRight: Radius.circular(6),
                   bottomLeft: Radius.circular(5),
@@ -265,21 +266,10 @@ class _BeamPainter extends CustomPainter {
       Paint()..color = const Color(0x3D001A22),
     );
     final y = size.height * Curves.easeInOut.transform(at.value);
-    final band = Rect.fromLTWH(0, y - 46, size.width, 92);
-    canvas
-      ..drawRect(
-        band,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x0022D3EE), Color(0x6622D3EE), Color(0x0022D3EE)],
-          ).createShader(band),
-      )
-      ..drawRect(
-        Rect.fromLTWH(0, y - 1.25, size.width, 2.5),
-        Paint()..color = const Color(0xFFCFFAFE),
-      );
+    canvas.drawRect(
+      Rect.fromLTWH(0, y - 2, size.width, 4),
+      Paint()..color = AppTheme.marigold,
+    );
   }
 
   @override
@@ -331,14 +321,10 @@ class _ShelfDemoState extends State<ShelfDemo>
         child: CustomPaint(
           painter: _DemoPainter(
             _time,
-            shelf: AppTheme.dividerStrongC(context),
-            tag: AppTheme.card(context),
-            ink: AppTheme.textPri(context),
-            good: AppTheme.success(context),
-            phone: AppTheme.isDark(context)
-                ? const Color(0xFFE2E8F0)
-                : const Color(0xFF0F172A),
-            glow: AppTheme.primary(context),
+            board: AppTheme.isDark(context)
+                ? AppTheme.peacockLit
+                : AppTheme.peacock,
+            phone: AppTheme.isDark(context) ? AppTheme.cream : AppTheme.toyInk,
           ),
         ),
       ),
@@ -347,169 +333,132 @@ class _ShelfDemoState extends State<ShelfDemo>
 }
 
 class _DemoPainter extends CustomPainter {
-  _DemoPainter(
-    this.time, {
-    required this.shelf,
-    required this.tag,
-    required this.ink,
-    required this.good,
-    required this.phone,
-    required this.glow,
-  }) : super(repaint: time);
+  _DemoPainter(this.time, {required this.board, required this.phone})
+    : super(repaint: time);
 
   final Animation<double> time;
-  final Color shelf, tag, ink, good, phone, glow;
+  final Color board, phone;
 
-  /// Colour, width and height of each packet, and what is said about it.
+  /// What stands on the shelf, and what is said about it.
   static const _packs = [
-    (Color(0xFFF59E0B), 0.8, 0.62, '₹10', '24'),
-    (Color(0xFFDC2626), 0.62, 0.9, '₹40', '12'),
-    (Color(0xFF2563EB), 0.92, 0.74, '₹72', '6'),
-    (Color(0xFFDB2777), 0.78, 0.5, '₹38', '18'),
-    (Color(0xFF059669), 0.66, 0.84, '₹95', '9'),
+    ('biscuit', '₹10', '24'),
+    ('oil', '₹165', '12'),
+    ('soap', '₹45', '36'),
+    ('atta', '₹260', '6'),
+    ('chai', '₹140', '18'),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final t = time.value;
-    final width = math.min(size.width, 440.0);
+    final width = math.min(size.width, 460.0);
     final left = (size.width - width) / 2;
-    final floor = size.height * 0.86;
+    final floor = size.height * 0.88;
     final slot = width / _packs.length;
     // The phone crosses in the first two thirds, then everything rests.
     final walk = Curves.easeInOut.transform((t / 0.68).clamp(0, 1));
     final eye = left - slot * 0.4 + walk * (width + slot * 0.8);
     final fade = t > 0.93 ? (1 - t) / 0.07 : math.min(1.0, t / 0.04);
+    // One scale for all of them, so a sack is bigger than a bar of soap.
+    final scale = math.min(slot * 0.88 / 112, size.height * 0.58 / 138);
 
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(left - 6, floor, width + 12, 7),
-        const Radius.circular(4),
+        Rect.fromLTWH(left, floor, width, 9),
+        const Radius.circular(4.5),
       ),
-      Paint()..color = shelf,
+      Paint()..color = board,
     );
 
     for (final (n, pack) in _packs.indexed) {
-      final (colour, w, h, price, count) = pack;
+      final (id, price, count) = pack;
+      final toy = toys[id]!;
+      final fit = math.min(scale, slot * 0.92 / toy.width);
       final centre = left + slot * (n + 0.5);
-      final wide = slot * 0.62 * w / 0.8;
-      final high = size.height * 0.56 * h;
-      final body = RRect.fromRectAndRadius(
-        Rect.fromLTWH(centre - wide / 2, floor - high, wide, high),
-        const Radius.circular(7),
-      );
-      canvas.drawRRect(body, Paint()..color = colour);
-      final line = Paint()..color = Colors.white.withValues(alpha: 0.85);
-      for (final (row, part) in [(0.2, 0.62), (0.34, 0.42)]) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(
-              centre - wide * part / 2,
-              floor - high + high * row,
-              wide * part,
-              math.max(3, high * 0.075),
-            ),
-            const Radius.circular(3),
-          ),
-          line,
-        );
-      }
+      final high = toy.height * fit;
+      canvas
+        ..save()
+        ..translate(centre - toy.width * fit / 2, floor - high)
+        ..scale(fit);
+      toy.draw(ToyPen(canvas));
+      canvas.restore();
 
       // Its tag drops in once the phone has passed.
       final seen = ((eye - centre) / (slot * 0.9)).clamp(0.0, 1.0);
       if (seen <= 0) continue;
       final pop = Curves.easeOutBack.transform(seen);
-      canvas
-        ..save()
-        ..translate(centre, floor - high - 21 * pop - 2)
-        ..scale(0.6 + 0.4 * pop);
       final alpha = (seen * fade).clamp(0.0, 1.0);
       final label = Rect.fromCenter(
         center: Offset.zero,
-        width: math.min(slot * 0.94, 76),
-        height: 27,
+        width: math.min(slot * 0.96, 82),
+        height: 25,
       );
       canvas
+        ..save()
+        ..translate(centre, floor - high - 19 * pop - 2)
+        ..scale(0.6 + 0.4 * pop)
         ..drawRRect(
-          RRect.fromRectAndRadius(label, const Radius.circular(9)),
-          Paint()..color = tag.withValues(alpha: alpha),
-        )
-        ..drawRRect(
-          RRect.fromRectAndRadius(label, const Radius.circular(9)),
-          Paint()
-            ..color = good.withValues(alpha: alpha)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5,
+          RRect.fromRectAndRadius(label, const Radius.circular(7)),
+          Paint()..color = Colors.white.withValues(alpha: alpha),
         );
-      _text(canvas, price, ink, alpha, Offset(-label.width * 0.21, 0), true);
-      _text(
-        canvas,
-        '×$count',
-        good,
-        alpha,
-        Offset(label.width * 0.24, 0),
-        true,
-      );
+      _text(canvas, price, AppTheme.toyInk, alpha, -label.width * 0.2);
+      _text(canvas, '×$count', _count, alpha, label.width * 0.27);
       canvas.restore();
     }
 
     if (t < 0.72) {
       final alpha = (fade * ((0.72 - t) / 0.05).clamp(0, 1)).toDouble();
-      _phone(canvas, Offset(eye, floor - size.height * 0.34), size, alpha);
+      _phone(canvas, Offset(eye, floor - size.height * 0.33), size, alpha);
     }
   }
 
+  static const _count = Color(0xFF456770);
+
   void _phone(Canvas canvas, Offset at, Size size, double alpha) {
-    final high = size.height * 0.62, wide = high * 0.52;
+    final high = size.height * 0.7, wide = high * 0.56;
     final frame = Rect.fromCenter(center: at, width: wide, height: high);
+    final round = RRect.fromRectAndRadius(frame, const Radius.circular(16));
     canvas
       ..drawRRect(
-        RRect.fromRectAndRadius(frame.inflate(9), const Radius.circular(22)),
-        Paint()..color = glow.withValues(alpha: 0.16 * alpha),
+        round,
+        Paint()..color = Colors.white.withValues(alpha: 0.22 * alpha),
       )
       ..drawRRect(
-        RRect.fromRectAndRadius(frame, const Radius.circular(14)),
+        round,
         Paint()
           ..color = phone.withValues(alpha: alpha)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 5,
+          ..strokeWidth = 6,
       )
       ..drawCircle(
         Offset(at.dx, frame.bottom - 13),
-        4.5,
-        Paint()..color = const Color(0xFFEF4444).withValues(alpha: alpha),
+        5,
+        Paint()..color = const Color(0xFFD93A5E).withValues(alpha: alpha),
       );
   }
 
-  void _text(
-    Canvas canvas,
-    String text,
-    Color colour,
-    double alpha,
-    Offset at,
-    bool bold,
-  ) {
+  void _text(Canvas canvas, String text, Color colour, double alpha, double x) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
           fontFamily: AppTheme.fontFamily,
-          fontSize: 12.5,
-          fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
           color: colour.withValues(alpha: alpha),
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
     painter
-      ..paint(canvas, at - Offset(painter.width / 2, painter.height / 2))
+      ..paint(canvas, Offset(x - painter.width / 2, -painter.height / 2))
       ..dispose();
   }
 
   @override
   bool shouldRepaint(_DemoPainter old) =>
-      old.time != time || old.tag != tag || old.ink != ink;
+      old.time != time || old.board != board || old.phone != phone;
 }
 
 /// Paper bits thrown up once, for a job done.
@@ -558,11 +507,11 @@ class _PaperPainter extends CustomPainter {
   static final _bits = () {
     final random = math.Random(7);
     const colours = [
-      Color(0xFFF59E0B),
-      Color(0xFF22D3EE),
-      Color(0xFF34D399),
-      Color(0xFFF472B6),
-      Color(0xFF818CF8),
+      AppTheme.marigold,
+      Color(0xFFF07F0E),
+      Color(0xFF1F9D6B),
+      Color(0xFFD93A5E),
+      Color(0xFF6CC4DE),
     ];
     return [
       for (var i = 0; i < 70; i++)

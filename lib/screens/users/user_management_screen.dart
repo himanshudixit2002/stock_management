@@ -8,11 +8,13 @@ import '../../models/user_model.dart';
 import '../../models/role_model.dart';
 import '../../models/workspace_member_model.dart';
 import '../../config/theme.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/responsive.dart';
@@ -21,6 +23,8 @@ import '../../utils/validators.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../utils/debouncer.dart';
+import '../customers/form_check.dart';
+import '../roles/role_look.dart';
 
 class UserManagementScreen extends StatefulWidget {
   const UserManagementScreen({super.key});
@@ -34,6 +38,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   String _searchQuery = '';
   final _searchDebounce = Debouncer();
   int _usersStreamEpoch = 0;
+
+  // Held here, so that a letter typed into the search does not ask the server
+  // for everybody again.
+  Stream<_Roster>? _roster;
+  String _rosterKey = '';
 
   @override
   void dispose() {
@@ -54,9 +63,16 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     return users.where((u) {
       return u.name.toLowerCase().contains(_searchQuery) ||
           u.email.toLowerCase().contains(_searchQuery) ||
-          u.role.toLowerCase().contains(_searchQuery);
+          u.role.toLowerCase().contains(_searchQuery) ||
+          _roleName(u).toLowerCase().contains(_searchQuery);
     }).toList();
   }
+
+  /// The name of the role as the card shows it, "Cashier". Without one, what
+  /// the account itself says.
+  String _roleName(UserModel user) =>
+      context.read<RoleProvider>().getRoleById(user.roleId)?.name ??
+      user.roleLabel;
 
   List<WorkspaceMember> _filterMembers(List<WorkspaceMember> members) {
     if (_searchQuery.isEmpty) return members;
@@ -75,6 +91,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   /// the stream (and its errors). Members are best-effort, so a failure there
   /// only hides that section.
   Stream<_Roster> _rosterStream(AuthProvider auth) {
+    // Broadcast, because the page can be taken away and come back while it
+    // holds on to this.
     late final StreamController<_Roster> controller;
     StreamSubscription<List<UserModel>>? usersSub;
     StreamSubscription<List<WorkspaceMember>>? membersSub;
@@ -85,7 +103,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       if (u != null) controller.add(_Roster(u, members));
     }
 
-    controller = StreamController<_Roster>(
+    controller = StreamController<_Roster>.broadcast(
       onListen: () {
         usersSub = auth.getAllUsers().listen((u) {
           users = u;
@@ -113,6 +131,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     // security rules refuse anyone else's attempt to remove or change them.
     // The owner's user doc reads role 'admin' like any other admin's.
     final ownerUid = context.watch<SettingsProvider>().company?.adminUid ?? '';
+    final rosterKey = '$companyId-$_usersStreamEpoch';
+    if (_rosterKey != rosterKey) {
+      _rosterKey = rosterKey;
+      _roster = companyId.isEmpty ? null : _rosterStream(auth);
+    }
 
     return PermissionGate(
       permission: AppPermissions.manageUsers,
@@ -120,35 +143,18 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       child: Scaffold(
         backgroundColor: AppTheme.bg(context),
         appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const AppBarTitleRow(
-                icon: Icons.people_rounded,
-                color: AppTheme.primaryColor,
-                title: 'User Management',
-              ),
-              if (companyName.isNotEmpty)
-                Text(
-                  companyName,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.textSec(context),
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-            ],
+          title: AppBarTitleRow(
+            icon: Icons.people_rounded,
+            color: AppTheme.primary(context),
+            title: 'User Management',
+            subtitle: companyName.isEmpty ? null : companyName,
           ),
         ),
         body: Container(
           decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
           child: StreamBuilder<_Roster>(
-            key: ValueKey<String>('$companyId-$_usersStreamEpoch'),
-            stream: companyId.isEmpty
-                ? Stream.value(const _Roster([], []))
-                : _rosterStream(auth),
+            key: ValueKey<String>(rosterKey),
+            stream: _roster,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting &&
                   !snapshot.hasData) {
@@ -159,35 +165,12 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               }
 
               if (snapshot.hasError) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.cloud_off_rounded,
-                          size: 48,
-                          color: AppTheme.dangerColor,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Could not load users',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textPri(context),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          onPressed: () => setState(() => _usersStreamEpoch++),
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Try again'),
-                        ),
-                      ],
-                    ),
-                  ),
+                return EmptyStateWidget(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Could not load the staff',
+                  subtitle: 'Check the internet, then try again.',
+                  buttonText: 'Try again',
+                  onButtonPressed: () => setState(() => _usersStreamEpoch++),
                 );
               }
 
@@ -197,9 +180,10 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 
               if (allUsers.isEmpty && elsewhere.isEmpty) {
                 return EmptyStateWidget(
-                  icon: Icons.people_outline_rounded,
-                  title: 'No users yet',
-                  subtitle: 'Add your first staff member to get started.',
+                  icon: Icons.people_rounded,
+                  title: 'No staff yet',
+                  subtitle:
+                      'Add the people who work here. Each gets a sign-in.',
                   buttonText: 'Add Staff',
                   onButtonPressed: () => _showAddUserDialog(context),
                 );
@@ -211,26 +195,23 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   ? 0
                   : filteredElsewhere.length + 1;
 
+              final side = Responsive.horizontalPadding(context);
+
               return Center(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: Responsive.contentMaxWidth(context),
+                    maxWidth: Responsive.formMaxWidth(context),
                   ),
                   child: Column(
                     children: [
                       // Search bar
                       Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          Responsive.horizontalPadding(context),
-                          12,
-                          Responsive.horizontalPadding(context),
-                          8,
-                        ),
+                        padding: EdgeInsets.fromLTRB(side, 8, side, 8),
                         child: TextField(
                           controller: _searchController,
                           onChanged: _onSearchChanged,
                           decoration: InputDecoration(
-                            hintText: 'Search by name, email, or role...',
+                            hintText: 'Search by name, email or role',
                             prefixIcon: const Icon(Icons.search, size: 20),
                             suffixIcon: _searchQuery.isNotEmpty
                                 ? IconButton(
@@ -244,26 +225,6 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                     },
                                   )
                                 : null,
-                            filled: true,
-                            fillColor: AppTheme.inputFill(context),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(
-                                color: AppTheme.inputBorder(context),
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(
-                                color: AppTheme.inputBorder(context),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: AppTheme.primaryColor,
-                              ),
-                            ),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 12,
@@ -274,17 +235,17 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                       // Results count
                       if (_searchQuery.isNotEmpty)
                         Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: side + 4,
                             vertical: 2,
                           ),
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
                               '${filteredUsers.length + filteredElsewhere.length} '
-                              'of ${allUsers.length + elsewhere.length} users',
+                              'of ${allUsers.length + elsewhere.length} people',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12.5,
                                 color: AppTheme.textSec(context),
                               ),
                             ),
@@ -296,11 +257,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                             filteredUsers.isEmpty && filteredElsewhere.isEmpty
                             ? EmptyStateWidget(
                                 icon: Icons.search_off_rounded,
-                                title: 'No matches',
-                                subtitle: 'No users match "$_searchQuery"',
+                                title: 'Nobody found',
+                                subtitle: 'Nobody matches "$_searchQuery".',
                               )
                             : RefreshIndicator(
-                                color: AppTheme.primaryColor,
+                                color: AppTheme.primary(context),
                                 onRefresh: () async {
                                   await Future.delayed(
                                     const Duration(milliseconds: 300),
@@ -308,8 +269,12 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                   // Stream auto-refreshes; delay provides visual feedback
                                 },
                                 child: ListView.builder(
-                                  padding: EdgeInsets.all(
-                                    Responsive.horizontalPadding(context),
+                                  // Room at the end for the Add Staff button.
+                                  padding: EdgeInsets.fromLTRB(
+                                    side,
+                                    8,
+                                    side,
+                                    96,
                                   ),
                                   itemCount:
                                       filteredUsers.length + elsewhereRows,
@@ -340,196 +305,15 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                         : user.isOwner;
 
                                     final card = Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
-                                      child: GlassCard(
-                                        borderRadius: 14,
-                                        child: ListTile(
-                                          leading: CircleAvatar(
-                                            backgroundColor: user.isAdmin
-                                                ? AppTheme.primaryColor
-                                                      .withValues(alpha: 0.1)
-                                                : AppTheme.accentColor
-                                                      .withValues(alpha: 0.1),
-                                            child: Icon(
-                                              user.isAdmin
-                                                  ? Icons.admin_panel_settings
-                                                  : Icons.person,
-                                              color: user.isAdmin
-                                                  ? AppTheme.primaryColor
-                                                  : AppTheme.accentColor,
-                                            ),
-                                          ),
-                                          title: Row(
-                                            children: [
-                                              Text(
-                                                user.name,
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              if (isCurrentUser) ...[
-                                                const SizedBox(width: 8),
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 2,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color:
-                                                        AppTheme.primaryColor,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          10,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    'You',
-                                                    style: TextStyle(
-                                                      color: AppTheme.surface(
-                                                        context,
-                                                      ),
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          subtitle: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(user.email),
-                                              Builder(
-                                                builder: (_) {
-                                                  final roleProvider = context
-                                                      .watch<RoleProvider>();
-                                                  final role = roleProvider
-                                                      .getRoleById(user.roleId);
-                                                  final roleName =
-                                                      role?.name ??
-                                                      user.role.toUpperCase();
-                                                  final isPrivileged =
-                                                      user.isAdmin ||
-                                                      user.roleId ==
-                                                          RoleModel
-                                                              .managerRoleId;
-                                                  return Container(
-                                                    margin:
-                                                        const EdgeInsets.only(
-                                                          top: 4,
-                                                        ),
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 8,
-                                                          vertical: 2,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: isPrivileged
-                                                          ? AppTheme
-                                                                .primaryColor
-                                                                .withValues(
-                                                                  alpha: 0.1,
-                                                                )
-                                                          : AppTheme.accentColor
-                                                                .withValues(
-                                                                  alpha: 0.1,
-                                                                ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            10,
-                                                          ),
-                                                    ),
-                                                    child: Text(
-                                                      roleName.toUpperCase(),
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: isPrivileged
-                                                            ? AppTheme
-                                                                  .primaryColor
-                                                            : AppTheme
-                                                                  .accentColor,
-                                                      ),
-                                                    ),
-                                                  );
-                                                },
-                                              ),
-                                            ],
-                                          ),
-                                          isThreeLine: true,
-                                          trailing:
-                                              !isCurrentUser &&
-                                                  !isWorkspaceOwner
-                                              ? PopupMenuButton<String>(
-                                                  onSelected: (value) {
-                                                    if (value == 'delete') {
-                                                      _confirmRemoveMember(
-                                                        context,
-                                                        uid: user.uid,
-                                                        name: user.name,
-                                                        email: user.email,
-                                                        companyName:
-                                                            companyName,
-                                                        activeHere: true,
-                                                      );
-                                                    } else if (value ==
-                                                        'assign_role') {
-                                                      _showRoleAssignSheet(
-                                                        context,
-                                                        user,
-                                                      );
-                                                    }
-                                                  },
-                                                  itemBuilder: (context) => [
-                                                    const PopupMenuItem(
-                                                      value: 'assign_role',
-                                                      child: Row(
-                                                        children: [
-                                                          Icon(
-                                                            Icons.badge_rounded,
-                                                            size: 20,
-                                                          ),
-                                                          SizedBox(width: 8),
-                                                          Text('Assign Role'),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                    if (!user.isOwner) ...[
-                                                      const PopupMenuDivider(),
-                                                      PopupMenuItem(
-                                                        value: 'delete',
-                                                        child: Row(
-                                                          children: [
-                                                            Icon(
-                                                              Icons
-                                                                  .delete_rounded,
-                                                              color: AppTheme
-                                                                  .dangerColor,
-                                                              size: 20,
-                                                            ),
-                                                            const SizedBox(
-                                                              width: 8,
-                                                            ),
-                                                            Text(
-                                                              'Remove User',
-                                                              style: TextStyle(
-                                                                color: AppTheme
-                                                                    .dangerColor,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ],
-                                                )
-                                              : null,
-                                        ),
+                                      padding: const EdgeInsets.only(
+                                        bottom: 10,
+                                      ),
+                                      child: _buildUserCard(
+                                        context,
+                                        user,
+                                        companyName: companyName,
+                                        isCurrentUser: isCurrentUser,
+                                        isWorkspaceOwner: isWorkspaceOwner,
                                       ),
                                     );
                                     // Cap entrance animations for large lists.
@@ -560,205 +344,169 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     );
   }
 
-  void _showRoleAssignSheet(BuildContext context, UserModel user) {
+  Widget _buildUserCard(
+    BuildContext context,
+    UserModel user, {
+    required String companyName,
+    required bool isCurrentUser,
+    required bool isWorkspaceOwner,
+  }) {
+    final role = context.watch<RoleProvider>().getRoleById(user.roleId);
+    return RecordCard(
+      leading: LetterBlock(user.name),
+      title: user.name,
+      subtitle: user.email,
+      badges: [
+        StatusBadge(
+          _roleName(user),
+          color: role?.paint ?? AppTheme.primaryColor,
+        ),
+        if (isCurrentUser)
+          StatusBadge('You', color: AppTheme.textMute(context)),
+      ],
+      trailing: isCurrentUser || isWorkspaceOwner
+          ? null
+          : PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (value) {
+                if (value == 'delete') {
+                  _confirmRemoveMember(
+                    uid: user.uid,
+                    name: user.name,
+                    email: user.email,
+                    companyName: companyName,
+                    activeHere: true,
+                  );
+                } else if (value == 'assign_role') {
+                  _showRoleAssignSheet(user);
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'assign_role',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.badge_rounded,
+                        size: 20,
+                        color: AppTheme.textSec(context),
+                      ),
+                      const SizedBox(width: 12),
+                      const Text('Change role'),
+                    ],
+                  ),
+                ),
+                if (!user.isOwner) ...[
+                  const PopupMenuDivider(),
+                  _removeItem(context),
+                ],
+              ],
+            ),
+    );
+  }
+
+  PopupMenuItem<String> _removeItem(BuildContext context) => PopupMenuItem(
+    value: 'delete',
+    child: Row(
+      children: [
+        Icon(Icons.delete_rounded, size: 20, color: AppTheme.danger(context)),
+        const SizedBox(width: 12),
+        Text('Remove User', style: TextStyle(color: AppTheme.danger(context))),
+      ],
+    ),
+  );
+
+  // The sheets below use the page's own context. The card that opened them is
+  // built again, or gone, by the time the answer comes.
+  void _showRoleAssignSheet(UserModel user) {
     String? selectedRoleId = user.roleId.isNotEmpty ? user.roleId : null;
     bool isChanging = false;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         final roles = context.read<RoleProvider>().roles;
         return StatefulBuilder(
-          builder: (sheetCtx, setSheetState) => Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surface(context),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
-              ),
-            ),
+          builder: (sheetCtx, setSheetState) => SlideUpSheet(
+            title: 'Change role',
+            subtitle: 'What may ${user.name} do?',
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 10, bottom: 4),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.dividerC(context),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.accentColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.badge_rounded,
-                          color: AppTheme.accentColor,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Text(
-                        'Assign Role',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => Navigator.pop(sheetCtx),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                  child: Text(
-                    'Select a role for ${user.name}',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: AppTheme.textTer(context),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                RadioGroup<String>(
-                  groupValue: selectedRoleId,
-                  onChanged: (v) => setSheetState(() => selectedRoleId = v),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: roles
-                        .map(
-                          (role) => RadioListTile<String>(
-                            value: role.id,
-                            title: Text(
-                              role.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: Text(
-                              role.description,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textTer(context),
-                              ),
-                            ),
-                            secondary: Text(
-                              '${role.enabledCount}/${role.totalCount}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.primaryColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(sheetCtx),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            side: BorderSide(color: AppTheme.dividerC(context)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: Text(
-                            'Cancel',
-                            style: TextStyle(
-                              color: AppTheme.textSec(context),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: (isChanging || selectedRoleId == null)
-                              ? null
-                              : () async {
-                                  setSheetState(() => isChanging = true);
-                                  final auth = context.read<AuthProvider>();
-                                  final ok = await auth.updateUserRoleId(
-                                    user.uid,
-                                    selectedRoleId!,
-                                  );
-                                  if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                                  if (!ok) {
-                                    if (context.mounted) {
-                                      showErrorSnackBar(
-                                        context,
-                                        auth.errorMessage ??
-                                            'Could not change the role.',
-                                      );
-                                    }
-                                    return;
-                                  }
-                                  if (context.mounted) {
-                                    setState(() => _usersStreamEpoch++);
-                                    final roleName = roles
-                                        .firstWhere(
-                                          (r) => r.id == selectedRoleId,
-                                          orElse: () => roles.first,
-                                        )
-                                        .name;
-                                    showSuccessOverlay(
-                                      context,
-                                      message: '${user.name} is now $roleName',
-                                      popAfter: false,
-                                    );
-                                  }
-                                },
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            elevation: 0,
-                          ),
-                          child: isChanging
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text(
-                                  'Assign',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
+                Flexible(
+                  child: SingleChildScrollView(
+                    // The rows draw their ripple on it.
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: RadioGroup<String>(
+                        groupValue: selectedRoleId,
+                        onChanged: (v) =>
+                            setSheetState(() => selectedRoleId = v),
+                        child: Column(
+                          children: [
+                            for (final role in roles)
+                              RadioListTile<String>(
+                                value: role.id,
+                                title: Text(role.name),
+                                subtitle: Text(
+                                  role.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
+                                secondary: ToyBlock(
+                                  icon: role.icon,
+                                  color: role.paint,
+                                  size: 36,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                  child: ShimmerButton(
+                    label: isChanging ? 'Saving…' : 'Save',
+                    onPressed: (isChanging || selectedRoleId == null)
+                        ? null
+                        : () async {
+                            setSheetState(() => isChanging = true);
+                            final auth = context.read<AuthProvider>();
+                            final ok = await auth.updateUserRoleId(
+                              user.uid,
+                              selectedRoleId!,
+                            );
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            if (!ok) {
+                              if (mounted) {
+                                showErrorSnackBar(
+                                  context,
+                                  auth.errorMessage ??
+                                      'Could not change the role.',
+                                );
+                              }
+                              return;
+                            }
+                            if (mounted) {
+                              setState(() => _usersStreamEpoch++);
+                              final roleName = roles
+                                  .firstWhere(
+                                    (r) => r.id == selectedRoleId,
+                                    orElse: () => roles.first,
+                                  )
+                                  .name;
+                              showSuccessOverlay(
+                                context,
+                                message: '${user.name} is now $roleName',
+                                popAfter: false,
+                              );
+                            }
+                          },
                   ),
                 ),
               ],
@@ -771,26 +519,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 
   /// Header over the members who are not using this workspace right now.
   Widget _buildElsewhereHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Not using this business right now',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSec(context),
-              letterSpacing: 0.5,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'They can still open this business and come back any time.',
-            style: TextStyle(fontSize: 12, color: AppTheme.textTer(context)),
-          ),
-        ],
+    return const Padding(
+      padding: EdgeInsets.only(top: 8, bottom: 4),
+      child: SectionHeader(
+        title: 'Not using this business right now',
+        subtitle: 'They can still open this business and come back any time.',
       ),
     );
   }
@@ -809,62 +542,28 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         ? member.uid == ownerUid
         : member.roleId == RoleModel.ownerRoleId;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassCard(
-        borderRadius: 14,
-        child: ListTile(
-          leading: CircleAvatar(
-            backgroundColor: AppTheme.textSec(context).withValues(alpha: 0.1),
-            child: Icon(
-              Icons.swap_horiz_rounded,
-              color: AppTheme.textSec(context),
-            ),
-          ),
-          title: Text(
-            member.displayName,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            member.email.isNotEmpty && member.email != member.displayName
-                ? member.email
-                : 'Not using this business right now',
-          ),
-          trailing: isWorkspaceOwner
-              ? null
-              : PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'delete') {
-                      _confirmRemoveMember(
-                        context,
-                        uid: member.uid,
-                        name: member.displayName,
-                        email: member.email,
-                        companyName: companyName,
-                        activeHere: false,
-                      );
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.delete_rounded,
-                            color: AppTheme.dangerColor,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Remove User',
-                            style: TextStyle(color: AppTheme.dangerColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-        ),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: RecordCard(
+        leading: LetterBlock(member.displayName),
+        title: member.displayName,
+        subtitle: member.email == member.displayName ? null : member.email,
+        trailing: isWorkspaceOwner
+            ? null
+            : PopupMenuButton<String>(
+                tooltip: 'More',
+                onSelected: (value) {
+                  if (value == 'delete') {
+                    _confirmRemoveMember(
+                      uid: member.uid,
+                      name: member.displayName,
+                      email: member.email,
+                      companyName: companyName,
+                      activeHere: false,
+                    );
+                  }
+                },
+                itemBuilder: (context) => [_removeItem(context)],
+              ),
       ),
     );
   }
@@ -873,8 +572,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   ///
   /// [activeHere] says whether this is the member's active workspace, which
   /// changes what removal does to their open session.
-  void _confirmRemoveMember(
-    BuildContext context, {
+  void _confirmRemoveMember({
     required String uid,
     required String name,
     required String email,
@@ -886,192 +584,95 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     final where = companyName.isNotEmpty ? companyName : 'this business';
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) => Container(
-          decoration: BoxDecoration(
-            color: AppTheme.surface(context),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 10, bottom: 4),
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.dividerC(context),
-                    borderRadius: BorderRadius.circular(2),
+        builder: (sheetCtx, setSheetState) => SlideUpSheet(
+          title: 'Remove User',
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  activeHere
+                      ? 'Remove $who from $where?\n\nThey will not see its data any more. If '
+                            'the app is open, it takes them out and tells them why. Their '
+                            'account and their other businesses do not change.\n\nThe company '
+                            'code will not let them back in. To take them back, send a new '
+                            'invite.'
+                      : 'Remove $who from $where?\n\nThey are not using this business now, so '
+                            'their screen does not change. They cannot come back to it.\n\nTo '
+                            'take them back, send a new invite.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.textPri(context),
+                    height: 1.45,
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
-                child: Row(
+                const SizedBox(height: 20),
+                Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppTheme.dangerColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.person_remove_rounded,
-                        color: AppTheme.dangerColor,
-                        size: 22,
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(sheetCtx),
+                        child: const Text('Cancel'),
                       ),
                     ),
-                    const SizedBox(width: 14),
-                    const Text(
-                      'Remove User',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.dangerColor,
-                      ),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      onPressed: () => Navigator.pop(sheetCtx),
-                      icon: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surface(context),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppTheme.dangerColor.withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: AppTheme.dangerColor.withValues(alpha: 0.15),
-                        ),
-                      ),
-                      child: Text(
-                        activeHere
-                            ? 'Remove $who from $where?\n\nThey will not see its data any more. If '
-                                  'the app is open, it takes them out and tells them why. Their '
-                                  'account and their other businesses do not change.\n\nThe company '
-                                  'code will not let them back in. To take them back, send a new '
-                                  'invite.'
-                            : 'Remove $who from $where?\n\nThey are not using this business now, so '
-                                  'their screen does not change. They cannot come back to it.\n\nTo '
-                                  'take them back, send a new invite.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.textPri(context),
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.pop(sheetCtx),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              side: BorderSide(
-                                color: AppTheme.dividerC(context),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: Text(
-                              'Cancel',
-                              style: TextStyle(
-                                color: AppTheme.textSec(context),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: isDeleting
-                                ? null
-                                : () async {
-                                    setSheetState(() => isDeleting = true);
-                                    final auth = context.read<AuthProvider>();
-                                    final ok = await auth.removeMember(
-                                      uid: uid,
-                                      name: name,
-                                      email: email,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: isDeleting
+                            ? null
+                            : () async {
+                                setSheetState(() => isDeleting = true);
+                                final auth = context.read<AuthProvider>();
+                                final ok = await auth.removeMember(
+                                  uid: uid,
+                                  name: name,
+                                  email: email,
+                                );
+                                if (sheetCtx.mounted) {
+                                  Navigator.pop(sheetCtx);
+                                }
+                                if (mounted) {
+                                  if (ok) {
+                                    setState(() => _usersStreamEpoch++);
+                                    showSuccessOverlay(
+                                      context,
+                                      message: '$name has been removed',
+                                      popAfter: false,
                                     );
-                                    if (sheetCtx.mounted) {
-                                      Navigator.pop(sheetCtx);
-                                    }
-                                    if (context.mounted) {
-                                      if (ok) {
-                                        setState(() => _usersStreamEpoch++);
-                                        showSuccessOverlay(
-                                          context,
-                                          message: '$name has been removed',
-                                          popAfter: false,
-                                        );
-                                      } else {
-                                        showErrorSnackBar(
-                                          context,
-                                          auth.errorMessage ??
-                                              'Could not remove user',
-                                        );
-                                        auth.clearError();
-                                      }
-                                    }
-                                  },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.dangerColor,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              elevation: 0,
-                            ),
-                            child: isDeleting
-                                ? SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: AppTheme.surface(context),
-                                    ),
-                                  )
-                                : const Text(
-                                    'Remove',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                          ),
+                                  } else {
+                                    showErrorSnackBar(
+                                      context,
+                                      auth.errorMessage ??
+                                          'Could not remove user',
+                                    );
+                                    auth.clearError();
+                                  }
+                                }
+                              },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.danger(context),
+                          side: BorderSide(color: AppTheme.danger(context)),
                         ),
-                      ],
+                        child: isDeleting
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Remove'),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1092,318 +693,158 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
-        ),
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.85,
+      builder: (sheetCtx) => DisposeWith(
+        these: [
+          nameController,
+          emailController,
+          passwordController,
+          adminPasswordController,
+          submitError,
+        ],
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
           ),
-          decoration: BoxDecoration(
-            color: AppTheme.surface(context),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 10, bottom: 4),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.dividerC(context),
-                      borderRadius: BorderRadius.circular(2),
+          child: SlideUpSheet(
+            title: 'Add Staff',
+            subtitle: 'They sign in with this email and password.',
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CustomTextField(
+                      controller: nameController,
+                      label: 'Full Name',
+                      validator: (v) =>
+                          v?.isEmpty ?? true ? 'Enter name' : null,
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.person_add_rounded,
-                          color: AppTheme.primaryColor,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Text(
-                        'Add Staff',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => Navigator.pop(sheetCtx),
-                        icon: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: AppTheme.surface(context),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CustomTextField(
-                          controller: nameController,
-                          label: 'Full Name',
-                          prefixIcon: Icons.person,
-                          validator: (v) =>
-                              v?.isEmpty ?? true ? 'Enter name' : null,
-                        ),
-                        CustomTextField(
-                          controller: emailController,
-                          label: 'Email',
-                          prefixIcon: Icons.email,
-                          keyboardType: TextInputType.emailAddress,
-                          validator: validateEmail,
-                        ),
-                        CustomTextField(
-                          controller: passwordController,
-                          label: 'Password for them',
-                          prefixIcon: Icons.lock,
-                          obscureText: true,
-                          validator: (v) {
-                            if (v?.isEmpty ?? true) return 'Enter password';
-                            if (v!.length < 6) return 'Min 6 characters';
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                        StatefulBuilder(
-                          builder: (ctx, setLocalState) {
-                            final roles = ctx.watch<RoleProvider>().roles;
-                            return DropdownButtonFormField<String>(
-                              initialValue: selectedRoleId,
-                              decoration: const InputDecoration(
-                                labelText: 'Role',
-                                prefixIcon: Icon(Icons.badge_rounded),
-                              ),
-                              items: roles
-                                  .map(
-                                    (r) => DropdownMenuItem(
-                                      value: r.id,
-                                      child: Text(r.name),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (v) {
-                                if (v != null) {
-                                  setLocalState(() => selectedRoleId = v);
-                                }
-                              },
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryColor.withValues(
-                              alpha: 0.04,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: AppTheme.primaryColor.withValues(
-                                alpha: 0.12,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 16,
-                                color: AppTheme.primaryColor.withValues(
-                                  alpha: 0.7,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'To be safe, type your own password too. The one you '
-                                  'sign in with.',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSec(context),
+                    CustomTextField(
+                      controller: emailController,
+                      label: 'Email',
+                      keyboardType: TextInputType.emailAddress,
+                      validator: validateEmail,
+                    ),
+                    CustomTextField(
+                      controller: passwordController,
+                      label: 'Password for them',
+                      obscureText: true,
+                      validator: (v) {
+                        if (v?.isEmpty ?? true) return 'Enter password';
+                        if (v!.length < 6) return 'At least 6 characters';
+                        return null;
+                      },
+                    ),
+                    StatefulBuilder(
+                      builder: (ctx, setLocalState) {
+                        final roles = ctx.watch<RoleProvider>().roles;
+                        return DropdownButtonFormField<String>(
+                          initialValue: selectedRoleId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Role'),
+                          items: roles
+                              .map(
+                                (r) => DropdownMenuItem(
+                                  value: r.id,
+                                  child: Text(
+                                    r.name,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        CustomTextField(
-                          controller: adminPasswordController,
-                          label: 'Your own password',
-                          prefixIcon: Icons.shield,
-                          obscureText: true,
-                          validator: (v) {
-                            if (v?.isEmpty ?? true) {
-                              return 'Enter your password';
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              setLocalState(() => selectedRoleId = v);
                             }
-                            return null;
                           },
-                        ),
-                        ValueListenableBuilder<String?>(
-                          valueListenable: submitError,
-                          builder: (_, error, _) => error == null
-                              ? const SizedBox.shrink()
-                              : Padding(
-                                  padding: const EdgeInsets.only(top: 12),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Icon(
-                                        Icons.error_outline_rounded,
-                                        size: 18,
-                                        color: AppTheme.dangerColor,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          error,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            color: AppTheme.dangerColor,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                        ),
-                        const SizedBox(height: 20),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.pop(sheetCtx),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 14,
-                                  ),
-                                  side: BorderSide(
-                                    color: AppTheme.dividerC(context),
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: Text(
-                                  'Cancel',
-                                  style: TextStyle(
-                                    color: AppTheme.textSec(context),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Consumer<AuthProvider>(
-                                builder: (context, auth, _) => ElevatedButton(
-                                  onPressed: auth.isLoading
-                                      ? null
-                                      : () async {
-                                          if (!formKey.currentState!
-                                              .validate()) {
-                                            return;
-                                          }
-                                          submitError.value = null;
-                                          final success = await auth
-                                              .addStaffUser(
-                                                name: nameController.text
-                                                    .trim(),
-                                                email: emailController.text
-                                                    .trim(),
-                                                password:
-                                                    passwordController.text,
-                                                adminPassword:
-                                                    adminPasswordController
-                                                        .text,
-                                                roleId: selectedRoleId,
-                                              );
-
-                                          if (!sheetCtx.mounted) return;
-                                          if (!success) {
-                                            submitError.value =
-                                                auth.errorMessage ??
-                                                'Could not create user';
-                                            return;
-                                          }
-                                          Navigator.pop(sheetCtx);
-                                          setState(() => _usersStreamEpoch++);
-                                          showSuccessOverlay(
-                                            context,
-                                            message:
-                                                'Done! They can sign in now with this '
-                                                'email and password',
-                                            popAfter: false,
-                                          );
-                                        },
-                                  style: ElevatedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    elevation: 0,
-                                  ),
-                                  child: auth.isLoading
-                                      ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Text(
-                                          'Create Staff',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                        );
+                      },
                     ),
-                  ),
+                    const SizedBox(height: 16),
+                    CustomTextField(
+                      controller: adminPasswordController,
+                      label: 'Your own password',
+                      helperText: 'To be safe. The one you sign in with.',
+                      obscureText: true,
+                      validator: (v) {
+                        if (v?.isEmpty ?? true) {
+                          return 'Enter your password';
+                        }
+                        return null;
+                      },
+                    ),
+                    ValueListenableBuilder<String?>(
+                      valueListenable: submitError,
+                      builder: (_, error, _) => error == null
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.error_outline_rounded,
+                                    size: 18,
+                                    color: AppTheme.danger(context),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      error,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: AppTheme.danger(context),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+                    Consumer<AuthProvider>(
+                      builder: (context, auth, _) => ShimmerButton(
+                        label: auth.isLoading ? 'Saving…' : 'Add Staff',
+                        onPressed: auth.isLoading
+                            ? null
+                            : () async {
+                                if (!checkForm(formKey)) return;
+                                submitError.value = null;
+                                final success = await auth.addStaffUser(
+                                  name: nameController.text.trim(),
+                                  email: emailController.text.trim(),
+                                  password: passwordController.text,
+                                  adminPassword: adminPasswordController.text,
+                                  roleId: selectedRoleId,
+                                );
+
+                                if (!sheetCtx.mounted) return;
+                                if (!success) {
+                                  submitError.value =
+                                      auth.errorMessage ??
+                                      'Could not create user';
+                                  return;
+                                }
+                                Navigator.pop(sheetCtx);
+                                setState(() => _usersStreamEpoch++);
+                                showSuccessOverlay(
+                                  context,
+                                  message:
+                                      'Done! They can sign in now with this '
+                                      'email and password',
+                                  popAfter: false,
+                                );
+                              },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

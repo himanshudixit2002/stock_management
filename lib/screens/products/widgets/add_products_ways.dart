@@ -65,6 +65,7 @@ class AddProductsWays extends StatelessWidget {
             icon: Icons.videocam_rounded,
             title: 'Add products by video',
             subtitle: 'Fastest. Show your shelves and say the prices',
+            accent: AppTheme.marigold,
             highlighted: true,
             onTap: video,
           ),

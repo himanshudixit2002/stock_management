@@ -9,8 +9,12 @@ import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/file_helper.dart' as file_helper;
 import '../../models/vendor_model.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/glass_panel.dart';
+import '../../widgets/metric_card.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../models/stock_transaction_model.dart';
 import '../../models/product_model.dart';
@@ -25,7 +29,9 @@ import '../../utils/dialogs.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/product_look.dart';
 import '../../utils/whatsapp_share_ui.dart';
+import 'vendor_list_screen.dart' show SupplierStars;
 
 // Vendor routes registered in app.dart onGenerateRoute
 
@@ -39,6 +45,11 @@ class VendorDetailScreen extends StatefulWidget {
 
 class _VendorDetailScreenState extends State<VendorDetailScreen> {
   bool _isProcessing = false;
+
+  // Held here, so that a rebuild does not ask for it again and show it loading.
+  late final Stream<List<StockTransactionModel>> _history = context
+      .read<VendorProvider>()
+      .getVendorTransactions(widget.vendor.id);
 
   @override
   void initState() {
@@ -54,6 +65,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     final vendorProvider = context.watch<VendorProvider>();
     final productProvider = context.watch<ProductProvider>();
     final stockProvider = context.watch<StockProvider>();
+    final billingOn = context.watch<BillingSettingsProvider>().billingEnabled;
 
     final vendor =
         vendorProvider.getVendorById(widget.vendor.id) ?? widget.vendor;
@@ -68,226 +80,197 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     final linkedProducts = allProducts
         .where((p) => p.preferredVendorId == vendor.id)
         .toList();
+    final side = Responsive.horizontalPadding(context);
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
-        title: Text(vendor.name),
+        title: const Text('Supplier'),
         actions: [
           if (user?.hasPermission(AppPermissions.editVendors) ?? false)
             IconButton(
+              tooltip: 'Edit',
               icon: const Icon(Icons.edit_rounded),
               onPressed: () =>
                   context.pushAppRoute(AppRoutes.editVendor, extra: vendor),
             ),
           if (user?.hasPermission(AppPermissions.deleteVendors) ?? false)
-            IconButton(
-              icon: const Icon(Icons.delete_rounded),
-              onPressed: () => _confirmDelete(context, vendor),
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'More',
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (run) => run(),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: () => _confirmDelete(context, vendor),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.delete_rounded,
+                        size: 20,
+                        color: AppTheme.danger(context),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'Delete supplier',
+                        style: TextStyle(color: AppTheme.danger(context)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.contentMaxWidth(context),
-            ),
-            child: isLoadingProducts && allProducts.isEmpty
-                ? const ShimmerLoading(layout: ShimmerLayout.detail)
-                : ListView(
-                    padding: EdgeInsets.all(
-                      Responsive.horizontalPadding(context),
-                    ),
-                    children: [
-                      Builder(
-                        builder: (context) {
-                          final section1 = Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ScaleFadeIn(child: _buildInfoCard(vendor)),
-                              const SizedBox(height: 16),
-                              _buildScorecardSection(scorecard),
-                            ],
-                          );
-                          final section2 = Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _buildLinkedProductsSection(
-                                linkedProducts,
-                                allProducts,
-                                vendor,
-                              ),
-                              const SizedBox(height: 16),
-                              _buildPurchaseOrderSection(vendor, allProducts),
-                            ],
-                          );
-                          if (Responsive.isDesktop(context)) {
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: section1),
-                                const SizedBox(width: 16),
-                                Expanded(child: section2),
-                              ],
-                            );
-                          }
-                          return Column(
-                            children: [
-                              section1,
-                              const SizedBox(height: 16),
-                              section2,
-                            ],
-                          );
-                        },
-                      ),
-                      if (context
-                          .watch<BillingSettingsProvider>()
-                          .billingEnabled) ...[
-                        const SizedBox(height: 16),
-                        _buildBillingSection(vendor),
-                      ],
-                      const SizedBox(height: 16),
-                      _buildRecentTransactionsSection(vendor.id),
-                    ],
-                  ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.contentMaxWidth(context),
           ),
+          child: isLoadingProducts && allProducts.isEmpty
+              ? const ShimmerLoading(layout: ShimmerLayout.detail)
+              : ListView(
+                  padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+                  children: [
+                    _buildCards(
+                      vendor,
+                      allProducts: allProducts,
+                      linkedProducts: linkedProducts,
+                      scorecard: scorecard,
+                      billingOn: billingOn,
+                    ),
+                  ],
+                ),
         ),
       ),
     );
   }
 
+  Widget _buildCards(
+    VendorModel vendor, {
+    required List<ProductModel> allProducts,
+    required List<ProductModel> linkedProducts,
+    required Map<String, dynamic> scorecard,
+    required bool billingOn,
+  }) {
+    final about = _stack([
+      ScaleFadeIn(child: _buildInfoCard(vendor)),
+      _buildTotals(vendor, scorecard, billingOn: billingOn),
+    ]);
+    final products = _stack([
+      _buildPurchaseOrderSection(vendor, allProducts),
+      _buildLinkedProductsSection(linkedProducts, allProducts, vendor),
+    ]);
+    final past = [
+      if (billingOn) _buildBillingSection(vendor),
+      _buildRecentTransactionsSection(scorecard['totalTransactions'] as int),
+    ];
+    if (!Responsive.isDesktop(context)) {
+      return _stack([about, products, ...past]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 16,
+      children: [
+        Expanded(child: _stack([about, ...past])),
+        Expanded(child: products),
+      ],
+    );
+  }
+
+  Widget _stack(List<Widget> cards) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    spacing: 12,
+    children: cards,
+  );
+
   Widget _buildInfoCard(VendorModel vendor) {
-    return GlassPanel(
-      borderRadius: 16,
-      padding: const EdgeInsets.all(16),
-      useContentVariant: true,
+    final days = vendor.leadTimeDays;
+    final stars = vendor.rating.round();
+    final facts = [
+      ('Talk to', vendor.contactName),
+      ('Phone', vendor.phone),
+      ('Email', vendor.email),
+      ('Address', vendor.address),
+      if (days > 0) ('Comes in', days == 1 ? '1 day' : '$days days'),
+      ('Notes', vendor.notes),
+    ].where((fact) => fact.$2.trim().isNotEmpty).toList();
+    return GlassSectionCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: AppTheme.indigoColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.local_shipping_rounded,
-                  color: AppTheme.indigoColor,
-                  size: 26,
-                ),
-              ),
+              LetterBlock(vendor.name, size: 56),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      vendor.name,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        vendor.name,
+                        style: TextStyle(
+                          fontSize: 19,
+                          height: 1.25,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                          color: AppTheme.textPri(context),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: vendor.isActive
-                                ? AppTheme.successColor.withValues(alpha: 0.1)
-                                : AppTheme.textMute(
-                                    context,
-                                  ).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            vendor.isActive ? 'Active' : 'Inactive',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: vendor.isActive
-                                  ? AppTheme.successColor
-                                  : AppTheme.textMute(context),
-                            ),
-                          ),
+                    if (stars > 0 || !vendor.isActive)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (stars > 0) SupplierStars(stars, size: 17),
+                            if (!vendor.isActive)
+                              StatusBadge(
+                                'Not active',
+                                color: AppTheme.textMute(context),
+                              ),
+                          ],
                         ),
-                        if (vendor.rating > 0) ...[
-                          const SizedBox(width: 8),
-                          ...List.generate(5, (i) {
-                            return Icon(
-                              i < vendor.rating.round()
-                                  ? Icons.star_rounded
-                                  : Icons.star_outline_rounded,
-                              size: 16,
-                              color: i < vendor.rating.round()
-                                  ? AppTheme.warningColor
-                                  : AppTheme.emptyIcon(context),
-                            );
-                          }),
-                        ],
-                      ],
-                    ),
+                      ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          if (vendor.contactName.isNotEmpty)
-            _infoRow(
-              Icons.person_outline_rounded,
-              'Contact',
-              vendor.contactName,
-            ),
-          if (vendor.email.isNotEmpty)
-            _infoRow(Icons.email_outlined, 'Email', vendor.email),
-          if (vendor.phone.isNotEmpty)
-            _infoRow(Icons.phone_outlined, 'Phone', vendor.phone),
-          if (vendor.address.isNotEmpty)
-            _infoRow(Icons.location_on_outlined, 'Address', vendor.address),
-          if (vendor.leadTimeDays > 0)
-            _infoRow(
-              Icons.schedule_rounded,
-              'Lead Time',
-              '${vendor.leadTimeDays} days',
-            ),
-          if (vendor.notes.isNotEmpty)
-            _infoRow(Icons.notes_rounded, 'Notes', vendor.notes),
+          if (facts.isNotEmpty) const SizedBox(height: 12),
+          for (final (label, value) in facts) _infoRow(label, value),
         ],
       ),
     );
   }
 
-  Widget _infoRow(IconData icon, String label, String value) {
+  Widget _infoRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: AppTheme.textTer(context)),
-          const SizedBox(width: 10),
           SizedBox(
-            width: 70,
+            width: MediaQuery.textScalerOf(context).scale(76),
             child: Text(
               label,
-              style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
+              style: TextStyle(fontSize: 14, color: AppTheme.textTer(context)),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPri(context),
+              ),
             ),
           ),
         ],
@@ -295,228 +278,168 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     );
   }
 
-  Widget _buildScorecardSection(Map<String, dynamic> scorecard) {
-    final totalTxns = scorecard['totalTransactions'] as int;
-    final totalQty = scorecard['totalQuantity'] as int;
-    final lastDate = scorecard['lastTransactionDate'] as DateTime?;
-
-    return GlassPanel(
-      borderRadius: 16,
-      padding: const EdgeInsets.all(16),
-      useContentVariant: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.analytics_rounded,
-                color: AppTheme.indigoColor,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Report',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 360) {
-                return Column(
-                  children: [
-                    _scorecardContent(
-                      'Transactions',
-                      totalTxns.toString(),
-                      AppTheme.infoColor,
-                    ),
-                    const SizedBox(height: 8),
-                    _scorecardContent(
-                      'Units Supplied',
-                      totalQty.toString(),
-                      AppTheme.successColor,
-                    ),
-                    const SizedBox(height: 8),
-                    _scorecardContent(
-                      'Last Delivery',
-                      lastDate != null
-                          ? DateFormat('MMM d').format(lastDate)
-                          : 'N/A',
-                      AppTheme.warningColor,
-                    ),
-                  ],
-                );
-              }
-
-              return Row(
-                children: [
-                  _scorecardTile(
-                    'Transactions',
-                    totalTxns.toString(),
-                    AppTheme.infoColor,
-                  ),
-                  const SizedBox(width: 12),
-                  _scorecardTile(
-                    'Units Supplied',
-                    totalQty.toString(),
-                    AppTheme.successColor,
-                  ),
-                  const SizedBox(width: 12),
-                  _scorecardTile(
-                    'Last Delivery',
-                    lastDate != null
-                        ? DateFormat('MMM d').format(lastDate)
-                        : 'N/A',
-                    AppTheme.warningColor,
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
+  /// What the shop owes them, and what came from them so far.
+  Widget _buildTotals(
+    VendorModel vendor,
+    Map<String, dynamic> scorecard, {
+    required bool billingOn,
+  }) {
+    final units = scorecard['totalQuantity'] as int;
+    final last = scorecard['lastTransactionDate'] as DateTime?;
+    final billing = context.watch<BillingProvider>();
+    final due = billing.vendorOutstanding(vendor.id);
+    final bills = billing.invoicesForVendor(vendor.id);
+    final unpaid = bills.where((i) => i.outstanding > 0).length;
+    final symbol = Money.symbolOf(context);
+    final tiles = [
+      if (billingOn)
+        MetricCard(
+          label: 'You owe',
+          // To the paisa, as on the bills below.
+          value: Money.short(symbol, due),
+          icon: Icons.account_balance_wallet_rounded,
+          color: due > 0 ? AppTheme.dangerColor : AppTheme.successColor,
+          caption: switch (unpaid) {
+            0 => bills.isEmpty ? 'No bills yet' : 'All paid',
+            1 => '1 bill not paid',
+            _ => '$unpaid bills not paid',
+          },
+        ),
+      MetricCard(
+        label: 'Units bought',
+        value: Money.number(units, symbol: symbol, decimals: 0),
+        icon: Icons.inventory_2_rounded,
+        caption: last == null
+            ? 'Nothing yet'
+            : 'Last on ${AppDates.shortDay.format(last)}',
+        index: 1,
       ),
-    );
+    ];
+    // With big letters on a small phone half a card has no room for the words.
+    final narrow =
+        MediaQuery.textScalerOf(context).scale(270) >
+        MediaQuery.sizeOf(context).width;
+    return narrow
+        ? _stack(tiles)
+        : Row(
+            spacing: 12,
+            children: [for (final tile in tiles) Expanded(child: tile)],
+          );
   }
 
-  Widget _scorecardTile(String label, String value, Color color) {
-    return Expanded(child: _scorecardContent(label, value, color));
+  /// With the product at hand its category helps to find the toy.
+  ProductLook _lookOf(String productId, String name) {
+    final product = context.read<ProductProvider>().productById(productId);
+    return product == null ? ProductLook.named(name) : ProductLook.of(product);
   }
 
-  Widget _scorecardContent(String label, String value, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
+  /// One product in a panel: its toy, its name and something about it.
+  Widget _productLine({
+    required ProductLook look,
+    required String name,
+    required String about,
+    Widget? end,
+    Color? aboutColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: color,
+          ProductAvatar(look: look, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPri(context),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  about,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: aboutColor == null
+                        ? FontWeight.w400
+                        : FontWeight.w600,
+                    color: aboutColor ?? AppTheme.textSec(context),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(fontSize: 12, color: AppTheme.textTer(context)),
-            textAlign: TextAlign.center,
-          ),
+          if (end != null) ...[const SizedBox(width: 10), end],
         ],
       ),
     );
   }
+
+  /// How much is left, in words: a colour alone says nothing to some eyes.
+  String _leftOf(ProductModel p) {
+    if (p.quantity <= 0) return 'Finished';
+    final left = '${p.formatQuantity(p.quantity)} left';
+    if (p.stockLevel == StockLevel.good) return left;
+    return p.heldQuantity > 0
+        ? '$left, ${p.formatQuantity(p.heldQuantity)} kept aside'
+        : 'Only $left';
+  }
+
+  /// "Only 4 pcs left, limit 10".
+  String _whyOrder(Map<String, dynamic> item) {
+    final left = item['currentQty'] as int;
+    final now = left <= 0 ? 'Finished' : 'Only $left ${item['unit']} left';
+    return '$now, limit ${item['threshold']}';
+  }
+
+  Widget _quiet(String text) => Text(
+    text,
+    style: TextStyle(
+      fontSize: 14,
+      height: 1.4,
+      color: AppTheme.textSec(context),
+    ),
+  );
 
   Widget _buildLinkedProductsSection(
     List<ProductModel> linkedProducts,
     List<ProductModel> allProducts,
     VendorModel vendor,
   ) {
-    return GlassPanel(
-      borderRadius: 16,
-      padding: const EdgeInsets.all(16),
-      useContentVariant: true,
+    final more = linkedProducts.length - 10;
+    return GlassSectionCard(
+      title: 'You buy from them (${linkedProducts.length})',
+      trailing: TextButton(
+        onPressed: () => _showBulkAssignSheet(context, allProducts, vendor),
+        child: const Text('Choose'),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.inventory_2_rounded,
-                color: AppTheme.primaryColor,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Linked Products (${linkedProducts.length})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () =>
-                    _showBulkAssignSheet(context, allProducts, vendor),
-                icon: const Icon(Icons.link_rounded, size: 16),
-                label: const Text('Assign', style: TextStyle(fontSize: 12)),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
           if (linkedProducts.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  'No products linked to this supplier',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textTer(context),
-                  ),
-                ),
-              ),
-            )
-          else
-            ...linkedProducts
-                .take(10)
-                .map(
-                  (p) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: p.isOutOfStock
-                                ? AppTheme.dangerColor
-                                : p.isLowStock
-                                ? AppTheme.warningColor
-                                : AppTheme.successColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            p.name,
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                        Text(
-                          p.formatQuantity(p.quantity),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-          if (linkedProducts.length > 10)
-            Center(
-              child: Text(
-                '+${linkedProducts.length - 10} more',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textTer(context),
-                ),
-              ),
+            _quiet('Nothing chosen yet. Tap Choose to pick the products.'),
+          for (final (i, p) in linkedProducts.take(10).indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            _productLine(
+              look: ProductLook.of(p),
+              name: p.name,
+              about: _leftOf(p),
+              aboutColor: p.stockLevel == StockLevel.good
+                  ? null
+                  : p.stockLevel.color(context),
             ),
+          ],
+          if (more > 0) ...[
+            const SizedBox(height: 8),
+            _quiet('and $more more'),
+          ],
         ],
       ),
     );
@@ -531,157 +454,83 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       vendor.id,
       allProducts,
     );
+    if (poItems.isEmpty) {
+      return GlassSectionCard(
+        title: 'Time to order',
+        child: _quiet('Nothing from this supplier is running low.'),
+      );
+    }
 
-    return GlassPanel(
-      borderRadius: 16,
-      padding: const EdgeInsets.all(16),
-      useContentVariant: true,
+    final more = poItems.length - 10;
+    return GlassSectionCard(
+      title: 'Time to order (${poItems.length})',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
+          for (final (i, item) in poItems.take(10).indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            _productLine(
+              look: _lookOf(
+                item['productId'] as String,
+                item['productName'] as String,
+              ),
+              name: item['productName'] as String,
+              about: _whyOrder(item),
+              aboutColor: (item['currentQty'] as int) <= 0
+                  ? AppTheme.danger(context)
+                  : AppTheme.warning(context),
+              end: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  const Icon(
-                    Icons.receipt_long_rounded,
-                    color: AppTheme.warningColor,
-                    size: 20,
+                  Text(
+                    'Buy',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSec(context),
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'Purchase Order Draft (${poItems.length})',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Text(
+                    '${item['suggestedOrderQty']} ${item['unit']}',
+                    style: AppTheme.display(
+                      15,
+                      weight: FontWeight.w700,
+                      height: 1.3,
+                      color: AppTheme.textPri(context),
                     ),
                   ),
                 ],
               ),
-              if (poItems.isNotEmpty)
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () {
-                        final products = allProducts
-                            .where(
-                              (p) =>
-                                  p.preferredVendorId == vendor.id &&
-                                  p.needsReorder,
-                            )
-                            .toList();
-                        shareLowStockNudgeOnWhatsApp(
-                          context,
-                          products: products,
-                          phone: vendor.phone,
-                        );
-                      },
-                      icon: const Icon(Icons.chat_rounded, size: 16),
-                      label: const Text(
-                        'WhatsApp',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _exportPurchaseOrder(vendor, poItems),
-                      icon: const Icon(Icons.file_download_outlined, size: 16),
-                      label: const Text(
-                        'Export',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
+            ),
+          ],
+          if (more > 0) ...[
+            const SizedBox(height: 8),
+            _quiet('and $more more'),
+          ],
+          const SizedBox(height: 14),
+          ShimmerButton(
+            label: 'Order on WhatsApp',
+            icon: Icons.chat_rounded,
+            onPressed: () {
+              final products = allProducts
+                  .where(
+                    (p) => p.preferredVendorId == vendor.id && p.needsReorder,
+                  )
+                  .toList();
+              shareLowStockNudgeOnWhatsApp(
+                context,
+                products: products,
+                phone: vendor.phone,
+              );
+            },
           ),
-          const SizedBox(height: 10),
-          if (poItems.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  'No low stock items for this supplier',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textTer(context),
-                  ),
-                ),
-              ),
-            )
-          else
-            ...poItems
-                .take(10)
-                .map(
-                  (item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppTheme.warningColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            item['productName'] as String,
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                        Text(
-                          '${item['currentQty']}/${item['threshold']} ${item['unit']}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.warningColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'Order ${item['suggestedOrderQty']}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.warningColor,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+          const SizedBox(height: 4),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => _exportPurchaseOrder(vendor, poItems),
+              icon: const Icon(Icons.file_download_rounded, size: 18),
+              label: const Text('Save the list as a file'),
+            ),
+          ),
         ],
       ),
     );
@@ -718,287 +567,174 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     }
   }
 
-  Widget _buildBillingSection(VendorModel vendor) {
-    final billing = context.watch<BillingProvider>();
-    final bs = context.watch<BillingSettingsProvider>().settings;
-    final sym = Money.symbolOrFallback(bs.currencySymbol);
-    final dateFmt = AppDates.day;
-    final outstanding = billing.vendorOutstanding(vendor.id);
-    final vendorInvoices = billing.invoicesForVendor(vendor.id);
-    final recent = vendorInvoices.take(5).toList();
+  Color _billColor(InvoiceStatus status) => switch (status) {
+    InvoiceStatus.sent => AppTheme.info(context),
+    InvoiceStatus.partiallyPaid => AppTheme.warning(context),
+    InvoiceStatus.paid => AppTheme.success(context),
+    InvoiceStatus.overdue => AppTheme.danger(context),
+    InvoiceStatus.refunded => AppTheme.indigo(context),
+    InvoiceStatus.draft ||
+    InvoiceStatus.cancelled => Theme.of(context).colorScheme.outline,
+  };
 
-    return GlassPanel(
-      borderRadius: 16,
-      padding: const EdgeInsets.all(16),
-      useContentVariant: true,
+  Widget _buildBillingSection(VendorModel vendor) {
+    final bills = context.watch<BillingProvider>().invoicesForVendor(vendor.id);
+    return GlassSectionCard(
+      title: bills.length > 5 ? 'Latest bills' : 'Bills',
+      trailing: TextButton(
+        onPressed: () => context.pushAppRoute(AppRoutes.vendorStatement),
+        child: const Text('Statement'),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.receipt_long_rounded,
-                size: 18,
-                color: AppTheme.warningColor,
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Bills',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: outstanding > 0
-                      ? AppTheme.dangerColor.withValues(alpha: 0.1)
-                      : AppTheme.successColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Due: ${Money.withSymbol(sym, outstanding)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: outstanding > 0
-                        ? AppTheme.dangerColor
-                        : AppTheme.successColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (recent.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'No bills yet',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.textTer(context),
-                ),
-              ),
-            )
-          else
-            ...recent.map(
-              (inv) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => context.pushAppRoute(
-                      AppRoutes.invoiceDetail,
-                      extra: inv.id,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  inv.invoiceNumber,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                Text(
-                                  '${dateFmt.format(inv.invoiceDate)} · ${inv.statusLabel}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textTer(context),
-                                  ),
-                                ),
-                                if (inv.amountDue > 0 &&
-                                    !inv.isPaid &&
-                                    !inv.isCancelled)
-                                  Text(
-                                    'Due: ${Money.withSymbol(sym, inv.amountDue)}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.dangerColor,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                Money.withSymbol(sym, inv.grandTotal),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 18,
-                                color: AppTheme.textTer(context),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          if (bills.isEmpty) _quiet('No bills yet.'),
+          for (final (i, bill) in bills.take(5).indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            _billLine(bill),
+          ],
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: () => context.pushAppRoute(
+              AppRoutes.createInvoice,
+              extra: <String, dynamic>{
+                'type': InvoiceType.purchase,
+                'vendorId': vendor.id,
+                'vendorName': vendor.name,
+              },
             ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () =>
-                      context.pushAppRoute(AppRoutes.vendorStatement),
-                  icon: const Icon(Icons.description_rounded, size: 16),
-                  label: const Text(
-                    'Statement',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => context.pushAppRoute(
-                    AppRoutes.createInvoice,
-                    extra: <String, dynamic>{
-                      'type': InvoiceType.purchase,
-                      'vendorId': vendor.id,
-                      'vendorName': vendor.name,
-                    },
-                  ),
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text(
-                    'Create Bill',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ),
-            ],
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('New bill'),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildRecentTransactionsSection(String vendorId) {
-    return GlassPanel(
-      borderRadius: 16,
-      padding: const EdgeInsets.all(16),
-      useContentVariant: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
+  Widget _billLine(InvoiceModel bill) {
+    final symbol = Money.symbolOf(context);
+    return Material(
+      // The ripple is drawn on it. Without one it is hidden behind the panel.
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: () =>
+            context.pushAppRoute(AppRoutes.invoiceDetail, extra: bill.id),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Row(
             children: [
-              Icon(
-                Icons.receipt_long_rounded,
-                color: AppTheme.warningColor,
-                size: 20,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      bill.invoiceNumber,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPri(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      AppDates.day.format(bill.invoiceDate),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textSec(context),
+                      ),
+                    ),
+                    if (bill.amountDue > 0 && !bill.isPaid && !bill.isCancelled)
+                      Text(
+                        '${Money.short(symbol, bill.amountDue)} left to pay',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.danger(context),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-              SizedBox(width: 8),
-              Text(
-                'Recent Transactions',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              const SizedBox(width: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        Money.short(symbol, bill.grandTotal),
+                        style: AppTheme.display(
+                          15,
+                          weight: FontWeight.w700,
+                          height: 1.3,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    StatusBadge(
+                      bill.statusLabel,
+                      color: _billColor(bill.status),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          StreamBuilder<List<StockTransactionModel>>(
-            stream: context.read<VendorProvider>().getVendorTransactions(
-              vendorId,
-            ),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 4),
-                  child: ShimmerLoading(
-                    itemCount: 3,
-                    layout: ShimmerLayout.listTile,
-                  ),
-                );
-              }
-              final txns = snapshot.data ?? [];
-              if (txns.isEmpty) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      'No transactions yet',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textTer(context),
-                      ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentTransactionsSection(int total) {
+    return GlassSectionCard(
+      title: 'What came lately',
+      trailing: total > 0 ? _quiet('$total in all') : null,
+      child: StreamBuilder<List<StockTransactionModel>>(
+        stream: _history,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const ShimmerLoading(
+              itemCount: 3,
+              layout: ShimmerLayout.listTile,
+            );
+          }
+          if (snapshot.hasError) {
+            return _quiet('This did not load. Check the internet.');
+          }
+          final txns = snapshot.data ?? [];
+          if (txns.isEmpty) return _quiet('Nothing came from them yet.');
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, t) in txns.take(15).indexed) ...[
+                if (i > 0) const Divider(height: 1),
+                _productLine(
+                  look: _lookOf(t.productId, t.productName),
+                  name: t.productName,
+                  about: AppDates.day.format(t.date),
+                  end: Text(
+                    '${t.type == TransactionType.stockIn ? '+' : '−'}'
+                    '${t.quantity}',
+                    style: AppTheme.display(
+                      16,
+                      weight: FontWeight.w700,
+                      color: t.type == TransactionType.stockIn
+                          ? AppTheme.success(context)
+                          : AppTheme.danger(context),
                     ),
                   ),
-                );
-              }
-              return Column(
-                children: txns.take(15).map((t) {
-                  final isIn = t.type == TransactionType.stockIn;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        Icon(
-                          isIn
-                              ? Icons.arrow_downward_rounded
-                              : Icons.arrow_upward_rounded,
-                          size: 16,
-                          color: isIn
-                              ? AppTheme.successColor
-                              : AppTheme.dangerColor,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            t.productName,
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                        Text(
-                          '${t.quantity}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: isIn
-                                ? AppTheme.successColor
-                                : AppTheme.dangerColor,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          DateFormat('MMM d').format(t.date),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-              );
-            },
-          ),
-        ],
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -1017,6 +753,50 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       }
     }
     String search = '';
+
+    Future<void> save(BuildContext ctx) async {
+      Navigator.pop(ctx);
+
+      final toAssign = selectedIds.difference(originalIds).toList();
+      final toUnassign = originalIds.difference(selectedIds).toList();
+      final unchanged = toAssign.isEmpty && toUnassign.isEmpty;
+
+      if (unchanged) return;
+      final vendorProvider = parentCtx.read<VendorProvider>();
+      final productProvider = parentCtx.read<ProductProvider>();
+
+      bool ok = true;
+      if (toAssign.isNotEmpty) {
+        ok = await vendorProvider.bulkAssignVendor(
+          productIds: toAssign,
+          vendorId: vendor.id,
+          vendorName: vendor.name,
+        );
+      }
+      if (toUnassign.isNotEmpty && ok) {
+        ok = await vendorProvider.bulkAssignVendor(
+          productIds: toUnassign,
+          vendorId: '',
+          vendorName: '',
+        );
+      }
+
+      if (context.mounted) {
+        productProvider
+          ..invalidateAnalytics()
+          ..loadAnalytics();
+
+        final total = toAssign.length + toUnassign.length;
+        if (ok) {
+          showSuccessSnackBar(
+            context,
+            '$total product${total == 1 ? '' : 's'} updated',
+          );
+        } else {
+          showErrorSnackBar(context, 'Could not update products');
+        }
+      }
+    }
 
     showModalBottomSheet(
       context: parentCtx,
@@ -1042,146 +822,90 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                       )
                       .toList();
 
-            return DraggableScrollableSheet(
-              initialChildSize: 0.7,
-              minChildSize: 0.4,
-              maxChildSize: 0.9,
-              expand: false,
-              builder: (_, controller) {
-                return Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.link_rounded,
-                            color: AppTheme.indigoColor,
+            return Padding(
+              // The Save button stays above the keyboard.
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+              ),
+              child: DraggableScrollableSheet(
+                initialChildSize: 0.7,
+                minChildSize: 0.4,
+                maxChildSize: 0.9,
+                expand: false,
+                builder: (_, controller) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                        child: Text(
+                          'What do you buy from ${vendor.name}?',
+                          style: Theme.of(ctx).textTheme.titleLarge,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: TextField(
+                          decoration: const InputDecoration(
+                            hintText: 'Search products',
+                            prefixIcon: Icon(Icons.search_rounded),
+                            isDense: true,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Assign Products to ${vendor.name}',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
+                          onChanged: (v) => setSheetState(() => search = v),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: ListView.builder(
+                          controller: controller,
+                          itemCount: filtered.length,
+                          itemBuilder: (_, i) {
+                            final p = filtered[i];
+                            final isSelected = selectedIds.contains(p.id);
+                            return CheckboxListTile(
+                              secondary: ProductAvatar.of(p, size: 40),
+                              title: Text(
+                                p.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () async {
-                              Navigator.pop(ctx);
-
-                              final toAssign = selectedIds
-                                  .difference(originalIds)
-                                  .toList();
-                              final toUnassign = originalIds
-                                  .difference(selectedIds)
-                                  .toList();
-                              final unchanged =
-                                  toAssign.isEmpty && toUnassign.isEmpty;
-
-                              if (unchanged) return;
-                              final vendorProvider = parentCtx
-                                  .read<VendorProvider>();
-                              final productProvider = parentCtx
-                                  .read<ProductProvider>();
-
-                              bool ok = true;
-                              if (toAssign.isNotEmpty) {
-                                ok = await vendorProvider.bulkAssignVendor(
-                                  productIds: toAssign,
-                                  vendorId: vendor.id,
-                                  vendorName: vendor.name,
-                                );
-                              }
-                              if (toUnassign.isNotEmpty && ok) {
-                                ok = await vendorProvider.bulkAssignVendor(
-                                  productIds: toUnassign,
-                                  vendorId: '',
-                                  vendorName: '',
-                                );
-                              }
-
-                              if (context.mounted) {
-                                productProvider
-                                  ..invalidateAnalytics()
-                                  ..loadAnalytics();
-
-                                final total =
-                                    toAssign.length + toUnassign.length;
-                                if (ok) {
-                                  showSuccessSnackBar(
-                                    context,
-                                    '$total product${total == 1 ? '' : 's'} updated',
-                                  );
-                                } else {
-                                  showErrorSnackBar(
-                                    context,
-                                    'Could not update products',
-                                  );
-                                }
-                              }
-                            },
+                              subtitle: Text(
+                                [
+                                  p.kindLabel,
+                                  if (p.company.isNotEmpty) p.company,
+                                  p.formatQuantity(p.quantity),
+                                ].join(' · '),
+                              ),
+                              value: isSelected,
+                              onChanged: (v) {
+                                setSheetState(() {
+                                  if (v == true) {
+                                    selectedIds.add(p.id);
+                                  } else {
+                                    selectedIds.remove(p.id);
+                                  }
+                                });
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          child: FilledButton(
+                            onPressed: () => save(ctx),
                             child: Text('Save (${selectedIds.length})'),
                           ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: TextField(
-                        decoration: const InputDecoration(
-                          hintText: 'Search products...',
-                          prefixIcon: Icon(Icons.search_rounded),
-                          isDense: true,
                         ),
-                        onChanged: (v) => setSheetState(() => search = v),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Divider(height: 1),
-                    Expanded(
-                      child: ListView.builder(
-                        controller: controller,
-                        itemCount: filtered.length,
-                        itemBuilder: (_, i) {
-                          final p = filtered[i];
-                          final isSelected = selectedIds.contains(p.id);
-                          return CheckboxListTile(
-                            title: Text(
-                              p.name,
-                              style: const TextStyle(fontSize: 14),
-                            ),
-                            subtitle: Text(
-                              [
-                                p.kindLabel,
-                                if (p.company.isNotEmpty) p.company,
-                                p.formatQuantity(p.quantity),
-                              ].join(' | '),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textTer(context),
-                              ),
-                            ),
-                            value: isSelected,
-                            onChanged: (v) {
-                              setSheetState(() {
-                                if (v == true) {
-                                  selectedIds.add(p.id);
-                                } else {
-                                  selectedIds.remove(p.id);
-                                }
-                              });
-                            },
-                            dense: true,
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             );
           },
         );
@@ -1205,7 +929,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     setState(() => _isProcessing = false);
     if (ok) {
       Navigator.pop(context);
-      showSuccessSnackBar(context, 'Vendor deleted');
+      showSuccessSnackBar(context, 'Supplier deleted');
     } else {
       showErrorSnackBar(
         context,

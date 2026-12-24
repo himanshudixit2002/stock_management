@@ -10,29 +10,20 @@ import '../../../models/promo_config_model.dart';
 import '../../../providers/plan_catalog_provider.dart';
 import '../../../providers/promo_provider.dart';
 import '../../../providers/super_admin_provider.dart';
-import '../../../utils/currency.dart';
 import '../../../utils/date_formats.dart';
 import '../../../utils/dialogs.dart';
-import '../../../utils/responsive.dart';
-import '../../../widgets/animations.dart';
-import '../../../widgets/glass_panel.dart';
+import '../../../widgets/animated_list_item.dart';
+import '../../../widgets/brand/toy_block.dart';
+import '../../../widgets/record_card.dart';
+import '../../../widgets/record_list.dart';
 import '../console_widgets.dart';
 import '../plan_editor_dialog.dart';
 import '../promo_editor_dialog.dart';
 import '../tier_editor_dialog.dart';
 
-/// Formats a platform price.
+/// The plans, the sign-up offer, and who is on what.
 ///
-/// Deliberately not [Money.of], which resolves the *tenant's* configured
-/// currency symbol: these are the platform's own prices, and rendering them in
-/// whichever currency the admin's own workspace happens to use would be wrong
-/// as well as coupling the console to a tenant provider.
-String _platformPrice(num value) =>
-    Money.withSymbol(AppTheme.currencySymbol, value, decimals: 0);
-
-/// The tier catalog, the signup offer, and who is on what.
-///
-/// The catalog is editable here: tiers live in `plans/{id}` rather than in the
+/// The catalog is editable here: plans live in `plans/{id}` rather than in the
 /// Dart source, so a price or a limit changes without a redeploy.
 class PlansSection extends StatefulWidget {
   const PlansSection({super.key});
@@ -54,7 +45,7 @@ class _PlansSectionState extends State<PlansSection> {
     });
   }
 
-  /// Writes the compiled tiers into Firestore the first time.
+  /// Writes the compiled plans into Firestore the first time.
   ///
   /// Idempotent and non-destructive — [PlanCatalogService.seedIfEmpty] refuses
   /// to touch a catalog that already has documents.
@@ -62,38 +53,38 @@ class _PlansSectionState extends State<PlansSection> {
     final wrote = await context.read<PlanCatalogProvider>().seedIfEmpty();
     if (!mounted) return;
     if (wrote == null) {
-      showErrorSnackBar(context, 'Could not publish the built-in tiers.');
+      showErrorSnackBar(context, 'Could not publish the built-in plans.');
     } else {
       showSuccessSnackBar(
         context,
         wrote
-            ? 'Published the built-in tiers. They are editable now.'
-            : 'The catalog already has tiers — nothing was overwritten.',
+            ? 'The built-in plans are published. You can change them now.'
+            : 'There are plans already. Nothing was changed.',
       );
     }
   }
 
-  int _workspacesOn(String planId) => context
+  int _companiesOn(String planId) => context
       .read<SuperAdminProvider>()
       .companies
       .where((c) => c.plan.planId == planId)
       .length;
 
-  Future<void> _editTier(PlanDefinition? plan) async {
+  Future<void> _editPlan(PlanDefinition? plan) async {
     final saved = await showTierEditor(
       context,
       plan: plan,
-      workspacesOnPlan: plan == null ? 0 : _workspacesOn(plan.id),
+      workspacesOnPlan: plan == null ? 0 : _companiesOn(plan.id),
     );
     // The catalog stream repaints the list on its own; this is only the
     // confirmation that the write landed.
     if (saved && mounted) {
-      showSuccessSnackBar(context, plan == null ? 'Tier created' : 'Tier saved');
+      showSuccessSnackBar(context, plan == null ? 'Plan made' : 'Plan saved');
     }
   }
 
-  Future<void> _deleteTier(PlanDefinition plan) async {
-    final onPlan = _workspacesOn(plan.id);
+  Future<void> _deletePlan(PlanDefinition plan) async {
+    final onPlan = _companiesOn(plan.id);
     // Captured before the confirmation dialog: reading it afterwards is a
     // context lookup across an async gap.
     final catalog = context.read<PlanCatalogProvider>();
@@ -101,20 +92,22 @@ class _PlansSectionState extends State<PlansSection> {
       context,
       title: 'Delete ${plan.label}?',
       message: onPlan == 0
-          ? 'No workspace is on this tier. It will disappear from the catalog.'
-          : '$onPlan workspace${onPlan == 1 ? '' : 's'} still reference this '
-                'tier. Deleting it silently promotes them to '
-                '${PlanCatalog.maxTier.label}, because an unknown plan id falls '
-                'back to the default. Archive it instead unless you mean that.',
-      confirmLabel: 'Delete tier',
+          ? 'No company is on this plan. It goes away from the list of plans.'
+          : '${companiesInWords(onPlan)} ${onPlan == 1 ? 'is' : 'are'} still '
+                'on this plan. If you delete it, '
+                '${onPlan == 1 ? 'it gets' : 'they get'} '
+                '${PlanCatalog.maxTier.label} and nobody is told, because that '
+                'is what a company without a known plan gets. Edit the plan '
+                'and archive it instead, unless you want that.',
+      confirmLabel: 'Delete plan',
     );
     if (!confirmed) return;
     final ok = await catalog.deletePlan(plan.id);
     if (!mounted) return;
     if (ok) {
-      showSuccessSnackBar(context, 'Tier deleted');
+      showSuccessSnackBar(context, 'Plan deleted');
     } else {
-      showErrorSnackBar(context, 'Could not delete the tier.');
+      showErrorSnackBar(context, 'Could not delete the plan.');
     }
   }
 
@@ -123,200 +116,161 @@ class _PlansSectionState extends State<PlansSection> {
     final provider = context.watch<SuperAdminProvider>();
     final companies = provider.companies;
     final promo = context.watch<PromoProvider>().config ?? const PromoConfig();
-    // Watched, not read: this is what makes a tier edit repaint the catalog.
+    // Watched, not read: this is what makes a plan edit repaint the catalog.
     final catalog = context.watch<PlanCatalogProvider>();
-    final pad = Responsive.horizontalPadding(context);
+    final plans = catalog.plans;
 
-    final needsAttention = companies
+    final needsDecision = companies
         .where(
           (c) =>
               c.plan.status != PlanStatus.active ||
               c.plan.trialExpired ||
-              _isOverLimit(provider, c),
+              _isAtLimit(provider, c),
         )
         .toList();
+    final unsure = whyUnsure(provider);
 
-    // Slivers rather than a ListView of eagerly-built children: the previous
-    // version laid out a row per company (twice, counting the attention list)
-    // on every rebuild.
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(pad, 16, pad, 0),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              const ConsoleSectionTitle(
-                title: 'Signup offer',
-                icon: Icons.campaign_rounded,
-                color: AppTheme.primaryColor,
-              ),
-              _PromoCard(promo: promo),
-              ConsoleSectionTitle(
-                title: 'Tier catalog',
-                icon: Icons.sell_rounded,
-                color: AppTheme.violetColor,
-                // Icon-only on a phone: the two labelled buttons needed ~180px
-                // more than the header row has at 360dp.
-                trailing: Responsive.isMobile(context)
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Publish the built-in tiers',
-                            onPressed: catalog.busy ? null : _seed,
-                            icon: const Icon(
-                              Icons.cloud_upload_rounded,
-                              size: 20,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'New tier',
-                            onPressed: () => _editTier(null),
-                            icon: const Icon(Icons.add_rounded, size: 20),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextButton.icon(
-                            onPressed: catalog.busy ? null : _seed,
-                            icon: const Icon(
-                              Icons.cloud_upload_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('Publish built-ins'),
-                          ),
-                          const SizedBox(width: 4),
-                          FilledButton.icon(
-                            onPressed: () => _editTier(null),
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('New tier'),
-                          ),
-                        ],
-                      ),
-              ),
-              if (catalog.error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: GlassPanel(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          size: 18,
-                          color: AppTheme.warningColor,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '${catalog.error!} Showing the tiers built into '
-                            'this build — edits will not stick.',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
+    return LayoutBuilder(
+      builder: (context, box) {
+        final side = ConsolePageList.sideOf(context, box.maxWidth, 1100);
+        final columns = RecordList.columnsFor(box.maxWidth - 2 * side);
+        final pad = EdgeInsets.symmetric(horizontal: side);
+
+        // Slivers rather than a ListView of eagerly-built children: the
+        // previous version laid out a row per company (twice, counting the
+        // attention list) on every rebuild.
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: pad,
+              sliver: SliverList.list(
+                children: [
+                  const ConsoleSectionTitle(title: 'Sign-up offer'),
+                  _PromoCard(promo: promo),
+                  ConsoleSectionTitle(
+                    title: 'Plans',
+                    trailing: TextButton.icon(
+                      onPressed: () => _editPlan(null),
+                      icon: const Icon(Icons.add_rounded, size: 20),
+                      label: const Text('New plan'),
                     ),
                   ),
-                ),
-              for (var i = 0; i < catalog.plans.length; i++)
-                _TierCard(
+                  if (catalog.error case final error?)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: ConsoleNote(
+                        '$error These are the ones built into this version of '
+                        'the app. What you change here will not stay.',
+                        icon: Icons.warning_amber_rounded,
+                        color: AppTheme.warningColor,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SliverPadding(
+              padding: pad,
+              sliver: _Cards(
+                count: plans.length,
+                // Three beside each other leave no room for the limits.
+                columns: columns.clamp(1, 2),
+                card: (context, i) => _PlanCard(
                   index: i,
-                  plan: catalog.plans[i],
-                  workspaces: companies
-                      .where((c) => c.plan.planId == catalog.plans[i].id)
+                  plan: plans[i],
+                  companies: companies
+                      .where((c) => c.plan.planId == plans[i].id)
                       .length,
-                  onEdit: () => _editTier(catalog.plans[i]),
-                  onDelete: () => _deleteTier(catalog.plans[i]),
-                ),
-              ConsoleSectionTitle(
-                title: 'Needs a billing decision',
-                icon: Icons.report_problem_rounded,
-                color: AppTheme.warningColor,
-                trailing: Text(
-                  '${needsAttention.length}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  onEdit: () => _editPlan(plans[i]),
+                  onDelete: () => _deletePlan(plans[i]),
                 ),
               ),
-              // Says "still loading" rather than "all clear" while the company
-              // list is empty — a green all-clear on no data is worse than
-              // silence.
-              if (provider.isLoading && companies.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (provider.errorMessage != null && companies.isEmpty)
-                GlassPanel(
-                  padding: const EdgeInsets.all(20),
-                  child: Text(
-                    provider.errorMessage!,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                )
-              else if (needsAttention.isEmpty)
-                GlassPanel(
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: AppTheme.successColor,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Every workspace is on an active plan and inside its '
-                          'limits.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ]),
-          ),
-        ),
-        if (needsAttention.isNotEmpty)
-          SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: pad),
-            sliver: SliverList.builder(
-              itemCount: needsAttention.length,
-              itemBuilder: (context, i) =>
-                  _PlanRow(company: needsAttention[i], provider: provider),
             ),
-          ),
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: pad),
-          sliver: SliverToBoxAdapter(
-            child: ConsoleSectionTitle(
-              title: 'All workspaces',
-              icon: Icons.list_alt_rounded,
-              trailing: Text(
-                '${companies.length}',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+            SliverPadding(
+              padding: pad,
+              sliver: SliverList.list(
+                children: [
+                  ConsoleNote(
+                    'Publish the plans that come with the app, to change them '
+                    'here. Plans that are there already stay as they are.',
+                    icon: Icons.cloud_upload_rounded,
+                    color: AppTheme.infoColor,
+                    action: TextButton(
+                      onPressed: catalog.busy ? null : _seed,
+                      child: const Text('Publish'),
+                    ),
+                  ),
+                  ConsoleSectionTitle(
+                    title:
+                        'Needs a decision '
+                        '(${consoleNumber(needsDecision.length)})',
+                    hint:
+                        'The plan is not active, the trial is over, or a limit '
+                        'is full.',
+                  ),
+                  // Says "still loading" rather than "all clear" while the
+                  // company list is empty — a green all-clear on no data is
+                  // worse than silence.
+                  if (provider.isLoading && companies.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (provider.errorMessage != null && companies.isEmpty)
+                    ConsoleNote(
+                      provider.errorMessage!,
+                      icon: Icons.error_outline_rounded,
+                      color: AppTheme.dangerColor,
+                    )
+                  else if (needsDecision.isEmpty)
+                    ConsoleNote(
+                      unsure ??
+                          'Nothing to decide. Every company is on an active '
+                              'plan and inside its limits.',
+                      icon: unsure == null
+                          ? Icons.check_circle_rounded
+                          : Icons.help_rounded,
+                      color: unsure == null
+                          ? AppTheme.successColor
+                          : AppTheme.infoColor,
+                    ),
+                ],
               ),
             ),
-          ),
-        ),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(pad, 0, pad, 32),
-          sliver: SliverList.builder(
-            itemCount: companies.length,
-            itemBuilder: (context, i) =>
-                _PlanRow(company: companies[i], provider: provider),
-          ),
-        ),
-      ],
+            SliverPadding(
+              padding: pad,
+              sliver: _Cards(
+                count: needsDecision.length,
+                columns: columns,
+                card: (context, i) => _CompanyPlanCard(
+                  company: needsDecision[i],
+                  provider: provider,
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: pad,
+              sliver: SliverToBoxAdapter(
+                child: ConsoleSectionTitle(
+                  title: 'All companies (${consoleNumber(companies.length)})',
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(side, 0, side, 22),
+              sliver: _Cards(
+                count: companies.length,
+                columns: columns,
+                card: (context, i) =>
+                    _CompanyPlanCard(company: companies[i], provider: provider),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
-  static bool _isOverLimit(SuperAdminProvider provider, CompanyModel company) {
+  static bool _isAtLimit(SuperAdminProvider provider, CompanyModel company) {
     if (provider.statsFailedFor(company.id)) return false;
     final stats = provider.statsFor(company.id);
     if (stats == null) return false;
@@ -327,6 +281,40 @@ class _PlansSectionState extends State<PlansSection> {
   }
 }
 
+/// Cards in rows of [columns], built only when they come into view.
+class _Cards extends StatelessWidget {
+  const _Cards({
+    required this.count,
+    required this.columns,
+    required this.card,
+  });
+
+  final int count;
+  final int columns;
+  final Widget Function(BuildContext context, int index) card;
+
+  @override
+  Widget build(BuildContext context) => SliverList.builder(
+    itemCount: (count / columns).ceil(),
+    itemBuilder: (context, row) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AnimatedListItem(
+        index: row,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            for (var i = row * columns; i < (row + 1) * columns; i++)
+              Expanded(
+                child: i < count ? card(context, i) : const SizedBox.shrink(),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _PromoCard extends StatelessWidget {
   const _PromoCard({required this.promo});
 
@@ -335,88 +323,157 @@ class _PromoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = promo.progress;
+    final quiet = consoleQuiet(context);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.all(16),
-        border: Border.all(
-          color: promo.enabled
-              ? AppTheme.primaryColor.withValues(alpha: 0.35)
-              : AppTheme.dividerC(context),
-        ),
+    return ConsoleCard(
+      title: promo.activeHeadline,
+      trailing: IconButton(
+        tooltip: 'Edit the offer',
+        icon: const Icon(Icons.edit_rounded, size: 20),
+        onPressed: () => showPromoEditor(context, promo),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(promo.activeSubtext, style: quiet),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: promo.enabled
+                ? const StatusBadge('On', color: AppTheme.successColor)
+                : StatusBadge('Off', color: AppTheme.textSec(context)),
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: 10),
+            ConsoleMeter(
+              label: 'Places taken',
+              words:
+                  '${consoleNumber(promo.claimedCount)} of '
+                  '${consoleNumber(promo.capCount)}',
+              fraction: progress,
+              color: promo.isFull
+                  ? AppTheme.warning(context)
+                  : AppTheme.primary(context),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            'This number is only a guide. You set it from the number of '
+            'companies, and it stops nobody from signing up.',
+            style: quiet,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One plan: its price, who is on it, and what it allows.
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.plan,
+    required this.companies,
+    required this.onEdit,
+    required this.onDelete,
+    required this.index,
+  });
+
+  final PlanDefinition plan;
+  final int companies;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDefault = plan.id == PlanCatalog.defaultId;
+    final quiet = consoleQuiet(context);
+
+    return RecordCard(
+      leading: ToyBlock(
+        icon: Icons.sell_rounded,
+        color: planBlockPaint(index),
+        size: 44,
+      ),
+      title: plan.label,
+      subtitle: priceInWords(plan) ?? 'No price',
+      badges: [
+        StatusBadge(companiesInWords(companies), color: AppTheme.primaryColor),
+        if (isDefault)
+          const StatusBadge('Default', color: AppTheme.successColor),
+        // Archived plans stay in the list, because companies may still be on
+        // them.
+        if (plan.archived)
+          StatusBadge('Archived', color: AppTheme.textSec(context)),
+      ],
+      trailing: PopupMenuButton<VoidCallback>(
+        tooltip: 'More',
+        icon: const Icon(Icons.more_vert_rounded),
+        onSelected: (run) => run(),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: onEdit, child: const Text('Edit plan')),
+          PopupMenuItem(
+            value: onDelete,
+            // The fallback for every plan-less company doc — deleting it would
+            // leave byId pointing at nothing.
+            enabled: !isDefault,
+            child: Text(
+              isDefault
+                  ? 'This plan cannot be deleted. Companies without a plan of '
+                        'their own get it.'
+                  : 'Delete plan',
+              style: isDefault
+                  ? null
+                  : TextStyle(color: AppTheme.danger(context)),
+            ),
+          ),
+        ],
+      ),
+      onTap: onEdit,
+      footer: Padding(
+        // The card leaves less room on the side of its menu.
+        padding: const EdgeInsets.only(right: 10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    gradient: promo.enabled ? AppTheme.primaryGradient : null,
-                    color: promo.enabled
-                        ? null
-                        : AppTheme.dividerC(context).withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 16,
-                    color: promo.enabled
-                        ? AppTheme.onGradient
-                        : AppTheme.iconMute(context),
-                  ),
+            if (plan.description.isNotEmpty) ...[
+              Text(plan.description, style: quiet),
+              const SizedBox(height: 14),
+            ],
+            if (plan.limits.isEmpty)
+              Text(
+                'No limits',
+                style: quiet.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    promo.activeHeadline,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                ConsoleBadge(
-                  label: promo.enabled ? 'LIVE' : 'OFF',
-                  color: promo.enabled
-                      ? AppTheme.successColor
-                      : AppTheme.textSec(context),
-                ),
-                IconButton(
-                  tooltip: 'Edit the offer',
-                  icon: const Icon(Icons.edit_rounded, size: 18),
-                  onPressed: () => showPromoEditor(context, promo),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              promo.activeSubtext,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (progress != null) ...[
+              )
+            else
+              ConsoleFigures([
+                for (final entry in plan.limits.entries)
+                  (PlanLimitKeys.labelOf(entry.key), entry.value),
+              ]),
+            if (plan.lockedFeatures.isNotEmpty) ...[
               const SizedBox(height: 12),
-              ConsoleMeter(
-                label: 'Cohort claimed',
-                valueText: '${promo.claimedCount} / ${promo.capCount}',
-                fraction: progress,
-                color: promo.isFull
-                    ? AppTheme.warningColor
-                    : AppTheme.primaryColor,
+              const Divider(),
+              ConsoleRow(
+                side: 0,
+                leading: Icon(
+                  Icons.lock_rounded,
+                  size: 20,
+                  color: AppTheme.iconMute(context),
+                ),
+                title: plan.lockedFeatures.length == 1
+                    ? '1 feature is locked'
+                    : '${plan.lockedFeatures.length} features are locked',
+                // By the names the rest of the app gives them, and not by a
+                // camelCase id.
+                more: ConsoleNames([
+                  for (final id in plan.lockedFeatures)
+                    FeatureMap.getById(id)?.label ?? id,
+                ]),
               ),
             ],
-            const SizedBox(height: 8),
-            Text(
-              'Advisory count — synced from the workspace total, not enforced '
-              'at signup.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppTheme.textTer(context)),
-            ),
           ],
         ),
       ),
@@ -424,261 +481,9 @@ class _PromoCard extends StatelessWidget {
   }
 }
 
-/// One tier, rendered as a pricing card.
-///
-/// Each tier gets a stable accent colour derived from its position, so the
-/// catalog reads as a ladder rather than a list of identical grey panels.
-class _TierCard extends StatelessWidget {
-  const _TierCard({
-    required this.plan,
-    required this.workspaces,
-    required this.onEdit,
-    required this.onDelete,
-    required this.index,
-  });
-
-  final PlanDefinition plan;
-  final int workspaces;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-  final int index;
-
-  static const List<Color> _accents = [
-    AppTheme.infoColor,
-    AppTheme.indigoColor,
-    AppTheme.violetColor,
-    AppTheme.primaryColor,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final isDefault = plan.id == PlanCatalog.defaultId;
-    final accent = _accents[index % _accents.length];
-    final muted = plan.archived;
-
-    return FadeSlideIn(
-      index: index,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Opacity(
-          // Archived tiers stay visible — workspaces may still be on them —
-          // but recede so the live ladder reads first.
-          opacity: muted ? 0.6 : 1,
-          child: GlassPanel(
-            padding: EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Accent header carrying the name and the price together, so
-                // the two things someone compares sit on one line.
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        accent.withValues(alpha: 0.20),
-                        accent.withValues(alpha: 0.04),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(16),
-                    ),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.workspace_premium_rounded,
-                          size: 18,
-                          color: accent,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              plan.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                            ),
-                            if (plan.nominalPrice != null)
-                              Text(
-                                plan.promotionalPrice == 0
-                                    ? '${_platformPrice(plan.nominalPrice!)} / mo · free now'
-                                    : '${_platformPrice(plan.nominalPrice!)} / mo',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: accent,
-                                    ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Edit tier',
-                        icon: const Icon(Icons.edit_rounded, size: 18),
-                        onPressed: onEdit,
-                      ),
-                      IconButton(
-                        tooltip: isDefault
-                            ? 'The default tier cannot be deleted'
-                            : 'Delete tier',
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                        ),
-                        // The fallback for every plan-less company doc —
-                        // deleting it would leave byId pointing at nothing.
-                        onPressed: isDefault ? null : onDelete,
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          if (isDefault)
-                            const ConsoleBadge(
-                              label: 'DEFAULT',
-                              color: AppTheme.successColor,
-                            ),
-                          if (plan.archived)
-                            ConsoleBadge(
-                              label: 'ARCHIVED',
-                              color: AppTheme.textSec(context),
-                            ),
-                          ConsoleBadge(
-                            label:
-                                '$workspaces workspace${workspaces == 1 ? '' : 's'}',
-                            color: accent,
-                          ),
-                        ],
-                      ),
-                      if (plan.description.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          plan.description,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      if (plan.limits.isEmpty)
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.all_inclusive_rounded,
-                              size: 16,
-                              color: AppTheme.successColor,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'No limits',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.successColor,
-                                  ),
-                            ),
-                          ],
-                        )
-                      else
-                        // A grid of caps rather than a badge soup: these are
-                        // the numbers someone actually compares between tiers.
-                        Wrap(
-                          spacing: 18,
-                          runSpacing: 10,
-                          children: [
-                            for (final entry in plan.limits.entries)
-                              _LimitStat(
-                                label: PlanLimitKeys.labelOf(entry.key),
-                                value: entry.value,
-                              ),
-                          ],
-                        ),
-                      if (plan.lockedFeatures.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            // Resolved through the catalog so a lock reads the
-                            // way the rest of the app names the feature. With
-                            // sixteen locks on the entry tier, a column of
-                            // camelCase ids is not a pricing summary.
-                            for (final feature in plan.lockedFeatures)
-                              ConsoleBadge(
-                                label:
-                                    'No ${FeatureMap.getById(feature)?.label ?? feature}',
-                                color: AppTheme.dangerColor,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LimitStat extends StatelessWidget {
-  const _LimitStat({required this.label, required this.value});
-
-  final String label;
-  final int value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '$value',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        Text(
-          label,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: AppTheme.textSec(context)),
-        ),
-      ],
-    );
-  }
-}
-
-class _PlanRow extends StatelessWidget {
-  const _PlanRow({required this.company, required this.provider});
+/// Which plan a company is on, and how much of it is used.
+class _CompanyPlanCard extends StatelessWidget {
+  const _CompanyPlanCard({required this.company, required this.provider});
 
   final CompanyModel company;
   final SuperAdminProvider provider;
@@ -687,89 +492,38 @@ class _PlanRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final plan = company.plan;
     final failed = provider.statsFailedFor(company.id);
-    final stats = failed ? null : provider.statsFor(company.id);
-    final results = stats == null
-        ? const <PlanLimitResult>[]
-        : PlanLimits.checkAll(plan, planUsageOf(stats));
-    final capped = results.where((r) => r.isCapped).toList();
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.all(16),
+    return RecordCard(
+      leading: LetterBlock(company.displayName),
+      title: company.displayName,
+      subtitle: switch (plan.trialEndsAt) {
+        null => null,
+        final day when plan.trialExpired =>
+          'The trial ended on ${AppDates.day.format(day)}',
+        final day => 'The trial ends on ${AppDates.day.format(day)}',
+      },
+      badges: planBadges(plan),
+      trailing: IconButton(
+        tooltip: 'Change the plan',
+        icon: const Icon(Icons.edit_rounded, size: 20),
+        onPressed: () => showPlanEditor(context, company),
+      ),
+      footer: Padding(
+        // The card leaves less room on the side of its button.
+        padding: const EdgeInsets.only(right: 10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    company.displayName,
-                    maxLines: 1,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                ConsoleBadge(label: plan.label, color: AppTheme.infoColor),
-                const SizedBox(width: 6),
-                if (plan.status != PlanStatus.active)
-                  ConsoleBadge(
-                    label: CompanyPlan.statusLabel(plan.status),
-                    color: AppTheme.dangerColor,
-                  ),
-                IconButton(
-                  tooltip: 'Change plan',
-                  icon: const Icon(Icons.edit_rounded, size: 18),
-                  onPressed: () => showPlanEditor(context, company),
-                ),
-              ],
-            ),
-            if (plan.trialEndsAt != null)
-              Text(
-                plan.trialExpired
-                    ? 'Trial ended ${AppDates.day.format(plan.trialEndsAt!)}'
-                    : 'Trial ends ${AppDates.day.format(plan.trialEndsAt!)}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: plan.trialExpired
-                      ? AppTheme.warningColor
-                      : AppTheme.textSec(context),
-                ),
-              ),
             if (plan.note.isNotEmpty)
-              Text(
-                plan.note,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-            if (capped.isEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  stats == null
-                      ? (failed
-                            ? 'Counts could not be read.'
-                            : 'Counts still loading.')
-                      : 'No caps on this tier.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              )
-            else
-              for (final result in capped)
-                ConsoleMeter(
-                  label: result.label,
-                  valueText: result.usageText,
-                  fraction: result.fraction,
-                  color: switch (result.state) {
-                    PlanLimitState.blocked => AppTheme.dangerColor,
-                    PlanLimitState.warning => AppTheme.warningColor,
-                    PlanLimitState.ok => AppTheme.successColor,
-                  },
-                ),
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(plan.note, style: consoleQuiet(context)),
+              ),
+            ConsoleLimits(
+              plan: plan,
+              stats: failed ? null : provider.statsFor(company.id),
+              failed: failed,
+            ),
           ],
         ),
       ),

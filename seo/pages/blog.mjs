@@ -12,7 +12,6 @@ export function guide({ slug, title, h1, description, published, modified, lead,
   const body = `
 <article>
 <section class="hero" style="padding-bottom:30px">${wrap(`
-  <p class="eyebrow">Guide</p>
   <h1 style="max-width:24ch">${h1}</h1>
   <p class="hero__lead">${lead}</p>
 `)}</section>

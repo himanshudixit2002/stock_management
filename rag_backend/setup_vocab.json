@@ -28,11 +28,22 @@
     "commission": "Pays salespeople a commission"
   },
   "requires": {
-    "counter": ["billing"],
-    "till_shifts": ["billing", "counter"],
-    "gst": ["billing"],
-    "credit": ["billing"],
-    "recurring": ["billing"]
+    "counter": [
+      "billing"
+    ],
+    "till_shifts": [
+      "billing",
+      "counter"
+    ],
+    "gst": [
+      "billing"
+    ],
+    "credit": [
+      "billing"
+    ],
+    "recurring": [
+      "billing"
+    ]
   },
   "business_types": {
     "kirana": "Kirana, grocery, supermarket, general provisions",
@@ -54,5 +65,416 @@
     "warehouse": "Warehouse or storage that moves stock for others",
     "online": "Sells mainly online or through marketplaces",
     "other": "Any other business"
+  },
+  "settings": {
+    "shop.name": {
+      "kind": "text",
+      "about": "Shop name. It goes on top of every bill."
+    },
+    "shop.phone": {
+      "kind": "text",
+      "about": "Phone. It is printed under the shop name."
+    },
+    "shop.address": {
+      "kind": "text",
+      "about": "Address. So people find you again."
+    },
+    "shop.email": {
+      "kind": "text",
+      "about": "Email. You do not need one."
+    },
+    "sell.helperDiscount": {
+      "kind": "choice",
+      "about": "Most a helper can take off. At the counter. You can always give more yourself.",
+      "choices": [
+        "None",
+        "2%",
+        "5%",
+        "10%",
+        "20%",
+        "No limit"
+      ],
+      "any_number": true
+    },
+    "sell.beyondStock": {
+      "kind": "switch",
+      "about": "Sell even when the app shows none left. The sale goes through. Count that item later to put its number right."
+    },
+    "sell.roundOff": {
+      "kind": "switch",
+      "about": "Round the bill to a full rupee. No small change to look for."
+    },
+    "sell.discounts": {
+      "kind": "switch",
+      "about": "Give discounts. On one item or on the whole bill."
+    },
+    "sell.creditDays": {
+      "kind": "choice",
+      "about": "Time to pay on credit. After that the bill counts as late, and I tell you.",
+      "choices": [
+        "Same day",
+        "7 days",
+        "15 days",
+        "30 days",
+        "45 days",
+        "60 days"
+      ],
+      "any_number": true
+    },
+    "sell.autoOrder": {
+      "kind": "switch",
+      "about": "Make a sales order for every bill. For shops that check goods going out against orders."
+    },
+    "gst.number": {
+      "kind": "text",
+      "about": "GST number. It is printed on the bill, and tells me your state."
+    },
+    "shop.state": {
+      "kind": "choice",
+      "about": "State. So a sale to another state has the right GST.",
+      "names": [
+        "Jammu & Kashmir",
+        "Himachal Pradesh",
+        "Punjab",
+        "Chandigarh",
+        "Uttarakhand",
+        "Haryana",
+        "Delhi",
+        "Rajasthan",
+        "Uttar Pradesh",
+        "Bihar",
+        "Sikkim",
+        "Arunachal Pradesh",
+        "Nagaland",
+        "Manipur",
+        "Mizoram",
+        "Tripura",
+        "Meghalaya",
+        "Assam",
+        "West Bengal",
+        "Jharkhand",
+        "Odisha",
+        "Chhattisgarh",
+        "Madhya Pradesh",
+        "Gujarat",
+        "Dadra & Nagar Haveli and Daman & Diu",
+        "Maharashtra",
+        "Karnataka",
+        "Goa",
+        "Lakshadweep",
+        "Kerala",
+        "Tamil Nadu",
+        "Puducherry",
+        "Andaman & Nicobar Islands",
+        "Telangana",
+        "Andhra Pradesh",
+        "Ladakh",
+        "Other Territory"
+      ]
+    },
+    "gst.rate": {
+      "kind": "choice",
+      "about": "Usual GST. An item with its own rate keeps it.",
+      "choices": [
+        "None",
+        "5%",
+        "12%",
+        "18%",
+        "28%",
+        "40%"
+      ],
+      "any_number": true
+    },
+    "gst.inside": {
+      "kind": "switch",
+      "about": "My selling prices have GST inside. See the bill change as you choose."
+    },
+    "gst.costInside": {
+      "kind": "choice",
+      "about": "My buying prices. If you write the full amount you pay, it is inside. This keeps your profit right.",
+      "choices": [
+        "GST is inside",
+        "Without GST"
+      ]
+    },
+    "numbers.bill.next": {
+      "kind": "number",
+      "about": "Next number of bills. If you have a bill book and the last one was 240, write 241."
+    },
+    "bill.lastLine": {
+      "kind": "text",
+      "about": "Last line of the bill. It is printed under the total. Without one the small bill says \"Thank you!\"."
+    },
+    "bill.note": {
+      "kind": "text",
+      "about": "Note on every full-page bill. Such as \"Goods once sold are not taken back\"."
+    },
+    "bill.signature": {
+      "kind": "text",
+      "about": "Words above the signature. At the bottom of a full-page bill, where you sign."
+    },
+    "numbers.bill.letters": {
+      "kind": "text",
+      "about": "Letters in front of bills. INV gives INV-0042."
+    },
+    "numbers.supplierBill.next": {
+      "kind": "number",
+      "about": "Next number of supplier bills. Do not go back to a number that was used."
+    },
+    "numbers.supplierBill.letters": {
+      "kind": "text",
+      "about": "Letters in front of supplier bills. INV gives INV-0042."
+    },
+    "numbers.deliverySlip.next": {
+      "kind": "number",
+      "about": "Next number of delivery slips. Do not go back to a number that was used."
+    },
+    "numbers.deliverySlip.letters": {
+      "kind": "text",
+      "about": "Letters in front of delivery slips. INV gives INV-0042."
+    },
+    "numbers.proforma.next": {
+      "kind": "number",
+      "about": "Next number of bills before the sale. Do not go back to a number that was used."
+    },
+    "numbers.proforma.letters": {
+      "kind": "text",
+      "about": "Letters in front of bills before the sale. INV gives INV-0042."
+    },
+    "numbers.sentBack.next": {
+      "kind": "number",
+      "about": "Next number of goods sent back. Do not go back to a number that was used."
+    },
+    "numbers.sentBack.letters": {
+      "kind": "text",
+      "about": "Letters in front of goods sent back. INV gives INV-0042."
+    },
+    "bill.moneySign": {
+      "kind": "text",
+      "about": "Money sign. Shown before every amount in the app."
+    },
+    "stock.categories": {
+      "kind": "list",
+      "about": "Product categories. These are your categories. They make a product quick to find."
+    },
+    "stock.units": {
+      "kind": "list",
+      "about": "Units you count in. Pieces, kilos, boxes: whatever you say in the shop."
+    },
+    "stock.places": {
+      "kind": "list",
+      "about": "Where you keep stock. One place is fine. Add a godown or a second shop if you have one."
+    },
+    "stock.brands": {
+      "kind": "list",
+      "about": "Brands you sell. Then you can see how much of each brand you sold."
+    },
+    "stock.sizes": {
+      "kind": "list",
+      "about": "Sizes and types. You pick one when you add a product."
+    },
+    "stock.lowLimit": {
+      "kind": "choice",
+      "about": "When stock counts as low. For new products. You can change it on any product.",
+      "choices": [
+        "2 left",
+        "5 left",
+        "10 left",
+        "20 left",
+        "50 left"
+      ],
+      "any_number": true
+    },
+    "stock.expiryDays": {
+      "kind": "choice",
+      "about": "Warn before expiry. So there is time to sell it. Only on this phone or computer.",
+      "choices": [
+        "7 days before",
+        "14 days before",
+        "30 days before",
+        "60 days before",
+        "90 days before"
+      ]
+    },
+    "buy.autoOrder": {
+      "kind": "switch",
+      "about": "Make a purchase order for every supplier bill. For shops that check goods coming in against orders."
+    },
+    "money.prices": {
+      "kind": "switch",
+      "about": "Show prices. Buying and selling prices on products and reports. For everyone who works here."
+    },
+    "phone.alerts": {
+      "kind": "switch",
+      "about": "Alerts at the top of the phone. What is running out, and which bills are late. I look a few times a day, when you open the app."
+    },
+    "phone.textSize": {
+      "kind": "choice",
+      "about": "Size of the words. Try one. The app changes at once.",
+      "choices": [
+        "Normal",
+        "Big",
+        "Very big"
+      ]
+    },
+    "phone.theme": {
+      "kind": "choice",
+      "about": "Light or dark. Dark is easier on the eyes at night.",
+      "choices": [
+        "Light",
+        "Dark",
+        "Same as my phone"
+      ]
+    },
+    "phone.hideAmounts": {
+      "kind": "switch",
+      "about": "Hide amounts. Tap the eye on Home to see them."
+    },
+    "alert.out_of_stock": {
+      "kind": "switch",
+      "about": "Tell me: out of stock. A product has no stock left to sell."
+    },
+    "alert.low_stock": {
+      "kind": "switch",
+      "about": "Tell me: low stock. A product is at or below its low stock limit."
+    },
+    "alert.batch_expiring": {
+      "kind": "switch",
+      "about": "Tell me: stock that expires soon. There is still time to sell it first."
+    },
+    "alert.batch_expired": {
+      "kind": "switch",
+      "about": "Tell me: expired stock. It is past its date and must come off the shelf."
+    },
+    "alert.invoice_overdue": {
+      "kind": "switch",
+      "about": "Tell me: late invoices. An invoice was not paid in time."
+    },
+    "alert.po_overdue": {
+      "kind": "switch",
+      "about": "Tell me: late purchase orders. The goods you ordered did not come in time."
+    },
+    "home.today": {
+      "kind": "switch",
+      "about": "On Home: Sold today. Today's sale, bills and profit, and the last seven days"
+    },
+    "home.quickActions": {
+      "kind": "switch",
+      "about": "On Home: Quick actions. Your shortcut cards at the top"
+    },
+    "home.stats": {
+      "kind": "switch",
+      "about": "On Home: At a glance. Stock levels and what needs attention"
+    },
+    "home.gettingStarted": {
+      "kind": "switch",
+      "about": "On Home: Getting started. Setup checklist for a new business (admins)"
+    },
+    "home.aiInsights": {
+      "kind": "switch",
+      "about": "On Home: What Nova noticed. Unusual changes, what to buy and what will soon be finished"
+    },
+    "home.favoritesAndTips": {
+      "kind": "switch",
+      "about": "On Home: Favorites and tips. Your pinned products, once you have some"
+    },
+    "home.featureShortcuts": {
+      "kind": "switch",
+      "about": "On Home: Your tools. The tools you use most, and All features"
+    },
+    "home.recentActivity": {
+      "kind": "switch",
+      "about": "On Home: Recent activity. The latest stock changes"
+    }
+  },
+  "questions": {
+    "shop.name": "What is your shop called?",
+    "shop.phone": "What phone number should customers call?",
+    "shop.address": "Where is your shop?",
+    "shop.email": "Which email should be on your bills?",
+    "shop.describe": "Has your business changed?",
+    "billing": "Do you make bills for customers?",
+    "counter": "Do people buy from you at a counter?",
+    "sell.helperDiscount": "How much discount may a helper give without asking you?",
+    "sell.beyondStock": "If the app says \"none left\" but it is on the shelf, may it be sold?",
+    "sell.roundOff": "Should 99.60 become 100 on the bill?",
+    "sell.discounts": "Do you give discounts?",
+    "credit": "Do customers buy on credit and pay later?",
+    "sell.creditDays": "How many days do people get to pay you?",
+    "orders": "Do you take orders and deliver them later?",
+    "quotes": "Do you give quotations before selling?",
+    "price_lists": "Do some customers get special prices?",
+    "recurring": "Do you send some customers the same bill every month?",
+    "till_shifts": "Do your cashiers work in shifts with a cash drawer?",
+    "sell.autoOrder": "Should every bill also make a sales order?",
+    "gst": "Do you charge GST?",
+    "gst.number": "What is your GST number?",
+    "shop.state": "Which state is your shop in?",
+    "gst.rate": "How much GST do most of your items have?",
+    "gst.inside": "When you say an item is 100 rupees, is the GST inside that 100?",
+    "gst.costInside": "And the buying prices you write down: is GST inside them?",
+    "numbers.bill.next": "What number should your next bill have?",
+    "bill.lastLine": "What should the last line of the bill say?",
+    "bill.note": "Is there a note you want on every full-page bill?",
+    "bill.signature": "What should be written above the signature?",
+    "numbers.bill.letters": "Which letters should come before the number of a bill?",
+    "numbers.supplierBill.next": "What should the next number of supplier bills be?",
+    "numbers.supplierBill.letters": "Which letters should come before the number of a supplier bill?",
+    "numbers.deliverySlip.next": "What should the next number of delivery slips be?",
+    "numbers.deliverySlip.letters": "Which letters should come before the number of a delivery slip?",
+    "numbers.proforma.next": "What should the next number of bills before the sale be?",
+    "numbers.proforma.letters": "Which letters should come before the number of a bill before the sale (proforma)?",
+    "numbers.sentBack.next": "What should the next number of goods sent back be?",
+    "numbers.sentBack.letters": "Which letters should come before the number of goods sent back to a supplier?",
+    "bill.moneySign": "Which money sign do you use?",
+    "stock.categories": "What kinds of things do you sell?",
+    "stock.units": "How do you count your stock?",
+    "stock.places": "Where do you keep your stock?",
+    "stock.brands": "Which brands do you sell?",
+    "variants": "Do you sell the same item in many sizes or colours?",
+    "stock.sizes": "Which sizes do you have?",
+    "stock.lowLimit": "When should I say \"buy more\"?",
+    "barcode": "Do your products have barcodes you want to scan?",
+    "expiry": "Do your products have expiry dates?",
+    "stock.expiryDays": "How early should I warn you about expiry?",
+    "serials": "Do you track serial numbers, IMEI or warranty?",
+    "locations": "Do you keep stock in more than one place?",
+    "wastage": "Does some of your stock get damaged or spoiled?",
+    "counting": "Do you count your stock regularly?",
+    "reserve": "Do you keep stock aside until a customer collects it?",
+    "stock.packs": "Do you buy in boxes and sell in pieces?",
+    "suppliers": "Do you order stock from suppliers?",
+    "approvals": "Do your staff ask you before things are bought?",
+    "repairs": "Do you repair or service things for customers?",
+    "manufacturing": "Do you make products from raw material?",
+    "job_work": "Do you send material to outside workers?",
+    "buy.autoOrder": "Should every supplier bill also make a purchase order?",
+    "profit": "Do you want to see your profit?",
+    "expenses": "Do you want to record expenses like rent and salaries?",
+    "commission": "Do you pay salespeople a commission?",
+    "planning": "Do you want to see how long stock lasts, and set budgets?",
+    "money.prices": "Should the app show prices?",
+    "phone.alerts": "Shall I show alerts at the top of your phone?",
+    "phone.textSize": "How big should the words be?",
+    "phone.theme": "Do you like it light or dark?",
+    "phone.hideAmounts": "Can customers see your screen? I can hide your sales and profit.",
+    "phone.home": "Do you want to choose the buttons on Home?",
+    "alert.out_of_stock": "Should I tell you about out of stock?",
+    "alert.low_stock": "Should I tell you about low stock?",
+    "alert.batch_expiring": "Should I tell you about stock that expires soon?",
+    "alert.batch_expired": "Should I tell you about expired stock?",
+    "alert.invoice_overdue": "Should I tell you about late invoices?",
+    "alert.po_overdue": "Should I tell you about late purchase orders?",
+    "home.today": "Should Home show \"Sold today\"?",
+    "home.quickActions": "Should Home show \"Quick actions\"?",
+    "home.stats": "Should Home show \"At a glance\"?",
+    "home.gettingStarted": "Should Home show \"Getting started\"?",
+    "home.aiInsights": "Should Home show \"What Nova noticed\"?",
+    "home.favoritesAndTips": "Should Home show \"Favorites and tips\"?",
+    "home.featureShortcuts": "Should Home show \"Your tools\"?",
+    "home.recentActivity": "Should Home show \"Recent activity\"?",
+    "helpers.invite": "Does somebody work with you?",
+    "helpers.roles": "Do you want to choose what each helper may do?",
+    "products.add": "Shall we put your products in?"
   }
 }

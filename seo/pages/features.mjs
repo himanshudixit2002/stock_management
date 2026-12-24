@@ -1,37 +1,40 @@
-import { site, featureGroups, plans } from '../site.mjs';
+import { site, plans } from '../site.mjs';
 import { rupees, allFree, aiTiers, nonAiTiers } from '../plans.mjs';
+import { faqLd } from '../layout.mjs';
+import { section, wrap, faqBlock, cta, related, table } from '../blocks.mjs';
+import { pictures } from '../scenes.mjs';
 
 const AI = aiTiers(plans);
 const NO_AI = nonAiTiers(plans);
 const FREE = allFree(plans);
-import { faqLd, esc } from '../layout.mjs';
-import { section, wrap, cards, faqBlock, cta, related, table, featureList, sawtoothFigure, ledgerFigure, icon } from '../blocks.mjs';
 
-const T = (label) => [
-  { href: '/', label: 'Home' },
-  { href: '/features', label: 'Features' },
-  ...(label ? [{ href: '#', label }] : []),
-];
+/* A table of a few short words fits on a phone as it is. The least width that
+   tables have in site.css would make it scroll sideways there, and their margin
+   leaves an empty strip under the last line. */
+const smallTable = (headers, rows) =>
+  table(headers, rows).replace('<table>', '<table style="min-width:0;margin:0">');
 
-/** A feature page: hero, prose sections, FAQ, related, CTA. */
-function featurePage({ slug, title, h1, description, lead, sections, faqs, links }) {
+/**
+ * A feature page. It opens with the hour of the day page it belongs to: the
+ * same ground (`hour`, 1 to 6) and the same picture. `crumb` is its short name.
+ */
+function featurePage({ slug, title, crumb, hour, picture, h1, description, lead, sections, faqs, links }) {
   const path = '/features/' + slug;
   const trail = [
     { href: '/', label: 'Home' },
-    { href: '/features', label: 'Features' },
-    { href: path, label: h1.length > 40 ? h1.slice(0, 38) + '…' : h1 },
+    { href: '/features', label: 'What it does' },
+    { href: path, label: crumb },
   ];
   const body = `
-<section class="hero">${wrap(`
-  <p class="eyebrow">Feature</p>
-  <h1 style="max-width:22ch">${h1}</h1>
-  <p class="hero__lead">${lead}</p>
-  <div class="btnrow" style="margin-top:24px">
-    <a class="btn" href="${site.appUrl}" data-app-link>Start Free in 30 Seconds</a>
-    <a class="btn btn--ghost" href="/features">All features</a>
+<section class="hour hour--${hour} hour--top">${wrap(`
+  <div class="hour__words">
+    <h1>${h1}</h1>
+    <p>${lead}</p>
+    <a class="btn btn--lg" href="${site.appUrl}?go=start" data-app-link>Open my shop</a>
   </div>
+  <div class="hour__art">${pictures[picture]()}</div>
 `)}</section>
-<section class="sec">${wrap(`<div class="prose">${sections}</div>${related('Related', links)}`, 'wrap--narrow')}</section>
+<section class="sec">${wrap(`<div class="prose">${sections}</div>${related('Keep reading', links)}`, 'wrap--narrow')}</section>
 ${section({ alt: true, title: 'Questions', body: faqBlock(faqs) })}
 ${cta()}`;
 
@@ -49,238 +52,152 @@ ${cta()}`;
 }
 
 /* ------------------------------------------------------------------ */
-/* /features/ — the index                                              */
-/* ------------------------------------------------------------------ */
-
-const indexPage = {
-  path: '/features',
-  file: 'features.html',
-  title: 'Features — Every Screen in SmartShelfKart Inventory Software',
-  description:
-    'The complete SmartShelfKart feature list: GST billing, GSTR and Tally export, credit control, stock movements, barcode scanning, orders, reports and Excel import.',
-  trail: [
-    { href: '/', label: 'Home' },
-    { href: '/features', label: 'Features' },
-  ],
-  priority: '0.9',
-  changefreq: 'monthly',
-  body: `
-<section class="hero">${wrap(`
-  <p class="eyebrow">Features</p>
-  <h1 style="max-width:20ch">Everything SmartShelfKart does, in one list</h1>
-  <p class="hero__lead">The screens grouped the way the app groups them, so what you read here is what you find when you open it. Nothing on this page is a roadmap item.</p>
-`)}</section>
-
-${section({
-  tight: true,
-  body: cards([
-    { icon: 'barcode', title: 'Barcode inventory management', body: 'Camera scanning on mobile, keyboard-wedge scanners on the web, SKU and barcode on every product.', href: '/features/barcode-inventory-management', more: 'How it works' },
-    { icon: 'alert', title: 'Low-stock alerts & reorder points', body: 'A threshold per product, a live low-stock list, and reorder quantities derived from real movement.', href: '/features/low-stock-alerts-and-reorder-points', more: 'How it works' },
-    { icon: 'orders', title: 'Purchase & sales orders', body: 'Both sides of the order book, with part-receipts, allocation, despatch and returns.', href: '/features/purchase-orders-and-sales-orders', more: 'How it works' },
-    { icon: 'invoice', title: 'Billing & GST invoicing', body: 'GST invoices from the same catalogue as your stock, with CGST/SGST or IGST, GSTR and Tally export, payments and credit notes.', href: '/features/gst-billing-and-invoicing', more: 'How it works' },
-    { icon: 'chart', title: 'Reports & analytics', body: 'P&amp;L, ABC analysis, valuation, party ageing, dead stock and the stock ledger — all derived from transactions.', href: '/features/inventory-reports-and-analytics', more: 'How it works' },
-    { icon: 'spark', title: 'Nova AI assistant', body: 'Ask your inventory a question in English or Hinglish and get an answer that matches the reports.', href: '/features/ai-inventory-assistant', more: 'How it works' },
-  ]),
-})}
-
-${featureGroups
-  .map((g, i) =>
-    section({
-      alt: i % 2 === 1,
-      title: esc(g.title),
-      lead: esc(g.blurb),
-      body: featureList(g.items),
-    })
-  )
-  .join('\n')}
-
-${cta()}`,
-};
-
-/* ------------------------------------------------------------------ */
 /* individual feature pages                                            */
 /* ------------------------------------------------------------------ */
 
 const barcode = featurePage({
   slug: 'barcode-inventory-management',
   title: 'Barcode Inventory Management — Scan Stock In and Out',
-  h1: 'Barcode inventory management that works on a phone and at a desk',
+  crumb: 'Barcodes',
+  hour: 2,
+  picture: 'scan',
+  h1: 'Barcodes, with just your phone.',
   description:
-    'Scan stock in and out with a phone camera or a USB barcode scanner. Every product carries a SKU and a barcode, and every scan writes a proper transaction to the ledger.',
-  lead: 'A barcode is only useful if scanning it does something. In SmartShelfKart a scan resolves to a product and drops you straight into the movement you were about to record — receive it, issue it, count it, or open its history.',
+    'Scan barcodes with a phone camera or a USB barcode scanner. Sell, add stock or take it out, count the shelf, and print your own barcode labels.',
+  lead: 'Point the phone at the barcode. The product comes up, and you sell it, add it or count it.',
   sections: `
-<h2 id="two-ways">Two ways to scan, depending on where you are standing</h2>
-<p>Barcode hardware in a small business is rarely uniform. Somebody has a phone in their pocket on the floor, and somebody else has a ₹1,200 USB scanner wired to a desktop in the office. Both work, and they write the same record.</p>
+<h2 id="two-ways">Phone or scanner, both work</h2>
 <ul>
-<li><b>On Android and iOS</b>, the camera is the scanner. Open the barcode screen, point it at the label, and the product resolves. No extra hardware, no pairing, nothing to charge.</li>
-<li><b>On the web</b>, a USB or Bluetooth barcode scanner behaves as a keyboard: it types the code and presses Enter. Focus the field, scan, and the product is found. This is why cheap scanners work — there is no driver to install and no integration to configure.</li>
+<li><b>In the Android app</b>, the phone’s camera is the scanner. There is nothing extra to buy.</li>
+<li><b>On a computer</b>, use a USB or Bluetooth barcode scanner. Nearly all of them work like a keyboard, so there is nothing to install. A cheap one is fine.</li>
 </ul>
-<p>The same screen accepts a typed code, which matters more than it sounds. Labels get scuffed, and a system that only accepts a clean scan stops the person using it.</p>
+<p>If a label is torn, type the code.</p>
 
-<h2 id="sku-vs-barcode">SKU and barcode are different fields, on purpose</h2>
-<p>Every product carries both. They are not the same thing and conflating them causes real problems later:</p>
-<ul>
-<li>The <b>SKU</b> is yours. You choose the format, it means something to your team, and it stays stable even when a supplier changes packaging.</li>
-<li>The <b>barcode</b> is usually the manufacturer's — an EAN or UPC printed on the box. You do not control it, and two of your SKUs can legitimately share one if you repack.</li>
-</ul>
-<p>Keeping them separate means Excel import can match on either. When a supplier sends a price list keyed by their barcode, you can bulk-update against that. When your own team sends a count keyed by your SKU, you can bulk-update against that instead.</p>
-
-<h2 id="where-scanning-lands">Where a scan actually lands</h2>
-<p>Scanning is not a feature in isolation — it is an entry point into the movement screens:</p>
-${table(
-  ['Scan from', 'What happens'],
+<h2 id="where-scanning-lands">What a scan does</h2>
+${smallTable(
+  ['Where you scan', 'What happens'],
   [
-    ['Stock In', 'The product is added to the receipt line, quantity focused, ready for the next scan.'],
-    ['Stock Out', 'The product is issued, with the available quantity and any active hold shown before you commit.'],
-    ['Fast POS', 'The line is added to the sale at the counter price and the running total updates.'],
-    ['Stock Take', 'The counted quantity is captured against the product, and variance against the system is calculated at the end.'],
-    ['Global search', 'You land on the product detail with its ledger, price history and current position.'],
+    ['Fast POS', 'The item goes on the bill with its price, and the total goes up.'],
+    ['Barcode Scanner', 'The product comes up. You see how many are left. Add stock, take it out, or correct the count.'],
+    ['Products', 'The list shows this product. Open it to see its price and its history.'],
   ]
 )}
 
-<h2 id="counting">Counting a shelf with a phone</h2>
-<p>The stock take flow is the one that most repays a scanner. You create a count — the whole catalogue, a category, or a zone — and then walk the shelf scanning and entering what you actually see. The system holds its own figure back until you finish, so nobody anchors on the expected number, and at the end you get a variance list: what was over, what was short, and by how much.</p>
-<p>You then post the count, which writes adjustment transactions with the stock take as the reason. That is the important part. The quantity does not simply change; there is a record saying it changed because of a count on a particular date, approved by a particular person.</p>
+<h2 id="counting">Count your shelf</h2>
+<p>Open Count stock. Choose the whole shop, one category or one place. Go to the shelf and write down how many are really there. The app shows what is missing, what is too much, and by how many.</p>
+<p>When you finish, the app changes the stock to what you counted. It writes down that this came from a count, on which day, and who did it.</p>
 
-<h2 id="labels">If your products have no barcodes</h2>
-<p>Plenty of businesses sell loose, repacked, or own-brand goods with nothing printed on them. Two things work:</p>
-<ul>
-<li>Use your SKU as the barcode value and print your own labels — any thermal label printer will encode a Code 128 from plain text.</li>
-<li>Or skip barcodes entirely. Every screen that accepts a scan also accepts a search by name, SKU or category. Barcodes make it faster; they are not a prerequisite.</li>
-</ul>
+<h2 id="labels">Goods without a barcode</h2>
+<p>Loose dal and your own packets have no barcode. Give each one a code of your own (SKU) and print labels with it. You can also work without barcodes, because every product can be found by its name.</p>
 
-<h2 id="ledger">Every scan is a transaction, not an edit</h2>
-<p>This is the part that separates a stock system from a spreadsheet with a scanner attached. A scan never overwrites a number. It appends a typed movement — a receipt, an issue, a transfer, an adjustment — carrying a quantity, a timestamp, a reason and the person who did it. The current quantity is the sum of those movements.</p>
-<p>Because of that, the <a href="/features/inventory-reports-and-analytics">reports</a> can be trusted, the <a href="/blog/stock-audit-cycle-counting">audit trail</a> is complete by construction, and a disputed number can always be walked backwards until you find the movement that caused it.</p>`,
+<h2 id="ledger">Every change is written down</h2>
+<p>When you add, sell or correct stock, the app writes down how many, when, why, and who did it. If a number looks wrong, you can go back and see what happened. The <a href="/features/inventory-reports-and-analytics">reports</a> use the same record.</p>
+<p>To find mistakes early, read <a href="/blog/stock-audit-cycle-counting">how often to count your stock</a>.</p>`,
   faqs: [
-    { q: 'Do I need a special barcode scanner?', a: 'No. On a phone the camera works. On a desktop, any USB or Bluetooth scanner that behaves as a keyboard works — which is nearly all of them, including the cheapest models. There is no driver and no pairing step inside the app.' },
-    { q: 'Which barcode formats are supported?', a: 'The camera scanner reads the common one-dimensional retail formats such as EAN-13, EAN-8, UPC-A and Code 128, as well as QR codes. A keyboard-wedge scanner is format-agnostic: whatever it decodes, it types.' },
-    { q: 'Can two products share a barcode?', a: 'They can, and sometimes they legitimately do — a repack, or two sizes sharing a case code. When a scan is ambiguous the app shows the matches and asks which one you mean rather than guessing.' },
-    { q: 'Can I scan without an internet connection?', a: 'Scanning and lookup work against the locally cached catalogue, and writes are queued and synced when the connection returns. Long stretches fully offline are not the design target.' },
-    { q: 'Can I print barcode labels from SmartShelfKart?', a: 'Yes. The built-in barcode label printer generates printable PDF sheets for A4 label grids (12, 24 or 40 per sheet) and A4 shelf strips (8 per sheet) in Code 128, EAN-13 or QR formats straight from your catalogue. If you need custom thermal printer layouts, you can still export your products to Excel with SKU and barcode columns.' },
+    { q: 'Which barcodes can the camera read?', a: 'The usual ones on packets: EAN-13, EAN-8, UPC-A and Code 128. It also reads QR codes. A USB scanner types in whatever it can read.' },
+    { q: 'What if two products have the same barcode?', a: 'This happens, for example with goods you packed again. Fast POS and the Barcode Scanner tell you, and you pick the right one.' },
+    { q: 'Can I scan without internet?', a: 'Yes. You can still find a product and sell in Fast POS. The bills are sent when the internet is back. Adding stock needs the internet. The app is not made for long times without internet.' },
+    { q: 'Can I print barcode labels?', a: 'Yes. The app makes a PDF for A4 sheets: 12, 24 or 40 labels on a sheet, or 8 strips for the shelf. Choose Code 128, EAN-13 or QR. If your thermal printer needs another size, take your product list out as an Excel file. The barcodes are in it. They are not in the CSV file.' },
   ],
   links: [
-    { href: '/features/low-stock-alerts-and-reorder-points', label: 'Low-stock alerts and reorder points' },
-    { href: '/blog/barcode-inventory-system-guide', label: 'Guide: setting up a barcode inventory system' },
-    { href: '/blog/stock-audit-cycle-counting', label: 'Guide: stock audits and cycle counting' },
-    { href: '/features', label: 'All features' },
+    { href: '/features/low-stock-alerts-and-reorder-points', label: 'Low stock and what to buy' },
+    { href: '/blog/barcode-inventory-system-guide', label: 'Guide: how to start with barcodes' },
+    { href: '/blog/stock-audit-cycle-counting', label: 'Guide: how to count your stock' },
+    { href: '/features', label: 'Everything it does' },
   ],
 });
 
 const lowStock = featurePage({
   slug: 'low-stock-alerts-and-reorder-points',
   title: 'Low Stock Alerts & Reorder Points — SmartShelfKart',
-  h1: 'Low-stock alerts with a threshold per product, not one number for everything',
+  crumb: 'Low stock',
+  hour: 3,
+  picture: 'low',
+  h1: 'Low stock, told in time.',
   description:
-    'Set a low-stock threshold on each product, see everything under it live, and get reorder quantities calculated from real movement history — plus expiry alerts.',
-  lead: 'A single global "alert me under 10" is worse than no alert at all: it screams about slow-moving spares and stays silent about the line you sell forty of a day. SmartShelfKart puts the threshold on the product, where it belongs.',
+    'Give each product its own limit and get low stock alerts. See what to reorder, how much to buy, and which batches will expire soon.',
+  lead: 'Every product has its own limit. When it falls under that, you hear about it, and you see how much to buy.',
   sections: `
-<h2 id="threshold">The threshold lives on the product</h2>
-<p>Each product carries its own low-stock threshold. That single design decision is what makes the alert list usable, because the right trigger level is a property of the product's demand and lead time, not of your business as a whole.</p>
-<p>A fast line with a two-day lead time might need a threshold of 60. A slow spare with a six-week lead time might need a threshold of 2. Both are correct, and no global number can express both.</p>
-<div class="callout"><p><b>Not sure what to set it to?</b> The threshold you want is the reorder point. Work it out with the <a href="/tools/reorder-point-calculator">free reorder point calculator</a>, or read <a href="/blog/reorder-point-formula">how the formula is derived</a>.</p></div>
+<h2 id="threshold">Each product has its own limit</h2>
+<p>Biscuits that sell all day may need a limit of 60. A spare part that sells slowly may need only 2. You set the limit on each product. If the supplier takes long, set it higher.</p>
+<p>The <a href="/tools/reorder-point-calculator">free reorder point calculator</a> helps you find the number. <a href="/blog/reorder-point-formula">This guide</a> explains how it is worked out.</p>
 
-${sawtoothFigure('What a correctly set threshold does: the order goes out the moment stock crosses the reorder point, and the delivery arrives before the safety-stock floor is breached.')}
+<h2 id="the-list">The Low Stock list</h2>
+<p>Open Low Stock to see everything that is under its limit. The most urgent is at the top. The app also tells you how many products are finished, because there you are losing sales today.</p>
 
-<h2 id="the-list">A live list, not an email you will ignore</h2>
-<p>The Low Stock screen is a live view of everything currently under its own threshold, ordered so the most urgent sits at the top. It is a working screen, not a notification: you open it as part of the ordering routine, filter it by category or vendor, and act on it.</p>
-<p>Out-of-stock lines are called out separately from merely low ones, because they are a different problem with a different urgency. A line at zero is losing sales right now; a line under threshold is a purchasing task for today.</p>
+<h2 id="reorder">How much to buy</h2>
+<p>The page Buy again says how much to buy of each product that is low. It goes by what you really sold in the last weeks. When a product becomes slow, the number gets smaller, so your money does not get stuck in it.</p>
+<p>You can change every number. Then make a <a href="/features/purchase-orders-and-sales-orders">purchase order</a> from it.</p>
+<p>The page How long stock lasts (a stock forecast) counts the days until each product is finished, if it keeps selling as it does now. So you see early if the supplier needs longer than that.</p>
 
-<h2 id="reorder">Reorder suggests a quantity, not just a flag</h2>
-<p>Knowing you are low is half the job. The Reorder screen goes further and proposes how much to order, reading the product's actual movement history rather than a fixed rule. That means the suggestion reflects what has really been selling in recent weeks — including the fact that it slowed down, which is exactly the case where a fixed reorder quantity buys you dead stock.</p>
-<p>You are never locked into the suggestion. It is a starting number in an editable field, and the purchase order it feeds into is <a href="/features/purchase-orders-and-sales-orders">an ordinary PO</a> you can adjust before sending.</p>
+<h2 id="expiry">Goods with an expiry date</h2>
+<p>For medicines, food or cosmetics, save the batch number and the expiry date. Expiry Alerts warns you before the date comes. Then you can still sell the goods cheaper or give them back to the supplier.</p>
 
-<h2 id="forecast">Forecast: when does this run out?</h2>
-<p>The Stock Forecast screen answers the question a threshold cannot: not "am I low", but "how many days do I have". It projects a run-out date per product from the current position and recent consumption rate. That is the number that tells you whether a six-week lead time is already too late.</p>
-
-<h2 id="expiry">Dated stock has a second clock</h2>
-<p>If you handle pharmacy, food, cosmetics or anything else with a shelf life, quantity is only half the risk. Batch tracking carries a lot number and expiry date through every movement, and Expiry Alerts warn you before dated stock crosses the line into a write-off — early enough to discount it, return it to the supplier, or move it to a location that will sell it.</p>
-${table(
-  ['Signal', 'Answers', 'Where'],
-  [
-    ['Low Stock', 'What is under its threshold right now?', 'Low Stock screen'],
-    ['Reorder', 'How much should I actually order?', 'Reorder screen'],
-    ['Stock Forecast', 'How many days until this runs out?', 'Stock Forecast screen'],
-    ['Expiry Alerts', 'What is about to become unsellable?', 'Expiry Alerts screen'],
-    ['Dead Stock', 'What has stopped moving, and what capital is sitting still?', 'Dead Stock screen'],
-  ]
-)}
-
-<h2 id="tuning">Setting thresholds without doing it 2,000 times</h2>
-<p>Nobody is going to hand-set a threshold on a catalogue of two thousand products, and a system that requires it will simply be left at its defaults. Two things make it tractable:</p>
+<h2 id="tuning">Set many limits at once</h2>
 <ul>
-<li><b>Bulk edit</b> — select a filtered set of products and change the threshold on all of them at once.</li>
-<li><b>Update from Excel</b> — export the catalogue, calculate thresholds in a column of formulas, and re-import matching on SKU. For a first pass this is by far the fastest route: work out reorder points for your A-class items properly and give everything else a sensible default.</li>
+<li><b>Bulk Edit:</b> pick many products and give them all the same limit.</li>
+<li><b>Update from Excel:</b> take your list out to Excel, write the limits there, and bring it in again.</li>
 </ul>
-<p><a href="/blog/abc-analysis-inventory">ABC analysis</a> is the natural companion here — spend the effort on the fifth of the catalogue that carries most of the value, and default the rest.</p>`,
+<p>Set the limit with care for the few products that bring most of your money. <a href="/blog/abc-analysis-inventory">ABC analysis</a> shows you which ones. The rest can stay on the usual limit.</p>`,
   faqs: [
-    { q: 'Can each product have a different low-stock level?', a: 'Yes, and that is the intended way to use it. The threshold is a field on the product. A global default exists only as a starting point for newly created products.' },
-    { q: 'Do I get a notification, or do I have to check?', a: 'Both. In-app notifications surface low-stock and expiry events, and the Low Stock screen is a live list you can open at any time. The list is the reliable one — notifications are a prompt, not the system of record.' },
-    { q: 'How does the reorder suggestion decide a quantity?', a: 'It reads the product\'s recorded movement history and current position rather than applying a fixed multiple. Because it is derived from your own transactions, it changes as demand changes. It is a suggestion in an editable field, not an automatic order.' },
-    { q: 'Does it order from suppliers automatically?', a: 'No. Nothing is sent to a vendor without you creating and sending a purchase order. Automatic ordering on a forecast is how businesses end up with warehouses full of a discontinued line.' },
-    { q: 'Can I set thresholds in bulk?', a: 'Yes — either by selecting products and bulk-editing, or by exporting to Excel, calculating thresholds there and re-importing with Update from Excel, which matches on SKU or barcode.' },
+    { q: 'What limit does a new product get?', a: 'The usual one. You set it once for the shop, and every new product starts with it. You can change it on the product.' },
+    { q: 'Do I get an alert, or must I look myself?', a: 'Both. While the app is open, it shows alerts for low stock and for expiry. The Low Stock list is the one to trust, so look at it before you order.' },
+    { q: 'How does the app know how much I should buy?', a: 'From what you sold in the last weeks, and from what is left now. When you sell more or less, the number changes too. It is only a suggestion.' },
+    { q: 'Does it order from the supplier by itself?', a: 'No. Nothing goes to a supplier until you make a purchase order and send it.' },
   ],
   links: [
-    { href: '/tools/reorder-point-calculator', label: 'Free reorder point calculator' },
-    { href: '/tools/safety-stock-calculator', label: 'Free safety stock calculator' },
-    { href: '/blog/reorder-point-formula', label: 'Guide: the reorder point formula' },
-    { href: '/features/purchase-orders-and-sales-orders', label: 'Purchase and sales orders' },
+    { href: '/tools/reorder-point-calculator', label: 'Free calculator: when to reorder' },
+    { href: '/tools/safety-stock-calculator', label: 'Free calculator: safety stock' },
+    { href: '/blog/reorder-point-formula', label: 'Guide: reorder point formula' },
+    { href: '/features/purchase-orders-and-sales-orders', label: 'Purchase orders and sales orders' },
   ],
 });
 
 const orders = featurePage({
   slug: 'purchase-orders-and-sales-orders',
   title: 'Purchase Orders & Sales Orders — Inventory Order Management',
-  h1: 'Purchase orders and sales orders against the same stock',
+  crumb: 'Orders',
+  hour: 1,
+  picture: 'goodsIn',
+  h1: 'What you ordered. What they ordered.',
   description:
-    'Raise purchase orders, receive them in parts, allocate sales orders against available stock, despatch, invoice and handle returns — all writing to one inventory ledger.',
-  lead: 'An order system that does not touch stock is just a document folder. In SmartShelfKart a receipt against a purchase order raises the quantity, an allocation against a sales order reserves it, and a despatch releases it — so the position on screen is the position on the shelf.',
+    'Purchase orders for suppliers, sales orders for customers. Take goods in parts, keep stock aside, make the bill from the order, and note returns.',
+  lead: 'Purchase orders for your suppliers, sales orders for your customers. When the goods move, the stock moves with them.',
   sections: `
-<h2 id="po">Purchase orders: draft, send, receive, part-receive</h2>
-<p>A purchase order starts as a draft against a vendor. You add lines from the catalogue with quantities and agreed costs, and the order carries a status through its life rather than being a document that gets emailed and forgotten.</p>
-<p>The part that matters is receiving. Suppliers routinely ship 80 of the 100 you ordered, and a system that only understands "received" or "not received" forces you to lie to it. Here a receipt is per line and per quantity: you record what physically arrived, stock rises by exactly that, and the order stays open for the balance. A second delivery closes it.</p>
-<ul>
-<li>Costs on the receipt feed <b>price history</b>, so you can see what you actually paid for a line over time rather than what the price list said.</li>
-<li>An open PO is visible against the product, so you do not double-order something already on its way.</li>
-<li>Reorder suggestions can be turned straight into a PO instead of being retyped.</li>
-</ul>
+<h2 id="po">Buying with a purchase order</h2>
+<p>Write down what you want from the supplier, how many, and at what price. The order stays a draft until you send it.</p>
+<p>Say you ordered 100 and only 80 came. You enter 80. The stock goes up by 80, and the order stays open for the other 20. When they come, the order is closed.</p>
 
-<h2 id="so">Sales orders: allocate, despatch, bill</h2>
-<p>A sales order goes the other way. You take the order against a customer, allocate against available stock, and despatch — with the invoice created from the order rather than typed again.</p>
-<p>Allocation is where the value is. Stock allocated to an order is committed: it still exists physically, but it is no longer available to promise to somebody else. Without that distinction two salespeople sell the same last unit, which is the single most common way a small business breaks a promise to a customer.</p>
-<p>The <b>Hold / Release</b> pair covers the informal version of the same problem — a customer who has asked you to keep something back. Held stock is visible as held, with the reason and the person attached, and releasing it puts it back into availability rather than quietly changing a number.</p>
+<h2 id="so">Selling with a sales order</h2>
+<p>When you confirm a customer’s order, the goods are kept aside. So the last piece is not promised to two customers.</p>
+<p>When you send the goods, the stock goes down. You make the bill from the order, so nobody has to type it again.</p>
 
-<h2 id="returns">Returns that unwind correctly</h2>
-<p>Returns are where hand-rolled systems fall apart, because a return is not the negative of a sale. Goods coming back may be resaleable, damaged, or destined back to the supplier, and each of those is a different outcome for the quantity.</p>
-${table(
-  ['Return type', 'What happens to stock', 'What happens to money'],
+<h2 id="returns">When goods are returned</h2>
+${smallTable(
+  ['Return', 'Stock', 'Money'],
   [
-    ['Customer return, resaleable', 'Quantity goes back into available stock', 'Credit note against the customer'],
-    ['Customer return, damaged', 'Recorded as damage, not as sellable stock', 'Credit note against the customer'],
-    ['Return to vendor', 'Quantity leaves stock against the vendor', 'Recorded against the purchase'],
+    ['From a customer, still good', 'Goes up again', 'Credit note, if the bill is not paid yet'],
+    ['From a customer, damaged', 'Counts as damage', 'Credit note, if the bill is not paid yet'],
+    ['To the supplier', 'Goes down', 'Noted on the purchase'],
   ]
 )}
-<p>Keeping damage separate from ordinary shrinkage is deliberate. If write-offs and miscounts land in the same bucket, the one number you most need — how much stock you are actually losing, and to what — becomes unreadable.</p>
+<p>Damage is kept apart from counting mistakes. So you can see how much you really lose, and why.</p>
 
-<h2 id="parties">Vendors and customers carry their own history</h2>
-<p>Both sides of the order book are attached to a record that accumulates. A vendor shows what you have bought, at what prices, and how reliably orders were filled. A customer shows their orders, their invoices, what they have paid and what is outstanding — and a <b>customer statement</b> you can send when a conversation about money is needed.</p>
+<h2 id="parties">Customers and suppliers</h2>
+<p>For a supplier, you see what you bought, at what price, and if they sent all you ordered. For a customer, you see their orders and bills, what they paid and what they still owe. You can send the customer a statement of the bills and payments.</p>
 
-<h2 id="flow">The whole loop</h2>
-<div class="formula">Reorder suggestion &rarr; Purchase order &rarr; Receipt (full or partial) &rarr; Stock rises
-Sales order &rarr; Allocation &rarr; Despatch &rarr; Invoice &rarr; Payment
-Return &rarr; Restock or damage &rarr; Credit note</div>
-<p>Every arrow in that diagram writes a transaction. At the end of it, <a href="/features/inventory-reports-and-analytics">Profit &amp; Loss</a> can compute margin because it has both the cost you paid and the price you charged, from the same records, for the same units.</p>`,
+<h2 id="earned">What you earned</h2>
+<p>The app knows the price you paid and the price you charged. So <a href="/features/inventory-reports-and-analytics">Profit &amp; Loss</a> can show what you earned.</p>`,
   faqs: [
-    { q: 'Can I receive a purchase order in parts?', a: 'Yes. Receipts are per line and per quantity. A partial receipt raises stock by what arrived and leaves the order open for the balance, so a split delivery does not require you to misrepresent what happened.' },
-    { q: 'Does a sales order reserve stock?', a: 'Allocating against a sales order commits that quantity, so it is no longer available to promise elsewhere. Held stock works the same way for informal reservations, with the reason and person recorded.' },
-    { q: 'Do invoices come from the sales order?', a: 'Yes. An invoice can be created from a sales order so lines, quantities and prices are not retyped. You can also raise a standalone invoice when there was no order.' },
-    { q: 'Can I convert a low-stock alert into a purchase order?', a: 'Yes. The Reorder screen proposes quantities and those flow into a purchase order you can edit before sending.' },
-    { q: 'How are returns to a supplier handled?', a: 'As an outward return against the vendor. Quantity leaves stock and the movement is recorded against the purchase, so the vendor record and the stock ledger both stay honest.' },
+    { q: 'Can I make a purchase order from the low stock list?', a: 'Yes. Buy again suggests how much to buy and makes the purchase order. You can change it before you send it.' },
+    { q: 'Can I make a bill without an order?', a: 'Yes. A bill can come from a sales order, or you make one on its own.' },
+    { q: 'Can I keep something aside without an order?', a: 'Yes, with Keep stock aside. The app notes who kept it aside and why. Free or send makes it free to sell again.' },
+    { q: 'Can I see old buying prices?', a: 'Yes. When goods come in, the app keeps the price you paid. So you see how the price changed over time.' },
   ],
   links: [
-    { href: '/features/gst-billing-and-invoicing', label: 'Billing and GST invoicing' },
-    { href: '/features/low-stock-alerts-and-reorder-points', label: 'Low-stock alerts and reorder points' },
-    { href: '/features/inventory-reports-and-analytics', label: 'Reports and analytics' },
+    { href: '/features/gst-billing-and-invoicing', label: 'GST bills' },
+    { href: '/features/low-stock-alerts-and-reorder-points', label: 'Low stock and what to buy' },
+    { href: '/features/inventory-reports-and-analytics', label: 'Reports and profit' },
     { href: '/blog/what-is-inventory-management', label: 'Guide: what is inventory management?' },
   ],
 });
@@ -288,182 +205,162 @@ Return &rarr; Restock or damage &rarr; Credit note</div>
 const billing = featurePage({
   slug: 'gst-billing-and-invoicing',
   title: 'Billing & GST Invoicing From Your Inventory — SmartShelfKart',
-  h1: 'Invoicing built on the same catalogue as your stock',
+  crumb: 'GST bills',
+  hour: 2,
+  picture: 'sell',
+  h1: 'GST bills, ready in seconds.',
   description:
-    'GST invoices with CGST/SGST or IGST, plus GSTR-1, GSTR-3B and Tally XML export, credit control, party ageing, and customer and vendor statements.',
-  lead: 'When billing and stock are separate systems, somebody spends every month reconciling them. Here an invoice line is a catalogue line, so what you billed and what left the shelf cannot drift apart.',
+    'Make GST invoices with CGST, SGST or IGST. Get GSTR-1, GSTR-3B and Tally XML files, send bills on WhatsApp, and see who still has to pay.',
+  lead: 'Tap what is sold. The tax is worked out, the stock goes down, and the bill goes to paper or to WhatsApp.',
   sections: `
-<h2 id="where-from">Three ways an invoice starts</h2>
+<h2 id="where-from">Making and sending a bill</h2>
 <ul>
-<li><b>From a sales order</b> — lines, quantities and prices carry over, so nothing is retyped and nothing is transcribed wrong.</li>
-<li><b>From a Fast POS sale</b> — a counter sale produces its bill immediately.</li>
-<li><b>Standalone</b> — for the case where there was no order, which happens more often than order-first software likes to admit.</li>
+<li><b>At the counter:</b> sell in Fast POS and the bill is ready.</li>
+<li><b>From a sales order:</b> the items, quantities and prices are already filled in.</li>
+<li><b>On its own:</b> an invoice without any order.</li>
 </ul>
+<p>You can send the bill on WhatsApp. The customer sees the total and what is still to pay. If you saved your UPI ID, there is also a link to pay.</p>
 
-<h2 id="tax">Tax on the invoice</h2>
-<p>SmartShelfKart supports a <b>tax rate per invoice line</b>, a configurable tax label that defaults to <code>GST</code>, your <b>GSTIN</b> stored in billing settings and printed on the document, and <b>HSN</b> on a product or invoice line when you have entered it. A sale inside your state is split into <b>CGST and SGST</b>; a sale outside it is charged as <b>IGST</b>. Tax Summary reports output and input tax by rate for a month, quarter or financial year.</p>
-<p>From Tax Summary you can export:</p>
-<ul>
-<li><b>GSTR-1 Excel workbook</b> — sheets for B2B invoices, B2C invoices, credit and debit notes, and an HSN summary.</li>
-<li><b>GSTR-3B Excel workbook</b> — a period summary of outward taxable supplies net of credit notes, eligible input tax net of debit notes, and net tax payable.</li>
-<li><b>Tally XML</b> — a voucher import file for TallyPrime or Tally.ERP 9, covering sales, purchase, credit-note and debit-note documents. Drafts, cancelled documents, delivery challans and proformas are left out. You import the file in Tally; there is no live sync.</li>
-</ul>
-<p>From an invoice you can also export <b>e-invoice JSON</b> (NIC version 1.1) and <b>e-way bill JSON</b> for upload. After the portal returns an IRN or e-way bill number, you can save those details back on the invoice.</p>
-<div class="callout callout--warn"><p><b>What it is not.</b> This is not a GST portal filing tool. It prepares the invoice, the tax split, the Excel workbooks, the Tally XML and the JSON files. You (or your CA) still upload and file on the GST, IRP and e-way bill portals. We would rather say this plainly than have you discover it in the last week of a quarter.</p></div>
-<p>From the invoice you can also <b>share the bill on WhatsApp</b>, with the total, amount due, and a UPI pay link when a UPI ID is saved.</p>
+<h2 id="tax">The GST on the bill</h2>
+<p>Each item can have its own GST rate. Your GSTIN is printed on the bill, and so is the HSN code if you entered one. A sale in your own state has CGST and SGST. A sale to another state has IGST.</p>
+<p>Tax Summary adds up the GST you took and the GST you paid, for each rate. Choose a month, a quarter or a financial year.</p>
 
-<h2 id="money">Payments, part-payments and what is actually owed</h2>
-<p>An invoice is not settled by being sent. Payments are recorded against it — including part-payments, which are the normal case in wholesale — and the balance is what remains. From that, three things follow without any extra bookkeeping:</p>
-<ul>
-<li><b>Outstanding and overdue</b> figures that mean something, because they are computed from real receipts.</li>
-<li><b>Customer statements</b>: a running account per customer you can send when the conversation about money needs a document behind it.</li>
-<li><b>Vendor statements</b>: the same running account on the purchase side.</li>
-<li><b>Party ageing</b>: receivables and payables kept apart, in Not due, 1–30, 31–60, 61–90 and 90+ day buckets.</li>
-<li><b>Credit Control</b>: each customer against the limit and payment terms you set, with a WhatsApp reminder when money is due. A sale is warned near the limit or after 30 days overdue, and blocked on hold, over the limit, or at 60 days past due.</li>
-</ul>
-
-<h2 id="credit">Credit notes</h2>
-<p>When something is returned or wrongly billed, the fix is a credit note, not a deleted invoice. Deleting a sent invoice destroys the audit trail and leaves a hole in the numbering that nobody can explain later. A credit note reduces what is owed while leaving both documents intact and reconcilable.</p>
-
-<h2 id="reports">Billing reports</h2>
-${table(
-  ['Report', 'Answers'],
+<h2 id="files">GSTR, Tally and e-invoice files</h2>
+${smallTable(
+  ['File', 'What is in it'],
   [
-    ['Collected', 'What actually came in, over a period'],
-    ['Outstanding', 'What is billed and unpaid right now'],
-    ['Overdue', 'What is past its due date, and by how long'],
-    ['Tax by rate', 'How much tax was charged at each rate'],
-    ['Customer statement', 'One customer\'s complete running account'],
-    ['Vendor statement', 'One supplier\'s complete running account'],
-    ['Party ageing', 'Receivables and payables by how overdue they are'],
-    ['Credit Control', 'Who is near a limit, on hold, or overdue'],
-    ['GSTR-1 / GSTR-3B', 'Excel workbooks for the CA to upload'],
-    ['Tally XML', 'Voucher import for TallyPrime or Tally.ERP 9'],
+    ['GSTR-1 (Excel)', 'B2B and B2C bills, credit and debit notes, HSN summary'],
+    ['GSTR-3B (Excel)', 'GST on sales and on purchases, after credit and debit notes, and what is left to pay'],
+    ['Tally XML', 'Sales, purchases, credit and debit notes'],
+    ['e-invoice JSON', 'One bill for the e-invoice portal (NIC version 1.1)'],
+    ['e-way bill JSON', 'One bill for the e-way bill portal'],
   ]
 )}
+<p>You find the first three in Tax Summary, and the last two on the bill itself. When the portal gives you an IRN or an e-way bill number, you can save it on the bill.</p>
+<div class="callout callout--warn"><p><b>The app does not file your GST return.</b> It makes the bills and the files. The GSTR files are for you and your CA, who files the return on the GST site. You upload the e-invoice and e-way bill files on their portals (IRP) yourself.</p></div>
 
-<h2 id="stock">The link back to stock</h2>
-<p>Because invoice lines come from the catalogue, billing and inventory reconcile by construction. <a href="/features/inventory-reports-and-analytics">Profit &amp; Loss</a> can compute margin per product because it holds the cost from the <a href="/features/purchase-orders-and-sales-orders">purchase side</a> and the price from the billing side against the same units. No export, no matching step, no month-end reconciliation.</p>`,
+<h2 id="money">Who owes you</h2>
+<p>Write down each payment, also when the customer pays only a part. The app shows what is left.</p>
+<ul>
+<li><b>Late payments</b> (party ageing) shows who is late and for how long: up to 30, 60 or 90 days, or more. The money you will get and the money you must pay are kept apart.</li>
+<li><b>Credit Control:</b> give each customer a limit and a time to pay. The app warns you near the limit, or when a bill is 30 days late. It allows no new credit over the limit, at 60 days late, or when you stop the customer yourself.</li>
+<li><b>Statements:</b> the bills and payments of one customer or one supplier, as a PDF you can send.</li>
+</ul>
+<p>When money is due, send a reminder on WhatsApp.</p>
+
+<h2 id="stock">Bill and stock go together</h2>
+<p>When you sell something, the app takes it out of the stock. It also knows what you paid when you <a href="/features/purchase-orders-and-sales-orders">bought the goods</a>. So <a href="/features/inventory-reports-and-analytics">Profit &amp; Loss</a> can show what each product earned.</p>`,
   faqs: [
-    { q: 'Does SmartShelfKart file GST returns?', a: 'No. It puts GSTIN, per-line tax, HSN and the CGST/SGST or IGST split on the invoice, reports tax by rate, and can export GSTR-1 and GSTR-3B Excel workbooks, Tally XML, e-invoice JSON and e-way bill JSON. Filing on the GST, IRP or e-way bill portal is still done by you or your CA.' },
-    { q: 'Can I export vouchers to Tally?', a: 'Yes. Tax Summary exports a Tally XML voucher file for TallyPrime or Tally.ERP 9. You import that file in Tally. SmartShelfKart does not keep a live connection to Tally.' },
-    { q: 'Can I set a different tax rate per line?', a: 'Yes. The rate is a field on the invoice line, with a workspace default you can set once in billing settings so most invoices need no adjustment.' },
-    { q: 'Can I record a part-payment?', a: 'Yes. Payments are recorded against an invoice and the balance is what remains, so an invoice paid in three instalments is represented correctly rather than being flipped from unpaid to paid.' },
-    { q: 'How do I correct an invoice I have already sent?', a: 'Issue a credit note. The original stays intact, the credit reduces what is owed, and both documents remain in the record — which is what an auditor, and your own future self, needs to see.' },
-    { q: 'Can I put my logo and business details on the invoice?', a: 'Yes. Billing settings hold your business name, address, tax ID/GSTIN, tax label and default rate, and those appear on the documents you generate.' },
+    { q: 'Does SmartShelfKart file my GST return?', a: 'No. It makes the bills and the files. You or your CA file the return on the GST portal.' },
+    { q: 'Can I take my bills to Tally?', a: 'Yes. Tax Summary makes a Tally XML file for TallyPrime or Tally.ERP 9, and you import it in Tally yourself. There is no live link between the two. Drafts, cancelled bills, delivery challans and proformas are left out.' },
+    { q: 'Must I enter the GST rate each time?', a: 'No. You set your usual rate once. Change it only where an item has another rate.' },
+    { q: 'How do I correct an invoice I already sent?', a: 'Make a credit note. It lowers what the customer owes. The old bill stays as it is, so an auditor can see both.' },
+    { q: 'Can I put my shop name and GSTIN on the bill?', a: 'Yes. You enter your shop name, address and GSTIN once, in Settings under Bills and GST. They are then on every bill.' },
   ],
   links: [
-    { href: '/features/purchase-orders-and-sales-orders', label: 'Purchase and sales orders' },
-    { href: '/features/inventory-reports-and-analytics', label: 'Reports and analytics' },
-    { href: '/compare/switch-from-billing-apps', label: 'Switching from a billing app' },
-    { href: '/pricing', label: 'Pricing and plan limits' },
-    { href: '/features', label: 'All features' },
+    { href: '/features/purchase-orders-and-sales-orders', label: 'Purchase orders and sales orders' },
+    { href: '/features/inventory-reports-and-analytics', label: 'Reports and profit' },
+    { href: '/compare/switch-from-billing-apps', label: 'Moving from another billing app' },
+    { href: '/pricing', label: 'Price and plans' },
+    { href: '/features', label: 'Everything it does' },
   ],
 });
 
 const reports = featurePage({
   slug: 'inventory-reports-and-analytics',
   title: 'Inventory Reports — P&L, ABC, Valuation, Party Ageing',
-  h1: 'Inventory reports where every number traces back to a transaction',
+  crumb: 'Reports',
+  hour: 5,
+  picture: 'close',
+  h1: 'What you sold. What you earned.',
   description:
-    'Profit and loss by product, ABC analysis, valuation, party ageing, dead stock, the stock ledger and a full audit log — derived from movements, never typed in.',
-  lead: 'A report is only worth reading if you can open the number and see what produced it. Every figure in SmartShelfKart is computed from the transaction record, so any total can be walked backwards to the individual movements behind it.',
+    'Profit and loss by product, ABC analysis, stock value, party ageing and dead stock. All worked out from your own bills and stock, never typed in.',
+  lead: 'Every number comes from your own bills and stock, so it can be checked.',
   sections: `
-<h2 id="derived">Derived, not entered</h2>
-${ledgerFigure('The difference a ledger makes. A spreadsheet stores the answer; a ledger stores the workings and derives the answer, so any figure in any report can be walked back to the movements that produced it.')}
-<p>There is no screen anywhere in SmartShelfKart where you type a closing stock figure, a valuation, or a margin. Those are all computed. That constraint is what makes the reports trustworthy — the failure mode of spreadsheet-based reporting is a number that was correct when someone pasted it in and has been quietly wrong ever since.</p>
-
-<h2 id="which">What each report is for</h2>
-${table(
-  ['Report', 'The question it answers', 'When you read it'],
+<h2 id="which">Which report tells you what</h2>
+<p>You never type a profit or a stock value. The app works them out from what you bought and sold.</p>
+${smallTable(
+  ['Report', 'What it tells you'],
   [
-    ['Dashboard', 'What needs my attention today?', 'Every morning'],
-    ['Profit &amp; Loss', 'Where is the margin, by product and category?', 'Monthly, and before pricing decisions'],
-    ['ABC analysis', 'Which items carry most of the value?', 'Quarterly, to set counting and ordering effort'],
-    ['Inventory valuation', 'What is the stock worth, and how did it change?', 'Month end, and for the accountant'],
-    ['Party ageing', 'How overdue is each customer and supplier balance?', 'Weekly, before you chase or pay'],
-    ['Dead stock', 'What has stopped moving, and what is it tying up?', 'Monthly, before it becomes a write-off'],
-    ['Stock ledger', 'Everything that happened to this one product', 'When a number is disputed'],
-    ['Price history', 'What did we pay and charge over time?', 'Before negotiating with a supplier'],
-    ['Damage report', 'What are we losing, and where?', 'Monthly'],
-    ['Full history', 'The complete movement record, filtered', 'Whenever you need the raw truth'],
-    ['Audit log', 'Who changed what, when?', 'When something does not add up'],
+    ['Dashboard', 'How your stock is doing'],
+    ['Profit &amp; Loss', 'What you really earned'],
+    ['Best sellers (ABC analysis)', 'The few products that bring most of the money'],
+    ['Stock value (valuation)', 'What all your goods are worth'],
+    ['Late payments (party ageing)', 'Who pays late, and by how many days'],
+    ['Stock not selling (dead stock)', 'What nobody buys, and the money stuck in it'],
+    ['Damage report', 'What broke or spoiled, and where'],
+    ['Price changes (price history)', 'What you paid and charged before'],
+    ['Stock history (stock ledger)', 'Stock in and stock out of one product'],
+    ['Full History', 'Stock in and stock out of the whole shop'],
+    ['Audit Log', 'Who changed the stock, and when'],
   ]
 )}
 
-<h2 id="pl">Profit and loss that knows both sides</h2>
-<p>Margin needs a cost and a price for the same units. Because purchases and sales both write to the same ledger, the P&amp;L report has both without any matching step. You get margin by product, by category and by period — which is the report that tells you the line you sell most of is the one you make least on.</p>
+<h2 id="pl">Profit on each product</h2>
+<p>To show a profit, the app needs two prices: what you paid and what you charged. Then you see what you earned on each product, in each category, and in the days you choose. Sometimes the product you sell most is the one you earn least on.</p>
 
-<h2 id="abc">ABC analysis</h2>
-<p>ABC sorts the catalogue by the value it actually carries. Typically a fifth of the lines account for most of the money, and treating all products identically wastes effort at the top and bottom simultaneously. Once you know your A-class items you can count them more often, set their reorder points properly, and default the long tail. <a href="/blog/abc-analysis-inventory">The full method is here.</a></p>
+<h2 id="abc">The products that bring the most money</h2>
+<p>Often about one product in five brings most of the money. The report Best sellers (ABC analysis) shows you which ones. Count these more often, and set their low stock limits with care. <a href="/blog/abc-analysis-inventory">This guide</a> shows how it is done.</p>
 
-<h2 id="valuation">Valuation, party ageing and dead stock</h2>
-<p>Valuation answers what the shelf is worth and how that has moved. Party ageing answers a different question: how overdue the money is. Receivables and payables stay on separate tabs, in Not due, 1–30, 31–60, 61–90 and 90+ day buckets, so customer debt is never netted against supplier debt. Dead Stock is the screen for goods that have stopped moving — discount them, return them, or write them off deliberately rather than discovering them at year end.</p>
-
-<h2 id="ledger">The stock ledger is the appeal court</h2>
-<p>When somebody insists the number is wrong, the stock ledger settles it. It is every in and out for a single product, in order, with the reason, the document it came from and the person who recorded it. Almost every "the system is wrong" argument ends within a minute of opening it — usually with a receipt that was never recorded, or a sale recorded twice.</p>
-
-<h2 id="export">Getting the numbers out</h2>
-<p>Export is available for the catalogue and for report data, because there will always be an analysis you want to do somewhere else, and software that traps your data is software you will resent. The catalogue and the full report can leave as .xlsx or .csv; some other reports export as CSV. Tax Summary separately exports GSTR-1 and GSTR-3B as .xlsx, and Tally vouchers as XML. <a href="/features/ai-inventory-assistant">Nova</a> can also answer report-shaped questions conversationally, and its figures are computed from the same transactions — so it agrees with the Reports screen rather than offering a second opinion.</p>`,
+<h2 id="ledger">When a number looks wrong</h2>
+<p>Open the stock history of that product. It shows what came in and what went out, in order. Each line says why, from which bill or order, and who did it. Most of the time it is a delivery nobody wrote down, or a sale written down twice.</p>`,
   faqs: [
-    { q: 'Can I export reports to Excel?', a: 'Yes. The catalogue and the full report export to .xlsx or .csv. Some other reports export as CSV. Tax Summary exports GSTR-1 and GSTR-3B as Excel workbooks, and Tally vouchers as XML.' },
-    { q: 'How is inventory valued?', a: 'From recorded purchase costs on receipts and the movements that followed, so valuation reflects what you actually paid rather than a list price typed in once.' },
-    { q: 'Can I see the history of a single product?', a: 'Yes — the stock ledger shows every movement for one product in order, with reason, source document and the person who recorded it.' },
-    { q: 'Do reports cover multiple locations?', a: 'Yes. Transfers move quantity between locations and remain visible as movements, so per-location positions and the consolidated position are both derivable.' },
-    { q: 'Is there an audit trail of edits, not just movements?', a: 'Yes. The audit log records changes with the user and timestamp attached, separately from the stock ledger, and the activity timeline presents the same information in readable form.' },
+    { q: 'Can I take the reports out to Excel?', a: 'Yes. The product list and the full report come out as Excel or CSV. Some other reports come out as CSV. Tax Summary makes Excel files for GSTR-1 and GSTR-3B, and an XML file for Tally.' },
+    { q: 'How does the app know what my stock is worth?', a: 'It takes what is in the shop now, at your buying price.' },
+    { q: 'I keep goods in two places. Can I see both?', a: 'Yes. You see the stock of each place, and of all places together. When you move goods to another place, that is written down too.' },
+    { q: 'Can I see who changed something?', a: 'Yes. The Audit Log shows who changed the stock, and when. The Activity Timeline shows the same, day by day. The Price changes report shows who changed a price.' },
+    { q: 'Does Nova give the same numbers?', a: 'Yes. <a href="/features/ai-inventory-assistant">Nova</a> uses the same bills and stock as the reports.' },
   ],
   links: [
     { href: '/blog/abc-analysis-inventory', label: 'Guide: ABC analysis' },
     { href: '/blog/inventory-turnover-ratio', label: 'Guide: inventory turnover ratio' },
-    { href: '/tools/inventory-turnover-calculator', label: 'Free inventory turnover calculator' },
-    { href: '/features/ai-inventory-assistant', label: 'Nova AI assistant' },
+    { href: '/tools/inventory-turnover-calculator', label: 'Free calculator: stock turnover' },
+    { href: '/features/ai-inventory-assistant', label: 'Nova, the assistant' },
   ],
 });
 
 const ai = featurePage({
   slug: 'ai-inventory-assistant',
   title: 'Nova — AI Inventory Assistant You Can Ask in Plain Language',
-  h1: 'An AI assistant that reads your actual inventory',
+  crumb: 'Nova',
+  hour: 6,
+  picture: 'ask',
+  h1: 'Ask Nova about your shop.',
   description:
-    'Nova answers questions about your live stock in English or Hinglish and prepares stock actions for you to confirm, computed from the same transactions as the reports.',
-  lead: 'Most "AI in inventory software" is a chat box that has never seen your data. Nova is wired to the transaction record — the same one the reports read — so when it tells you a number, that number is the report\'s number.',
+    'Nova is the AI assistant for your shop. Ask about your stock and sales in English or Hinglish. It changes stock only after you confirm.',
+  lead: 'Nova is the assistant in the app. Ask in English or Hindi what sold, what is low or who owes you. The answer comes from your own bills.',
   sections: `
-<h2 id="two-jobs">Two kinds of request, routed differently</h2>
-<p>Nova classifies what you asked before it does anything, because analytics and actions deserve different treatment:</p>
+<h2 id="two-jobs">What you can ask</h2>
+<p>Ask the way you would ask a helper:</p>
 <ul>
-<li><b>Analytics</b> — "what did we lose money on last month", "what is sitting over 90 days", "how much did we buy from this vendor this quarter". These are answered read-only, from your transactions.</li>
-<li><b>Actions</b> — "add 20 of this to stock", "mark these five as damaged". These produce an action card you confirm. Nothing is written to your inventory without an explicit confirmation from you.</li>
+<li>“What did I earn last month?”</li>
+<li>“What has not sold for 90 days?”</li>
+<li>“Who owes me the most?”</li>
 </ul>
+<p>A question only gives you an answer. It changes nothing in your shop.</p>
 
-<h2 id="grounded">Grounded in transactions, not guessed</h2>
-<p>The design rule Nova is built to is simple and non-negotiable: <b>facts are derived from your recorded transactions, and the numbers must match the Reports screen.</b> If Nova and the P&amp;L report disagree, that is a bug, not a difference of interpretation.</p>
-<p>The same rule cuts the other way on invention. If you ask about a product that is not in your catalogue, Nova says it cannot find it. It does not create a plausible-looking row with a made-up SKU to satisfy the shape of the question. A request like "reorder everything low" is treated as a selector over products that exist — never as licence to invent one.</p>
+<h2 id="cards">Nothing changes until you say yes</h2>
+<p>You can also give Nova work, like “Add 20 soap to stock” or “Mark 5 atta as damaged”. Nova then shows you a card with the product, how many, and the new stock. Read it, and correct it if something is wrong. The stock changes only when you confirm.</p>
+<p>The change is then in your history, like any other.</p>
 
-<h2 id="language">English and Hinglish</h2>
-<p>Nova understands questions in English and in Hinglish, which matters a great deal for the people who actually work the floor. The person who knows what is on the shelf is often not the person most comfortable typing formal English, and making them switch languages to ask a question is how a tool ends up used by one person in the office instead of the whole team.</p>
+<h2 id="grounded">Where the numbers come from</h2>
+<p>Nova uses the same bills and stock as the reports, so the numbers must match. If they do not, the mistake is ours.</p>
+<p>Nova does not make up products. If it cannot find a name on your list, it asks you.</p>
 
-<h2 id="cards">Action cards keep you in control</h2>
-<p>When Nova understands you want to change something, it does not change it. It builds the action — product, quantity, movement type, reason — and shows it to you as a card. You read it, adjust it if it is not quite right, and confirm. The resulting write is an ordinary transaction, indistinguishable in the ledger from one made through the normal screen, with the same audit trail.</p>
-<p>This is deliberately more friction than a fully autonomous agent. Inventory is the one place where a confidently wrong write costs real money and takes an hour to unpick.</p>
-
-<h2 id="availability">Where it is available</h2>
-<p>Nova is included on <b>${AI}</b> and is not available on ${NO_AI}.${FREE ? ` Every tier is currently priced at ${rupees(0)} during the launch period, which means Nova is reachable today` : ''} — see <a href="/pricing">pricing</a> for exactly what each tier includes.</p>
-
-<h2 id="privacy">What it can and cannot see</h2>
-<p>Nova operates inside your workspace. It reads your workspace's data and nothing else, and the same server-side access rules that govern the app govern it — a request is verified against your membership of the workspace before any data is returned. It is not a shared model trained on your inventory; your stock levels are not somebody else's answers.</p>`,
+<h2 id="availability">Which plans have Nova</h2>
+<p>Nova comes with <b>${AI}</b>.${NO_AI ? ` It does not come with ${NO_AI}.` : ''}${FREE ? ` Every plan costs ${rupees(0)} while we are launching, so you can try Nova now.` : ''} See <a href="/pricing">what is in each plan</a>.</p>`,
   faqs: [
-    { q: 'Which plans include the AI assistant?', a: `Nova is included on ${AI}. ${NO_AI} do not include it.${FREE ? ` Because every tier is currently priced at ${rupees(0)} during the launch period, it is reachable today.` : ''}` },
-    { q: 'Can it change my stock without asking?', a: 'No. Requests that would write something produce an action card you must confirm. Read-only questions are answered directly; writes always require a human confirmation.' },
-    { q: 'Will its numbers match the reports?', a: 'They are built to. Nova derives facts from the same transaction record the reports read, so a disagreement between Nova and the Reports screen is treated as a defect.' },
-    { q: 'Does it work in Hindi or Hinglish?', a: 'Yes — it handles English and Hinglish, which is deliberate: the people who know what is on the shelf should not have to switch languages to ask about it.' },
-    { q: 'Is my inventory data used to train a model?', a: 'No. Nova queries your workspace to answer your question. Your data is not a training corpus, and requests are verified against your workspace membership before any data is read.' },
+    { q: 'Can I ask in Hindi or Hinglish?', a: 'Yes. Ask in English, in Hindi, or in both mixed, the way you talk in the shop.' },
+    { q: 'Can I say “reorder everything that is low”?', a: 'Yes. Nova takes only products that are on your own list, and shows them to you before anything happens.' },
+    { q: 'Can Nova see other shops?', a: 'No. Nova reads only your shop. Each time, the server first checks that you belong to it. Nobody in another shop gets answers about yours.' },
+    { q: 'Is my data used to train an AI?', a: 'No. Nova reads your data only to answer you.' },
   ],
   links: [
-    { href: '/features/inventory-reports-and-analytics', label: 'Reports and analytics' },
-    { href: '/pricing', label: 'Pricing and plan limits' },
-    { href: '/features', label: 'All features' },
+    { href: '/features/inventory-reports-and-analytics', label: 'Reports and profit' },
+    { href: '/pricing', label: 'Price and plans' },
+    { href: '/features', label: 'Everything it does' },
     { href: '/about', label: 'About SmartShelfKart' },
   ],
 });
 
-export default [indexPage, barcode, lowStock, orders, billing, reports, ai];
+export default [barcode, lowStock, orders, billing, reports, ai];

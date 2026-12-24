@@ -72,7 +72,7 @@ class JobWorkProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = friendlyError(
           error,
-          fallback: 'Could not load job work orders.',
+          fallback: 'Could not load your jobs.',
         );
         _isLoading = false;
         notifyListeners();
@@ -115,7 +115,7 @@ class JobWorkProvider extends ChangeNotifier {
         userId: userId,
         userName: userName,
       ),
-      'Could not issue the parts.',
+      'Could not send the parts.',
     );
     return result != null;
   }

@@ -63,7 +63,7 @@ void main() {
   });
 
   test('describes itself as before and after', () {
-    expect(conversion.conversionSummary, '50 box → 500 pcs');
+    expect(conversion.conversionSummary, '50 box = 500 pcs');
     expect(
       _row(TransactionType.stockIn, 5, date: DateTime(2026)).conversionSummary,
       isEmpty,

@@ -158,8 +158,7 @@ class _ThemeChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<ThemeProvider>(
       builder: (context, theme, _) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        return RowPanel(
           children: [
             for (var i = 0; i < _options.length; i++)
               AppListRow(

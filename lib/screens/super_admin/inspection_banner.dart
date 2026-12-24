@@ -52,59 +52,14 @@ class InspectionBanner extends StatelessWidget {
     return Column(
       children: [
         if (inspecting)
-          Material(
-            color: AppTheme.warningColor,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.visibility_rounded,
-                      size: 16,
-                      color: AppTheme.onWarning(context),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Inspecting ${superAdmin.inspectCompanyName ?? ''} — '
-                        'read-only',
-                        style: TextStyle(
-                          color: AppTheme.onWarning(context),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppTheme.onWarning(context),
-                        // Not `compact`: that shrank the only way out of
-                        // inspection mode below the 44px minimum touch target.
-                        minimumSize: const Size(
-                          Responsive.minTouchTargetSize,
-                          Responsive.minTouchTargetSize,
-                        ),
-                      ),
-                      onPressed: () {
-                        // Pop back to the root so the console is not rendered
-                        // underneath a stack of the tenant's routes.
-                        navigatorKey.currentState?.popUntil(
-                          (route) => route.isFirst,
-                        );
-                        exitWorkspaceInspection(context);
-                      },
-                      child: const Text('Return to console'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _Strip(
+            companyName: superAdmin.inspectCompanyName ?? '',
+            onLeave: () {
+              // Pop back to the root so the console is not rendered underneath
+              // a stack of the tenant's routes.
+              navigatorKey.currentState?.popUntil((route) => route.isFirst);
+              exitWorkspaceInspection(context);
+            },
           ),
         // The app keeps this one place in the tree whether or not the banner
         // shows, so starting or ending an inspection never moves it.
@@ -118,6 +73,86 @@ class InspectionBanner extends StatelessWidget {
           child: Semantics(container: true, child: child),
         ),
       ],
+    );
+  }
+}
+
+/// Whose company it is, that nothing can be changed, and the way out.
+class _Strip extends StatelessWidget {
+  const _Strip({required this.companyName, required this.onLeave});
+
+  final String companyName;
+  final VoidCallback onLeave;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = AppTheme.onWarning(context);
+    final words = Row(
+      children: [
+        Icon(Icons.visibility_rounded, size: 20, color: ink),
+        const SizedBox(width: 10),
+        Expanded(
+          child: MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Inside $companyName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.3,
+                    fontWeight: FontWeight.w700,
+                    color: ink,
+                  ),
+                ),
+                // On a line of its own, where a long name cannot push it out.
+                Text(
+                  'You can only look.',
+                  style: TextStyle(fontSize: 12.5, height: 1.3, color: ink),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    final leave = TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: ink,
+        // Not `compact`: that shrank the only way out of inspection mode below
+        // the 44px minimum touch target.
+        minimumSize: const Size(
+          Responsive.minTouchTargetSize,
+          Responsive.minTouchTargetSize,
+        ),
+      ),
+      onPressed: onLeave,
+      child: const Text('Return to console'),
+    );
+    return Material(
+      color: AppTheme.warning(context),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+          child: LayoutBuilder(
+            builder: (context, box) =>
+                box.maxWidth < MediaQuery.textScalerOf(context).scale(330)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [const SizedBox(height: 4), words, leave],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: words),
+                      leave,
+                    ],
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }

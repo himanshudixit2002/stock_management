@@ -14,8 +14,10 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/success_overlay.dart';
 import '../../config/theme.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../config/permissions.dart';
 import '../../utils/debouncer.dart';
 
@@ -60,6 +62,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
         : categories
               .where((c) => c.name.toLowerCase().contains(_searchQuery))
               .toList();
+    final side = Responsive.sideInPage(context, 860);
 
     return AppScreenScaffold(
       icon: Icons.category_rounded,
@@ -68,15 +71,17 @@ class _CategoryScreenState extends State<CategoryScreen> {
       isLoading: categoryProvider.isLoading,
       isEmpty: categories.isEmpty,
       emptyState: EmptyStateWidget(
-        icon: Icons.category_outlined,
-        title: 'No Categories',
-        subtitle: 'Add categories to sort your products',
-        buttonText: canManageCategories ? 'Add Category' : null,
+        icon: Icons.category_rounded,
+        title: 'No categories yet',
+        subtitle:
+            'Put things of one kind together, like snacks or soap. They are '
+            'easier to find then.',
+        buttonText: canManageCategories ? 'Add category' : null,
         onButtonPressed: canManageCategories
             ? () => _showAddEditDialog(context)
             : null,
       ),
-      floatingActionButton: canManageCategories
+      floatingActionButton: canManageCategories && categories.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () => _showAddEditDialog(context),
               tooltip: 'Add Category',
@@ -87,56 +92,34 @@ class _CategoryScreenState extends State<CategoryScreen> {
       body: Column(
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              8,
-            ),
+            padding: EdgeInsets.fromLTRB(side, 12, side, 8),
             child: TextField(
               controller: _searchController,
               onChanged: _onSearchChanged,
               decoration: InputDecoration(
                 hintText: 'Search categories...',
-                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.clear, size: 20),
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.clear_rounded),
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
                         },
                       )
                     : null,
-                filled: true,
-                fillColor: AppTheme.inputFill(context),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppTheme.inputBorder(context)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppTheme.inputBorder(context)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppTheme.primaryColor),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
               ),
             ),
           ),
           Expanded(
             child: filtered.isEmpty
                 ? NotFoundState(
-                    title: 'No Matches',
-                    message: 'No categories match "$_searchQuery"',
+                    title: 'Nothing found',
+                    message: 'No category has "$_searchQuery" in its name.',
                   )
                 : RefreshIndicator(
-                    color: AppTheme.primaryColor,
+                    color: AppTheme.primary(context),
                     onRefresh: () async {
                       categoryProvider.initialize(
                         companyId: user?.companyId ?? '',
@@ -144,120 +127,26 @@ class _CategoryScreenState extends State<CategoryScreen> {
                       await Future.delayed(const Duration(milliseconds: 500));
                     },
                     child: ListView.builder(
-                      padding: EdgeInsets.all(
-                        Responsive.horizontalPadding(context),
-                      ),
+                      padding: EdgeInsets.fromLTRB(side, 4, side, 96),
                       itemCount: filtered.length,
                       itemBuilder: (context, index) {
                         final cat = filtered[index];
-                        final count = productCounts[cat.name] ?? 0;
-
                         return AnimatedListItem(
                           index: index,
                           child: Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: GlassCard(
-                              borderRadius: 14,
-                              child: Container(
-                                decoration: const BoxDecoration(
-                                  border: Border(
-                                    left: BorderSide(
-                                      color: AppTheme.primaryColor,
-                                      width: 4,
-                                    ),
-                                  ),
-                                ),
-                                child: ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: AppTheme.primaryColor
-                                        .withValues(alpha: 0.1),
-                                    child: const Icon(
-                                      Icons.category,
-                                      color: AppTheme.primaryColor,
-                                    ),
-                                  ),
-                                  title: Text(
-                                    cat.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  subtitle: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (cat.description.isNotEmpty)
-                                        Text(cat.description),
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.inventory_2_outlined,
-                                            size: 13,
-                                            color: AppTheme.textSec(context),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            '$count product${count == 1 ? '' : 's'}',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: AppTheme.textSec(context),
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                  trailing: canManageCategories
-                                      ? PopupMenuButton<String>(
-                                          onSelected: (value) {
-                                            if (value == 'edit') {
-                                              _showAddEditDialog(
-                                                context,
-                                                category: cat,
-                                              );
-                                            } else if (value == 'delete') {
-                                              _confirmDelete(context, cat);
-                                            }
-                                          },
-                                          itemBuilder: (_) => [
-                                            const PopupMenuItem(
-                                              value: 'edit',
-                                              child: Row(
-                                                children: [
-                                                  Icon(Icons.edit, size: 20),
-                                                  SizedBox(width: 8),
-                                                  Text('Edit'),
-                                                ],
-                                              ),
-                                            ),
-                                            PopupMenuItem(
-                                              value: 'delete',
-                                              child: Row(
-                                                children: [
-                                                  Icon(
-                                                    Icons.delete,
-                                                    size: 20,
-                                                    color: AppTheme.dangerColor,
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Text(
-                                                    'Delete',
-                                                    style: TextStyle(
-                                                      color:
-                                                          AppTheme.dangerColor,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        )
-                                      : null,
-                                ),
-                              ),
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _CategoryCard(
+                              category: cat,
+                              products: productCounts[cat.name] ?? 0,
+                              onEdit: canManageCategories
+                                  ? () => _showAddEditDialog(
+                                      context,
+                                      category: cat,
+                                    )
+                                  : null,
+                              onDelete: canManageCategories
+                                  ? () => _confirmDelete(context, cat)
+                                  : null,
                             ),
                           ),
                         );
@@ -270,141 +159,20 @@ class _CategoryScreenState extends State<CategoryScreen> {
     );
   }
 
-  void _showAddEditDialog(BuildContext context, {CategoryModel? category}) {
-    final nameController = TextEditingController(text: category?.name ?? '');
-    final descController = TextEditingController(
-      text: category?.description ?? '',
-    );
-    final formKey = GlobalKey<FormState>();
-    final isEditing = category != null;
-    final categoryProvider = context.read<CategoryProvider>();
-
-    final title = isEditing ? 'Edit Category' : 'Add Category';
-    bool isSaving = false;
-
-    showDialog(
+  Future<void> _showAddEditDialog(
+    BuildContext context, {
+    CategoryModel? category,
+  }) async {
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
-          return AlertDialog(
-            scrollable: true,
-            constraints: const BoxConstraints(maxWidth: 440),
-            title: Text(title),
-            content: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextFormField(
-                    controller: nameController,
-                    autofocus: true,
-                    textInputAction: TextInputAction.next,
-                    scrollPadding: const EdgeInsets.only(bottom: 100),
-                    decoration: const InputDecoration(
-                      labelText: 'Category Name *',
-                      prefixIcon: Icon(Icons.category),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Please enter a name';
-                      }
-                      final dupError = categoryProvider.validateCategoryName(
-                        value,
-                        excludeId: isEditing ? category.id : null,
-                      );
-                      if (dupError != null) return dupError;
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: descController,
-                    decoration: const InputDecoration(
-                      labelText: 'Description (optional)',
-                      prefixIcon: Icon(Icons.description),
-                    ),
-                    maxLines: 2,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(88, 44),
-                ),
-                onPressed: isSaving
-                    ? null
-                    : () async {
-                        if (!formKey.currentState!.validate()) return;
-                        setDialogState(() => isSaving = true);
-
-                        final user = dialogContext
-                            .read<AuthProvider>()
-                            .currentUser;
-                        final catProvider = dialogContext
-                            .read<CategoryProvider>();
-                        bool success;
-
-                        if (isEditing) {
-                          success = await catProvider.updateCategory(
-                            category.copyWith(
-                              name: nameController.text.trim(),
-                              description: descController.text.trim(),
-                              updatedBy: user?.uid ?? '',
-                              updatedByName: user?.name ?? '',
-                              updatedAt: DateTime.now(),
-                            ),
-                          );
-                        } else {
-                          success =
-                              await catProvider.addCategory(
-                                nameController.text.trim(),
-                                description: descController.text.trim(),
-                                userId: user?.uid ?? '',
-                                userName: user?.name ?? '',
-                              ) !=
-                              null;
-                        }
-
-                        if (!dialogContext.mounted) return;
-                        setDialogState(() => isSaving = false);
-
-                        if (success) {
-                          if (isEditing) {
-                            dialogContext
-                                .read<ProductProvider>()
-                                .refreshProducts();
-                          }
-                          Navigator.pop(dialogContext);
-                          showSuccessOverlay(
-                            context,
-                            message: isEditing ? 'Updated!' : 'Added!',
-                            popAfter: false,
-                          );
-                        } else {
-                          showErrorSnackBar(
-                            dialogContext,
-                            catProvider.errorMessage ?? 'Something went wrong',
-                          );
-                        }
-                      },
-                child: isSaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(isEditing ? 'Update' : 'Add'),
-              ),
-            ],
-          );
-        },
+      builder: (_) => _CategoryDialog(category: category),
+    );
+    if (saved != true || !context.mounted) return;
+    unawaited(
+      showSuccessOverlay(
+        context,
+        message: category == null ? 'Added!' : 'Updated!',
+        popAfter: false,
       ),
     );
   }
@@ -420,69 +188,25 @@ class _CategoryScreenState extends State<CategoryScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppTheme.dangerColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.delete_forever_rounded,
-                  color: AppTheme.dangerColor,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Text('Delete Category'),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Delete "${category.name}"?'),
-              if (productsUsingCategory > 0) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.dangerColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: AppTheme.dangerColor.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.error_outline_rounded,
-                        color: AppTheme.dangerColor,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '$productsUsingCategory product(s) use this. Cannot delete until products are moved.',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppTheme.dangerColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
+          title: Text('Delete "${category.name}"?'),
+          content: Text(
+            productsUsingCategory == 0
+                ? 'No product is in it.'
+                : productsUsingCategory == 1
+                ? '1 product is in it. Put it in another category first, then '
+                      'you can delete this one.'
+                : '$productsUsingCategory products are in it. Put them in '
+                      'another category first, then you can delete this one.',
+            style: productsUsingCategory == 0
+                ? null
+                : TextStyle(color: AppTheme.danger(context)),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
             ),
-            ElevatedButton(
+            OutlinedButton(
               onPressed: isDeleting
                   ? null
                   : () async {
@@ -509,18 +233,15 @@ class _CategoryScreenState extends State<CategoryScreen> {
                         }
                       }
                     },
-              style: ElevatedButton.styleFrom(
+              style: OutlinedButton.styleFrom(
                 minimumSize: const Size(88, 44),
-                backgroundColor: AppTheme.dangerColor,
+                foregroundColor: AppTheme.danger(context),
               ),
               child: isDeleting
-                  ? SizedBox(
+                  ? const SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppTheme.surface(context),
-                      ),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Text('Delete'),
             ),
@@ -529,4 +250,221 @@ class _CategoryScreenState extends State<CategoryScreen> {
       ),
     );
   }
+}
+
+/// The name of a category and what is in it. Gives back true when it is saved.
+class _CategoryDialog extends StatefulWidget {
+  const _CategoryDialog({this.category});
+
+  /// Null for a new one.
+  final CategoryModel? category;
+
+  @override
+  State<_CategoryDialog> createState() => _CategoryDialogState();
+}
+
+class _CategoryDialogState extends State<_CategoryDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.category?.name);
+  late final _about = TextEditingController(text: widget.category?.description);
+  bool _saving = false;
+
+  /// Why it was not saved. Told here, where the person looks: the page behind
+  /// is dark, and the keyboard covers its lower half.
+  String? _problem;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _about.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _problem = null;
+    });
+
+    final old = widget.category;
+    final user = context.read<AuthProvider>().currentUser;
+    final provider = context.read<CategoryProvider>();
+    final products = context.read<ProductProvider>();
+    final saved = old == null
+        ? await provider.addCategory(
+                _name.text.trim(),
+                description: _about.text.trim(),
+                userId: user?.uid ?? '',
+                userName: user?.name ?? '',
+              ) !=
+              null
+        : await provider.updateCategory(
+            old.copyWith(
+              name: _name.text.trim(),
+              description: _about.text.trim(),
+              updatedBy: user?.uid ?? '',
+              updatedByName: user?.name ?? '',
+              updatedAt: DateTime.now(),
+            ),
+          );
+
+    // The products carry the name of their category.
+    if (saved && old != null) unawaited(products.refreshProducts());
+    if (!mounted) return;
+    if (saved) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _problem = provider.errorMessage ?? 'Could not save. Try again.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.category != null;
+    return AlertDialog(
+      scrollable: true,
+      // Without the least width it was as narrow as its title.
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 440),
+      title: Text(isEditing ? 'Edit category' : 'Add category'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              controller: _name,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              scrollPadding: const EdgeInsets.only(bottom: 100),
+              decoration: const InputDecoration(
+                labelText: 'Name *',
+                hintText: 'Like: Snacks',
+              ),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Enter a name'
+                  : context.read<CategoryProvider>().validateCategoryName(
+                      value,
+                      excludeId: widget.category?.id,
+                    ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _about,
+              decoration: const InputDecoration(
+                labelText: 'What is in it (optional)',
+                alignLabelWithHint: true,
+              ),
+              maxLines: 2,
+            ),
+            if (_problem case final problem?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    problem,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.danger(context),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(isEditing ? 'Save' : 'Add'),
+        ),
+      ],
+    );
+  }
+}
+
+/// One category: a toy of what is in it, and how many products that is.
+class _CategoryCard extends StatelessWidget {
+  const _CategoryCard({
+    required this.category,
+    required this.products,
+    this.onEdit,
+    this.onDelete,
+  });
+
+  final CategoryModel category;
+  final int products;
+
+  /// Null for somebody who may not change categories.
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) => RecordCard(
+    leading: ProductAvatar(
+      look: ProductLook.named(category.name, category: category.name),
+      size: 50,
+    ),
+    title: category.name,
+    subtitle: category.description,
+    amount: '$products',
+    note: products == 1 ? 'product' : 'products',
+    trailing: onEdit == null
+        ? null
+        : PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'edit') {
+                onEdit?.call();
+              } else if (value == 'delete') {
+                onDelete?.call();
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Icons.edit_rounded, size: 18),
+                    SizedBox(width: 8),
+                    Text('Edit'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete_rounded,
+                      size: 18,
+                      color: AppTheme.danger(context),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Delete',
+                      style: TextStyle(color: AppTheme.danger(context)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+  );
 }

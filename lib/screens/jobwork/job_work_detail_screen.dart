@@ -12,11 +12,17 @@ import '../../providers/job_work_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import 'job_work_list_screen.dart' show JobWorkCard;
 
 /// One job work order: issue it, receive it, close it.
@@ -42,16 +48,20 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
     });
   }
 
+  static String _countOf(int parts) => parts == 1 ? '1 part' : '$parts parts';
+
   Future<void> _issue(JobWorkOrderModel order) async {
+    final parts = order.issueQuantities.values.fold(0, (a, b) => a + b);
     final confirmed = await showConfirmDialog(
       context,
       title: 'Send the parts out?',
       message:
-          '${order.issueQuantities.values.fold(0, (a, b) => a + b)} unit(s) go from ${order.issueLocation} to "At vendor". They are still yours '
-          'and still count in your stock value.',
-      confirmLabel: 'Issue',
+          '${_countOf(parts)} will go from ${order.issueLocation} to '
+          '"At vendor". They are still yours, and still count in your stock '
+          'value.',
+      confirmLabel: 'Send',
       icon: Icons.outbox_rounded,
-      iconColor: AppTheme.violetColor,
+      iconColor: AppTheme.primaryColor,
     );
     if (!confirmed || !mounted) return;
 
@@ -66,76 +76,25 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
     if (ok) {
       context.read<ProductProvider>().invalidateAnalytics();
       HapticFeedback.mediumImpact();
-      showSuccessSnackBar(context, 'Parts issued to ${order.vendorName}.');
+      showSuccessSnackBar(context, 'Parts sent to ${order.vendorName}.');
     } else {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Could not issue.');
+      showErrorSnackBar(
+        context,
+        provider.errorMessage ?? 'Could not send the parts.',
+      );
     }
   }
 
   Future<void> _receive(JobWorkOrderModel order) async {
-    final controller = TextEditingController(text: '${order.remainingOutput}');
-    var closeShort = false;
-
-    final confirmed = await showModalBottomSheet<bool>(
+    final back = await showModalBottomSheet<({int units, bool closeJob})>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 16,
-            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Receive finished goods',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'When you receive goods, the parts used to make them are taken out.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(sheetCtx),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: 'Units received',
-                  helperText: '${order.remainingOutput} still expected',
-                ),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: closeShort,
-                onChanged: (value) => setSheet(() => closeShort = value),
-                title: const Text('Close the job with this receipt'),
-                subtitle: const Text('Use when the rest will never arrive'),
-              ),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(sheetCtx, true),
-                  child: const Text('Receive'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _CameBackSheet(expected: order.remainingOutput),
     );
-
-    final units = int.tryParse(controller.text.trim()) ?? 0;
-    controller.dispose();
-    if (confirmed != true || !mounted || units <= 0) return;
+    if (back == null || !mounted) return;
+    final (:units, :closeJob) = back;
 
     final user = context.read<AuthProvider>().currentUser;
     final provider = context.read<JobWorkProvider>();
@@ -144,18 +103,21 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
       units: units,
       userId: user?.uid ?? '',
       userName: user?.name ?? '',
-      closeShort: closeShort,
+      closeShort: closeJob,
     );
     if (!mounted) return;
     if (unitCost == null) {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Could not receive.');
+      showErrorSnackBar(
+        context,
+        provider.errorMessage ?? 'Could not take the goods in.',
+      );
       return;
     }
     context.read<ProductProvider>().invalidateAnalytics();
     HapticFeedback.mediumImpact();
     showSuccessSnackBar(
       context,
-      'Received $units unit(s) at '
+      '$units came back, at '
       '${Money.of(context, unitCost, listen: false)} each.',
     );
   }
@@ -165,11 +127,11 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
       context,
       title: 'Close this job?',
       message: order.componentUnitsAtVendor > 0
-          ? '${order.componentUnitsAtVendor} part(s) still with the supplier will come back to ${order.issueLocation}.'
+          ? '${_countOf(order.componentUnitsAtVendor)} still with the supplier will come back to ${order.issueLocation}.'
           : 'The job is closed with what has already come back.',
       confirmLabel: 'Close job',
       icon: Icons.inventory_rounded,
-      iconColor: AppTheme.warningColor,
+      iconColor: AppTheme.primaryColor,
     );
     if (!confirmed || !mounted) return;
 
@@ -225,13 +187,30 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
         user?.hasPermission(AppPermissions.receiveJobWork) ?? false;
     final busy = provider.isBusy;
 
+    // What may be done now. The first is the likely next step, and marigold.
+    final steps = <(IconData, String, VoidCallback)>[
+      if (canIssue && order.canIssue)
+        (Icons.outbox_rounded, 'Send the parts', () => _issue(order)),
+      if (canReceive && order.canReceive)
+        (Icons.move_to_inbox_rounded, 'Goods came back', () => _receive(order)),
+      if (canManage && order.canClose)
+        (
+          Icons.assignment_turned_in_rounded,
+          order.componentUnitsAtVendor > 0
+              ? 'Close and take the rest back'
+              : 'Close job',
+          () => _close(order),
+        ),
+    ];
+    final product = order.outputProductName.trim();
+
     return AppScreenScaffold(
       icon: Icons.handyman_rounded,
       title: order.referenceNumber.isEmpty
           ? order.outputProductName
           : order.referenceNumber,
       subtitle: order.vendorName,
-      iconColor: JobWorkCard.statusColor(order.status),
+      iconColor: JobWorkCard.statusColor(context, order.status),
       actions: [
         if (canManage && order.canEdit)
           IconButton(
@@ -241,222 +220,377 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
             icon: const Icon(Icons.edit_rounded),
           ),
       ],
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          GlassPanel(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  order.statusLabel,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: JobWorkCard.statusColor(order.status),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
+          ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              RecordCard(
+                leading: ProductAvatar(
+                  look: ProductLook.named(
+                    product.isEmpty ? 'Job work' : product,
+                  ),
+                  size: 52,
+                ),
+                title: product.isEmpty ? 'Job work' : product,
+                subtitle: order.vendorName.isEmpty
+                    ? null
+                    : 'Made by ${order.vendorName}',
+                badges: [
+                  StatusBadge(
+                    order.statusLabel,
+                    color: JobWorkCard.statusColor(context, order.status),
+                  ),
+                  if (order.isOverdue)
+                    StatusBadge('Late', color: AppTheme.danger(context)),
+                ],
+                footer: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _Figure('${order.outputQuantity}', 'to make'),
+                      ),
+                      Expanded(
+                        child: _Figure(
+                          '${order.receivedQuantity}',
+                          'came back',
+                        ),
+                      ),
+                      Expanded(
+                        child: _Figure(
+                          '${order.componentUnitsAtVendor}',
+                          order.componentUnitsAtVendor == 1
+                              ? 'part with them'
+                              : 'parts with them',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
+              ),
+              const SizedBox(height: 12),
+              _Facts([
+                if (order.expectedAt case final due?)
+                  (
+                    'Due back',
+                    '${AppDates.day.format(due)}'
+                        '${order.isOverdue ? ', late' : ''}',
+                    order.isOverdue,
+                  ),
+                if (order.issuedAt case final sent?)
+                  (
+                    'Sent on',
+                    [
+                      AppDates.day.format(sent),
+                      switch (order.daysOut ?? 0) {
+                        0 => null,
+                        1 => '1 day ago',
+                        final days => '$days days ago',
+                      },
+                    ].nonNulls.join(', '),
+                    false,
+                  ),
+                if (order.issueLocation.isNotEmpty)
+                  ('Parts go from', order.issueLocation, false),
+                if (order.receiveLocation.isNotEmpty)
+                  ('Goods come to', order.receiveLocation, false),
+                (
+                  'Their charge',
+                  order.chargesPlanned == 0
+                      ? 'Nothing'
+                      : '${Money.short(symbol, order.chargesPlanned)}, '
+                            '${Money.short(symbol, order.chargePerOutputUnit)} '
+                            'each',
+                  false,
+                ),
+                if (order.notes.isNotEmpty) ('Notes', order.notes, false),
+              ]),
+              const SizedBox(height: 12),
+              GlassSectionCard(
+                title: 'Parts',
+                child: Column(
                   children: [
-                    Expanded(
-                      child: _Stat(
-                        label: 'Expected',
-                        value: '${order.outputQuantity}',
+                    for (final (i, part) in order.components.indexed) ...[
+                      if (i > 0) const Divider(),
+                      _PartRow(
+                        part: part,
+                        // Nothing is with them yet: say what will be needed.
+                        needed: order.status == JobWorkStatus.draft
+                            ? order.lineQuantityFor(part, order.outputQuantity)
+                            : null,
                       ),
-                    ),
-                    Expanded(
-                      child: _Stat(
-                        label: 'Received',
-                        value: '${order.receivedQuantity}',
-                      ),
-                    ),
-                    Expanded(
-                      child: _Stat(
-                        label: 'At vendor',
-                        value: '${order.componentUnitsAtVendor}',
-                        caption: 'parts',
-                      ),
-                    ),
-                    Expanded(
-                      child: _Stat(
-                        label: 'Charge',
-                        value: Money.compactWithSymbol(
-                          symbol,
-                          order.chargesPlanned,
-                        ),
-                        caption:
-                            '${Money.withSymbol(symbol, order.chargePerOutputUnit)}/unit',
-                      ),
-                    ),
+                    ],
                   ],
                 ),
+              ),
+              const SizedBox(height: 20),
+              if (steps.firstOrNull
+                  case (final icon, final label, final onPressed)?)
+                ShimmerButton(
+                  icon: icon,
+                  label: label,
+                  onPressed: busy ? null : onPressed,
+                ),
+              for (final (icon, label, onPressed) in steps.skip(1)) ...[
                 const SizedBox(height: 10),
-                Text(
-                  '${order.issueLocation} → At vendor → ${order.receiveLocation}${order.expectedAt == null ? '' : ' · due ${order.expectedAt!.day}/${order.expectedAt!.month}/${order.expectedAt!.year}'}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: order.isOverdue
-                        ? AppTheme.dangerColor
-                        : AppTheme.textSec(context),
-                  ),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : onPressed,
+                  icon: Icon(icon, size: 20),
+                  label: Text(label),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          GlassSectionCard(
-            title: 'Parts',
-            icon: Icons.outbox_rounded,
-            child: Column(
-              children: [
-                for (final component in order.components)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                component.productName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                '${component.quantityPerOutput} per unit · '
-                                'issued ${component.issuedQuantity} · '
-                                'used ${component.consumedQuantity}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: AppTheme.textSec(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (component.atVendorQuantity > 0)
-                          Text(
-                            '${component.atVendorQuantity} out',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.violetColor,
-                            ),
-                          ),
-                      ],
-                    ),
+              if (order.canIssue && !canIssue)
+                Text(
+                  'This job is ready to go. You need the Issue Job Work '
+                  'permission to send it.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: AppTheme.textSec(context),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-          if (order.notes.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            GlassSectionCard(
-              title: 'Notes',
-              icon: Icons.notes_rounded,
-              child: Text(order.notes),
-            ),
-          ],
-          const SizedBox(height: 16),
-          if (canIssue && order.canIssue)
-            _ActionButton(
-              icon: Icons.outbox_rounded,
-              label: 'Issue parts to ${order.vendorName}',
-              color: AppTheme.violetColor,
-              onPressed: busy ? null : () => _issue(order),
-            ),
-          if (canReceive && order.canReceive)
-            _ActionButton(
-              icon: Icons.move_to_inbox_rounded,
-              label: 'Receive finished goods',
-              color: AppTheme.successColor,
-              onPressed: busy ? null : () => _receive(order),
-            ),
-          if (canManage && order.canClose)
-            _ActionButton(
-              icon: Icons.assignment_turned_in_rounded,
-              label: order.componentUnitsAtVendor > 0
-                  ? 'Close and take the rest back'
-                  : 'Close job',
-              color: AppTheme.warningColor,
-              onPressed: busy ? null : () => _close(order),
-            ),
-          if (order.canIssue && !canIssue)
-            Text(
-              'This job is ready to go. You need the Issue Job Work permission '
-              'to send it.',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value, this.caption});
+/// Asks how many finished goods came back, and whether that was all.
+class _CameBackSheet extends StatefulWidget {
+  const _CameBackSheet({required this.expected});
 
-  final String label;
-  final String value;
-  final String? caption;
+  /// How many are still to come.
+  final int expected;
+
+  @override
+  State<_CameBackSheet> createState() => _CameBackSheetState();
+}
+
+class _CameBackSheetState extends State<_CameBackSheet> {
+  late final _count = TextEditingController(text: '${widget.expected}');
+  bool _closeJob = false;
+
+  @override
+  void dispose() {
+    _count.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        Text(
-          label,
-          style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
-        ),
-        if (caption != null)
-          Text(
-            caption!,
-            style: TextStyle(fontSize: 11, color: AppTheme.textSec(context)),
+    final units = int.tryParse(_count.text.trim()) ?? 0;
+    // The app never takes in more than the job was for.
+    final tooMany = units > widget.expected;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SlideUpSheet(
+        title: 'Goods came back',
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'They go into your stock. The parts used to make them are '
+                'taken out.',
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.4,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _count,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'How many came back',
+                  helperText: '${widget.expected} still to come',
+                  errorText: tooMany
+                      ? 'Only ${widget.expected} still to come'
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _closeJob,
+                onChanged: (value) => setState(() => _closeJob = value),
+                title: const Text('Close the job with this'),
+                subtitle: const Text('Use this when the rest will not come'),
+              ),
+              const SizedBox(height: 18),
+              ShimmerButton(
+                label: 'Put in stock',
+                icon: Icons.check_rounded,
+                onPressed: units <= 0 || tooMany
+                    ? null
+                    : () => Navigator.pop(context, (
+                        units: units,
+                        closeJob: _closeJob,
+                      )),
+              ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.color,
-  });
+/// A count with a word or two under it.
+class _Figure extends StatelessWidget {
+  const _Figure(this.value, this.label);
 
-  final IconData icon;
+  final String value;
   final String label;
-  final VoidCallback? onPressed;
-  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(value, style: Theme.of(context).textTheme.headlineMedium),
+      Text(
+        label,
+        style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+      ),
+    ],
+  );
+}
+
+/// What is known about the job, a line for each: its name, what it is, and
+/// whether that is something to worry about.
+class _Facts extends StatelessWidget {
+  const _Facts(this.facts);
+
+  final List<(String, String, bool)> facts;
+
+  @override
+  Widget build(BuildContext context) => GlassPanel(
+    useContentVariant: true,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: Column(
+      children: [
+        for (final (i, (label, value, bad)) in facts.indexed) ...[
+          if (i > 0) const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 116,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppTheme.textTer(context),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: bad
+                          ? AppTheme.danger(context)
+                          : AppTheme.textPri(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _PartRow extends StatelessWidget {
+  const _PartRow({required this.part, this.needed});
+
+  final JobWorkComponent part;
+
+  /// How many the whole job takes, while none has been sent.
+  final int? needed;
 
   @override
   Widget build(BuildContext context) {
+    final needed = this.needed;
+    final withThem = part.atVendorQuantity;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          style: color == null
-              ? null
-              : FilledButton.styleFrom(backgroundColor: color),
-          onPressed: onPressed,
-          icon: Icon(icon),
-          label: Text(label),
-        ),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          ProductAvatar(look: ProductLook.named(part.productName), size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  part.productName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  needed != null
+                      ? '${part.quantityPerOutput} for each'
+                      : '${part.issuedQuantity} sent, '
+                            '${part.consumedQuantity} used',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSec(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          // The name keeps the most room: a long unit or a big count is drawn
+          // smaller.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: needed != null
+                  ? Text(
+                      '$needed ${part.unit}'.trim(),
+                      style: AppTheme.display(
+                        16,
+                        weight: FontWeight.w700,
+                        color: AppTheme.textPri(context),
+                      ),
+                    )
+                  : withThem > 0
+                  ? Text(
+                      '$withThem with them',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.violet(context),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ],
       ),
     );
   }

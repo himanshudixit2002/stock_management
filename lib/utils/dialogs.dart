@@ -67,10 +67,10 @@ Future<bool> showConfirmDialog(
   final result = await _showAppDialog<bool>(
     context,
     builder: (ctx) {
-      final btnBg = confirmColor ?? iconColor;
-      final btnFg = btnBg.computeLuminance() > 0.45
-          ? const Color(0xFF0B0F14)
-          : Colors.white;
+      // Red only for what cannot be undone. A yes used to be painted in the
+      // colour of the icon, so there were orange, blue and purple ones.
+      final destroys = (confirmColor ?? iconColor) == AppTheme.dangerColor;
+      final scheme = Theme.of(ctx).colorScheme;
       return AlertDialog(
         scrollable: true,
         constraints: const BoxConstraints(maxWidth: 440),
@@ -116,8 +116,8 @@ Future<bool> showConfirmDialog(
             },
             style: ElevatedButton.styleFrom(
               minimumSize: const Size(88, 44),
-              backgroundColor: btnBg,
-              foregroundColor: btnFg,
+              backgroundColor: destroys ? AppTheme.dangerColor : scheme.primary,
+              foregroundColor: destroys ? Colors.white : scheme.onPrimary,
             ),
             child: Text(confirmLabel),
           ),
@@ -189,13 +189,12 @@ void showErrorSnackBar(
 }
 
 void showSuccessSnackBar(BuildContext context, String message) {
-  final successBg = AppTheme.isDark(context)
-      ? AppTheme.successColor.withValues(alpha: 0.9)
-      : AppTheme.successColor;
+  // The green is dark by day and light by night, and so are the words on it.
+  final ink = AppTheme.isDark(context) ? AppTheme.toyInk : Colors.white;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: _snackContent(Icons.check_circle_rounded, message, Colors.white),
-      backgroundColor: successBg,
+      content: _snackContent(Icons.check_circle_rounded, message, ink),
+      backgroundColor: AppTheme.success(context),
       behavior: SnackBarBehavior.floating,
       shape: _snackShape,
     ),
@@ -321,7 +320,7 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
                 Icon(
                   Icons.check_circle_rounded,
                   size: 22,
-                  color: AppTheme.successColor.withValues(alpha: 0.95),
+                  color: AppTheme.success(context).withValues(alpha: 0.95),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

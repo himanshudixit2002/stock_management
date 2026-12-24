@@ -35,7 +35,12 @@ class WorkspaceSetupRecord {
 }
 
 class SettingsProvider extends ChangeNotifier {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  /// [firestore] is given in tests, which then save for real into a pretend
+  /// database.
+  SettingsProvider({FirebaseFirestore? firestore})
+    : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _firestore;
   final StatsCache _statsCache = StatsCache();
   String _companyId = '';
   bool _pricingEnabled = true;
@@ -69,6 +74,13 @@ class SettingsProvider extends ChangeNotifier {
 
   /// `settings.setup`: written once the owner has said what the business does.
   Map<String, dynamic>? _setup;
+
+  /// `settings.setupGuide.answered`: the setup questions somebody has answered,
+  /// by [ShopOption] id. Kept with the shop, so setup goes on from any phone.
+  Set<String> _guideAnswered = const {};
+
+  /// `settings.lowStockDefault`: where a new product's low stock limit starts.
+  int _lowStockDefault = kDefaultLowStockThreshold;
 
   bool get pricingEnabled => _pricingEnabled;
   bool get vendorsEnabled => _vendorsEnabled;
@@ -111,6 +123,11 @@ class SettingsProvider extends ChangeNotifier {
   /// Home cannot tell what matters here, and offers to be set up.
   bool get isSetUp => _setup != null;
 
+  Set<String> get guideAnswered => _guideAnswered;
+
+  /// Where the low stock limit of a new product starts.
+  int get lowStockDefault => _lowStockDefault;
+
   /// What the owner calls this kind of business, or empty.
   String get businessLabel => _setup?['label']?.toString() ?? '';
 
@@ -151,6 +168,8 @@ class SettingsProvider extends ChangeNotifier {
     _unitConversions = [];
     _shopType = '';
     _setup = null;
+    _guideAnswered = const {};
+    _lowStockDefault = kDefaultLowStockThreshold;
     notifyListeners();
   }
 
@@ -177,6 +196,8 @@ class SettingsProvider extends ChangeNotifier {
     _unitConversions = [];
     _shopType = '';
     _setup = null;
+    _guideAnswered = const {};
+    _lowStockDefault = kDefaultLowStockThreshold;
     _errorMessage = null;
     _rawSettings = null;
 
@@ -215,23 +236,7 @@ class SettingsProvider extends ChangeNotifier {
         final settings =
             healed ?? data?['settings'] as Map<String, dynamic>? ?? const {};
         _rawSettings = settings;
-        if (settings.isNotEmpty) {
-          _pricingEnabled = settings['pricingEnabled'] != false;
-          _vendorsEnabled = settings['vendorsEnabled'] != false;
-          _barcodeEnabled = settings['barcodeEnabled'] != false;
-          _hiddenFeatures = _toStringList(settings['hiddenFeatures']).toSet();
-          _companies = _toStringList(settings['companies']);
-          _sizes = _toStringList(settings['sizes']);
-          _locations = _toStringList(settings['locations']);
-          _units = _unitsFrom(settings['units']);
-          _unitConversions = UnitConversionRule.listFromSettings(
-            settings['unitConversions'],
-          );
-          _shopType = settings['shopType']?.toString().trim() ?? '';
-          _setup = settings['setup'] is Map
-              ? Map<String, dynamic>.from(settings['setup'] as Map)
-              : null;
-        }
+        if (settings.isNotEmpty) _take(settings);
       }
     } catch (e) {
       _errorMessage = friendlyError(e, fallback: 'Could not load settings.');
@@ -249,6 +254,58 @@ class SettingsProvider extends ChangeNotifier {
         hiddenFeatures: _hiddenFeatures,
       ),
     );
+  }
+
+  void _take(Map<String, dynamic> settings) {
+    _pricingEnabled = settings['pricingEnabled'] != false;
+    _vendorsEnabled = settings['vendorsEnabled'] != false;
+    _barcodeEnabled = settings['barcodeEnabled'] != false;
+    _hiddenFeatures = _toStringList(settings['hiddenFeatures']).toSet();
+    _companies = _toStringList(settings['companies']);
+    _sizes = _toStringList(settings['sizes']);
+    _locations = _toStringList(settings['locations']);
+    _units = _unitsFrom(settings['units']);
+    _unitConversions = UnitConversionRule.listFromSettings(
+      settings['unitConversions'],
+    );
+    _shopType = settings['shopType']?.toString().trim() ?? '';
+    _setup = settings['setup'] is Map
+        ? Map<String, dynamic>.from(settings['setup'] as Map)
+        : null;
+    final guide = settings['setupGuide'];
+    _guideAnswered = guide is Map
+        ? _toStringList(guide['answered']).toSet()
+        : const {};
+    final low = settings['lowStockDefault'];
+    _lowStockDefault = low is num && low >= 0
+        ? low.toInt()
+        : kDefaultLowStockThreshold;
+  }
+
+  /// Reads the shop's settings again, and gives them back; null when there was
+  /// nothing newer to be had.
+  ///
+  /// They are read once, when the app opens. Setup can be begun on the computer
+  /// in the shop and gone on with on a phone: the one left open since morning
+  /// would ask everything again, and its first yes would write its old list of
+  /// switches over what the other had chosen.
+  Future<Map<String, dynamic>?> refresh() async {
+    final companyId = _companyId;
+    if (companyId.isEmpty || !_initialized) return null;
+    try {
+      final doc = await _companyDoc.get().timeout(const Duration(seconds: 6));
+      final data = doc.data() as Map<String, dynamic>?;
+      final settings = data?['settings'];
+      if (companyId != _companyId || settings is! Map) return null;
+      final fresh = Map<String, dynamic>.from(settings);
+      _rawSettings = fresh;
+      _take(fresh);
+      notifyListeners();
+      return fresh;
+    } catch (_) {
+      // No internet, or a slow one. The copy from the start will do.
+      return null;
+    }
   }
 
   static List<String> _toStringList(dynamic value) {
@@ -436,6 +493,62 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       undo();
       _errorMessage = friendlyError(e, fallback: 'Could not save the setup.');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Remembers that these setup questions are answered.
+  ///
+  /// The answers themselves are saved where they belong; this is only what has
+  /// been asked. So a failure is not shown to anyone: at worst a question
+  /// comes up once more.
+  Future<void> markGuideAnswered(Iterable<String> ids) async {
+    final fresh = ids.toSet().difference(_guideAnswered);
+    if (_companyId.isEmpty || fresh.isEmpty) return;
+    _guideAnswered = {..._guideAnswered, ...fresh};
+    notifyListeners();
+    try {
+      await _settingsWriter.writeAll({
+        'answered': FieldValue.arrayUnion(fresh.toList()),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, prefix: 'setupGuide');
+    } catch (e) {
+      debugPrint('Setup guide: could not remember $fresh: $e');
+    }
+  }
+
+  /// Opens these questions again: their answer was undone, or something chosen
+  /// since has made it half an answer.
+  Future<void> forgetGuideAnswered(Iterable<String> ids) async {
+    final gone = ids.toSet().intersection(_guideAnswered);
+    if (_companyId.isEmpty || gone.isEmpty) return;
+    _guideAnswered = _guideAnswered.difference(gone);
+    notifyListeners();
+    try {
+      await _settingsWriter.writeAll({
+        'answered': FieldValue.arrayRemove(gone.toList()),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, prefix: 'setupGuide');
+    } catch (e) {
+      debugPrint('Setup guide: could not forget $gone: $e');
+    }
+  }
+
+  /// Sets where a new product's low stock limit starts. Products that exist
+  /// keep theirs.
+  Future<bool> setLowStockDefault(int limit) async {
+    if (_companyId.isEmpty || limit < 0) return false;
+    final previous = _lowStockDefault;
+    _lowStockDefault = limit;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _writeSetting('lowStockDefault', limit);
+      return true;
+    } catch (e) {
+      _lowStockDefault = previous;
+      _errorMessage = friendlyError(e, fallback: 'Could not save. Try again.');
       notifyListeners();
       return false;
     }

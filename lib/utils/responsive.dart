@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 enum ScreenType { mobile, tablet, desktop }
@@ -46,6 +48,19 @@ class Responsive {
         return 1600;
     }
   }
+
+  /// Room left and right of what is at most [width] wide, in the middle of a
+  /// page of `AppScreenScaffold`.
+  ///
+  /// Such a page stands in a column that ends at [contentMaxWidth]. Worked out
+  /// from the window, the two sides ate up that column on a big screen: at 1920 a
+  /// list was only 540 wide, and at 2560 there was none.
+  static double sideInPage(BuildContext context, double width) => math.max(
+    horizontalPadding(context),
+    (math.min(MediaQuery.sizeOf(context).width, contentMaxWidth(context)) -
+            width) /
+        2,
+  );
 
   static double cardPadding(BuildContext context) {
     switch (screenType(context)) {

@@ -73,6 +73,7 @@ import 'services/local_notification_service.dart';
 import 'utils/notification_routing.dart';
 import 'utils/html_splash.dart';
 import 'utils/web_device.dart';
+import 'widgets/brand/toy_elephant.dart';
 import 'widgets/branded_splash.dart';
 import 'widgets/deferred_screen_loader.dart';
 
@@ -244,6 +245,13 @@ class StockManagementApp extends StatelessWidget {
 }
 
 /// Wrapper that checks if user is logged in and initializes providers
+const _splashTitle = TextStyle(
+  fontFamily: AppTheme.displayFamily,
+  fontSize: 28,
+  fontWeight: FontWeight.w800,
+  color: Colors.white,
+);
+
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
 
@@ -511,7 +519,7 @@ class _AuthWrapperState extends State<AuthWrapper>
                   setState(
                     () => _providerInitError = friendlyError(
                       e,
-                      fallback: 'Could not load data. Please try again.',
+                      fallback: 'Could not load your data. Try again.',
                     ),
                   );
                 }
@@ -553,7 +561,10 @@ class _AuthWrapperState extends State<AuthWrapper>
   void _releaseProviders({bool keepPlatformSession = false}) {
     _firstScanTimer?.cancel();
     _backgroundProvidersTimer?.cancel();
-    _superAdminLoad = null;
+    // Called on every build while the platform console is open, and it is built
+    // whenever its numbers change. With a new load each time the console started
+    // again, and jumped back to its first page under the finger.
+    if (!keepPlatformSession) _superAdminLoad = null;
     _companySwitchLoad = null;
     if (_providersBoundCompanyId == null && _activeCompanyId == null) return;
     _providersBoundCompanyId = null;
@@ -567,8 +578,7 @@ class _AuthWrapperState extends State<AuthWrapper>
     });
   }
 
-  static const _sessionExpiredNotice =
-      'Your session has expired. Please sign in again.';
+  static const _sessionExpiredNotice = 'You were signed out. Sign in again.';
 
   /// Web only: the shop's data is being wiped, and the page starts again after.
   Future<void>? _forgetting;
@@ -765,7 +775,7 @@ class _AuthWrapperState extends State<AuthWrapper>
         setState(
           () => _providerInitError = friendlyError(
             e,
-            fallback: 'Could not load data. Please try again.',
+            fallback: 'Could not load your data. Try again.',
           ),
         );
       }
@@ -847,59 +857,21 @@ class _AuthWrapperState extends State<AuthWrapper>
   Widget build(BuildContext context) {
     if (!_initialized) {
       if (kIsWeb) {
-        // Matches [web/index.html] body gradient so the handoff is invisible
+        // Matches the ground of [web/index.html] so the handoff is invisible
         // once the HTML overlay is removed (no second branded loading page).
-        return Scaffold(
-          body: DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment(-0.85, -1),
-                end: Alignment(0.85, 1),
-                colors: [
-                  // Matches web/index.html's cool porcelain splash.
-                  Color(0xFFEEF2F6),
-                  Color(0xFFE9EEF3),
-                  Color(0xFFE3E9F0),
-                ],
-                stops: [0.0, 0.5, 1.0],
-              ),
-            ),
-            child: const SizedBox.expand(),
-          ),
-        );
+        return const Scaffold(backgroundColor: AppTheme.peacock);
       }
       final reduced = reduceMotion(context);
-      final splashContent = Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      const splashContent = Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const BrandedSplashLogo(size: 120),
-          const SizedBox(height: 20),
-          const Text(
-            'SmartShelfKart',
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.primaryColor,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Simple Stock Management',
-            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
-          ),
-          const SizedBox(height: 32),
-          const SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: AppTheme.primaryColor,
-            ),
-          ),
+          RollingElephant(width: 190),
+          SizedBox(height: 26),
+          Text('SmartShelfKart', style: _splashTitle),
         ],
       );
       return Scaffold(
+        backgroundColor: AppTheme.peacock,
         body: Center(
           child: reduced
               ? splashContent
@@ -971,14 +943,14 @@ class _AuthWrapperState extends State<AuthWrapper>
         // shell for all users charged a serial Firestore round-trip after auth
         // to spare a handful of admins one frame.
         if (superAdmin.wasSuperAdmin(currentUid)) {
-          return const Scaffold(
+          return Scaffold(
             body: Center(
               child: SizedBox(
                 width: 28,
                 height: 28,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
-                  color: AppTheme.primaryColor,
+                  color: AppTheme.primary(context),
                 ),
               ),
             ),
@@ -1052,7 +1024,7 @@ class _AuthWrapperState extends State<AuthWrapper>
                   setState(
                     () => _providerInitError = friendlyError(
                       e,
-                      fallback: 'Could not load data.',
+                      fallback: 'Could not load your data.',
                     ),
                   );
                 }
@@ -1086,12 +1058,12 @@ class _AuthWrapperState extends State<AuthWrapper>
               children: [
                 const BrandLogo(size: 100),
                 const SizedBox(height: 20),
-                const SizedBox(
+                SizedBox(
                   width: 28,
                   height: 28,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.5,
-                    color: AppTheme.primaryColor,
+                    color: AppTheme.primary(context),
                   ),
                 ),
               ],
@@ -1117,7 +1089,7 @@ class _AuthWrapperState extends State<AuthWrapper>
                   setState(
                     () => _providerInitError = friendlyError(
                       e,
-                      fallback: 'Could not load data.',
+                      fallback: 'Could not load your data.',
                     ),
                   );
                 }
@@ -1139,7 +1111,7 @@ class _AuthWrapperState extends State<AuthWrapper>
                   setState(
                     () => _providerInitError = friendlyError(
                       e,
-                      fallback: 'Could not load data.',
+                      fallback: 'Could not load your data.',
                     ),
                   );
                 }
@@ -1290,10 +1262,10 @@ class _ProviderInitErrorScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
+              Icon(
                 Icons.cloud_off_rounded,
                 size: 64,
-                color: AppTheme.dangerColor,
+                color: AppTheme.danger(context),
               ),
               const SizedBox(height: 20),
               Text(
@@ -1395,7 +1367,9 @@ class _WorkspaceUnavailableScreen extends StatelessWidget {
                     ? Icons.pause_circle_rounded
                     : Icons.remove_circle_rounded,
                 size: 64,
-                color: suspended ? AppTheme.warningColor : AppTheme.dangerColor,
+                color: suspended
+                    ? AppTheme.warning(context)
+                    : AppTheme.danger(context),
               ),
               const SizedBox(height: 20),
               Text(
@@ -1410,9 +1384,9 @@ class _WorkspaceUnavailableScreen extends StatelessWidget {
                 note.isNotEmpty
                     ? note
                     : suspended
-                    ? 'This business is stopped, so you cannot save anything new. Please '
-                          'contact support.'
-                    : 'This business is not available any more. Please contact support.',
+                    ? 'This business is stopped, so you cannot save anything new. '
+                          'Ask support.'
+                    : 'This business is not available any more. Ask support.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),

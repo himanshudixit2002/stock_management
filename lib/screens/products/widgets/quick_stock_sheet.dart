@@ -480,10 +480,10 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
           onChanged: (_) => setState(() => _error = null),
           onSubmitted: (_) => _save(),
           style: TextStyle(
+            fontFamily: AppTheme.displayFamily,
             fontSize: 44,
             height: 1.1,
             fontWeight: FontWeight.w700,
-            letterSpacing: -1,
             fontFeatures: AppTheme.tabular,
             color: AppTheme.textPri(context),
           ),

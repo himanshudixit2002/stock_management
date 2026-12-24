@@ -81,7 +81,10 @@ void main() {
     });
 
     test('remaining output never goes negative', () {
-      expect(order(outputQuantity: 10, receivedQuantity: 12).remainingOutput, 0);
+      expect(
+        order(outputQuantity: 10, receivedQuantity: 12).remainingOutput,
+        0,
+      );
     });
   });
 
@@ -114,10 +117,7 @@ void main() {
     test('only a job that is out can receive, and only what is left', () {
       expect(order(status: JobWorkStatus.issued).canReceive, isTrue);
       expect(
-        order(
-          status: JobWorkStatus.issued,
-          receivedQuantity: 100,
-        ).canReceive,
+        order(status: JobWorkStatus.issued, receivedQuantity: 100).canReceive,
         isFalse,
       );
       expect(order().canReceive, isFalse);
@@ -164,7 +164,7 @@ void main() {
       expect(restored.receivedQuantity, 30);
       expect(restored.expectedAt, DateTime(2026, 4, 1));
       expect(restored.components.single.atVendorQuantity, 140);
-      expect(restored.statusLabel, 'Part received');
+      expect(restored.statusLabel, 'Some came back');
     });
 
     test('an empty document reads back as a usable draft', () {

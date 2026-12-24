@@ -158,7 +158,7 @@ class DatabaseService {
   void _validateRequiredPhoneOrThrow(String phone, {required String entity}) {
     final trimmed = phone.trim();
     if (trimmed.isEmpty) {
-      throw ArgumentError('$entity phone is required.');
+      throw ArgumentError('Write the phone number of the $entity.');
     }
     _validateOptionalPhoneOrThrow(trimmed, entity: entity);
   }
@@ -169,7 +169,9 @@ class DatabaseService {
     if (trimmed.isEmpty) return;
     final digits = trimmed.replaceAll(_nonDigitRegex, '');
     if (digits.length < 7 || digits.length > 15) {
-      throw ArgumentError('Please enter a valid $entity phone number.');
+      throw ArgumentError(
+        'This phone number of the $entity does not look right.',
+      );
     }
   }
 
@@ -270,9 +272,7 @@ class DatabaseService {
         .get();
 
     if (products.docs.isNotEmpty) {
-      throw Exception(
-        'Cannot delete category. It is being used by existing products.',
-      );
+      throw Exception('You cannot delete this category. Products are in it.');
     }
 
     await _categories.doc(categoryId).delete();
@@ -890,7 +890,8 @@ class DatabaseService {
       final unit = data['unit'] ?? 'pcs';
       if (availableLocQty < quantity) {
         throw Exception(
-          'Not enough available stock at $location. Available: $availableLocQty $unit',
+          'Not enough stock at $location. Only '
+          '${availableLocQty < 0 ? 0 : availableLocQty} $unit are free there.',
         );
       }
       // Global guard: location-less (product-level) reservations are not tied
@@ -901,7 +902,7 @@ class DatabaseService {
       if (totalOnHand - quantity < totalHeld) {
         final globalAvailable = totalOnHand - totalHeld;
         throw Exception(
-          'Some units are on hold. Available to remove: '
+          'Some of it is kept aside. You can take out '
           '${globalAvailable < 0 ? 0 : globalAvailable} $unit',
         );
       }
@@ -1016,8 +1017,8 @@ class DatabaseService {
         (allLocQty[location] ?? 0) - (allHeldQty[location] ?? 0);
     if (availableHere < quantity) {
       throw Exception(
-        'Not enough available stock at $location. '
-        'Available: ${availableHere < 0 ? 0 : availableHere} $unit',
+        'Not enough stock at $location. Only '
+        '${availableHere < 0 ? 0 : availableHere} $unit are free there.',
       );
     }
 
@@ -1026,7 +1027,7 @@ class DatabaseService {
     if (totalOnHand - quantity < totalHeld) {
       final globalAvailable = totalOnHand - totalHeld;
       throw Exception(
-        'Some units are on hold. Available: '
+        'Some of it is kept aside. You can use '
         '${globalAvailable < 0 ? 0 : globalAvailable} $unit',
       );
     }
@@ -1100,7 +1101,8 @@ class DatabaseService {
         final available = onHandTotal - heldTotalBefore;
         if (available < quantity) {
           throw Exception(
-            'Not enough available stock. Available: $available $unit',
+            'Not enough stock. Only '
+            '${available < 0 ? 0 : available} $unit are free.',
           );
         }
       } else {
@@ -1109,7 +1111,8 @@ class DatabaseService {
         final available = onHand - held;
         if (available < quantity) {
           throw Exception(
-            'Not enough available stock at $location. Available: $available $unit',
+            'Not enough stock at $location. Only '
+            '${available < 0 ? 0 : available} $unit are free there.',
           );
         }
       }
@@ -1181,7 +1184,7 @@ class DatabaseService {
         final ref = _products.doc(productId);
         final snap = await txn.get(ref);
         if (!snap.exists) {
-          throw Exception('Product not found for one of the held items.');
+          throw Exception('One of these products was not found.');
         }
         productRefs[productId] = ref;
         productData[productId] = snap.data()!;
@@ -1209,8 +1212,8 @@ class DatabaseService {
         if (available < entry.value) {
           final name = data['name'] ?? 'product';
           throw Exception(
-            'Not enough available stock for $name. '
-            'Available: $available $unit, requested: ${entry.value}.',
+            'Not enough stock for $name. You need ${entry.value}, and '
+            '${available < 0 ? 0 : available} $unit are free.',
           );
         }
       }
@@ -1291,7 +1294,8 @@ class DatabaseService {
     await _firestore.runTransaction((txn) async {
       final holdRef = _stockHolds.doc(holdId);
       final holdSnap = await txn.get(holdRef);
-      if (!holdSnap.exists) throw Exception('Hold not found');
+      if (!holdSnap.exists)
+        throw Exception('This was not found. It may be freed already.');
       final hold = StockHoldModel.fromMap(holdSnap.data()!, holdSnap.id);
       final releasableQty = hold.remainingQuantity;
       if (releasableQty <= 0) return;
@@ -1355,7 +1359,8 @@ class DatabaseService {
     await _firestore.runTransaction((txn) async {
       final holdRef = _stockHolds.doc(holdId);
       final holdSnap = await txn.get(holdRef);
-      if (!holdSnap.exists) throw Exception('Hold not found');
+      if (!holdSnap.exists)
+        throw Exception('This was not found. It may be freed already.');
       final hold = StockHoldModel.fromMap(holdSnap.data()!, holdSnap.id);
       final releasable = hold.remainingQuantity;
       if (releasable <= 0) return;
@@ -1431,10 +1436,11 @@ class DatabaseService {
     await _firestore.runTransaction((txn) async {
       final holdRef = _stockHolds.doc(holdId);
       final holdSnap = await txn.get(holdRef);
-      if (!holdSnap.exists) throw Exception('Hold not found');
+      if (!holdSnap.exists)
+        throw Exception('This was not found. It may be freed already.');
       final hold = StockHoldModel.fromMap(holdSnap.data()!, holdSnap.id);
       final dispatchable = hold.remainingQuantity;
-      if (dispatchable <= 0) throw Exception('Nothing left to dispatch.');
+      if (dispatchable <= 0) throw Exception('Nothing is left to send.');
       final dispatchQty = quantity > dispatchable ? dispatchable : quantity;
 
       // The physical location stock leaves from. For location-bound holds it is
@@ -1442,7 +1448,7 @@ class DatabaseService {
       // despatch location chosen by the caller.
       final dispatchLocation = hold.hasLocation ? hold.location : location;
       if (dispatchLocation.isEmpty) {
-        throw Exception('Select a location to dispatch from.');
+        throw Exception('Choose the place it leaves from.');
       }
       // The bucket where this hold's reservation is tracked.
       final reservedBucket = hold.hasLocation
@@ -1464,7 +1470,7 @@ class DatabaseService {
       final onHand = locationQuantities[dispatchLocation] ?? 0;
       if (onHand < dispatchQty) {
         throw Exception(
-          'Not enough stock at $dispatchLocation. On hand: $onHand $unit',
+          'Not enough stock at $dispatchLocation. You have $onHand $unit there.',
         );
       }
 
@@ -1665,7 +1671,7 @@ class DatabaseService {
       // reported. Every other deduction path validates on-hand first.
       if (actualConsumed > onHandAtLocation) {
         throw Exception(
-          '$location has only $onHandAtLocation unit(s), but $actualConsumed are kept aside there. Count '
+          '$location has only $onHandAtLocation, but $actualConsumed are kept aside there. Count '
           'this product before you send it. See Data Health.',
         );
       }
@@ -2314,7 +2320,7 @@ class DatabaseService {
     final to = toLocation.trim();
 
     if (from == to) {
-      throw Exception('Source and destination locations must be different');
+      throw Exception('Choose two different places.');
     }
 
     await _firestore.runTransaction((txn) async {
@@ -2770,20 +2776,20 @@ class DatabaseService {
   }
 
   Future<String> addVendor(VendorModel vendor) async {
-    _validateRequiredPhoneOrThrow(vendor.phone, entity: 'Supplier');
+    _validateRequiredPhoneOrThrow(vendor.phone, entity: 'supplier');
     final docRef = await _vendors.add(vendor.toMap());
     return docRef.id;
   }
 
   /// Bulk migration from Vyapar / Tally / Khatabook party lists.
   Future<String> importVendor(VendorModel vendor) async {
-    _validateOptionalPhoneOrThrow(vendor.phone, entity: 'Supplier');
+    _validateOptionalPhoneOrThrow(vendor.phone, entity: 'supplier');
     final docRef = await _vendors.add(vendor.toMap());
     return docRef.id;
   }
 
   Future<void> updateVendor(VendorModel vendor) async {
-    _validateRequiredPhoneOrThrow(vendor.phone, entity: 'Supplier');
+    _validateRequiredPhoneOrThrow(vendor.phone, entity: 'supplier');
     await _vendors.doc(vendor.id).update(vendor.toMap());
   }
 
@@ -3074,7 +3080,7 @@ class DatabaseService {
           .map(POItem.fromMap)
           .toList();
       if (freshItems.isEmpty) {
-        throw Exception('This purchase order has no lines to receive.');
+        throw Exception('Nothing is left to receive on this order.');
       }
 
       /// Units to accept for [index], clamped to what is still outstanding
@@ -3097,7 +3103,7 @@ class DatabaseService {
             (receivedByProduct[freshItems[i].productId] ?? 0) + qty;
       }
       if (receivedByProduct.isEmpty) {
-        throw Exception('Enter a quantity to receive.');
+        throw Exception('Write how many came in.');
       }
       // Reset first: runTransaction may retry the closure on contention, and a
       // set that accumulated across attempts would be wrong.
@@ -3337,20 +3343,20 @@ class DatabaseService {
   }
 
   Future<String> addCustomer(CustomerModel c) async {
-    _validateRequiredPhoneOrThrow(c.phone, entity: 'Customer');
+    _validateRequiredPhoneOrThrow(c.phone, entity: 'customer');
     final ref = await _customers.add(c.toMap());
     return ref.id;
   }
 
   /// Bulk migration from Vyapar / Tally / Khatabook party lists.
   Future<String> importCustomer(CustomerModel c) async {
-    _validateOptionalPhoneOrThrow(c.phone, entity: 'Customer');
+    _validateOptionalPhoneOrThrow(c.phone, entity: 'customer');
     final ref = await _customers.add(c.toMap());
     return ref.id;
   }
 
   Future<void> updateCustomer(CustomerModel c) async {
-    _validateRequiredPhoneOrThrow(c.phone, entity: 'Customer');
+    _validateRequiredPhoneOrThrow(c.phone, entity: 'customer');
     await _customers.doc(c.id).update(c.toMap());
   }
 
@@ -3993,7 +3999,7 @@ class DatabaseService {
     required InvoiceModel creditNote,
   }) async {
     if (creditNote.grandTotal <= 0) {
-      throw ArgumentError('Credit note amount must be greater than zero.');
+      throw ArgumentError('Write an amount above 0.');
     }
 
     await _enforcePlanLimit(PlanLimitKeys.invoices, 'invoices');
@@ -4007,7 +4013,9 @@ class DatabaseService {
       final data = snap.data()!;
       final status = data['status'] as String? ?? 'sent';
       if (status == 'cancelled') {
-        throw Exception('Cannot credit a cancelled invoice.');
+        throw Exception(
+          'This bill is cancelled. It cannot have a credit note.',
+        );
       }
 
       final grandTotal = (data['grandTotal'] as num?)?.toDouble() ?? 0.0;
@@ -4089,17 +4097,17 @@ class DatabaseService {
 
       final currentStatus = data['status'] as String? ?? 'sent';
       if (currentStatus == 'draft' || currentStatus == 'cancelled') {
-        throw Exception('Cannot record payment on a $currentStatus invoice');
+        throw Exception('You cannot take a payment on a $currentStatus bill.');
       }
       // A credit note is money going the other way; it is not something a
       // payment can be taken against. Its own grandTotal is positive, so
       // without this the balance check reads as "400 due" and accepts one.
       if ((data['invoiceType'] as String?) == 'creditNote') {
-        throw Exception('Cannot record a payment against a credit note.');
+        throw Exception('You cannot take a payment on a credit note.');
       }
 
       if (payment.amount <= 0) {
-        throw Exception('Payment amount must be greater than zero.');
+        throw Exception('Write an amount above 0.');
       }
       if (payment.amount > currentDue + 0.01) {
         throw Exception('This is more than the amount left to pay');
@@ -4182,14 +4190,14 @@ class DatabaseService {
   }) async {
     if (runs <= 0) throw ArgumentError('runs must be > 0');
     if (bom.components.isEmpty) {
-      throw Exception('This BOM has no parts to build from.');
+      throw Exception('This recipe has no parts yet.');
     }
     final bucket = _normalizeLocation(location);
     final consumption = bom.consumptionFor(runs);
     final output = bom.outputFor(runs);
     if (output <= 0) throw Exception('This recipe makes nothing.');
     if (bom.outputProductId.isEmpty) {
-      throw Exception('This BOM has no output product.');
+      throw Exception('This recipe does not say what it makes.');
     }
 
     // What each product's stock must do. A product that is both a component
@@ -4464,12 +4472,12 @@ class DatabaseService {
     required String userName,
   }) async {
     if (!order.canDispatch) {
-      throw Exception('This transfer order cannot be dispatched.');
+      throw Exception('This transfer cannot be sent now.');
     }
     final from = _normalizeLocation(order.fromLocation);
     final to = _normalizeLocation(order.toLocation);
     if (from == to) {
-      throw Exception('Source and destination locations must be different.');
+      throw Exception('Choose two different places.');
     }
     await _moveTransferStock(
       order: order,
@@ -4509,7 +4517,7 @@ class DatabaseService {
     bool closeShort = false,
   }) async {
     if (!order.canReceive) {
-      throw Exception('This transfer order has nothing left to receive.');
+      throw Exception('Nothing is left to receive on this transfer.');
     }
     final to = _normalizeLocation(order.toLocation);
 
@@ -4525,7 +4533,7 @@ class DatabaseService {
       if (allowed > 0) capped[line.productId] = allowed;
     }
     if (capped.isEmpty && !closeShort) {
-      throw Exception('Enter at least one quantity to receive.');
+      throw Exception('Write how many came in.');
     }
 
     final receivedTotal = capped.values.fold(0, (acc, v) => acc + v);
@@ -4562,7 +4570,7 @@ class DatabaseService {
     required String userName,
   }) async {
     if (!order.canCancel) {
-      throw Exception('This transfer order can no longer be cancelled.');
+      throw Exception('This transfer cannot be cancelled any more.');
     }
     final cancelled = {
       'status': TransferOrderModel.statusToString(
@@ -5343,7 +5351,7 @@ class DatabaseService {
     required String userName,
   }) async {
     if (quotation.lines.isEmpty) {
-      throw Exception('This quotation has no lines to convert.');
+      throw Exception('This quotation has no items.');
     }
     await _enforcePlanLimit(PlanLimitKeys.salesOrders, 'salesOrders');
     final now = DateTime.now();
@@ -5357,12 +5365,12 @@ class DatabaseService {
       if (!current.canConvert) {
         throw Exception(
           current.convertedSalesOrderId.isNotEmpty
-              ? 'This quotation has already been converted.'
-              : 'Only an accepted quotation can be converted.',
+              ? 'This quotation is an order already.'
+              : 'Only an accepted quotation can become an order.',
         );
       }
       if (current.customerId.isEmpty) {
-        throw Exception('Choose a customer before converting this quotation.');
+        throw Exception('Choose a customer first.');
       }
 
       final costByProduct = <String, double?>{};
@@ -5905,7 +5913,7 @@ class DatabaseService {
       if (!jobSnap.exists) throw Exception('This job no longer exists.');
       final current = ServiceJobModel.fromMap(jobSnap.data()!, jobSnap.id);
       if (!current.isOpen) {
-        throw Exception('This job is closed; parts cannot be issued.');
+        throw Exception('This repair is closed. You cannot use parts on it.');
       }
 
       // Net the demand per product first: the same spare can legitimately
@@ -5921,7 +5929,7 @@ class DatabaseService {
         names[part.productId] = part.productName;
       }
       if (demand.isEmpty) {
-        throw Exception('Every part on this job has already been issued.');
+        throw Exception('All parts of this repair are used already.');
       }
 
       final snapshots = <String, DocumentSnapshot<Map<String, dynamic>>>{};
@@ -6147,7 +6155,7 @@ class DatabaseService {
     required String userName,
   }) async {
     if (!order.canIssue) {
-      throw Exception('This job work order cannot be issued.');
+      throw Exception('This job cannot be sent now.');
     }
     final from = _normalizeLocation(order.issueLocation);
     if (from == atVendorLocation) {
@@ -6165,13 +6173,13 @@ class DatabaseService {
       );
       if (!current.canIssue) {
         throw Exception(
-          'This job is already ${current.statusLabel.toLowerCase()}.',
+          'This job was changed on another phone. Open it again.',
         );
       }
 
       final moves = current.issueQuantities
         ..removeWhere((_, value) => value <= 0);
-      if (moves.isEmpty) throw Exception('There is nothing to issue.');
+      if (moves.isEmpty) throw Exception('There are no parts to send.');
 
       final snapshots = <String, DocumentSnapshot<Map<String, dynamic>>>{};
       for (final productId in moves.keys) {
@@ -6292,7 +6300,7 @@ class DatabaseService {
   }) async {
     if (units <= 0) throw ArgumentError('units must be > 0');
     if (!order.canReceive) {
-      throw Exception('This job work order cannot receive stock.');
+      throw Exception('Nothing can come back on this job now.');
     }
     final to = _normalizeLocation(order.receiveLocation);
     final now = DateTime.now();
@@ -6308,7 +6316,7 @@ class DatabaseService {
       );
       if (!current.canReceive) {
         throw Exception(
-          'This job is already ${current.statusLabel.toLowerCase()}.',
+          'This job was changed on another phone. Open it again.',
         );
       }
       final receiving = units > current.remainingOutput
@@ -6344,8 +6352,8 @@ class DatabaseService {
         final atVendor = locMap[atVendorLocation] ?? 0;
         if (atVendor < entry.value) {
           throw Exception(
-            'The supplier does not have enough "${safeString(data['name'])}" for $receiving unit(s). They '
-            'have $atVendor, and this needs ${entry.value}.',
+            'The supplier does not have enough "${safeString(data['name'])}" '
+            'for $receiving. They have $atVendor, and this needs ${entry.value}.',
           );
         }
         final remaining = atVendor - entry.value;
@@ -6521,7 +6529,7 @@ class DatabaseService {
       );
       if (!current.canClose) {
         throw Exception(
-          'This job is already ${current.statusLabel.toLowerCase()}.',
+          'This job was changed on another phone. Open it again.',
         );
       }
 

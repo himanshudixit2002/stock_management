@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -10,13 +9,18 @@ import '../../models/transfer_order_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/transfer_order_provider.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
+import '../orders/widgets/order_kit.dart';
 
 /// Transfers between locations, including what is currently on the road.
 class TransferOrderListScreen extends StatefulWidget {
@@ -62,14 +66,14 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
     final orders = _filter == null
         ? provider.orders
         : provider.orders.where((o) => o.status == _filter).toList();
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.local_shipping_rounded,
       title: 'Transfer Orders',
       subtitle: '${provider.inTransit.length} on the way',
-      iconColor: AppTheme.infoColor,
       isLoading: provider.isLoading && provider.orders.isEmpty,
-      floatingActionButton: canCreate
+      floatingActionButton: canCreate && provider.orders.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () =>
                   context.pushAppRoute(AppRoutes.createTransferOrder),
@@ -84,7 +88,7 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
         subtitle:
             'A transfer order shows stock while it is on the way from one '
             'place to another.',
-        buttonText: canCreate ? 'Raise a transfer' : null,
+        buttonText: canCreate ? 'Make a transfer' : null,
         onButtonPressed: canCreate
             ? () => context.pushAppRoute(AppRoutes.createTransferOrder)
             : null,
@@ -97,7 +101,7 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
               onDismiss: provider.clearError,
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 4),
             child: Row(
               children: [
                 Expanded(
@@ -119,7 +123,6 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
                     color: provider.overdue.isEmpty
                         ? AppTheme.successColor
                         : AppTheme.dangerColor,
-                    caption: 'Past expected arrival',
                     dense: true,
                     index: 1,
                   ),
@@ -127,49 +130,41 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
               ],
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('All'),
-                    selected: _filter == null,
-                    onSelected: (_) => setState(() => _filter = null),
+          OrderChips(
+            children: [
+              FilterChip(
+                label: const Text('All'),
+                selected: _filter == null,
+                onSelected: (_) => setState(() => _filter = null),
+              ),
+              for (final status in TransferOrderStatus.values)
+                FilterChip(
+                  label: Text(TransferOrderModel.statusLabelOf(status)),
+                  selected: _filter == status,
+                  onSelected: (_) => setState(
+                    () => _filter = _filter == status ? null : status,
                   ),
                 ),
-                for (final status in TransferOrderStatus.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(TransferOrderModel.statusLabelOf(status)),
-                      selected: _filter == status,
-                      onSelected: (_) => setState(
-                        () => _filter = _filter == status ? null : status,
+            ],
+          ),
+          Expanded(
+            child: orders.isEmpty
+                ? const EmptyStateWidget(
+                    icon: Icons.local_shipping_rounded,
+                    title: 'Nothing here',
+                    subtitle: 'No transfer is in this state now. Tap All.',
+                  )
+                : RecordList(
+                    count: orders.length,
+                    top: 4,
+                    card: (_, i) => TransferOrderCard(
+                      order: orders[i],
+                      onTap: () => context.pushAppRoute(
+                        AppRoutes.transferOrderDetail,
+                        extra: orders[i],
                       ),
                     ),
                   ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-              itemCount: orders.length,
-              itemBuilder: (context, i) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: TransferOrderCard(
-                  order: orders[i],
-                  index: i,
-                  onTap: () => context.pushAppRoute(
-                    AppRoutes.transferOrderDetail,
-                    extra: orders[i],
-                  ),
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -179,141 +174,84 @@ class _TransferOrderListScreenState extends State<TransferOrderListScreen> {
 
 /// One transfer order, summarised.
 class TransferOrderCard extends StatelessWidget {
-  const TransferOrderCard({
-    super.key,
-    required this.order,
-    required this.index,
-    this.onTap,
-  });
+  const TransferOrderCard({super.key, required this.order, this.onTap});
 
   final TransferOrderModel order;
-  final int index;
   final VoidCallback? onTap;
 
-  static final DateFormat _dateFormat = DateFormat('dd MMM');
+  static Color statusColor(BuildContext context, TransferOrderStatus status) =>
+      switch (status) {
+        TransferOrderStatus.draft => AppTheme.textTer(context),
+        TransferOrderStatus.dispatched => AppTheme.info(context),
+        TransferOrderStatus.received => AppTheme.success(context),
+        TransferOrderStatus.cancelled => AppTheme.danger(context),
+      };
 
-  static Color statusColor(TransferOrderStatus status) => switch (status) {
-    TransferOrderStatus.draft => AppTheme.warningColor,
-    TransferOrderStatus.dispatched => AppTheme.infoColor,
-    TransferOrderStatus.received => AppTheme.successColor,
-    TransferOrderStatus.cancelled => AppTheme.dangerColor,
-  };
+  static String routeOf(TransferOrderModel order) =>
+      '${order.fromLocation} → ${order.toLocation}';
+
+  /// The first thing that moves. The route is the same on most cards, the goods
+  /// are not.
+  static Widget pictureOf(TransferOrderModel order, {double size = 44}) =>
+      order.lines.isEmpty
+      ? ToyBlock(
+          icon: Icons.local_shipping_rounded,
+          color: AppTheme.infoColor,
+          size: size,
+        )
+      : ProductAvatar(
+          look: ProductLook.named(order.lines.first.productName),
+          size: size,
+        );
+
+  static List<Widget> badgesOf(BuildContext context, TransferOrderModel order) {
+    final missing = order.totalDispatched - order.totalReceived;
+    return [
+      StatusBadge(order.statusLabel, color: statusColor(context, order.status)),
+      if (order.isOverdue) StatusBadge('Late', color: AppTheme.danger(context)),
+      if (order.hasShortage)
+        StatusBadge('$missing missing', color: AppTheme.warning(context)),
+    ];
+  }
+
+  /// How much is there already, once a first part of it came.
+  static Widget? progressOf(TransferOrderModel order) =>
+      order.status == TransferOrderStatus.dispatched && order.totalReceived > 0
+      ? OrderProgress(
+          done: order.totalReceived,
+          of: order.totalDispatched,
+          words: '${order.totalReceived} of ${order.totalDispatched} received',
+        )
+      : null;
+
+  /// When it should be there; for what is on the way without a day, how long it
+  /// has been gone.
+  static String? whenOf(TransferOrderModel order) {
+    if (order.status != TransferOrderStatus.dispatched) return null;
+    if (order.expectedAt != null) return 'due ${shortDate(order.expectedAt!)}';
+    final days = order.daysInTransit;
+    return days == null || days == 0 ? null : 'gone ${howMany(days, 'day')}';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final color = statusColor(order.status);
-    final days = order.daysInTransit;
-
-    return AnimatedListItem(
-      index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${order.fromLocation} → ${order.toLocation}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      order.statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (order.referenceNumber.isNotEmpty) order.referenceNumber,
-                  '${order.lines.length} line${order.lines.length == 1 ? '' : 's'}',
-                  '${order.totalQuantity} units',
-                  if (order.carrier.isNotEmpty) order.carrier,
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-              if (order.status == TransferOrderStatus.dispatched) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      order.isOverdue
-                          ? Icons.warning_amber_rounded
-                          : Icons.schedule_rounded,
-                      size: 14,
-                      color: order.isOverdue
-                          ? AppTheme.dangerColor
-                          : AppTheme.textSec(context),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        [
-                          '${order.totalInTransit} units on the way',
-                          if (days != null)
-                            '$days day${days == 1 ? '' : 's'} out',
-                          if (order.expectedAt != null)
-                            'due ${_dateFormat.format(order.expectedAt!)}',
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: order.isOverdue
-                              ? AppTheme.dangerColor
-                              : AppTheme.textSec(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (order.hasShortage) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Closed short by '
-                  '${order.totalDispatched - order.totalReceived} units',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.warningColor,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+    final others = order.lines.length - 1;
+    return RecordCard(
+      leading: pictureOf(order),
+      title: routeOf(order),
+      subtitle: [
+        if (order.referenceNumber.isNotEmpty) order.referenceNumber,
+        if (order.carrier.isNotEmpty) order.carrier,
+        if (order.lines.isNotEmpty)
+          '${order.lines.first.productName}'
+              '${others > 0 ? ' and $others more' : ''}',
+      ].join(', '),
+      badges: badgesOf(context, order),
+      amount: howMany(order.totalQuantity, 'unit'),
+      note: whenOf(order),
+      noteColor: order.isOverdue ? AppTheme.danger(context) : null,
+      footer: progressOf(order),
+      onTap: onTap,
     );
   }
 }

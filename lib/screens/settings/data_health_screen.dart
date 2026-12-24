@@ -12,9 +12,14 @@ import '../../providers/sales_order_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/data_health_service.dart';
 import '../../utils/currency.dart';
+import '../../utils/product_look.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/brand/toy_elephant.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
 
 /// Admin diagnostic: scans workspace data for the inconsistencies that stock
@@ -56,7 +61,7 @@ class _DataHealthScreenState extends State<DataHealthScreen> {
       child: AppScreenScaffold(
         icon: Icons.health_and_safety_rounded,
         title: 'Data Health',
-        subtitle: 'Records that do not match',
+        subtitle: 'Do all your numbers match?',
         iconColor: AppTheme.infoColor,
         isLoading: !ready,
         shimmerLayout: ShimmerLayout.detail,
@@ -108,27 +113,36 @@ class _Results extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: Responsive.formMaxWidth(context)),
         child: ListView(
-          padding: EdgeInsets.fromLTRB(horizontal, 16, horizontal, 16),
+          padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 32),
           children: [
             _Summary(
               total: findings.length,
               critical: critical,
               scanned: products.length,
             ),
-            const SizedBox(height: 16),
-            if (findings.isNotEmpty) ...[
-              ...findings.map((f) => _FindingCard(finding: f)),
-              const SizedBox(height: 24),
+            for (final finding in findings) ...[
+              const SizedBox(height: 10),
+              _FindingCard(finding: finding),
             ],
+            const SizedBox(height: 22),
             Text(
-              'Checks run',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              'What was checked',
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 8),
-            ...checks.map((c) => _CheckRow(check: c)),
-            const SizedBox(height: 32),
+            const SizedBox(height: 10),
+            GlassPanel(
+              useContentVariant: true,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Column(
+                children: [
+                  for (final (i, check) in checks.indexed) ...[
+                    // From where the words begin, past the tick.
+                    if (i > 0) const Divider(indent: 34),
+                    _CheckRow(check: check),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -163,49 +177,51 @@ class _Summary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clean = total == 0;
-    final color = clean
-        ? AppTheme.successColor
-        : (critical > 0 ? AppTheme.dangerColor : AppTheme.warningColor);
-
     return GlassPanel(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Icon(
-              clean ? Icons.verified_rounded : Icons.report_problem_rounded,
-              color: color,
-              size: 36,
+      useContentVariant: true,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          if (clean)
+            const ToyElephant(width: 92, happy: true)
+          else
+            ToyBlock(
+              icon: Icons.priority_high_rounded,
+              color: critical > 0
+                  ? AppTheme.dangerColor
+                  : AppTheme.warningColor,
+              size: 52,
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    clean
-                        ? 'No problems found'
-                        : '$total problem${total == 1 ? '' : 's'} found',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  clean
+                      ? 'No problems found'
+                      : '$total problem${total == 1 ? '' : 's'} found',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _detail(clean: clean, critical: critical, scanned: scanned),
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: AppTheme.textSec(context),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _detail(clean: clean, critical: critical, scanned: scanned),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
+/// One thing that does not match: on what, what is wrong, and what to do.
 class _FindingCard extends StatelessWidget {
   const _FindingCard({required this.finding});
 
@@ -213,67 +229,68 @@ class _FindingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (finding.severity) {
-      DataHealthSeverity.critical => AppTheme.dangerColor,
-      DataHealthSeverity.warning => AppTheme.warningColor,
-      DataHealthSeverity.info => AppTheme.infoColor,
+    final (word, color) = switch (finding.severity) {
+      DataHealthSeverity.critical => ('Serious', AppTheme.danger(context)),
+      DataHealthSeverity.warning => ('Check this', AppTheme.warning(context)),
+      DataHealthSeverity.info => ('Good to know', AppTheme.info(context)),
     };
+    final said = TextStyle(
+      fontSize: 14,
+      height: 1.45,
+      color: AppTheme.textSec(context),
+    );
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      finding.title,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (finding.entityType == 'Product' && finding.entityName.isNotEmpty)
+            ProductAvatar(look: ProductLook.named(finding.entityName), size: 40)
+          else
+            ToyBlock(
+              icon: switch (finding.entityType) {
+                'Product' => Icons.inventory_2_rounded,
+                'Location' => Icons.location_on_rounded,
+                'StockHold' => Icons.pause_circle_rounded,
+                _ => Icons.receipt_long_rounded,
+              },
+              color: AppTheme.infoColor,
+            ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  finding.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(finding.detail, style: said),
+                const SizedBox(height: 6),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'What to do: ',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPri(context),
+                        ),
                       ),
-                    ),
+                      TextSpan(text: finding.remedy),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                finding.detail,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.build_rounded,
-                    size: 14,
-                    color: Theme.of(context).textTheme.bodySmall?.color,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      finding.remedy,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  style: said,
+                ),
+                const SizedBox(height: 8),
+                StatusBadge(word, color: color),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -286,33 +303,45 @@ class _CheckRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final problems = check.findings.length;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            check.passed ? Icons.check_circle_rounded : Icons.cancel_rounded,
-            size: 18,
-            color: check.passed ? AppTheme.successColor : AppTheme.dangerColor,
+            check.passed ? Icons.check_circle_rounded : Icons.error_rounded,
+            size: 22,
+            color: check.passed
+                ? AppTheme.success(context)
+                : AppTheme.danger(context),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   check.label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
+                const SizedBox(height: 1),
                 Text(
                   check.passed
                       ? check.description
-                      : '${check.findings.length} '
-                            '${check.findings.length == 1 ? 'issue' : 'issues'}',
-                  style: Theme.of(context).textTheme.bodySmall,
+                      : problems == 1
+                      ? '1 problem'
+                      : '$problems problems',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    fontWeight: check.passed
+                        ? FontWeight.w400
+                        : FontWeight.w600,
+                    color: check.passed
+                        ? AppTheme.textSec(context)
+                        : AppTheme.danger(context),
+                  ),
                 ),
               ],
             ),

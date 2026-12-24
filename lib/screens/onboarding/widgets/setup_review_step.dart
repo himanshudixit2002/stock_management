@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../config/business_needs.dart';
 import '../../../config/theme.dart';
 import '../../../models/workspace_setup_plan.dart';
+import '../../../services/setup_talk.dart';
+import '../../../services/shop_settings.dart';
 import '../../../utils/currency.dart';
 import '../../../utils/gst_helpers.dart';
+import '../../../utils/upi_payment_helper.dart';
 import '../../../widgets/glass_panel.dart';
 
 /// Shows a proposed setup and lets the owner change any of it.
@@ -19,9 +22,17 @@ class SetupReviewStep extends StatefulWidget {
     required this.isExisting,
     required this.onChanged,
     required this.onRefine,
+    this.onLook,
+    this.settings = const [],
   });
 
   final WorkspaceSetupPlan plan;
+
+  /// Shows what one of the things the app will do looks like.
+  final ValueChanged<BusinessNeed>? onLook;
+
+  /// Other settings they mentioned, checked and in words.
+  final List<SetupChange> settings;
   final bool isExisting;
   final ValueChanged<WorkspaceSetupPlan> onChanged;
 
@@ -70,12 +81,13 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
 
   void _saveDetails() {
     final gstin = _gstin.text.replaceAll(' ', '').toUpperCase();
-    final valid = gstin.isNotEmpty && GstHelpers.isValidGstin(gstin);
+    final valid = gstin.isNotEmpty && GstHelpers.gstinProblem(gstin) == null;
     var details = _plan.details.copyWith(
       businessName: _name.text.trim(),
       phone: _phone.text.trim(),
       address: _address.text.trim(),
-      upiId: _upi.text.trim(),
+      // Nor half a UPI ID: nobody could pay to it.
+      upiId: UpiPaymentHelper.isValidVpa(_upi.text) ? _upi.text.trim() : '',
       // Half a GSTIN must never reach an invoice.
       gstin: valid ? gstin : '',
     );
@@ -122,16 +134,16 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
       children: [
         Text(
           'Here is your setup',
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+          style: AppTheme.display(28, color: AppTheme.textPri(context)),
         ),
         const SizedBox(height: AppTheme.spacingSM),
         Text(
           note.isEmpty ? _plan.label : note,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppTheme.textSec(context), height: 1.4),
+          style: TextStyle(
+            fontSize: 15.5,
+            color: AppTheme.textSec(context),
+            height: 1.4,
+          ),
         ),
         const SizedBox(height: AppTheme.spacingLG),
         if (_plan.ask.isNotEmpty) _questions(context),
@@ -139,6 +151,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
         // new shops never got to their own name and were called "My Shop".
         _business(context),
         _whatYouSee(context),
+        if (widget.settings.isNotEmpty) _alsoSaid(context),
         if (_plan.items.isNotEmpty) _products(context),
         if (!widget.isExisting) _lists(context),
         _somethingElse(context),
@@ -177,6 +190,9 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
     ],
   );
 
+  VoidCallback? _lookAt(BusinessNeed need) =>
+      widget.onLook == null ? null : () => widget.onLook!(need);
+
   Widget _whatYouSee(BuildContext context) {
     final on = [
       for (final need in BusinessNeeds.all)
@@ -189,6 +205,13 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
     return _Card(
       title: 'What the app will do for you',
       children: [
+        if (widget.onLook != null) ...[
+          Text(
+            'Tap any line to see how it looks.',
+            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+          ),
+          const SizedBox(height: AppTheme.spacingSM),
+        ],
         const _NeedLine(
           icon: Icons.inventory_2_rounded,
           title: 'Keep count of your stock',
@@ -197,6 +220,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
           _NeedLine(
             icon: need.icon,
             title: need.title,
+            onTap: _lookAt(need),
             onRemove: () => _setNeed(need.id, false),
           ),
         if (off.isNotEmpty)
@@ -208,6 +232,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
                 _NeedLine(
                   icon: need.icon,
                   title: need.title,
+                  onTap: _lookAt(need),
                   onAdd: () => _setNeed(need.id, true),
                 ),
             ],
@@ -241,9 +266,10 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
             textCapitalization: TextCapitalization.characters,
             decoration: InputDecoration(
               labelText: 'GST number (optional)',
-              errorText: typed.length >= 15 && !GstHelpers.isValidGstin(typed)
-                  ? 'This GST number does not look right'
+              errorText: typed.length >= 15
+                  ? GstHelpers.gstinProblem(typed)
                   : null,
+              errorMaxLines: 2,
               helperText: _plan.details.state.isEmpty
                   ? null
                   : 'State: ${_plan.details.state}',
@@ -283,9 +309,14 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
               controller: _upi,
               onChanged: (_) => _saveDetails(),
               keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'UPI ID',
                 hintText: 'yourshop@okaxis',
+                errorText:
+                    _upi.text.trim().length >= 5 &&
+                        !UpiPaymentHelper.isBlankOrValidVpa(_upi.text)
+                    ? 'A UPI ID looks like yourshop@okaxis'
+                    : null,
               ),
             ),
             const SizedBox(height: AppTheme.spacingSM),
@@ -294,6 +325,26 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
       ],
     );
   }
+
+  Widget _alsoSaid(BuildContext context) => _Card(
+    title: 'You also told me',
+    children: [
+      for (final change in widget.settings)
+        _NeedLine(
+          icon: change.option.icon,
+          title: change.option.title,
+          subtitle: change.option.say(change.value, ShopSettings.read(context)),
+          onRemove: () => widget.onChanged(
+            _plan.copyWith(
+              settings: {
+                for (final MapEntry(:key, :value) in _plan.settings.entries)
+                  if (key != change.option.id) key: value,
+              },
+            ),
+          ),
+        ),
+    ],
+  );
 
   Widget _products(BuildContext context) => _Card(
     title: 'Products you named',
@@ -404,7 +455,7 @@ class _Card extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (title case final title?) ...[
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: AppTheme.spacingMD),
             ],
             ...children,
@@ -421,6 +472,7 @@ class _NeedLine extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle = '',
+    this.onTap,
     this.onRemove,
     this.onAdd,
   });
@@ -428,68 +480,81 @@ class _NeedLine extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final VoidCallback? onTap;
   final VoidCallback? onRemove;
   final VoidCallback? onAdd;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 44),
-    child: Row(
-      children: [
-        Icon(
-          icon,
-          size: 20,
-          color: onAdd == null
-              ? AppTheme.primary(context)
-              : AppTheme.iconMute(context),
-        ),
-        const SizedBox(width: AppTheme.spacingMD),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  color: AppTheme.textPri(context),
-                ),
-              ),
-              if (subtitle.isNotEmpty)
+  Widget build(BuildContext context) {
+    final line = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 46),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 20,
+            color: onAdd == null
+                ? AppTheme.primary(context)
+                : AppTheme.iconMute(context),
+          ),
+          const SizedBox(width: AppTheme.spacingMD),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  subtitle,
+                  title,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppTheme.textSec(context),
+                    fontSize: 14.5,
+                    color: AppTheme.textPri(context),
                   ),
                 ),
-            ],
-          ),
-        ),
-        if (onRemove case final remove?)
-          IconButton(
-            tooltip: 'Remove $title',
-            onPressed: remove,
-            icon: Icon(
-              Icons.close_rounded,
-              size: 18,
-              color: AppTheme.iconMute(context),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+              ],
             ),
           ),
-        if (onAdd case final add?)
-          IconButton(
-            tooltip: 'Add $title',
-            onPressed: add,
-            icon: Icon(
-              Icons.add_circle_outline_rounded,
-              size: 22,
-              color: AppTheme.primary(context),
+          if (onRemove case final remove?)
+            IconButton(
+              tooltip: 'Remove $title',
+              onPressed: remove,
+              icon: Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: AppTheme.iconMute(context),
+              ),
             ),
-          ),
-      ],
-    ),
-  );
+          if (onAdd case final add?)
+            IconButton(
+              tooltip: 'Add $title',
+              onPressed: add,
+              icon: Icon(
+                Icons.add_circle_outline_rounded,
+                size: 22,
+                color: AppTheme.primary(context),
+              ),
+            ),
+        ],
+      ),
+    );
+    return onTap == null
+        ? line
+        : Semantics(
+            button: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+              onTap: onTap,
+              child: line,
+            ),
+          );
+  }
 }
 
 /// A line that opens onto more. Closed, it costs one row.

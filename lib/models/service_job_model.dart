@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/date_formats.dart';
 import '../utils/parse_helpers.dart';
 
 /// Where a repair has got to.
@@ -216,7 +217,7 @@ class ServiceJobModel {
       isOpen &&
       status != ServiceJobStatus.resolved &&
       promisedAt != null &&
-      promisedAt!.isBefore(DateTime.now());
+      AppDates.isOver(promisedAt!);
 
   bool get canEdit => isOpen;
 
