@@ -1464,6 +1464,11 @@
             "title": "Maybe",
             "type": "array"
           },
+          "none": {
+            "default": false,
+            "title": "None",
+            "type": "boolean"
+          },
           "reply": {
             "default": "",
             "title": "Reply",

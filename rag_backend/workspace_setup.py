@@ -603,7 +603,9 @@ SETTINGS
 - "Aaj nagad kal udhaar" and "udhaar prem ki kainchi hai" hang in shops that give no credit.
 - Rupees are not percent: "10 rupaye tak" does not answer a question about percent.
 - An MRP always has the GST inside.
-- A need or a switch is true or false. Anything else is the value itself, as they said it.
+- A need or a switch is true or false. Anything else is the value itself, as they said it,
+  and "none" when they have none of it: no brands, no GST number. Not having it at hand
+  just now is not that.
   Only a state may be worked out from the town they name. Names for a list stay in their
   own words, not in English, each one short: "Purse", "Bachon ke kapde".
 
@@ -699,7 +701,12 @@ _NOT_ME = re.compile(
     re.IGNORECASE,
 )
 # "Main isko 5% rakh rahi hoon aur aap badal sakte hain": the I in it is Nova.
-_I_DO = re.compile(r"\b(?:kar|rakh|jod|hata|badal|laga|daal|le)\s+(?:(?:de|le)t[ai]|rah[ai]|chalt[ai])\s+(?:hoon|hun|hu)\b", re.IGNORECASE)
+_I_DO = re.compile(
+    r"\b(?:kar|rakh|jod|hata|badal|laga|daal|le)\s+(?:(?:de|le)t[ai]|rah[ai]|chalt[ai])\s+(?:hoon|hun|hu)\b"
+    # "Main amounts chhupa deti hoon", whatever the verb. She may help, answer and explain.
+    r"|\bmain\b(?![^.?!]*\b(?:madad|jawa+b|salah|samjha|bata)\b)[^.?!]*\b(?:de|le)t[ai]\s+(?:hoon|hun|hu)\b",
+    re.IGNORECASE,
+)
 # From what turnover on, and who has to: that changes, and is not hers to say.
 _LAW = re.compile(r"\bturn\s?-?\s?over\b|\blakhs?\b|\bregist(?:er|ration)\w*\b|टर्नओवर|लाख", re.IGNORECASE)
 # What the app costs is not hers to say: "completely free", she told somebody.
@@ -803,11 +810,18 @@ def clean_chat(
         if value is not None and (SETTINGS[asking]["kind"] != "text" or len(_words(value)) > 1):
             maybe.append({"id": asking, "value": value})
     show = _known(raw.get("show"), NEEDS)[:2]
+    # "It is all our own make" to "Which brands do you sell?"
+    none = (
+        answer is None
+        and SETTINGS.get(asking, {}).get("kind") in ("text", "list")
+        and _text(raw.get("answer") if raw.get("answer") is not False else "none").lower().strip(".")
+        in ("none", "no", "nothing", "nil")
+    )
     nothing = answer is None and not (changes or maybe or show or asking)
     # With a question open the app has better words: its buttons.
     if not reply and _text(raw.get("reply")) and nothing:
         reply = _INSTEAD_HINGLISH if language.is_hinglish(message) else _INSTEAD
-    return {"reply": reply, "answer": answer, "changes": changes, "maybe": maybe, "show": show}
+    return {"reply": reply, "answer": answer, "changes": changes, "maybe": maybe, "none": none, "show": show}
 
 
 # English and nothing else: "is", "to", "me", "the" and "in" are Hindi words, too.

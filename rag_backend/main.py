@@ -1825,6 +1825,8 @@ class SetupChatResponse(BaseModel):
     changes: List[SetupChangeModel]
     # With a number that was not found in their words. The app asks before it saves.
     maybe: List[SetupChangeModel] = Field(default_factory=list)
+    # They have none of what was asked for: no brands, no GST number.
+    none: bool = False
     show: List[str]
 
 

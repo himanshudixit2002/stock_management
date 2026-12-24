@@ -1143,6 +1143,7 @@ class SetupChatResponse {
   final dynamic answer;
   final List<SetupChangeModel> changes;
   final List<SetupChangeModel>? maybe;
+  final bool none;
   final String reply;
   final List<String> show;
 
@@ -1150,6 +1151,7 @@ class SetupChatResponse {
     this.answer,
     required this.changes,
     this.maybe,
+    this.none = false,
     this.reply = "",
     required this.show,
   });
@@ -1158,6 +1160,7 @@ class SetupChatResponse {
         answer: json['answer'],
         changes: (json['changes'] as List<dynamic>?)?.map((dynamic e) => SetupChangeModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
         maybe: (json['maybe'] as List<dynamic>?)?.map((dynamic e) => SetupChangeModel.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+        none: json['none'] as bool? ?? false,
         reply: json['reply'] as String? ?? "",
         show: (json['show'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
       );
@@ -1166,6 +1169,7 @@ class SetupChatResponse {
         'answer': answer,
         'changes': changes.map((e) => e.toJson()).toList(),
         'maybe': maybe?.map((e) => e.toJson()).toList(),
+        'none': none,
         'reply': reply,
         'show': show,
       };
@@ -1176,6 +1180,7 @@ class SetupChatResponse {
     'answer',
     'changes',
     'maybe',
+    'none',
     'reply',
     'show',
   ];

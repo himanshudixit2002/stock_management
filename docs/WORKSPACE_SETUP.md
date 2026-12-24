@@ -117,6 +117,9 @@ setting, and not as an earlier line of the talk.
 - **A number that is not in the words** ("ஒரு மாதம்" for 30 days) comes back as `maybe`
   and waits on a card. Never a GST rate or a discount: those cost money when somebody
   just taps yes. A line for the bill that Nova was asked to write comes the same way.
+- **Having none of it** ("it is all our own make" to "Which brands do you sell?") comes
+  back as `none` and counts like the button for it. What is filled in already is not
+  taken away on such a hint.
 - **An answer that cannot be** is told what can: "Choose 7, 14, 30, 60 or 90."
 
 "None" for the most a helper may take off is saved as 0.01, because 0 always meant

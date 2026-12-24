@@ -354,6 +354,47 @@ void main() {
       expect(no.asking?.id, isNot('helpers.invite'));
     });
 
+    test('having none of it is an answer in any words', () async {
+      final none = _server({'reply': '', 'answer': null, 'none': true});
+      final talk = await open(SetupPart.stock, service: none);
+      while (talk.asking!.id != 'stock.brands') {
+        talk.skip();
+      }
+      await talk.hear('sab apna hi banwaya hua hai koi company nahi');
+      expect(talk.asking?.id, isNot('stock.brands'));
+      expect(
+        SetupGuide(shop.now).isSettled(ShopOptions.byId('stock.brands')!),
+        isTrue,
+      );
+      final back = talk.turns.whereType<NovaSays>().firstWhere(
+        (t) => t.more.contains('pencil'),
+      );
+      expect(back.text, 'Brands you sell: None.');
+
+      // Without a GST number there is no GST: asked first, on a card.
+      final bills = await open(
+        SetupPart.bills,
+        needs: {'billing', 'gst'},
+        service: none,
+      );
+      expect(bills.asking!.id, 'gst.number');
+      await bills.hear('wo to liya hi nahi kabhi humne');
+      expect(bills.turns.last, isA<NovaOffers>());
+      expect(shop.now.hasNeed('gst'), isTrue);
+
+      // A phone number that is there stays there.
+      final phone = await open(
+        SetupPart.shop,
+        settings: {
+          'billing': {'businessPhone': '98250 11223'},
+        },
+        service: none,
+      );
+      phone.change(ShopOptions.byId('shop.phone')!);
+      await phone.hear('abhi to koi bhi nahi uthata bhai');
+      expect(shop.billing.settings.businessPhone, '98250 11223');
+    });
+
     test('what is so already is said, unless there is more to say', () async {
       Future<SetupTalkController> told(String reply) async {
         final talk = await open(

@@ -17,6 +17,7 @@ class SetupReply {
     this.problem = '',
     this.changes = const [],
     this.maybe = const [],
+    this.none = false,
     this.show = const [],
   });
 
@@ -35,6 +36,9 @@ class SetupReply {
   /// words: "ஒரு மாதம்" for 30 days. Only a yes makes it so.
   final List<SetupChange> maybe;
 
+  /// They have none of what was asked for: no brands, no GST number.
+  final bool none;
+
   /// Things worth showing with the answer.
   final List<ShopOption> show;
 
@@ -44,6 +48,7 @@ class SetupReply {
       problem.isEmpty &&
       changes.isEmpty &&
       maybe.isEmpty &&
+      !none &&
       show.isEmpty;
 }
 
@@ -173,6 +178,7 @@ class SetupChatService {
           if (raw is Map)
             ?SetupTalk.changeOf('${raw['id']}', raw['value'], shop, same: true),
       ],
+      none: json['none'] == true && (asking?.none.isNotEmpty ?? false),
       show: [
         for (final id in json['show'] is List ? json['show'] as List : [])
           ?ShopOptions.byId('$id'),
