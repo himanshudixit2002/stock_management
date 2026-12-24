@@ -429,7 +429,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
                   ),
                 ),
                 subtitle: Text(
-                  '${p.categoryName} • ${p.formatQuantity(p.quantity)}',
+                  '${p.kindLabel} • ${p.formatQuantity(p.quantity)}',
                   style: const TextStyle(fontSize: 12),
                 ),
                 activeColor: AppTheme.primaryColor,
@@ -670,7 +670,7 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
             leading: const Icon(Icons.inventory_2_rounded, size: 18),
             title: Text(product.name, style: const TextStyle(fontSize: 13)),
             subtitle: Text(
-              '${product.categoryName} • ${product.formatQuantity(product.quantity)}',
+              '${product.kindLabel} • ${product.formatQuantity(product.quantity)}',
               style: const TextStyle(fontSize: 12),
             ),
             shape: RoundedRectangleBorder(

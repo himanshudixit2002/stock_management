@@ -10,9 +10,10 @@ import '../services/feature_usage.dart';
 
 /// The blocks Home is built from, in display order.
 enum HomeSection {
+  gettingStarted,
+  today,
   quickActions,
   stats,
-  gettingStarted,
   aiInsights,
   favoritesAndTips,
   featureShortcuts,
@@ -44,6 +45,11 @@ class HomeCustomizationProvider extends ChangeNotifier {
   };
 
   static const Map<HomeSection, HomeSectionInfo> sectionInfo = {
+    HomeSection.today: HomeSectionInfo(
+      'Sold today',
+      'Today\'s sale, bills and profit, and the last seven days',
+      Icons.today_rounded,
+    ),
     HomeSection.quickActions: HomeSectionInfo(
       'Quick actions',
       'Your shortcut cards at the top',

@@ -251,6 +251,10 @@ class _AuthWrapperState extends State<AuthWrapper>
   bool _initialized = false;
   bool _providersInitializing = false;
   bool _onboardingChecked = false;
+
+  /// Setup is about to open over Home. Home stays blank until then: a new
+  /// owner used to see it flash by for most of a second.
+  bool _openingSetup = false;
   String? _initError;
   String? _providerInitError;
   String? _activeCompanyId;
@@ -1075,6 +1079,7 @@ class _AuthWrapperState extends State<AuthWrapper>
             },
           );
         }
+        _openingSetup = context.read<AuthProvider>().justRegistered;
         // Safety net: ensure init is running (e.g. if the initial kick-off was
         // missed). On web it is already started by [_initializeApp].
         if (!_providersInitializing) {
@@ -1101,6 +1106,8 @@ class _AuthWrapperState extends State<AuthWrapper>
 
         if (!_onboardingChecked) {
           _onboardingChecked = true;
+          _openingSetup = false;
+          context.read<AuthProvider>().justRegistered = false;
           final categories = context.read<CategoryProvider>().categories;
           // Setup saves workspace settings, so it only opens by itself for
           // someone allowed to save them. A new Staff member used to land in
@@ -1116,14 +1123,22 @@ class _AuthWrapperState extends State<AuthWrapper>
               !settings.isSetUp &&
               settings.locations.isEmpty &&
               categories.isEmpty) {
+            _openingSetup = true;
             WidgetsBinding.instance.addPostFrameCallback((_) async {
               if (!mounted) return;
-              final prefs = await SharedPreferences.getInstance();
-              final key = 'onboarding_completed_$currentCompanyId';
-              if (prefs.getBool(key) != true) {
-                if (mounted) {
-                  Navigator.pushNamed(context, AppRoutes.onboarding);
+              try {
+                final prefs = await SharedPreferences.getInstance();
+                final key = 'onboarding_completed_$currentCompanyId';
+                if (prefs.getBool(key) != true) {
+                  if (mounted) {
+                    Navigator.pushNamed(context, AppRoutes.onboarding);
+                  }
+                  // Until it has slid over this one.
+                  await Future<void>.delayed(kSlideTransitionDuration * 2);
                 }
+              } finally {
+                // Whatever went wrong, never leave the owner on a blank page.
+                if (mounted) setState(() => _openingSetup = false);
               }
             });
           }
@@ -1139,6 +1154,15 @@ class _AuthWrapperState extends State<AuthWrapper>
           status: workspaceSettings.workspaceStatus,
           note: workspaceSettings.workspaceStatusNote,
           onSignOut: () => context.read<AuthProvider>().logout(),
+        );
+      }
+
+      if (_openingSetup) {
+        return Scaffold(
+          body: DecoratedBox(
+            decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+            child: const SizedBox.expand(),
+          ),
         );
       }
 

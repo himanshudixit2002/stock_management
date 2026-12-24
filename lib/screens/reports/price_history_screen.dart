@@ -230,7 +230,7 @@ class _PriceHistoryScreenState extends State<PriceHistoryScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              subtitle: Text(p.categoryName),
+                              subtitle: Text(p.kindLabel),
                             );
                           },
                         ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
+import '../../../widgets/product_visuals.dart';
 import '../../../widgets/shimmer_loading.dart';
 import '../pos_catalog.dart';
 import '../pos_controller.dart';
@@ -422,6 +423,8 @@ class _ProductTile extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        ProductAvatar.of(product, size: 30),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             product.name,
@@ -523,6 +526,8 @@ class _ProductRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 10, 0, 10),
           child: Row(
             children: [
+              ProductAvatar.of(product, size: 40),
+              const SizedBox(width: 12),
               Expanded(
                 child: Semantics(
                   label: standing.describe(product, symbol),

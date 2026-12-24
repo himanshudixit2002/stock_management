@@ -19,6 +19,7 @@ class StockProvider extends ChangeNotifier {
   static const int transactionFetchLimit = 2000;
 
   List<StockTransactionModel> _recentTransactions = [];
+  List<StockTransactionModel> _history = [];
   bool _isLoading = false;
 
   /// True only while a stock mutation is in flight. Kept separate from
@@ -29,8 +30,7 @@ class StockProvider extends ChangeNotifier {
 
   /// True when the transactions stream hit [transactionFetchLimit], meaning
   /// older transactions are not loaded and reports show a partial window.
-  bool get transactionsTruncated =>
-      _recentTransactions.length >= transactionFetchLimit;
+  bool get transactionsTruncated => _history.length >= transactionFetchLimit;
 
   StreamSubscription? _transactionsSubscription;
   StreamSubscription? _holdsSubscription;
@@ -51,7 +51,14 @@ class StockProvider extends ChangeNotifier {
   String get filterVendorId => _filterVendorId;
   String get sortBy => _sortBy;
 
+  /// What really happened: a change made by mistake and the one that took it
+  /// back are both left out. Every report adds these up, and a stock out counts
+  /// as a sale there, so undoing a wrong "Add 11" used to read as eleven sold.
   List<StockTransactionModel> get allTransactions => _recentTransactions;
+
+  /// Every row as it was written, mistakes too, newest first. For the screens
+  /// that show the history itself.
+  List<StockTransactionModel> get history => _history;
   List<StockHoldModel> get stockHolds => _stockHolds;
 
   // Hold views are read straight from build methods, and each one used to
@@ -659,6 +666,7 @@ class StockProvider extends ChangeNotifier {
     _loadingTimeout?.cancel();
     _loadingTimeout = null;
     _recentTransactions = [];
+    _history = [];
     _stockHolds = [];
     _isLoading = false;
     _operationInFlight = false;
@@ -701,7 +709,10 @@ class StockProvider extends ChangeNotifier {
         .listen(
           (transactions) {
             _loadingTimeout?.cancel();
-            _recentTransactions = transactions;
+            _history = transactions;
+            _recentTransactions = StockTransactionModel.withoutUndone(
+              transactions,
+            );
             _invalidateAnalytics();
             _isLoading = false;
             _errorMessage = null;

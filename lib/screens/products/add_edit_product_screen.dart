@@ -74,6 +74,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   double? _taxRate;
   String? _categoryId;
   CategoryModel? _newCategory;
+
+  /// The person picked the category, or came with one. Until then the form
+  /// fills in its best guess as the name is typed, and says that it is one.
+  bool _ownCategory = false;
   String? _company;
   String? _size;
   String _baseUnit = 'pcs';
@@ -90,6 +94,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   bool _useRule = true;
   bool _showMore = false;
   bool _saving = false;
+
+  /// The id just saved, which is not a repeat of itself while the form closes.
+  String _savedId = '';
+
+  /// Added in this sitting. Somebody typing one after another has made their
+  /// choice, and the video hint only pushes the form down.
+  int _added = 0;
 
   /// Everything as it was when the form opened or was last cleared, to know
   /// whether leaving would lose something.
@@ -142,6 +153,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _description.text = p.description;
       _lowStock.text = '${p.lowStockThreshold}';
       _categoryId = p.categoryId.isEmpty ? null : p.categoryId;
+      _ownCategory = isEditing || _categoryId != null;
       _company = p.company.isEmpty ? null : p.company;
       _size = p.size.isEmpty ? null : p.size;
       _baseUnit = p.baseUnit;
@@ -272,7 +284,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     );
     if (result == null || !mounted) return;
     if (result != _addNew) {
-      setState(() => _categoryId = result);
+      setState(() {
+        _categoryId = result;
+        _ownCategory = true;
+      });
       return;
     }
     final user = context.read<AuthProvider>().currentUser;
@@ -294,6 +309,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     setState(() {
       _newCategory = made;
       _categoryId = made!.id;
+      _ownCategory = true;
     });
   }
 
@@ -468,16 +484,27 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     if (!await _agreesToRepeats(product) || !mounted) return;
     setState(() => _saving = true);
     final products = context.read<ProductProvider>();
-    final saved = isEditing
-        ? await products.updateProduct(product, original: widget.product)
-        : await products.createProduct(
-                product,
-                recordOpeningStock: product.quantity > 0,
-              ) !=
-              null;
+    final String? savedId;
+    if (isEditing) {
+      final ok = await products.updateProduct(
+        product,
+        original: widget.product,
+      );
+      savedId = ok ? product.id : null;
+    } else {
+      savedId = await products.createProduct(
+        product,
+        recordOpeningStock: product.quantity > 0,
+      );
+    }
+    final saved = savedId != null;
     // Leaving while the save was on its way is allowed.
     if (!mounted) return;
-    setState(() => _saving = false);
+    setState(() {
+      _saving = false;
+      _savedId = savedId ?? '';
+      if (saved) _added++;
+    });
     if (!saved) {
       showErrorSnackBar(
         context,
@@ -489,12 +516,15 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     final total = products.totalProducts;
     final milestone = !isEditing && isProductMilestone(total);
     if (milestone) showBurst(context);
+    // Someone quick is two products on before the last message has gone. Without
+    // this they line up, and Home still says "Now the next one".
+    ScaffoldMessenger.of(context).clearSnackBars();
     if (another) {
       _clearForNext();
       showSuccessSnackBar(
         context,
         milestone
-            ? '${product.name} added. You have $total products now!'
+            ? '${product.name} added. ${milestoneWords(total)}'
             : '${product.name} added. Now the next one',
       );
       return;
@@ -505,19 +535,45 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       message: isEditing
           ? 'Saved'
           : milestone
-          ? 'You have $total products now!'
+          ? milestoneWords(total)
           : 'Product added',
     );
   }
 
-  /// The next product on the shelf is often the same kind from the same company
-  /// and supplier, so those stay.
+  void _guessCategory() {
+    if (_ownCategory) return;
+    _categoryId = likelyCategories(
+      _name.text,
+      context.read<ProductProvider>().analyticsProducts,
+      _categories(context.read<CategoryProvider>()),
+      limit: 1,
+    ).firstOrNull?.id;
+  }
+
+  /// Ready for the next one. The brand, supplier and unit stay only while they
+  /// can be seen: carried over in the folded part, they would be saved on the
+  /// wrong product without anybody noticing. The category is guessed again.
   void _clearForNext() {
     setState(() {
       for (final c in [_name, _barcode, _description, _cost, _price, _mrp]) {
         c.clear();
       }
       _count.clear();
+      _categoryId = null;
+      _ownCategory = false;
+      if (!_showMore) {
+        _hsn.clear();
+        _taxRate = null;
+        _company = null;
+        _size = null;
+        _vendorId = null;
+        _vendorName = null;
+        _baseUnit = 'pcs';
+        _packUnit = 'box';
+        _unitsPerPack.text = '1';
+        _lowStock.text = '10';
+        _useRule = true;
+      }
       _submitted = false;
       _start = _now;
     });
@@ -593,6 +649,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     final basics = [
       if (!isEditing &&
           !hasTemplate &&
+          _added == 0 &&
           FeatureVisibility.watch(context).allowsId('shopScan'))
         AppListRow(
           icon: Icons.videocam_rounded,
@@ -645,14 +702,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     final categoryName = _categoryName(categories);
     final like = isEditing
         ? const <ProductModel>[]
-        : productsLike(_name.text, products.analyticsProducts);
-    final likely = _categoryId != null
-        ? const <CategoryModel>[]
-        : likelyCategories(
+        : productsLike(
             _name.text,
             products.analyticsProducts,
-            _categories(categories),
+            excludeId: _savedId,
           );
+    final guessed = _categoryId != null && !_ownCategory;
     return GlassSectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -681,7 +736,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   label: 'Product name',
                   hint: 'Tata Salt 1kg',
                   textInputAction: TextInputAction.next,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(_guessCategory),
                   validator: (value) {
                     final name = value?.trim() ?? '';
                     if (name.isEmpty) return 'Write the name of the product';
@@ -711,28 +766,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             value: categoryName,
             hint: 'What kind of product is it?',
             icon: Icons.category_rounded,
+            helper: guessed ? 'My guess. Tap to change it' : null,
             onTap: _pickCategory,
-            onClear: () => setState(() => _categoryId = null),
+            onClear: () => setState(() {
+              _categoryId = null;
+              _ownCategory = true;
+            }),
           ),
-          if (likely.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final c in likely)
-                  PosChoice(
-                    label: c.name,
-                    icon: Icons.auto_awesome_rounded,
-                    selected: false,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _categoryId = c.id);
-                    },
-                  ),
-              ],
-            ),
-          ],
           if (isEditing) ...[
             const SizedBox(height: 14),
             Text(
@@ -790,38 +830,43 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             ),
           ],
         ),
-        if (ideas.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Sell at',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.textTer(context),
-                ),
+        ComingAndGoing(
+          children: [
+            if (ideas.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Sell at',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.textTer(context),
+                    ),
+                  ),
+                  for (final idea in ideas)
+                    PosChoice(
+                      label: Money.short(symbol, idea),
+                      selected: false,
+                      onTap: () =>
+                          setState(() => _price.text = plainNumber(idea)),
+                    ),
+                ],
               ),
-              for (final idea in ideas)
-                PosChoice(
-                  label: Money.short(symbol, idea),
-                  selected: false,
-                  onTap: () => setState(() => _price.text = plainNumber(idea)),
-                ),
             ],
-          ),
-        ],
-        if (price > 0 && (_read(_cost) > 0 || _read(_mrp) > 0)) ...[
-          const SizedBox(height: 10),
-          EarningsLine(
-            price: price,
-            cost: _read(_cost),
-            mrp: _read(_mrp),
-            unit: _baseUnit,
-          ),
-        ],
+            if (price > 0 && (_read(_cost) > 0 || _read(_mrp) > 0)) ...[
+              const SizedBox(height: 10),
+              EarningsLine(
+                price: price,
+                cost: _read(_cost),
+                mrp: _read(_mrp),
+                unit: _baseUnit,
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }
@@ -1239,6 +1284,9 @@ bool isProductMilestone(int count) =>
     const {1, 10, 25, 50, 100, 250, 500}.contains(count) ||
     (count > 0 && count % 1000 == 0);
 
+String milestoneWords(int count) =>
+    count == 1 ? 'Your first product!' : 'You have $count products now!';
+
 /// A box that opens a list to pick from.
 class _PickField extends StatelessWidget {
   const _PickField({
@@ -1249,9 +1297,11 @@ class _PickField extends StatelessWidget {
     required this.icon,
     required this.onTap,
     required this.onClear,
+    this.helper,
   });
 
   final String label;
+  final String? helper;
   final String? value;
   final String hint;
   final IconData icon;
@@ -1272,7 +1322,10 @@ class _PickField extends StatelessWidget {
           decoration: InputDecoration(
             labelText: label,
             floatingLabelBehavior: FloatingLabelBehavior.always,
-            prefixIcon: Icon(icon),
+            helperText: helper,
+            prefixIcon: Icon(
+              helper == null ? icon : Icons.auto_awesome_rounded,
+            ),
             suffixIcon: value == null
                 ? const Icon(Icons.expand_more_rounded)
                 : IconButton(

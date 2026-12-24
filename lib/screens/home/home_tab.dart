@@ -17,6 +17,7 @@ import '../../providers/home_customization_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/responsive.dart';
+import '../../utils/signup_defaults.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/neumorphic.dart';
@@ -24,6 +25,7 @@ import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'getting_started_card.dart';
 import 'home_sections.dart';
 import 'setup_invite_card.dart';
+import 'today_card.dart';
 import 'whats_new_card.dart';
 
 /// The Home tab body, built from [HomeSection]s the user can switch on and off
@@ -76,6 +78,12 @@ class HomeTab extends StatelessWidget {
     final sections = <(Widget, bool)>[
       if (vis.has(AppPermissions.manageCompanySettings) && !vis.tailored)
         (const SetupInviteCard(bottomGap: gap), true),
+      // A new shop's first steps, and then how the day is going: what the owner
+      // came to see. Both used to be a screen further down, or nowhere.
+      if (user.isAdmin && layout.isSectionVisible(HomeSection.gettingStarted))
+        (const GettingStartedCard(bottomGap: gap), true),
+      if (layout.isSectionVisible(HomeSection.today) && TodayCard.shownTo(vis))
+        (const TodayCard(), false),
       if (actions.isNotEmpty)
         (
           _QuickActionsSection(
@@ -94,9 +102,6 @@ class HomeTab extends StatelessWidget {
       (const WhatsNewCard(topGap: gap), true),
       if (layout.isSectionVisible(HomeSection.stats))
         (const QuickStats(), false),
-      // The checklist is an admin's setup list.
-      if (user.isAdmin && layout.isSectionVisible(HomeSection.gettingStarted))
-        (const GettingStartedCard(topGap: gap), true),
       if (showAi) (const AutonomousDashboardWidget(), false),
       if (layout.isSectionVisible(HomeSection.favoritesAndTips))
         (const _HomeMoreSection(topGap: gap), true),
@@ -155,7 +160,8 @@ class HomeTab extends StatelessWidget {
                 for (var i = 0; i < sections.length; i++) ...[
                   if (i > 0 &&
                       !sections[i].$2 &&
-                      sections[i - 1].$1 is! SetupInviteCard)
+                      sections[i - 1].$1 is! SetupInviteCard &&
+                      sections[i - 1].$1 is! GettingStartedCard)
                     const SizedBox(height: gap),
                   sections[i].$1,
                 ],
@@ -177,6 +183,9 @@ class HomeTab extends StatelessWidget {
     String initials,
     UserModel user,
   ) {
+    // Nobody asked for a name at sign-up, so it may only be the front of the
+    // email. The shop's own name is the better greeting then.
+    final unnamed = name.trim() == signupDisplayName(email: user.email);
     final firstName = name.trim().split(' ').firstOrNull ?? name;
     final multiCompany = user.companyMemberships.length > 1;
 
@@ -246,7 +255,9 @@ class HomeTab extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Hi, $firstName',
+                  unnamed && user.companyName.isNotEmpty
+                      ? user.companyName
+                      : 'Hi, $firstName',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -257,7 +268,7 @@ class HomeTab extends StatelessWidget {
                 ),
                 if (user.companyName.isNotEmpty)
                   Text(
-                    user.companyName,
+                    unnamed ? _greeting() : user.companyName,
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.textSec(context),
@@ -310,6 +321,12 @@ class HomeTab extends StatelessWidget {
       ),
     );
   }
+
+  static String _greeting() => switch (DateTime.now().hour) {
+    < 12 => 'Good morning',
+    < 17 => 'Good afternoon',
+    _ => 'Good evening',
+  };
 
   Widget _buildUpdatedLabel(BuildContext context) {
     return Selector<ProductProvider, DateTime?>(

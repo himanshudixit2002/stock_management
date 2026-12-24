@@ -435,7 +435,10 @@ class _StockCard extends StatelessWidget {
                 onPressed: () =>
                     showQuickStock(context, product, mode: QuickStockMode.came),
                 icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Add stock'),
+                label: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Add stock', maxLines: 1),
+                ),
               ),
             ),
           if (went)
@@ -450,7 +453,10 @@ class _StockCard extends StatelessWidget {
                 onPressed: () =>
                     showQuickStock(context, product, mode: QuickStockMode.went),
                 icon: const Icon(Icons.remove_rounded, size: 20),
-                label: const Text('Take out'),
+                label: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Take out', maxLines: 1),
+                ),
               ),
             ),
           if (more.isNotEmpty)
@@ -644,7 +650,8 @@ class _PaceCard extends StatelessWidget {
                 ),
             ],
           ),
-          if (pace.levels.isNotEmpty) ...[
+          // Two bars are not a picture of anything.
+          if (pace.levels.length >= 5) ...[
             const SizedBox(height: 14),
             Semantics(
               label: 'Stock over the last ${pace.levels.length} days',
@@ -667,7 +674,7 @@ class _PaceCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                for (final text in ['30 days ago', 'Today'])
+                for (final text in ['${pace.levels.length} days ago', 'Today'])
                   Flexible(
                     child: Text(
                       text,

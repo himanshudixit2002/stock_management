@@ -389,6 +389,10 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// This account was made a moment ago, so setup is what comes next. The shell
+  /// waits for that instead of showing an empty Home first.
+  bool justRegistered = false;
+
   Future<bool> register({
     required String name,
     required String email,
@@ -411,6 +415,7 @@ class AuthProvider extends ChangeNotifier {
       _resolveUserPermissions();
       _watchUserDoc();
       _isLoading = false;
+      justRegistered = _currentUser != null;
       notifyListeners();
       return _currentUser != null;
     } catch (e) {

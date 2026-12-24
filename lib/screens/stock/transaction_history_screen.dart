@@ -68,7 +68,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final stockProvider = context.watch<StockProvider>();
-    final transactions = stockProvider.recentTransactions;
+    // Everything, and not only the days last chosen in Reports.
+    final transactions = stockProvider.history;
 
     var filtered = transactions.where((t) {
       if (_typeFilter != null && t.type != _typeFilter) return false;

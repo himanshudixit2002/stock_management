@@ -479,7 +479,7 @@ class _ExecutiveSummaryTabState extends State<ExecutiveSummaryTab> {
     return topEntries.map((e) {
       final product = pMap[e.key];
       final name = product?.name ?? e.key;
-      final category = product?.categoryName ?? 'General';
+      final category = product?.kindLabel ?? 'No category';
       final price = product?.sellingPrice ?? 0.0;
       final totalPrice = price * e.value;
 

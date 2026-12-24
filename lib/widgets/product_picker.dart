@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../config/theme.dart';
 import '../models/product_model.dart';
+import '../utils/product_look.dart';
 import 'searchable_picker.dart';
 
 /// Centralized product picker that opens a [showSearchablePicker] sheet.
@@ -17,6 +17,7 @@ Future<ProductModel?> showProductPicker({
     selectedValue: selectedProductId,
     searchHint: 'Search by name or category...',
     items: products.map((p) {
+      final look = ProductLook.of(p);
       return PickerItem(
         value: p.id,
         label: p.name,
@@ -25,12 +26,8 @@ Future<ProductModel?> showProductPicker({
           p.formatQuantity(p.quantity),
           if (p.company.isNotEmpty) p.company,
         ].join(' · '),
-        icon: Icons.inventory_2_rounded,
-        iconColor: AppTheme.stockColorFor(
-          context,
-          p.availableQuantity,
-          threshold: p.lowStockThreshold,
-        ),
+        icon: look.icon ?? Icons.inventory_2_rounded,
+        iconColor: look.color(context),
       );
     }).toList(),
   );

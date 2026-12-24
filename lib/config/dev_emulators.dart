@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// Local Firebase emulators, for development and for `scripts/ui_harness`.
 ///
@@ -31,13 +32,23 @@ class DevEmulators {
   static const int firestorePort = 8080;
 
   /// Must match `PROJECT_ID` in scripts/ui_harness/seed.mjs.
-  static const FirebaseOptions options = FirebaseOptions(
-    apiKey: 'demo-api-key',
-    appId: '1:000000000000:web:0000000000000000',
-    messagingSenderId: '000000000000',
-    projectId: 'demo-smartshelf',
-    authDomain: 'demo-smartshelf.firebaseapp.com',
-  );
+  ///
+  /// Phones check the shape of the app id and the key before they start, so they
+  /// get made-up ones of the right shape. Neither belongs to anybody.
+  static FirebaseOptions get options => kIsWeb
+      ? const FirebaseOptions(
+          apiKey: 'demo-api-key',
+          appId: '1:000000000000:web:0000000000000000',
+          messagingSenderId: '000000000000',
+          projectId: 'demo-smartshelf',
+          authDomain: 'demo-smartshelf.firebaseapp.com',
+        )
+      : FirebaseOptions(
+          apiKey: 'A${'demo' * 9}xx',
+          appId: '1:123456789012:android:0123456789abcdef',
+          messagingSenderId: '123456789012',
+          projectId: 'demo-smartshelf',
+        );
 
   /// Points Auth and Firestore at the emulators. Call straight after
   /// `Firebase.initializeApp`, before anything signs in or reads data.

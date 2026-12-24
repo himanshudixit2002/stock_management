@@ -91,6 +91,7 @@ class ProductLook {
         'sharbat',
         'lassi',
         'beverage',
+        'beverages',
         'पानी',
         'milk',
         'doodh',
@@ -101,12 +102,24 @@ class ProductLook {
     ),
     (
       Icons.cookie_rounded,
-      ['biscuit', 'cookie', 'cookies', 'rusk', 'toast', 'wafer', 'बिस्कुट'],
+      [
+        'biscuit',
+        'cookie',
+        'cookies',
+        'rusk',
+        'parle',
+        'oreo',
+        'toast',
+        'wafer',
+        'बिस्कुट',
+      ],
     ),
     (
       Icons.fastfood_rounded,
       [
         'chips',
+        'lays',
+        'snacks',
         'namkeen',
         'snack',
         'bhujia',
@@ -148,6 +161,7 @@ class ProductLook {
       Icons.grass_rounded,
       [
         'atta',
+        'staples',
         'flour',
         'maida',
         'wheat',
@@ -189,9 +203,10 @@ class ProductLook {
       ['oil', 'ghee', 'tel', 'honey', 'vinegar', 'syrup', 'तेल', 'घी'],
     ),
     (Icons.egg_rounded, ['egg', 'anda', 'अंडा']),
+    (Icons.icecream_rounded, ['icecream', 'ice', 'kulfi']),
     (
-      Icons.icecream_rounded,
-      ['icecream', 'ice', 'kulfi', 'curd', 'dahi', 'cheese'],
+      Icons.breakfast_dining_rounded,
+      ['curd', 'dahi', 'cheese', 'butter', 'paneer', 'dairy'],
     ),
     (
       Icons.cake_rounded,
@@ -232,6 +247,7 @@ class ProductLook {
         'cleaner',
         'phenyl',
         'harpic',
+        'lizol',
         'broom',
         'jhadu',
         'mop',
@@ -248,7 +264,15 @@ class ProductLook {
     ),
     (
       Icons.clean_hands_rounded,
-      ['toothpaste', 'toothbrush', 'razor', 'blade', 'shaving'],
+      [
+        'toothpaste',
+        'colgate',
+        'pepsodent',
+        'toothbrush',
+        'razor',
+        'blade',
+        'shaving',
+      ],
     ),
     (
       Icons.spa_rounded,

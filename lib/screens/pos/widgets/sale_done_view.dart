@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
+import '../../../config/permissions.dart';
 import '../../../config/theme.dart';
 import '../../../models/billing_settings_model.dart';
 import '../../../models/invoice_model.dart';
+import '../../../providers/auth_provider.dart';
+import '../../../providers/billing_provider.dart';
 import '../../../services/billing_pdf_service.dart';
+import '../../../services/day_sales.dart';
 import '../../../utils/invoice_print_format.dart';
 import '../../../utils/whatsapp_share_ui.dart';
+import '../../../widgets/burst.dart';
 import 'payment_sheet.dart';
 import 'pos_ui.dart';
 import 'product_panel.dart' show PosKeyCap;
@@ -45,6 +51,7 @@ class _PosSaleDoneState extends State<PosSaleDone> {
   final _phone = TextEditingController();
   String? _problem;
   bool _busy = false;
+  bool _first = false;
 
   InvoiceModel get _invoice => widget.paid.outcome.invoice;
 
@@ -52,6 +59,18 @@ class _PosSaleDoneState extends State<PosSaleDone> {
   void initState() {
     super.initState();
     _phone.text = _invoice.customerPhone;
+    final before = context.read<BillingProvider>();
+    // The very first one, and only when it is sure there was none before.
+    _first =
+        before.hasLoaded &&
+        !before.invoices.any(
+          (i) => i.isSales && i.invoiceNumber != _invoice.invoiceNumber,
+        );
+    if (_first) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showBurst(context);
+      });
+    }
     if (widget.printNow) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _print());
     }
@@ -133,6 +152,20 @@ class _PosSaleDoneState extends State<PosSaleDone> {
     return KeyEventResult.ignored;
   }
 
+  /// The day with this sale in it, or null for somebody who may not see it.
+  DaySales? get _day {
+    final mayLook =
+        context.watch<AuthProvider>().currentUser?.hasPermission(
+          AppPermissions.viewInvoices,
+        ) ??
+        false;
+    if (!mayLook) return null;
+    final bills = context.watch<BillingProvider>().invoices;
+    // The list of bills can be a moment behind the sale just made.
+    final here = bills.any((i) => i.invoiceNumber == _invoice.invoiceNumber);
+    return DaySales.of([...bills, if (!here) _invoice], now: DateTime.now());
+  }
+
   @override
   Widget build(BuildContext context) {
     final outcome = widget.paid.outcome;
@@ -145,7 +178,11 @@ class _PosSaleDoneState extends State<PosSaleDone> {
       autofocus: true,
       onKeyEvent: _onKey,
       child: PosPanel(
-        title: waiting ? 'Saved on this device' : 'Sale saved',
+        title: waiting
+            ? 'Saved on this device'
+            : _first
+            ? 'Your first sale!'
+            : 'Sale saved',
         footer: FilledButton(
           key: const Key('pos-next'),
           style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
@@ -225,6 +262,10 @@ class _PosSaleDoneState extends State<PosSaleDone> {
               const SizedBox(height: 16),
               PosChangeDue(amount: widget.paid.change, symbol: widget.symbol),
             ],
+            if (_day case final day?) ...[
+              const SizedBox(height: 14),
+              _DaySoFar(day: day, symbol: widget.symbol),
+            ],
             if (_problem != null) ...[
               const SizedBox(height: 14),
               PosNotice(_problem!, tone: PosTone.warning),
@@ -258,8 +299,8 @@ class _PosSaleDoneState extends State<PosSaleDone> {
               keyboardType: TextInputType.phone,
               onSubmitted: (_) => _whatsApp(),
               decoration: InputDecoration(
-                labelText: 'Send on WhatsApp',
-                hintText: 'Phone number',
+                labelText: 'Customer\'s WhatsApp number',
+                hintText: 'To send the bill',
                 suffixIcon: IconButton(
                   tooltip: 'Send the bill on WhatsApp',
                   onPressed: _busy ? null : _whatsApp,
@@ -293,5 +334,41 @@ class _PosSaleDoneState extends State<PosSaleDone> {
     onPressed: _busy ? null : onPressed,
     icon: Icon(icon, size: 20),
     label: Text(label),
+  );
+}
+
+/// "Today so far ₹1,240, 14 bills": the day adds up in front of the cashier.
+class _DaySoFar extends StatelessWidget {
+  const _DaySoFar({required this.day, required this.symbol});
+
+  final DaySales day;
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(
+        day.isBestOfWeek
+            ? Icons.emoji_events_rounded
+            : Icons.trending_up_rounded,
+        size: 20,
+        color: day.isBestOfWeek
+            ? AppTheme.warning(context)
+            : AppTheme.primary(context),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          'Today so far ${shortMoney(symbol, day.sold)}, '
+          '${day.bills == 1 ? '1 bill' : '${day.bills} bills'}'
+          '${day.isBestOfWeek ? '. Best day of the week!' : ''}',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textPri(context),
+          ),
+        ),
+      ),
+    ],
   );
 }

@@ -48,6 +48,10 @@ void main() async {
       if (DevEmulators.enabled) await DevEmulators.connect();
     } catch (e, stack) {
       debugPrint('Firebase init failed: $e\n$stack');
+      // Never carry on in test mode: a phone may already have started with the
+      // real project from its built-in settings file, and a "test" build would
+      // then go on to talk to real shops' data.
+      if (DevEmulators.enabled) rethrow;
       // Still launch the app — AuthWrapper will show an error/retry screen.
     }
   }

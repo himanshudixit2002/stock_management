@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
@@ -36,6 +37,9 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
 
   ProductModel? _selectedProduct;
   String? _selectedLocation;
+
+  /// Filled in by the form because there is only one place.
+  String? _givenPlace;
   bool _saving = false;
 
   bool get _hasUnsavedChanges =>
@@ -43,7 +47,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
       _actualCountCtrl.text.trim().isNotEmpty ||
       _reasonCtrl.text.trim().isNotEmpty ||
       (_selectedProduct != null && widget.product == null) ||
-      _selectedLocation != null;
+      (_selectedLocation != null && _selectedLocation != _givenPlace);
 
   int get _currentStock {
     if (_selectedProduct == null || _selectedLocation == null) return 0;
@@ -212,6 +216,8 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     final settings = context.watch<SettingsProvider>();
     final products = productProvider.allProducts;
     final locations = settings.locations;
+    _givenPlace = onlyPlace(settings, _selectedProduct);
+    _selectedLocation ??= _givenPlace;
 
     if (_selectedProduct != null) {
       final fresh = products

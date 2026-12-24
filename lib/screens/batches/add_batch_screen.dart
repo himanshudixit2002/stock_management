@@ -232,7 +232,7 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
                                   dense: true,
                                   title: Text(p.name),
                                   subtitle: Text(
-                                    '${p.categoryName} • ${p.quantity} ${p.unit}',
+                                    '${p.kindLabel} • ${p.quantity} ${p.unit}',
                                   ),
                                   onTap: () => setState(() {
                                     _selectedProduct = p;

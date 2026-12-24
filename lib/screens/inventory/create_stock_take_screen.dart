@@ -13,6 +13,7 @@ import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/searchable_picker.dart';
@@ -26,7 +27,10 @@ class CreateStockTakeScreen extends StatefulWidget {
 
 class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
+  // A count needs a name, and the day is the one everybody would give it.
+  final _nameController = TextEditingController(
+    text: 'Count on ${AppDates.of('d MMM').format(DateTime.now())}',
+  );
   String? _selectedLocation;
   String? _selectedCategory;
   bool _isSaving = false;
