@@ -449,6 +449,24 @@ void main() {
       }
     });
 
+    test('a sentence is no number that went wrong', () {
+      for (final (asking, said) in [
+        ('gst.number', 'abhi file me hai ghar pe'),
+        ('gst.number', 'GSTR-1 bana doge kya, tally me bhi chahiye'),
+        ('shop.phone', 'mera number bhai ke paas hai'),
+      ]) {
+        expect(hear(said, asking), isA<HeardNothing>(), reason: said);
+      }
+      // These are, and stay on the phone. So does all that is private.
+      for (final (asking, said) in [
+        ('gst.number', '27 AAPFU 0939 F1Z'),
+        ('shop.phone', 'call 98200 1234 please'),
+        ('pay.upi', 'upi hai par id yaad nahi'),
+      ]) {
+        expect(hear(said, asking), isA<HeardWrong>(), reason: said);
+      }
+    });
+
     test('a bill number may be said in words', () {
       for (final (said, value) in [
         ('char sau bees se shuru karna hai', '420'),

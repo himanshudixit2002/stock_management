@@ -100,6 +100,16 @@ class SetupTalk {
   SetupHeard hear(String text, {ShopOption? asking}) {
     final heard = _read(text, asking);
     final words = _plain(text).split(' ').length;
+    // "It is in the file at home" is no GST number with letters too many. But a
+    // phone number with a digit too few is not for anybody else to read.
+    if (heard is HeardWrong &&
+        asking is TextOption &&
+        !asking.isPrivate &&
+        !asking.id.startsWith('numbers.') &&
+        words > 2 &&
+        RegExp(r'\p{Nd}', unicode: true).allMatches(text).length < 3) {
+      return const HeardNothing();
+    }
     final unsure = switch (heard) {
       // "No GST on exports" takes one word more to mean something else.
       HeardChanges(:final changes) => _hasMore(
@@ -116,7 +126,6 @@ class SetupTalk {
       HeardAnswer(:final value) when asking is ChoiceOption => _hasMore(text, [
         SetupChange(asking, value),
       ], than: 2),
-      // A phone number with a digit too few is not for anybody else to read.
       HeardWrong() when words > 3 =>
         asking is ChoiceOption || (asking?.id.startsWith('numbers.') ?? false),
       _ => false,

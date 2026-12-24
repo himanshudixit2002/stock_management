@@ -168,6 +168,8 @@ def test_what_a_shop_sells_may_come_back_translated_but_not_its_brands():
     # As a line, too.
     reply(reply="", answer="Ladies clothes, Purses")
     assert ask(said, asking="stock.categories")["answer"] == ["Ladies clothes", "Purses"]
+    reply(reply="", answer=["M", "L", "XL", "XXL"])
+    assert ask("M se XXL tak", asking="stock.sizes")["answer"] == ["M", "L", "XL", "XXL"]
     # None of it was said.
     reply(reply="", answer=["Toys", "Shoes"])
     assert ask(said, asking="stock.categories")["answer"] is None
@@ -243,6 +245,10 @@ def test_remembers_what_was_said_just_before():
         ("Hum ise band kar denge.", workspace_setup._INSTEAD),
         ("ठीक है, उधार बंद कर देते हैं।", workspace_setup._INSTEAD),
         ("Theek hai, main yeh on kar deti hoon.", workspace_setup._INSTEAD),
+        (
+            "Koi baat nahi, aap baad mein Settings mein jaakar ise daal sakte hain.",
+            "Koi baat nahi, aap baad mein Settings mein jaakar ise daal sakte hain.",
+        ),
         # The first half is worth saying.
         ("Sahi mobile number batayiye, main yahan theek kar deti hoon.", "Sahi mobile number batayiye."),
         ("Each product has its own page, so we will turn it on.", workspace_setup._INSTEAD),

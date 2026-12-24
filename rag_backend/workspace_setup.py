@@ -423,10 +423,11 @@ def _setting_value(key: str, value: Any, said: _Said) -> Any:
     if kind == "list":
         names = _labels(re.split(r"\s*[,;]\s*", value) if isinstance(value, str) else value, 12)
         heard = [name for name in names if said.names(name, share=0.5)]
-        # "Bachon ke kapde" may come back as "Kids clothes": what a shop sells and how
-        # it counts is not made up when some of it was said, and they see it first. A
-        # brand or a place has a name of its own.
-        return (names if heard and key in ("stock.categories", "stock.units") else heard) or None
+        # "Bachon ke kapde" may come back as "Kids clothes", and "M se XXL tak" has an L
+        # in it: what a shop sells is not made up when some of it was said, and they see
+        # it first. A brand or a place has a name of its own.
+        loose = key in ("stock.categories", "stock.units", "stock.sizes")
+        return (names if heard and loose else heard) or None
     if kind in ("number", "choice"):
         if said.only_rupees and any(c.endswith("%") for c in entry.get("choices", [])):
             return None
@@ -705,7 +706,9 @@ _LAW = re.compile(r"\bturn\s?-?\s?over\b|\blakhs?\b|\bregist(?:er|ration)\w*\b|�
 _COST = re.compile(r"\bfree\b(?!\s+(?:to\s+(?:ask|tell)|space|size))|\bmuft\b|\bmufat\b|मुफ्त|मुफ़्त|फ्री", re.IGNORECASE)
 # All of it is changed right here.
 _GO_THERE = re.compile(
-    r"\bsettings?\b[^.?!]*\b(?:jaa?\s?kar|jaa?\s?ke|jaiye|jaye?n|khol\w*)\b|\b(?:go\s+to|open)\s+(?:the\s+)?settings\b",
+    # "You can put it in later, in Settings" is another matter.
+    r"^(?!.*\b(?:baad|later|jab|when|kabhi)\b).*(?:"
+    r"\bsettings?\b[^.?!]*\b(?:jaa?\s?kar|jaa?\s?ke|jaiye|jaye?n|khol\w*)\b|\b(?:go\s+to|open)\s+(?:the\s+)?settings\b)",
     re.IGNORECASE,
 )
 # "price_lists", "sell.creditDays" and "textSize" are names for the app, not for people.
