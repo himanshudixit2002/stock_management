@@ -156,7 +156,7 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
 
   Widget _buildContent(BuildContext context) {
     final stockProvider = context.watch<StockProvider>();
-    final allTx = stockProvider.allTransactions;
+    final allTx = stockProvider.history;
     final isLoading = stockProvider.isLoading;
     final hPad = Responsive.horizontalPadding(context);
 

@@ -11,6 +11,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../config/theme.dart';
+import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/unit_conversion.dart';
 import '../../utils/responsive.dart';
@@ -44,13 +45,16 @@ class _StockInScreenState extends State<StockInScreen> {
 
   ProductModel? _selectedProduct;
   String? _selectedLocation;
+
+  /// Filled in by the form because there is only one place.
+  String? _givenPlace;
   String _selectedVendorId = '';
   String _selectedVendorName = '';
   bool _isLoading = false;
 
   bool get _hasUnsavedChanges =>
       _quantityController.text.trim().isNotEmpty ||
-      _selectedLocation != null ||
+      (_selectedLocation != null && _selectedLocation != _givenPlace) ||
       _reasonController.text.trim().isNotEmpty ||
       (_selectedProduct != null && widget.product == null);
 
@@ -251,7 +255,10 @@ class _StockInScreenState extends State<StockInScreen> {
 
   Widget _buildContent(BuildContext context) {
     final products = context.watch<ProductProvider>().allProducts;
-    final settingsLocations = context.watch<SettingsProvider>().locations;
+    final settings = context.watch<SettingsProvider>();
+    final settingsLocations = settings.locations;
+    _givenPlace = onlyPlace(settings, _selectedProduct);
+    _selectedLocation ??= _givenPlace;
 
     // Keep _selectedProduct in sync with provider data
     if (_selectedProduct != null) {

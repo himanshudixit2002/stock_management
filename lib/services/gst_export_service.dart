@@ -269,7 +269,7 @@ class GstExportService {
       final rate = inv.taxRateOf(item);
       final key = '$code|$rate|${item.unit}';
       final taxable = inv.beforeTax(item, item.lineTaxable) * scale;
-      final split = GstHelpers.splitTax(
+      final split = GstHelpers.shareTax(
         taxable * rate / 100,
         isInterState: inv.isInterState,
       );

@@ -87,6 +87,43 @@ class StockTransactionModel {
     _ => 0,
   };
 
+  /// [rows], newest first, without the changes that were taken back and the
+  /// rows that took them back.
+  static List<StockTransactionModel> withoutUndone(
+    List<StockTransactionModel> rows,
+  ) {
+    if (!rows.any((t) => t.isUndo)) return rows;
+    final gone = <int>{};
+    for (final (i, undo) in rows.indexed) {
+      if (!undo.isUndo) continue;
+      final opposite = switch (undo.type) {
+        TransactionType.stockIn => TransactionType.stockOut,
+        TransactionType.stockOut => TransactionType.stockIn,
+        _ => null,
+      };
+      // Undoing a count is one more correction, and no report sells those.
+      if (opposite == null) continue;
+      gone.add(i);
+      for (var j = i + 1; j < rows.length; j++) {
+        final t = rows[j];
+        if (undo.date.difference(t.date) > const Duration(hours: 1)) break;
+        if (!gone.contains(j) &&
+            !t.isUndo &&
+            t.type == opposite &&
+            t.productId == undo.productId &&
+            t.quantity == undo.quantity &&
+            t.location == undo.location) {
+          gone.add(j);
+          break;
+        }
+      }
+    }
+    return [
+      for (final (i, t) in rows.indexed)
+        if (!gone.contains(i)) t,
+    ];
+  }
+
   /// Signed effect of this row on stock, or null when it cannot be determined
   /// (a legacy adjustment with no [quantityDelta] recorded).
   int? get signedEffect => switch (type) {

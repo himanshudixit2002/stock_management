@@ -280,8 +280,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'billingReports',
-      label: 'Billing Reports',
-      subtitle: 'Sales and payments in short',
+      label: 'Bills and payments',
+      subtitle: 'What was billed, paid and is still to come',
       icon: Icons.bar_chart_rounded,
       route: AppRoutes.billingReports,
       category: FeatureCategory.billing,
@@ -442,8 +442,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'damageHistory',
-      label: 'Damage Report',
-      subtitle: 'History of damaged stock',
+      label: 'Damage report',
+      subtitle: 'What was spoiled, and what it cost you',
       icon: Icons.report_problem_rounded,
       route: AppRoutes.damageHistory,
       category: FeatureCategory.reports,
@@ -454,9 +454,20 @@ class FeatureMap {
 
     // ---------------- Reports (search / deep reports) ----------------
     FeatureEntry(
+      id: 'salesBy',
+      label: 'Sales by item',
+      subtitle: 'Also by customer, helper, brand, bill and hour',
+      icon: Icons.bar_chart_rounded,
+      route: AppRoutes.salesBy,
+      category: FeatureCategory.reports,
+      placement: FeaturePlacement.tabShortcut,
+      permissionKey: AppPermissions.viewReports,
+      sortOrder: 1,
+    ),
+    FeatureEntry(
       id: 'profitLoss',
       label: 'Profit & Loss',
-      subtitle: 'Profit on each product',
+      subtitle: 'What you kept after goods, damage and shop expenses',
       icon: Icons.account_balance_wallet_rounded,
       route: AppRoutes.profitLoss,
       category: FeatureCategory.reports,
@@ -466,8 +477,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'abcAnalysis',
-      label: 'ABC Analysis',
-      subtitle: 'See which products bring the most money',
+      label: 'Best sellers',
+      subtitle: 'The few products that bring most of your money',
       icon: Icons.stacked_bar_chart_rounded,
       route: AppRoutes.abcAnalysis,
       category: FeatureCategory.reports,
@@ -478,7 +489,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'valuationTrends',
       label: 'Stock value',
-      subtitle: 'Track stock value over time',
+      subtitle: 'What the goods in your shop are worth',
       icon: Icons.trending_up_rounded,
       route: AppRoutes.valuationTrends,
       category: FeatureCategory.reports,
@@ -545,8 +556,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'priceHistory',
-      label: 'Price History',
-      subtitle: 'Old price changes',
+      label: 'Price changes',
+      subtitle: 'Which prices changed, when and by whom',
       icon: Icons.price_change_rounded,
       route: AppRoutes.priceHistory,
       category: FeatureCategory.reports,
@@ -738,7 +749,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'taxSummary',
       label: 'Tax Summary',
-      subtitle: 'Output and input tax by rate, for the period',
+      subtitle: 'Tax you collected and paid, by rate',
       icon: Icons.receipt_long_rounded,
       route: AppRoutes.taxSummary,
       category: FeatureCategory.reports,
@@ -749,8 +760,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'deadStock',
-      label: 'Dead Stock',
-      subtitle: 'Which stock has stopped moving, and what it ties up',
+      label: 'Stock not selling',
+      subtitle: 'What sits on the shelf, and how much money is stuck in it',
       icon: Icons.hourglass_disabled_rounded,
       route: AppRoutes.deadStock,
       category: FeatureCategory.reports,
@@ -883,8 +894,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'dayBook',
-      label: 'Day Book & Cash',
-      subtitle: 'Daily cash, UPI, card and bank receipts vs payouts',
+      label: 'Day book',
+      subtitle: 'Money in and out, day by day',
       icon: Icons.menu_book_rounded,
       route: AppRoutes.dayBook,
       category: FeatureCategory.reports,

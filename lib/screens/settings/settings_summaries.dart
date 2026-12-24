@@ -156,7 +156,11 @@ String planSummary({
   required bool loaded,
 }) {
   if (!loaded) return 'What is in your plan';
-  final label = planLabel.isEmpty ? 'Current' : planLabel;
+  // Some plans are called "MAX plan" and some just "Pro".
+  final label = (planLabel.isEmpty ? 'Current' : planLabel).replaceFirst(
+    RegExp(r'\s+plan$', caseSensitive: false),
+    '',
+  );
   if (usable) return '$label plan · active';
   final note = statusNote.trim();
   return note.isEmpty ? '$label plan' : '$label plan · $note';

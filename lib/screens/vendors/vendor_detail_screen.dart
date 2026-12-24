@@ -1155,7 +1155,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                             ),
                             subtitle: Text(
                               [
-                                p.categoryName,
+                                p.kindLabel,
                                 if (p.company.isNotEmpty) p.company,
                                 p.formatQuantity(p.quantity),
                               ].join(' | '),

@@ -6,6 +6,7 @@ import 'package:stock_management/models/customer_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
+import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/billing_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/providers/customer_provider.dart';
@@ -51,6 +52,11 @@ InvoiceModel _overdueInvoice() {
     createdAt: now,
     updatedAt: now,
   );
+}
+
+class _Owner extends AuthProvider {
+  @override
+  UserModel? get currentUser => testOwner();
 }
 
 void main() {
@@ -108,6 +114,8 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
+          ChangeNotifierProvider<AuthProvider>(create: (_) => _Owner()),
+          ChangeNotifierProvider(create: (_) => SettingsProvider()),
           ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
           ChangeNotifierProvider<BillingProvider>.value(
             value: _FakeBillingProvider([_overdueInvoice()]),
@@ -126,7 +134,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('WhatsApp Reminder'), findsWidgets);
-    expect(find.byTooltip('WhatsApp Reminder'), findsOneWidget);
+    expect(find.byTooltip('Remind on WhatsApp'), findsOneWidget);
+    expect(find.byTooltip('Remind about this bill'), findsOneWidget);
   });
 }

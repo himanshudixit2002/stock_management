@@ -1188,7 +1188,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         ),
                         CustomTextField(
                           controller: passwordController,
-                          label: 'Staff Password',
+                          label: 'Password for them',
                           prefixIcon: Icons.lock,
                           obscureText: true,
                           validator: (v) {
@@ -1249,7 +1249,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Enter your admin password',
+                                  'To be safe, type your own password too. The one you '
+                                  'sign in with.',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: AppTheme.textSec(context),
@@ -1262,7 +1263,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         const SizedBox(height: 12),
                         CustomTextField(
                           controller: adminPasswordController,
-                          label: 'Your Admin Password',
+                          label: 'Your own password',
                           prefixIcon: Icons.shield,
                           obscureText: true,
                           validator: (v) {
@@ -1364,7 +1365,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                           setState(() => _usersStreamEpoch++);
                                           showSuccessOverlay(
                                             context,
-                                            message: 'Staff user created!',
+                                            message:
+                                                'Done! They can sign in now with this '
+                                                'email and password',
                                             popAfter: false,
                                           );
                                         },

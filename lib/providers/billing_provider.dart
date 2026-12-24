@@ -16,6 +16,7 @@ class BillingProvider extends ChangeNotifier {
 
   List<InvoiceModel> _invoices = [];
   bool _isLoading = false;
+  bool _hasLoaded = false;
   String? _errorMessage;
   String? _saveWarning;
   StreamSubscription? _invoicesSubscription;
@@ -23,6 +24,9 @@ class BillingProvider extends ChangeNotifier {
 
   List<InvoiceModel> get invoices => _invoices;
   bool get isLoading => _isLoading;
+
+  /// The bills have arrived at least once, so none really means none.
+  bool get hasLoaded => _hasLoaded || _invoices.isNotEmpty;
   String? get errorMessage => _errorMessage;
 
   /// Something the last [addInvoice] could not do although it did save, or
@@ -211,6 +215,7 @@ class BillingProvider extends ChangeNotifier {
         _errorMessage = null;
         _checkOverdue();
         _isLoading = false;
+        _hasLoaded = true;
         notifyListeners();
       },
       onError: (error) {
@@ -263,6 +268,7 @@ class BillingProvider extends ChangeNotifier {
     _invoicesSubscription = null;
     _invoices = [];
     _isLoading = false;
+    _hasLoaded = false;
     _errorMessage = null;
     notifyListeners();
   }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/billing_settings_model.dart';
@@ -10,7 +11,11 @@ class BillingSettingsProvider extends ChangeNotifier {
   // Resolved on first use rather than at construction: this provider is built
   // during app startup, and on web Firebase is initialized a frame later. Also
   // lets tests construct it without a Firebase app.
-  late final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  BillingSettingsProvider({FirebaseFirestore? firestore}) : _given = firestore;
+
+  final FirebaseFirestore? _given;
+  late final FirebaseFirestore _firestore =
+      _given ?? FirebaseFirestore.instance;
   String _companyId = '';
   BillingSettings _settings = const BillingSettings();
   bool _initialized = false;
@@ -179,28 +184,55 @@ class BillingSettingsProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateSettings(BillingSettings updated) async {
+  /// Changes the settings as they are now, and writes only what [edit] changed.
+  ///
+  /// Saving used to write back everything the page had read when it was opened,
+  /// the next bill number with it. A helper who made five bills in the meantime
+  /// had their numbers given out a second time.
+  Future<bool> change(
+    BillingSettings Function(BillingSettings now) edit,
+  ) async {
     if (_companyId.isEmpty) return false;
     final previous = _settings;
-    _settings = updated;
+    final next = edit(previous);
+    final was = previous.toMap();
+    final changed = {
+      for (final e in next.toMap().entries)
+        if (!_same(e.value, was[e.key])) e.key: e.value,
+    };
+    if (changed.isEmpty) return true;
+    _settings = next;
     _errorMessage = null;
     notifyListeners();
     try {
-      await _writeBilling(updated.toMap());
-      await _companyDoc.collection('billingSequences').doc('default').set({
-        'nextInvoiceNumber': updated.nextInvoiceNumber,
-        'nextPurchaseNumber': updated.nextPurchaseNumber,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      await _writeBilling(changed);
+      final numbers = {
+        for (final key in const ['nextInvoiceNumber', 'nextPurchaseNumber'])
+          if (changed.containsKey(key)) key: changed[key],
+      };
+      if (numbers.isNotEmpty) {
+        await _companyDoc.collection('billingSequences').doc('default').set({
+          ...numbers,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
       return true;
     } catch (e) {
-      _settings = previous;
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not save billing settings.',
-      );
+      // Put back only this change: a bill number may have moved on since.
+      _settings = BillingSettings.fromMap({
+        ..._settings.toMap(),
+        for (final key in changed.keys) key: was[key],
+      });
+      _errorMessage = friendlyError(e, fallback: 'Could not save. Try again.');
       notifyListeners();
       return false;
     }
   }
+
+  static bool _same(Object? a, Object? b) =>
+      a is Map && b is Map ? mapEquals(a, b) : a == b;
+
+  /// Saves [updated], which was made from the settings as they are now.
+  Future<bool> updateSettings(BillingSettings updated) =>
+      change((_) => updated);
 }

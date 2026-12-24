@@ -362,7 +362,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         NeumorphicTextField(
                                           controller: _companyNameController,
                                           label: 'Business name (optional)',
-                                          hint: 'Defaults to My Shop',
+                                          hint: 'You can add it later',
                                           prefixIcon: Icons.storefront_outlined,
                                           autofillHints: const [
                                             AutofillHints.organizationName,
@@ -497,18 +497,26 @@ class _PasswordStrengthIndicator extends StatelessWidget {
     );
   }
 
-  int _getStrength(String pw) {
-    if (pw.length < 6) return 0;
-    int score = 1;
-    final hasUpper = pw.contains(RegExp(r'[A-Z]'));
-    final hasLower = pw.contains(RegExp(r'[a-z]'));
-    final hasDigit = pw.contains(RegExp(r'[0-9]'));
-    final hasSpecial = pw.contains(RegExp(r'[!@#\$%^&*(),.?":{}|<>]'));
+  int _getStrength(String pw) => passwordStrength(pw);
+}
 
-    if (pw.length >= 8 && hasUpper && hasLower) score = 2;
-    if (pw.length >= 8 && hasUpper && hasLower && hasDigit && hasSpecial) {
-      score = 3;
-    }
-    return score;
-  }
+/// 0 too short, 1 weak, 2 medium, 3 strong.
+///
+/// Length counts most, because it is what makes a password hard to guess. A
+/// long one without a capital letter used to be called weak, in red.
+int passwordStrength(String password) {
+  if (password.length < 6) return 0;
+  final kinds = [
+    RegExp('[a-z]'),
+    RegExp('[A-Z]'),
+    RegExp('[0-9]'),
+    RegExp('[^a-zA-Z0-9]'),
+  ].where(password.contains).length;
+  // "aaaaaaaaaaaa" is long and still nothing.
+  final different = password.split('').toSet().length;
+  if (different < 4) return 1;
+  if (password.length >= 12 && kinds >= 2) return 3;
+  if (password.length >= 10 && kinds >= 3) return 3;
+  if (password.length >= 8 && kinds >= 2) return 2;
+  return password.length >= 12 ? 2 : 1;
 }

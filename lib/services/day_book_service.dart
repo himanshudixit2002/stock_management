@@ -87,7 +87,7 @@ class DayBookService {
     'cash' => 'Cash',
     'upi' => 'UPI',
     'card' => 'Card',
-    'bank' => 'Bank Transfer',
+    'bank' => 'Bank',
     'cheque' => 'Cheque',
     _ => key,
   };
@@ -127,7 +127,12 @@ class DayBookService {
             kind: isIn
                 ? DayBookEntryKind.saleReceipt
                 : DayBookEntryKind.purchasePayment,
-            title: '${inv.typeLabel} ${inv.invoiceNumber}',
+            title: switch (inv.invoiceType) {
+              InvoiceType.sales => 'Bill ${inv.invoiceNumber}',
+              InvoiceType.purchase => 'Supplier bill ${inv.invoiceNumber}',
+              InvoiceType.creditNote => 'Given back, ${inv.invoiceNumber}',
+              _ => '${inv.typeLabel} ${inv.invoiceNumber}',
+            },
             subtitle: inv.partyName.isNotEmpty
                 ? inv.partyName
                 : accountLabel(acct),
@@ -168,7 +173,9 @@ class DayBookService {
           DayBookEntry(
             timestamp: m.at,
             kind: isIn ? DayBookEntryKind.cashIn : DayBookEntryKind.cashOut,
-            title: isIn ? 'Till Cash In (${s.registerName})' : 'Till Payout (${s.registerName})',
+            title: isIn
+                ? 'Cash put in, ${s.registerName}'
+                : 'Cash taken out, ${s.registerName}',
             subtitle: m.reason,
             account: 'cash',
             inflow: isIn ? amt : 0,

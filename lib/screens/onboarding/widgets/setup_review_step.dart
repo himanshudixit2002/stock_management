@@ -135,8 +135,10 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
         ),
         const SizedBox(height: AppTheme.spacingLG),
         if (_plan.ask.isNotEmpty) _questions(context),
-        _whatYouSee(context),
+        // Before the long list, so it is seen without scrolling. Below it, most
+        // new shops never got to their own name and were called "My Shop".
         _business(context),
+        _whatYouSee(context),
         if (_plan.items.isNotEmpty) _products(context),
         if (!widget.isExisting) _lists(context),
         _somethingElse(context),

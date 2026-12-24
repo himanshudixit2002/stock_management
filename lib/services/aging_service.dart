@@ -61,7 +61,9 @@ class AgingService {
       if (inv.isSales != sales) continue;
       // Cancelled documents owe nothing; drafts are not yet a claim.
       if (inv.isCancelled || inv.isDraft) continue;
-      if (inv.amountDue <= 0.01) continue;
+      // What is left after payments and credit notes, not the stored balance: a
+      // credit note does not always bring that one down.
+      if (inv.outstanding <= 0.01) continue;
 
       final key = inv.partyId.isNotEmpty ? inv.partyId : inv.partyName;
       byParty.putIfAbsent(key, () => []).add(inv);
@@ -73,7 +75,7 @@ class AgingService {
       for (final inv in list) {
         final days = asOf.difference(inv.dueDate).inDays;
         final bucket = bucketFor(days);
-        buckets[bucket] = (buckets[bucket] ?? 0) + inv.amountDue;
+        buckets[bucket] = (buckets[bucket] ?? 0) + inv.outstanding;
       }
       list.sort((a, b) => a.dueDate.compareTo(b.dueDate));
       result.add(

@@ -71,6 +71,32 @@ class GstHelpers {
     return normalized.isEmpty || gstinPattern.hasMatch(normalized);
   }
 
+  /// What is wrong with a GST number, in words, or null when it is fine.
+  ///
+  /// The last character is worked out from the other fourteen, so one mistyped
+  /// letter shows here and not months later in a customer's return.
+  static String? gstinProblem(String value) {
+    final v = value.trim().toUpperCase().replaceAll(' ', '');
+    if (v.isEmpty) return null;
+    if (v.length != 15) {
+      return 'A GST number has 15 letters and numbers. This has ${v.length}.';
+    }
+    if (!gstinPattern.hasMatch(v))
+      return 'This does not look like a GST number.';
+    if (!stateCodes.containsKey(v.substring(0, 2))) {
+      return 'No state has the number ${v.substring(0, 2)}.';
+    }
+    const signs = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    var sum = 0;
+    for (var i = 0; i < 14; i++) {
+      final n = signs.indexOf(v[i]) * (i.isEven ? 1 : 2);
+      sum += n ~/ 36 + n % 36;
+    }
+    return signs[(36 - sum % 36) % 36] == v[14]
+        ? null
+        : 'One letter or number is not right. Check it once more.';
+  }
+
   /// Extracts a 2-digit GST state code from a GSTIN or state name/code string.
   static String stateCodeOf(String value) {
     final trimmed = value.trim();
@@ -127,6 +153,19 @@ class GstHelpers {
       isInterState: false,
     );
   }
+
+  /// The same split for adding up many bills: exact halves, not rounded.
+  ///
+  /// [splitTax] gives the odd paisa of each bill to one side, which is right on
+  /// the bill. Added up over a month, one side ran ahead of the other by a
+  /// rupee, and a return is refused when CGST and SGST differ.
+  static GstSplit shareTax(double taxAmount, {required bool isInterState}) =>
+      GstSplit(
+        cgst: isInterState ? 0 : taxAmount / 2,
+        sgst: isInterState ? 0 : taxAmount / 2,
+        igst: isInterState ? taxAmount : 0,
+        isInterState: isInterState,
+      );
 
   static String buildUpiPaymentUri({
     required String upiId,

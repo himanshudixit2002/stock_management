@@ -193,26 +193,30 @@ class _PriceSheetState extends State<PriceSheet> {
             onChanged: () => setState(() {}),
             onSubmitted: _save,
           ),
-          if (ideas.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final idea in ideas)
-                  PosChoice(
-                    label: idea == _read(_mrp)
-                        ? 'MRP ${Money.short(symbol, idea)}'
-                        : Money.short(symbol, idea),
-                    selected: _read(_price) == idea,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _price.text = plainNumber(idea));
-                    },
-                  ),
+          ComingAndGoing(
+            children: [
+              if (ideas.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final idea in ideas)
+                      PosChoice(
+                        label: idea == _read(_mrp)
+                            ? 'MRP ${Money.short(symbol, idea)}'
+                            : Money.short(symbol, idea),
+                        selected: _read(_price) == idea,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _price.text = plainNumber(idea));
+                        },
+                      ),
+                  ],
+                ),
               ],
-            ),
-          ],
+            ],
+          ),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -254,6 +258,28 @@ class _PriceSheetState extends State<PriceSheet> {
       ),
     );
   }
+}
+
+/// Room for lines that come and go while a price is typed.
+///
+/// It is always there, also when empty. On the web with a screen reader on, a
+/// line that appears next to a box makes the browser take the box out and put it
+/// back, and the cursor is gone: 543 was saved as 5.
+class ComingAndGoing extends StatelessWidget {
+  const ComingAndGoing({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      // Never nothing at all: a node with no size is left out.
+      children: [const SizedBox(height: 1), ...children],
+    ),
+  );
 }
 
 /// An amount of money, with the shop's own currency sign in front.

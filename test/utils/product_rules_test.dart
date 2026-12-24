@@ -280,6 +280,21 @@ void main() {
       expect(pace.levels[23], 13);
     });
 
+    test('a new product has no days before it was there', () {
+      final pace = ProductPace.of(product(quantity: 40, daysOld: 0), [
+        move(TransactionType.stockIn, 40, daysAgo: 0),
+      ], now: _now);
+      expect(pace.levels, [40]);
+      expect(pace.isNew, isTrue);
+      expect(pace.speed, 'Nothing yet, it is new');
+      final week = ProductPace.of(
+        product(quantity: 10, daysOld: 6),
+        const [],
+        now: _now,
+      );
+      expect(week.levels, hasLength(7));
+    });
+
     test('draws nothing when a change of unknown size is in the way', () {
       final pace = ProductPace.of(product(), [
         move(TransactionType.adjustment, 3, daysAgo: 1),
@@ -381,6 +396,45 @@ void main() {
       );
       expect(likelyCategories('Hammer', list, categories), isEmpty);
     });
+
+    test(
+      'knows everyday goods on the first day, with nothing to learn from',
+      () {
+        final kirana = [
+          category('st', 'Staples'),
+          category('sn', 'Snacks'),
+          category('bv', 'Beverages'),
+          category('da', 'Dairy'),
+          category('pc', 'Personal Care'),
+          category('hh', 'Household'),
+        ];
+        String? first(String name) =>
+            likelyCategories(name, const [], kirana).firstOrNull?.id;
+        expect(first('Tata Salt 1kg'), 'st');
+        expect(first('Parle-G Biscuit 70g'), 'sn');
+        expect(first('Red Label Tea 250g'), 'bv');
+        expect(first('Amul Butter 100g'), 'da');
+        expect(first('Dettol Soap'), 'pc');
+        expect(first('Surf Excel 1kg'), 'hh');
+        // Asked for by the brand alone.
+        expect(first('Colgate 100g'), 'pc');
+        expect(first('Lays'), 'sn');
+        expect(first('Frooti 200ml'), 'bv');
+        expect(first('Ariel 1kg'), 'hh');
+        expect(first('Something Else'), isNull);
+      },
+    );
+
+    test('what the shop did before beats what is usual', () {
+      final own = [product(id: '9', name: 'Rock Salt', categoryId: 'snk')];
+      expect(
+        likelyCategories('Tata Salt', own, [
+          category('st', 'Staples'),
+          category('snk', 'Snacks'),
+        ]).first.id,
+        'snk',
+      );
+    });
   });
 
   group('pictures', () {
@@ -395,6 +449,10 @@ void main() {
       expect(icon('Tea Biscuits'), Icons.cookie_rounded);
       expect(icon('Ice Cream'), Icons.icecream_rounded);
       expect(icon('आटा 5kg'), Icons.grass_rounded);
+      expect(icon('Amul Butter 100g'), isNotNull);
+      expect(icon('Colgate 100g'), icon('Toothpaste'));
+      expect(icon('Cream Biscuits', 'Snacks'), Icons.cookie_rounded);
+      expect(icon('XR-200', 'Dairy'), isNotNull);
     });
 
     test('fall back to the category, then to a letter', () {

@@ -1,244 +1,331 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/billing_provider.dart';
 import '../../services/aging_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/responsive.dart';
 import '../../utils/whatsapp_share_ui.dart';
-import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
+import 'widgets/report_kit.dart';
 
-/// Receivables and payables split into ageing buckets, per party.
+/// Who has to pay, whom you have to pay, and how late it is.
 ///
 /// Kept on separate tabs on purpose: money owed to you and money you owe are
-/// different obligations and must never be shown as one net figure.
+/// different things and must never be shown as one net figure.
 class AgingScreen extends StatelessWidget {
   const AgingScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const AppBarTitleRow(
-            icon: Icons.hourglass_bottom_rounded,
-            color: AppTheme.infoColor,
-            title: 'Late payments',
-          ),
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: 'To collect'),
-              Tab(text: 'To pay'),
-            ],
-          ),
-        ),
-        body: const SafeArea(
-          child: TabBarView(
-            children: [_AgingTab(sales: true), _AgingTab(sales: false)],
-          ),
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    child: Scaffold(
+      backgroundColor: AppTheme.bg(context),
+      appBar: AppBar(
+        title: const Text('Late payments'),
+        actions: const [HideAmountsButton(), SizedBox(width: 4)],
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: 'To collect'),
+            Tab(text: 'To pay'),
+          ],
         ),
       ),
-    );
-  }
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+        child: const TabBarView(
+          children: [_Side(sales: true), _Side(sales: false)],
+        ),
+      ),
+    ),
+  );
 }
 
-class _AgingTab extends StatelessWidget {
-  const _AgingTab({required this.sales});
+class _Side extends StatelessWidget {
+  const _Side({required this.sales});
 
   final bool sales;
 
   @override
-  Widget build(BuildContext context) {
-    final invoices = context.watch<BillingProvider>().invoices;
+  Widget build(BuildContext context) => ReportScope(builder: _body);
+
+  Widget _body(BuildContext context) {
     const service = AgingService();
-    final rows = service.build(invoices, sales: sales, asOf: DateTime.now());
-
-    if (rows.isEmpty) {
-      return EmptyStateWidget(
-        icon: Icons.check_circle_outline_rounded,
-        title: sales ? 'Nothing left to pay' : 'Nothing owed',
-        subtitle: sales
-            ? 'All customer invoices are paid.'
-            : 'All supplier bills are paid.',
-      );
-    }
-
+    final rows = service.build(
+      context.watch<BillingProvider>().invoices,
+      sales: sales,
+      asOf: DateTime.now(),
+    );
+    final symbol = Money.symbolOf(context);
+    final side = Responsive.horizontalPadding(context);
     final totals = service.totals(rows);
-    final grand = totals.values.fold<double>(0, (a, b) => a + b);
-
+    final all = totals.values.fold<double>(0, (a, b) => a + b);
+    final late = all - (totals[AgingBucket.current] ?? 0);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      padding: EdgeInsets.fromLTRB(side, 14, side, 40),
       children: [
-        GlassPanel(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  sales ? 'Total to collect' : 'Total to pay',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                Text(
-                  Money.of(context, grand),
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: sales
-                        ? AppTheme.successColor
-                        : AppTheme.warningColor,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ...AgingBucket.values.map((b) {
-                  final value = totals[b] ?? 0;
-                  if (value <= 0) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Both sides were unbounded: a long amount on a narrow
-                        // phone pushed the label off the row.
-                        Expanded(
-                          child: Text(
-                            b.label,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          Money.of(context, value),
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: b == AgingBucket.days90Plus
-                                    ? AppTheme.dangerColor
-                                    : null,
-                              ),
-                        ),
-                      ],
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: rows.isEmpty
+                ? ReportCard(
+                    child: NothingHere(
+                      icon: Icons.check_circle_outline_rounded,
+                      text: sales
+                          ? 'Nobody owes you anything.'
+                          : 'You have paid every supplier.',
                     ),
-                  );
-                }),
-              ],
-            ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      ReportCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              sales
+                                  ? 'To collect from ${rows.length == 1 ? '1 customer' : '${rows.length} customers'}'
+                                  : 'To pay to ${rows.length == 1 ? '1 supplier' : '${rows.length} suppliers'}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textSec(context),
+                              ),
+                            ),
+                            Text(
+                              reportMoney(symbol, all),
+                              style: TextStyle(
+                                fontSize: 34,
+                                height: 1.25,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.9,
+                                fontFeatures: AppTheme.tabular,
+                                color: AppTheme.textPri(context),
+                              ),
+                            ),
+                            Text(
+                              late < 0.5
+                                  ? 'None of it is late.'
+                                  : '${reportMoney(symbol, late)} of it is late.',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: late < 0.5
+                                    ? AppTheme.success(context)
+                                    : AppTheme.warning(context),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            SplitBar(
+                              symbol: symbol,
+                              parts: lateParts(context, totals),
+                            ),
+                          ],
+                        ),
+                      ),
+                      for (final r in rows)
+                        _Party(row: r, sales: sales, symbol: symbol),
+                    ],
+                  ),
           ),
         ),
-        const SizedBox(height: 16),
-        ...rows.map((row) => _PartyTile(row: row, sales: sales)),
       ],
     );
   }
 }
 
-class _PartyTile extends StatelessWidget {
-  const _PartyTile({required this.row, required this.sales});
+/// How late money is, from green to red.
+List<({String name, double value, Color color, IconData icon})> lateParts(
+  BuildContext context,
+  Map<AgingBucket, double> totals,
+) {
+  final colors = [
+    AppTheme.success(context),
+    AppTheme.warning(context).withValues(alpha: 0.6),
+    AppTheme.warning(context),
+    AppTheme.danger(context).withValues(alpha: 0.7),
+    AppTheme.danger(context),
+  ];
+  return [
+    for (final b in AgingBucket.values)
+      (
+        name: switch (b) {
+          AgingBucket.current => 'Not due yet',
+          AgingBucket.days90Plus => 'More than 90 days late',
+          _ => '${b.label.replaceAll('–', ' to ')} late',
+        },
+        value: totals[b] ?? 0,
+        color: colors[b.index],
+        icon: b == AgingBucket.current
+            ? Icons.check_circle_rounded
+            : Icons.schedule_rounded,
+      ),
+  ];
+}
+
+class _Party extends StatefulWidget {
+  const _Party({required this.row, required this.sales, required this.symbol});
 
   final PartyAging row;
   final bool sales;
+  final String symbol;
+
+  @override
+  State<_Party> createState() => _PartyState();
+}
+
+class _PartyState extends State<_Party> {
+  bool _open = false;
+
+  static int _late(DateTime due) => DateTime.now().difference(due).inDays;
+
+  void _remind() {
+    final row = widget.row;
+    shareCustomerReminderOnWhatsApp(
+      context,
+      phone: row.invoices
+          .map((i) => i.customerPhone.trim())
+          .firstWhere((p) => p.isNotEmpty, orElse: () => ''),
+      customerName: row.partyName,
+      totalDue: row.total,
+      overdueCount: row.invoices.where((i) => _late(i.dueDate) > 0).length,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final worst = AgingBucket.values.lastWhere(
-      (b) => row.amountIn(b) > 0,
-      orElse: () => AgingBucket.current,
-    );
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassPanel(
-        child: ExpansionTile(
-          shape: const Border(),
-          collapsedShape: const Border(),
-          // A long customer name against an unbounded trailing amount wrapped
-          // to several lines on a phone. Cap it and let the amount win.
-          title: Text(
-            row.partyName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            '${row.invoices.length} open • oldest ${worst.label.toLowerCase()}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          trailing: Text(
-            Money.of(context, row.total),
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: worst == AgingBucket.days90Plus
-                  ? AppTheme.dangerColor
-                  : null,
-            ),
-          ),
-          children: [
-            if (sales && row.total > 0)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.chat_rounded, size: 18),
-                title: const Text('WhatsApp Reminder'),
-                subtitle: const Text(
-                  'Send a payment reminder for this customer',
+    final row = widget.row;
+    final oldest = row.invoices
+        .map((i) => _late(i.dueDate))
+        .fold(-99999, (a, b) => a > b ? a : b);
+    final count = row.invoices.length;
+    final color = oldest > 60
+        ? AppTheme.danger(context)
+        : oldest > 0
+        ? AppTheme.warning(context)
+        : AppTheme.textSec(context);
+    final canOpen = FeatureVisibility.watch(context).allowsId('invoices');
+    return ReportCard(
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+      onTap: () => setState(() => _open = !_open),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        row.partyName.trim().isEmpty
+                            ? 'No name'
+                            : row.partyName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                      Text(
+                        '${count == 1 ? '1 bill' : '$count bills'} · '
+                        '${oldest <= 0
+                            ? 'not late'
+                            : oldest == 1
+                            ? '1 day late'
+                            : '$oldest days late'}',
+                        style: TextStyle(fontSize: 12.5, color: color),
+                      ),
+                    ],
+                  ),
                 ),
-                onTap: () {
-                  final overdueCount = row.invoices
-                      .where(
-                        (inv) =>
-                            DateTime.now().difference(inv.dueDate).inDays > 0,
-                      )
-                      .length;
-                  final phone = row.invoices
-                      .map((inv) => inv.customerPhone.trim())
-                      .firstWhere((p) => p.isNotEmpty, orElse: () => '');
-                  shareCustomerReminderOnWhatsApp(
-                    context,
-                    phone: phone,
-                    customerName: row.partyName,
-                    totalDue: row.total,
-                    overdueCount: overdueCount,
-                  );
-                },
               ),
-            ...row.invoices.map((inv) {
-              final days = DateTime.now().difference(inv.dueDate).inDays;
-              return ListTile(
-                dense: true,
-                title: Text(inv.invoiceNumber),
-                subtitle: Text(
-                  days > 0
-                      ? 'Due ${AppDates.day.format(inv.dueDate)} • $days day(s) late'
-                      : 'Due ${AppDates.day.format(inv.dueDate)}',
-                  style: Theme.of(context).textTheme.bodySmall,
+              Text(
+                reportMoney(widget.symbol, row.total),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTheme.tabular,
+                  color: AppTheme.textPri(context),
                 ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      Money.of(context, inv.amountDue),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: days > 90 ? AppTheme.dangerColor : null,
-                      ),
-                    ),
-                    if (sales)
-                      IconButton(
-                        tooltip: 'WhatsApp Reminder',
-                        icon: const Icon(Icons.chat_rounded, size: 18),
-                        onPressed: () =>
-                            sharePaymentNudgeOnWhatsApp(context, inv),
-                      ),
-                  ],
+              ),
+              if (widget.sales)
+                IconButton(
+                  tooltip: 'Remind on WhatsApp',
+                  icon: Icon(
+                    Icons.chat_rounded,
+                    size: 21,
+                    color: AppTheme.success(context),
+                  ),
+                  onPressed: _remind,
                 ),
-              );
-            }),
-          ],
-        ),
+              Icon(
+                _open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                color: AppTheme.textTer(context),
+              ),
+              const SizedBox(width: 6),
+            ],
+          ),
+          if (_open)
+            for (final i in row.invoices)
+              InkWell(
+                onTap: canOpen
+                    ? () => Navigator.pushNamed(
+                        context,
+                        AppRoutes.invoiceDetail,
+                        arguments: i.id,
+                      )
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${i.invoiceNumber} · due '
+                          '${AppDates.of('d MMM').format(i.dueDate)}',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: AppTheme.textSec(context),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        exactMoney(widget.symbol, i.outstanding),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppTheme.tabular,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                      if (widget.sales)
+                        IconButton(
+                          tooltip: 'Remind about this bill',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.chat_outlined, size: 18),
+                          onPressed: () =>
+                              sharePaymentNudgeOnWhatsApp(context, i),
+                        )
+                      else
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppTheme.textTer(context),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+        ],
       ),
     );
   }

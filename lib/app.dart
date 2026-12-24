@@ -218,10 +218,13 @@ class StockManagementApp extends StatelessWidget {
             // 1.25x was too tight to be useful for anyone who actually needs
             // larger text. Layouts now use a 12px floor and grow vertically,
             // so 1.4x is safe; count badges opt out via TextScaler.noScaling.
-            final clampedTextScaler = mediaQuery.textScaler.clamp(
-              minScaleFactor: 0.8,
-              maxScaleFactor: 1.4,
-            );
+            // The size chosen in Settings comes on top of the phone's own, and
+            // both together stay inside what the pages can hold.
+            final clampedTextScaler = TextScaler.linear(
+              mediaQuery.textScaler.scale(14) /
+                  14 *
+                  themeProvider.textSize.factor,
+            ).clamp(minScaleFactor: 0.8, maxScaleFactor: 1.4);
             return MediaQuery(
               data: mediaQuery.copyWith(textScaler: clampedTextScaler),
               // Wraps every route: while a platform admin is inspecting a
@@ -251,6 +254,10 @@ class _AuthWrapperState extends State<AuthWrapper>
   bool _initialized = false;
   bool _providersInitializing = false;
   bool _onboardingChecked = false;
+
+  /// Setup is about to open over Home. Home stays blank until then: a new
+  /// owner used to see it flash by for most of a second.
+  bool _openingSetup = false;
   String? _initError;
   String? _providerInitError;
   String? _activeCompanyId;
@@ -1075,6 +1082,7 @@ class _AuthWrapperState extends State<AuthWrapper>
             },
           );
         }
+        _openingSetup = context.read<AuthProvider>().justRegistered;
         // Safety net: ensure init is running (e.g. if the initial kick-off was
         // missed). On web it is already started by [_initializeApp].
         if (!_providersInitializing) {
@@ -1101,6 +1109,8 @@ class _AuthWrapperState extends State<AuthWrapper>
 
         if (!_onboardingChecked) {
           _onboardingChecked = true;
+          _openingSetup = false;
+          context.read<AuthProvider>().justRegistered = false;
           final categories = context.read<CategoryProvider>().categories;
           // Setup saves workspace settings, so it only opens by itself for
           // someone allowed to save them. A new Staff member used to land in
@@ -1116,14 +1126,22 @@ class _AuthWrapperState extends State<AuthWrapper>
               !settings.isSetUp &&
               settings.locations.isEmpty &&
               categories.isEmpty) {
+            _openingSetup = true;
             WidgetsBinding.instance.addPostFrameCallback((_) async {
               if (!mounted) return;
-              final prefs = await SharedPreferences.getInstance();
-              final key = 'onboarding_completed_$currentCompanyId';
-              if (prefs.getBool(key) != true) {
-                if (mounted) {
-                  Navigator.pushNamed(context, AppRoutes.onboarding);
+              try {
+                final prefs = await SharedPreferences.getInstance();
+                final key = 'onboarding_completed_$currentCompanyId';
+                if (prefs.getBool(key) != true) {
+                  if (mounted) {
+                    Navigator.pushNamed(context, AppRoutes.onboarding);
+                  }
+                  // Until it has slid over this one.
+                  await Future<void>.delayed(kSlideTransitionDuration * 2);
                 }
+              } finally {
+                // Whatever went wrong, never leave the owner on a blank page.
+                if (mounted) setState(() => _openingSetup = false);
               }
             });
           }
@@ -1139,6 +1157,15 @@ class _AuthWrapperState extends State<AuthWrapper>
           status: workspaceSettings.workspaceStatus,
           note: workspaceSettings.workspaceStatusNote,
           onSignOut: () => context.read<AuthProvider>().logout(),
+        );
+      }
+
+      if (_openingSetup) {
+        return Scaffold(
+          body: DecoratedBox(
+            decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+            child: const SizedBox.expand(),
+          ),
         );
       }
 

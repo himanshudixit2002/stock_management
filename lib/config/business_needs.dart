@@ -80,6 +80,7 @@ class BusinessNeeds {
     'reorder',
     'transactionHistory',
     'dashboard',
+    'salesBy',
     'shopScan',
     'productTidy',
   };

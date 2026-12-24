@@ -12,6 +12,7 @@ import '../../services/feature_usage.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/glass_panel.dart';
 import '../ai/ask_ai_launcher.dart';
+import 'getting_started_card.dart';
 
 /// Shows a shop that is already up and running what the app has learned to do.
 ///
@@ -65,7 +66,9 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
   Widget build(BuildContext context) {
     final seen = _seen;
     final running = context.select<ProductProvider, bool>(
-      (p) => p.totalProducts > 0,
+      // With only a few products the shop is still being set up, and "Get
+      // started" above already says to add them.
+      (p) => p.totalProducts >= GettingStartedCard.enoughProducts,
     );
     if (seen == null || !running) return const SizedBox.shrink();
     final vis = FeatureVisibility.watch(context);

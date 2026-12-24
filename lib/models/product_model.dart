@@ -179,6 +179,10 @@ class ProductModel {
 
   double get profit => sellingPrice - costPrice;
 
+  /// What to call its category where a name is needed. It may have none.
+  String get kindLabel =>
+      categoryName.trim().isEmpty ? 'No category' : categoryName;
+
   bool get hasPrice => sellingPrice > 0;
   bool get hasCost => costPrice > 0;
 

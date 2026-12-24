@@ -3613,6 +3613,16 @@ class DatabaseService {
     await _priceHistory.add(p.toMap());
   }
 
+  Future<void> addPriceHistories(List<PriceHistoryModel> changes) async {
+    for (var i = 0; i < changes.length; i += kFirestoreBatchLimit) {
+      final batch = _firestore.batch();
+      for (final p in changes.skip(i).take(kFirestoreBatchLimit)) {
+        batch.set(_priceHistory.doc(), p.toMap());
+      }
+      await batch.commit();
+    }
+  }
+
   // ==================== WAREHOUSE ZONES ====================
 
   CollectionReference<Map<String, dynamic>> get _warehouseZones {

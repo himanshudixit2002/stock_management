@@ -1,30 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/billing_settings_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
-import '../../utils/responsive.dart';
-import '../pos/widgets/line_editor.dart' show posDecimalInput;
-import '../pos/widgets/pos_ui.dart' show plainNumber;
-import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
-import '../settings/settings_focus.dart';
-import '../../widgets/shimmer_loading.dart';
-import '../../widgets/animations.dart';
-import '../../widgets/success_overlay.dart';
+import '../../providers/product_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
+import '../../utils/responsive.dart';
 import '../../utils/upi_payment_helper.dart';
+import '../../widgets/shimmer_loading.dart';
+import '../pos/widgets/pos_ui.dart';
+import '../settings/settings_focus.dart';
+import '../settings/widgets/setting_rows.dart';
+import 'widgets/bill_preview.dart';
 
+/// What prints on a bill, how tax is counted, and how the shop gets paid.
+///
+/// Every line shows what it is set to now and changes one thing. It used to be
+/// a form of thirty boxes with one Save at the bottom, which wrote all thirty
+/// back, among them the next bill number as it was when the page was opened.
 class BillingSettingsScreen extends StatefulWidget {
   const BillingSettingsScreen({super.key, this.focusId});
 
   /// Section to scroll to and flash, when arrived at from settings search.
-  /// Currency, tax and invoice numbering are all found here, so this is the
-  /// page settings search deep-links into most.
   final String? focusId;
 
   @override
@@ -33,938 +36,761 @@ class BillingSettingsScreen extends StatefulWidget {
 
 class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     with SettingsFocusMixin {
-  bool _resolvedFocus = false;
+  bool _focused = false;
 
-  late TextEditingController _businessNameCtrl;
-  late TextEditingController _businessAddressCtrl;
-  late TextEditingController _businessPhoneCtrl;
-  late TextEditingController _businessEmailCtrl;
-  late TextEditingController _taxIdCtrl;
-  late TextEditingController _taxLabelCtrl;
-  late TextEditingController _taxRateCtrl;
-  late TextEditingController _prefixCtrl;
-  late TextEditingController _nextNumCtrl;
-  late TextEditingController _purchasePrefixCtrl;
-  late TextEditingController _nextPurchaseNumCtrl;
-  late TextEditingController _challanPrefixCtrl;
-  late TextEditingController _nextChallanNumCtrl;
-  late TextEditingController _proformaPrefixCtrl;
-  late TextEditingController _nextProformaNumCtrl;
-  late TextEditingController _debitNotePrefixCtrl;
-  late TextEditingController _nextDebitNoteNumCtrl;
-  late TextEditingController _footerCtrl;
-  late TextEditingController _currencyCtrl;
-  late TextEditingController _baseCurrencyCodeCtrl;
-  late TextEditingController _defaultNotesCtrl;
-  late TextEditingController _upiIdCtrl;
-  late TextEditingController _bankNameCtrl;
-  late TextEditingController _bankAccountHolderCtrl;
-  late TextEditingController _bankAccountNumberCtrl;
-  late TextEditingController _bankIfscCtrl;
-  late TextEditingController _signatoryLabelCtrl;
-  late String _businessState;
-  late bool _taxInclusive;
-  late bool _enableRoundOff;
-  late int _paymentTermDays;
-  late bool _enableTax;
-  late bool _enableDiscounts;
-  late bool _enablePaymentTracking;
-  late bool _autoCreateSoForStandaloneSales;
-  late bool _autoCreatePoForStandaloneBills;
-  bool _allowSaleBeyondStock = false;
-  final _posMaxDiscountCtrl = TextEditingController();
-  bool _isSaving = false;
-  bool _loaded = false;
+  BillingSettingsProvider get _billing =>
+      context.read<BillingSettingsProvider>();
 
-  @override
-  void initState() {
-    super.initState();
-    _businessNameCtrl = TextEditingController();
-    _businessAddressCtrl = TextEditingController();
-    _businessPhoneCtrl = TextEditingController();
-    _businessEmailCtrl = TextEditingController();
-    _taxIdCtrl = TextEditingController();
-    _taxLabelCtrl = TextEditingController();
-    _taxRateCtrl = TextEditingController();
-    _prefixCtrl = TextEditingController();
-    _nextNumCtrl = TextEditingController();
-    _purchasePrefixCtrl = TextEditingController();
-    _nextPurchaseNumCtrl = TextEditingController();
-    _challanPrefixCtrl = TextEditingController();
-    _nextChallanNumCtrl = TextEditingController();
-    _proformaPrefixCtrl = TextEditingController();
-    _nextProformaNumCtrl = TextEditingController();
-    _debitNotePrefixCtrl = TextEditingController();
-    _nextDebitNoteNumCtrl = TextEditingController();
-    _footerCtrl = TextEditingController();
-    _currencyCtrl = TextEditingController();
-    _baseCurrencyCodeCtrl = TextEditingController();
-    _defaultNotesCtrl = TextEditingController();
-    _upiIdCtrl = TextEditingController();
-    _bankNameCtrl = TextEditingController();
-    _bankAccountHolderCtrl = TextEditingController();
-    _bankAccountNumberCtrl = TextEditingController();
-    _bankIfscCtrl = TextEditingController();
-    _signatoryLabelCtrl = TextEditingController();
-    _businessState = '';
-    _taxInclusive = false;
-    _enableRoundOff = false;
-    _paymentTermDays = 0;
-    _enableTax = true;
-    _enableDiscounts = true;
-    _enablePaymentTracking = true;
-    _autoCreateSoForStandaloneSales = true;
-    _autoCreatePoForStandaloneBills = true;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSettings());
-  }
-
-  void _loadSettings() {
-    final bs = context.read<BillingSettingsProvider>().settings;
-    _businessNameCtrl.text = bs.businessName;
-    _businessAddressCtrl.text = bs.businessAddress;
-    _businessPhoneCtrl.text = bs.businessPhone;
-    _businessEmailCtrl.text = bs.businessEmail;
-    _taxIdCtrl.text = bs.taxId;
-    _taxLabelCtrl.text = bs.taxLabel;
-    _taxRateCtrl.text = bs.defaultTaxRate > 0
-        ? bs.defaultTaxRate.toString()
-        : '';
-    _prefixCtrl.text = bs.invoicePrefix;
-    _nextNumCtrl.text = bs.nextInvoiceNumber.toString();
-    _purchasePrefixCtrl.text = bs.purchasePrefix;
-    _nextPurchaseNumCtrl.text = bs.nextPurchaseNumber.toString();
-    _challanPrefixCtrl.text = bs.challanPrefix;
-    _nextChallanNumCtrl.text = bs.nextChallanNumber.toString();
-    _proformaPrefixCtrl.text = bs.proformaPrefix;
-    _nextProformaNumCtrl.text = bs.nextProformaNumber.toString();
-    _debitNotePrefixCtrl.text = bs.debitNotePrefix;
-    _nextDebitNoteNumCtrl.text = bs.nextDebitNoteNumber.toString();
-    _footerCtrl.text = bs.invoiceFooter;
-    _currencyCtrl.text = bs.currencySymbol;
-    _baseCurrencyCodeCtrl.text = bs.baseCurrencyCode;
-    _defaultNotesCtrl.text = bs.defaultNotes;
-    _upiIdCtrl.text = bs.upiId;
-    _bankNameCtrl.text = bs.bankName;
-    _bankAccountHolderCtrl.text = bs.bankAccountHolder;
-    _bankAccountNumberCtrl.text = bs.bankAccountNumber;
-    _bankIfscCtrl.text = bs.bankIfsc;
-    _signatoryLabelCtrl.text = bs.signatoryLabel;
-    _businessState = GstHelpers.stateCodeOf(bs.businessState);
-    _taxInclusive = bs.taxInclusive;
-    _enableRoundOff = bs.enableRoundOff;
-    _paymentTermDays = bs.defaultPaymentTermDays;
-    _enableTax = bs.enableTax;
-    _enableDiscounts = bs.enableDiscounts;
-    _enablePaymentTracking = bs.enablePaymentTracking;
-    _autoCreateSoForStandaloneSales = bs.autoCreateSalesOrderForStandaloneSales;
-    _autoCreatePoForStandaloneBills =
-        bs.autoCreatePurchaseOrderForStandaloneBills;
-    _allowSaleBeyondStock = bs.allowSaleBeyondStock;
-    _posMaxDiscountCtrl.text = bs.posMaxDiscountPercent > 0
-        ? plainNumber(bs.posMaxDiscountPercent)
-        : '';
-    setState(() => _loaded = true);
-  }
-
-  Future<void> _save() async {
-    final upiId = _upiIdCtrl.text.trim();
-    if (!UpiPaymentHelper.isBlankOrValidVpa(upiId)) {
+  Future<bool> _change(
+    BillingSettings Function(BillingSettings now) edit,
+  ) async {
+    final ok = await _billing.change(edit);
+    if (!ok && mounted) {
       showErrorSnackBar(
         context,
-        'Enter a valid UPI ID, for example shop@okaxis.',
+        _billing.errorMessage ?? 'Could not save. Try again.',
       );
-      return;
     }
-    setState(() => _isSaving = true);
-    final current = context.read<BillingSettingsProvider>().settings;
-    final updated = BillingSettings(
-      billingEnabled: current.billingEnabled,
-      businessName: _businessNameCtrl.text.trim(),
-      businessAddress: _businessAddressCtrl.text.trim(),
-      businessPhone: _businessPhoneCtrl.text.trim(),
-      businessEmail: _businessEmailCtrl.text.trim(),
-      taxId: _taxIdCtrl.text.trim().toUpperCase(),
-      businessState: _businessState,
-      taxLabel: _taxLabelCtrl.text.trim().isEmpty
-          ? 'GST'
-          : _taxLabelCtrl.text.trim(),
-      defaultTaxRate: double.tryParse(_taxRateCtrl.text) ?? 0,
-      taxInclusive: _taxInclusive,
-      enableRoundOff: _enableRoundOff,
-      invoicePrefix: _prefixCtrl.text.trim().isEmpty
-          ? 'INV'
-          : _prefixCtrl.text.trim(),
-      nextInvoiceNumber: int.tryParse(_nextNumCtrl.text) ?? 1,
-      defaultPaymentTermDays: _paymentTermDays,
-      invoiceFooter: _footerCtrl.text.trim(),
-      currencySymbol: Money.symbolOrFallback(_currencyCtrl.text),
-      baseCurrencyCode: _baseCurrencyCodeCtrl.text.trim().isEmpty
-          ? 'INR'
-          : _baseCurrencyCodeCtrl.text.trim().toUpperCase(),
-      enableTax: _enableTax,
-      enableDiscounts: _enableDiscounts,
-      enablePaymentTracking: _enablePaymentTracking,
-      purchasePrefix: _purchasePrefixCtrl.text.trim().isEmpty
-          ? 'BILL'
-          : _purchasePrefixCtrl.text.trim(),
-      nextPurchaseNumber: int.tryParse(_nextPurchaseNumCtrl.text) ?? 1,
-      challanPrefix: _challanPrefixCtrl.text.trim().isEmpty
-          ? 'DC'
-          : _challanPrefixCtrl.text.trim(),
-      nextChallanNumber: int.tryParse(_nextChallanNumCtrl.text) ?? 1,
-      proformaPrefix: _proformaPrefixCtrl.text.trim().isEmpty
-          ? 'PI'
-          : _proformaPrefixCtrl.text.trim(),
-      nextProformaNumber: int.tryParse(_nextProformaNumCtrl.text) ?? 1,
-      debitNotePrefix: _debitNotePrefixCtrl.text.trim().isEmpty
-          ? 'DN'
-          : _debitNotePrefixCtrl.text.trim(),
-      nextDebitNoteNumber: int.tryParse(_nextDebitNoteNumCtrl.text) ?? 1,
-      defaultNotes: _defaultNotesCtrl.text.trim(),
-      upiId: upiId,
-      bankName: _bankNameCtrl.text.trim(),
-      bankAccountHolder: _bankAccountHolderCtrl.text.trim(),
-      bankAccountNumber: _bankAccountNumberCtrl.text.trim(),
-      bankIfsc: _bankIfscCtrl.text.trim().toUpperCase(),
-      signatoryLabel: _signatoryLabelCtrl.text.trim().isEmpty
-          ? 'Authorized Signatory'
-          : _signatoryLabelCtrl.text.trim(),
-      accountOpeningBalances: current.accountOpeningBalances,
-      autoCreateSalesOrderForStandaloneSales: _autoCreateSoForStandaloneSales,
-      autoCreatePurchaseOrderForStandaloneBills:
-          _autoCreatePoForStandaloneBills,
-      allowSaleBeyondStock: _allowSaleBeyondStock,
-      posMaxDiscountPercent:
-          (double.tryParse(_posMaxDiscountCtrl.text.trim()) ?? 0)
-              .clamp(0, 100)
-              .toDouble(),
-    );
-    final ok = await context.read<BillingSettingsProvider>().updateSettings(
-      updated,
-    );
-    // The guard has to come first: this setState ran before the `mounted`
-    // check below, so leaving the screen while the save was in flight threw.
-    if (!mounted) return;
-    setState(() => _isSaving = false);
-    if (ok) {
-      await showSuccessOverlay(context, message: 'Billing settings saved');
-    }
+    return ok;
   }
 
-  @override
-  void dispose() {
-    _posMaxDiscountCtrl.dispose();
-    _businessNameCtrl.dispose();
-    _businessAddressCtrl.dispose();
-    _businessPhoneCtrl.dispose();
-    _businessEmailCtrl.dispose();
-    _taxIdCtrl.dispose();
-    _taxLabelCtrl.dispose();
-    _taxRateCtrl.dispose();
-    _prefixCtrl.dispose();
-    _nextNumCtrl.dispose();
-    _purchasePrefixCtrl.dispose();
-    _nextPurchaseNumCtrl.dispose();
-    _challanPrefixCtrl.dispose();
-    _nextChallanNumCtrl.dispose();
-    _proformaPrefixCtrl.dispose();
-    _nextProformaNumCtrl.dispose();
-    _debitNotePrefixCtrl.dispose();
-    _nextDebitNoteNumCtrl.dispose();
-    _footerCtrl.dispose();
-    _currencyCtrl.dispose();
-    _baseCurrencyCodeCtrl.dispose();
-    _defaultNotesCtrl.dispose();
-    _upiIdCtrl.dispose();
-    _bankNameCtrl.dispose();
-    _bankAccountHolderCtrl.dispose();
-    _bankAccountNumberCtrl.dispose();
-    _bankIfscCtrl.dispose();
-    _signatoryLabelCtrl.dispose();
-    super.dispose();
-  }
+  Future<void> _text({
+    required String title,
+    required String value,
+    required BillingSettings Function(BillingSettings now, String text) save,
+    String? help,
+    String? hint,
+    String? Function(String text)? check,
+    TextInputType? keyboard,
+    TextCapitalization capitals = TextCapitalization.none,
+    int lines = 1,
+    int? max,
+  }) => showTextSetting(
+    context,
+    title: title,
+    value: value,
+    help: help,
+    hint: hint,
+    check: check,
+    keyboard: keyboard,
+    capitals: capitals,
+    lines: lines,
+    max: max,
+    onSave: (text) => _change((now) => save(now, text)),
+  );
 
   @override
   Widget build(BuildContext context) {
-    if (!_resolvedFocus) {
-      _resolvedFocus = true;
+    final provider = context.watch<BillingSettingsProvider>();
+    final bs = provider.settings;
+    final side = Responsive.horizontalPadding(context);
+    if (provider.isInitialized && !_focused) {
+      _focused = true;
       focusAfterLayout(widget.focusId ?? settingsAnchorOf(context));
     }
-    if (!_loaded) {
-      return Scaffold(
-        appBar: AppBar(
-          title: AppBarTitleRow(
-            icon: Icons.receipt_long_rounded,
-            color: AppTheme.successColor,
-            title: 'Billing Settings',
-          ),
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                Responsive.horizontalPadding(context),
-                12,
-                Responsive.horizontalPadding(context),
-                24,
-              ),
-              children: const [ShimmerLoading(layout: ShimmerLayout.detail)],
-            ),
-          ),
-        ),
-      );
-    }
-
-    final canEdit = _canEdit(context);
-
-    return Scaffold(
-      appBar: AppBar(
-        // Was a bare text title, the one settings destination that did not
-        // carry the app's icon+colour app bar. It is the page search deep-links
-        // into most (currency, tax and invoice numbering all live here), so it
-        // arriving looking unlike its siblings was the most visible seam.
-        title: AppBarTitleRow(
-          icon: Icons.receipt_long_rounded,
-          color: AppTheme.successColor,
-          title: 'Billing Settings',
-        ),
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: Column(
-              children: [
-                Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.fromLTRB(
-                      Responsive.horizontalPadding(context),
-                      12,
-                      Responsive.horizontalPadding(context),
-                      24,
-                    ),
-                    children: [
-                      if (!canEdit) ...[
-                        _readOnlyNote(context),
-                        const SizedBox(height: 12),
-                      ],
-                      _section('Company Profile', AppTheme.primaryColor, [
-                        _field(
-                          _businessNameCtrl,
-                          'Business Name',
-                          Icons.business_rounded,
-                        ),
-                        _field(
-                          _businessAddressCtrl,
-                          'Address',
-                          Icons.location_on_rounded,
-                          maxLines: 2,
-                        ),
-                        // Stacked on phones: side by side, each field was about
-                        // 86 px wide and its label was cut off.
-                        ResponsiveFormRow(
-                          stackedSpacing: 0,
-                          children: [
-                            _field(
-                              _businessPhoneCtrl,
-                              'Phone',
-                              Icons.phone_rounded,
-                              keyboard: TextInputType.phone,
-                            ),
-                            _field(
-                              _businessEmailCtrl,
-                              'Email',
-                              Icons.email_rounded,
-                              keyboard: TextInputType.emailAddress,
-                            ),
-                          ],
-                        ),
-                        _field(
-                          _taxIdCtrl,
-                          'Tax ID / GSTIN',
-                          Icons.badge_rounded,
-                        ),
-                        DropdownButtonFormField<String>(
-                          initialValue:
-                              GstHelpers.stateCodes.containsKey(_businessState)
-                              ? _businessState
-                              : '',
-                          decoration: InputDecoration(
-                            labelText: 'Business State (for CGST/SGST vs IGST)',
-                            prefixIcon: const Icon(Icons.map_rounded, size: 18),
-                            isDense: true,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                          ),
-                          items: [
-                            const DropdownMenuItem(
-                              value: '',
-                              child: Text('Infer from GSTIN / Not set'),
-                            ),
-                            for (final entry in GstHelpers.stateCodes.entries)
-                              DropdownMenuItem(
-                                value: entry.key,
-                                child: Text('${entry.key} - ${entry.value}'),
-                              ),
-                          ],
-                          onChanged: canEdit
-                              ? (v) => setState(() => _businessState = v ?? '')
-                              : null,
-                        ),
-                      ], anchor: 'billing.business'),
-                      const SizedBox(height: 16),
-                      _section('Tax settings', AppTheme.warningColor, [
-                        ResponsiveFormRow(
-                          stackedSpacing: 0,
-                          children: [
-                            _field(
-                              _taxLabelCtrl,
-                              'Tax Label (e.g. GST)',
-                              Icons.label_rounded,
-                            ),
-                            _field(
-                              _taxRateCtrl,
-                              'Default Tax %',
-                              Icons.percent_rounded,
-                              keyboard: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                            ),
-                          ],
-                        ),
-                        SwitchListTile(
-                          title: const Text(
-                            'Tax included',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'Prices include tax',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _taxInclusive,
-                          onChanged: canEdit
-                              ? (v) => setState(() => _taxInclusive = v)
-                              : null,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        SwitchListTile(
-                          title: const Text(
-                            'Round Off Grand Total',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'Round invoice totals to the nearest whole unit',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _enableRoundOff,
-                          onChanged: canEdit
-                              ? (v) => setState(() => _enableRoundOff = v)
-                              : null,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ], anchor: 'billing.tax'),
-                      const SizedBox(height: 16),
-                      _section('Invoice Numbering', AppTheme.indigoColor, [
-                        ResponsiveFormRow(
-                          stackedSpacing: 0,
-                          children: [
-                            _field(
-                              _prefixCtrl,
-                              'Prefix (e.g. INV)',
-                              Icons.tag_rounded,
-                            ),
-                            _field(
-                              _nextNumCtrl,
-                              'Next Number',
-                              Icons.numbers_rounded,
-                              keyboard: TextInputType.number,
-                            ),
-                          ],
-                        ),
-                        ResponsiveFormRow(
-                          stackedSpacing: 0,
-                          children: [
-                            _field(
-                              _currencyCtrl,
-                              'Currency Symbol',
-                              Icons.currency_rupee_rounded,
-                            ),
-                            DropdownButtonFormField<int>(
-                              initialValue: _paymentTermDays,
-                              decoration: InputDecoration(
-                                labelText: 'Default Terms',
-                                isDense: true,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 12,
-                                ),
-                              ),
-                              items: [0, 15, 30, 60, 90]
-                                  .map(
-                                    (d) => DropdownMenuItem(
-                                      value: d,
-                                      child: Text(
-                                        d == 0 ? 'Due on Receipt' : 'Net $d',
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: canEdit
-                                  ? (v) => setState(
-                                      () => _paymentTermDays = v ?? 0,
-                                    )
-                                  : null,
-                            ),
-                          ],
-                        ),
-                      ], anchor: 'billing.numbering'),
-                      const SizedBox(height: 16),
-                      _section(
-                        'Purchase Bill Numbering',
-                        AppTheme.warningColor,
-                        [
-                          ResponsiveFormRow(
-                            stackedSpacing: 0,
-                            children: [
-                              _field(
-                                _purchasePrefixCtrl,
-                                'Purchase Prefix (e.g. BILL)',
-                                Icons.tag_rounded,
-                              ),
-                              _field(
-                                _nextPurchaseNumCtrl,
-                                'Next Purchase Number',
-                                Icons.numbers_rounded,
-                                keyboard: TextInputType.number,
-                              ),
-                            ],
-                          ),
-                          ResponsiveFormRow(
-                            stackedSpacing: 0,
-                            children: [
-                              _field(
-                                _challanPrefixCtrl,
-                                'Challan Prefix (e.g. DC)',
-                                Icons.local_shipping_outlined,
-                              ),
-                              _field(
-                                _nextChallanNumCtrl,
-                                'Next Challan Number',
-                                Icons.numbers_rounded,
-                                keyboard: TextInputType.number,
-                              ),
-                            ],
-                          ),
-                          ResponsiveFormRow(
-                            stackedSpacing: 0,
-                            children: [
-                              _field(
-                                _proformaPrefixCtrl,
-                                'Proforma Prefix (e.g. PI)',
-                                Icons.description_outlined,
-                              ),
-                              _field(
-                                _nextProformaNumCtrl,
-                                'Next Proforma Number',
-                                Icons.numbers_rounded,
-                                keyboard: TextInputType.number,
-                              ),
-                            ],
-                          ),
-                          ResponsiveFormRow(
-                            stackedSpacing: 0,
-                            children: [
-                              _field(
-                                _debitNotePrefixCtrl,
-                                'Debit Note Prefix (e.g. DN)',
-                                Icons.note_alt_outlined,
-                              ),
-                              _field(
-                                _nextDebitNoteNumCtrl,
-                                'Next Debit Note Number',
-                                Icons.numbers_rounded,
-                                keyboard: TextInputType.number,
-                              ),
-                            ],
-                          ),
-                          _field(
-                            _baseCurrencyCodeCtrl,
-                            'Base Currency Code (e.g. INR)',
-                            Icons.currency_exchange_rounded,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      _section(
-                        'Bank, UPI and signature (PDF and receipts)',
-                        AppTheme.infoColor,
-                        [
-                          _field(
-                            _upiIdCtrl,
-                            'UPI ID (for payment QR codes)',
-                            Icons.qr_code_rounded,
-                            helperText: 'Optional. Example: shop@okaxis',
-                          ),
-                          ResponsiveFormRow(
-                            stackedSpacing: 0,
-                            children: [
-                              _field(
-                                _bankNameCtrl,
-                                'Bank Name',
-                                Icons.account_balance_rounded,
-                              ),
-                              _field(
-                                _bankAccountHolderCtrl,
-                                'Account Holder',
-                                Icons.person_outline_rounded,
-                              ),
-                            ],
-                          ),
-                          ResponsiveFormRow(
-                            stackedSpacing: 0,
-                            children: [
-                              _field(
-                                _bankAccountNumberCtrl,
-                                'Account Number',
-                                Icons.numbers_rounded,
-                              ),
-                              _field(
-                                _bankIfscCtrl,
-                                'IFSC Code',
-                                Icons.code_rounded,
-                              ),
-                            ],
-                          ),
-                          _field(
-                            _signatoryLabelCtrl,
-                            'Name under the signature',
-                            Icons.draw_rounded,
-                          ),
-                        ],
-                        anchor: 'billing.bank',
-                      ),
-                      const SizedBox(height: 16),
-                      _section('Defaults', AppTheme.infoColor, [
-                        _field(
-                          _defaultNotesCtrl,
-                          'Default Notes (auto-filled on new invoices)',
-                          Icons.sticky_note_2_rounded,
-                          maxLines: 3,
-                        ),
-                      ], anchor: 'billing.terms'),
-                      const SizedBox(height: 16),
-                      _section('Invoice Footer', AppTheme.accentColor, [
-                        _field(
-                          _footerCtrl,
-                          'Terms / Footer Text',
-                          Icons.notes_rounded,
-                          maxLines: 3,
-                        ),
-                      ]),
-                      const SizedBox(height: 16),
-                      _section('Features', AppTheme.successColor, [
-                        SwitchListTile(
-                          title: const Text(
-                            'Enable Tax',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'Show tax fields on invoices',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _enableTax,
-                          onChanged: canEdit
-                              ? (v) => setState(() => _enableTax = v)
-                              : null,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        SwitchListTile(
-                          title: const Text(
-                            'Enable Discounts',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'Allow discounts on invoices',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _enableDiscounts,
-                          onChanged: canEdit
-                              ? (v) => setState(() => _enableDiscounts = v)
-                              : null,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        SwitchListTile(
-                          title: const Text(
-                            'Payment Tracking',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'Track payments against invoices',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _enablePaymentTracking,
-                          onChanged: canEdit
-                              ? (v) =>
-                                    setState(() => _enablePaymentTracking = v)
-                              : null,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        SwitchListTile(
-                          title: const Text(
-                            'Make a sales order for invoices that have none',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'When you save a sales invoice that has no order, also make a '
-                            'dispatched order, so you can find it later',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _autoCreateSoForStandaloneSales,
-                          onChanged: canEdit
-                              ? (v) => setState(
-                                  () => _autoCreateSoForStandaloneSales = v,
-                                )
-                              : null,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        SwitchListTile(
-                          title: const Text(
-                            'Make a purchase order for bills that have none',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'When you save a purchase bill that has no order, also make a '
-                            'received order, so you can find it later',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _autoCreatePoForStandaloneBills,
-                          onChanged: canEdit
-                              ? (v) => setState(
-                                  () => _autoCreatePoForStandaloneBills = v,
-                                )
-                              : null,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ]),
-                      const SizedBox(height: 16),
-                      _section('Fast POS', AppTheme.primaryColor, [
-                        SwitchListTile(
-                          key: const Key('allow-sale-beyond-stock'),
-                          title: const Text(
-                            'Sell items your stock shows as finished',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'The cashier gets a warning. The missing pieces are added as a '
-                            'stock correction',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _allowSaleBeyondStock,
-                          onChanged: canEdit
-                              ? (v) => setState(() => _allowSaleBeyondStock = v)
-                              : null,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        const SizedBox(height: 8),
-                        TextFormField(
-                          key: const Key('pos-max-discount'),
-                          controller: _posMaxDiscountCtrl,
-                          enabled: canEdit,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: posDecimalInput,
-                          decoration: const InputDecoration(
-                            labelText: 'Most a cashier can take off a bill (%)',
-                            hintText: 'No limit',
-                            helperText:
-                                'Counts changed prices too. Admins are not '
-                                'limited.',
-                          ),
-                        ),
-                      ]),
-                    ],
-                  ),
-                ),
-                if (canEdit) _buildBottomBar(),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// These settings live on the company document, which only admins and
-  /// people who may manage company settings can write. Everyone else used to
-  /// get an editable form whose Save was always refused.
-  bool _canEdit(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    return !auth.isInspecting &&
+    final canEdit =
+        !auth.isInspecting &&
         (auth.currentUser?.hasPermission(
               AppPermissions.manageCompanySettings,
             ) ??
             false);
-  }
-
-  Widget _readOnlyNote(BuildContext context) {
-    final color = AppTheme.info(context);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+    return Scaffold(
+      backgroundColor: AppTheme.bg(context),
+      appBar: AppBar(
+        title: Text('Bills and ${bs.taxLabel.isEmpty ? 'tax' : bs.taxLabel}'),
       ),
-      child: Row(
-        children: [
-          Icon(Icons.lock_outline_rounded, size: 18, color: color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Only an admin, or someone who manages company settings, can change this.',
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
-          ),
-        ],
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+        child: !provider.isInitialized
+            ? Padding(
+                padding: EdgeInsets.all(side),
+                child: const ShimmerLoading(layout: ShimmerLayout.detail),
+              )
+            : LayoutBuilder(
+                builder: (context, box) {
+                  final wide = box.maxWidth >= 940;
+                  final preview = BillPreview(
+                    settings: bs,
+                    products: context
+                        .watch<ProductProvider>()
+                        .analyticsProducts,
+                  );
+                  final rows = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 14,
+                    children: [
+                      if (!canEdit)
+                        const PosNotice(
+                          'Only the owner, or someone allowed to change the '
+                          'shop\'s settings, can change these.',
+                        ),
+                      if (!wide) preview,
+                      ..._sections(context, bs, canEdit),
+                    ],
+                  );
+                  Widget page(Widget child, double left, double right) =>
+                      SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(left, 12, right, 40),
+                        child: child,
+                      );
+                  if (!wide) {
+                    return page(
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 640),
+                          child: rows,
+                        ),
+                      ),
+                      side,
+                      side,
+                    );
+                  }
+                  // The bill stays in view while the settings scroll past it.
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1120),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: page(rows, side, 20)),
+                          SizedBox(width: 380, child: page(preview, 0, side)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
       ),
     );
   }
 
   Widget _section(
     String title,
-    Color color,
-    List<Widget> children, {
+    List<Widget> rows, {
     String? anchor,
+    String? hint,
   }) {
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Row(
-            children: [
-              Container(
-                width: 3,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(2),
+    final card = SettingCard(
+      title: title,
+      hint: hint,
+      flashing: anchor != null && isFlashing(anchor),
+      children: rows,
+    );
+    return anchor == null
+        ? card
+        : KeyedSubtree(key: keyFor(anchor), child: card);
+  }
+
+  List<Widget> _sections(BuildContext context, BillingSettings bs, bool can) {
+    final tax = bs.taxLabel.isEmpty ? 'tax' : bs.taxLabel;
+    VoidCallback? tap(VoidCallback run) => can ? run : null;
+    final gstin = GstHelpers.gstinProblem(bs.taxId);
+    final state = GstHelpers.stateCodeOf(bs.taxId).isNotEmpty
+        ? GstHelpers.stateCodeOf(bs.taxId)
+        : GstHelpers.stateCodeOf(bs.businessState);
+    return [
+      _section('Your shop, on every bill', [
+        SettingRow(
+          icon: Icons.storefront_rounded,
+          title: 'Shop name',
+          value: bs.businessName,
+          onTap: tap(
+            () => _text(
+              title: 'Shop name',
+              value: bs.businessName,
+              hint: 'Verma Kirana Store',
+              help: 'It is on top of every bill.',
+              capitals: TextCapitalization.words,
+              max: 80,
+              save: (now, t) => now.copyWith(businessName: t),
+            ),
+          ),
+        ),
+        SettingRow(
+          icon: Icons.place_rounded,
+          title: 'Address',
+          value: bs.businessAddress,
+          onTap: tap(
+            () => _text(
+              title: 'Address',
+              value: bs.businessAddress,
+              hint: 'Shop 4, Market Road, Pune 411001',
+              capitals: TextCapitalization.words,
+              lines: 3,
+              max: 240,
+              save: (now, t) => now.copyWith(businessAddress: t),
+            ),
+          ),
+        ),
+        SettingRow(
+          icon: Icons.call_rounded,
+          title: 'Phone',
+          value: bs.businessPhone,
+          onTap: tap(
+            () => _text(
+              title: 'Phone',
+              value: bs.businessPhone,
+              hint: '98200 12345',
+              keyboard: TextInputType.phone,
+              max: 40,
+              check: (t) {
+                final digits = t.replaceAll(RegExp(r'\D'), '');
+                return t.isEmpty || digits.length >= 6
+                    ? null
+                    : 'This number is too short.';
+              },
+              save: (now, t) => now.copyWith(businessPhone: t),
+            ),
+          ),
+        ),
+        SettingRow(
+          icon: Icons.mail_rounded,
+          title: 'Email',
+          value: bs.businessEmail,
+          empty: 'Not added. You do not need one',
+          calm: true,
+          onTap: tap(
+            () => _text(
+              title: 'Email',
+              value: bs.businessEmail,
+              keyboard: TextInputType.emailAddress,
+              max: 120,
+              check: (t) =>
+                  t.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t)
+                  ? null
+                  : 'This does not look like an email.',
+              save: (now, t) => now.copyWith(businessEmail: t),
+            ),
+          ),
+        ),
+      ], anchor: 'billing.business'),
+      _section(tax, [
+        SettingSwitch(
+          icon: Icons.percent_rounded,
+          title: 'I charge $tax',
+          subtitle: 'Turn this off if your bills have no $tax',
+          value: bs.enableTax,
+          onChanged: can
+              ? (v) => _change((now) => now.copyWith(enableTax: v))
+              : null,
+        ),
+        if (bs.enableTax) ...[
+          SettingRow(
+            icon: Icons.badge_rounded,
+            title: '$tax number',
+            value: bs.taxId,
+            warning: gstin,
+            onTap: tap(
+              () => _text(
+                title: '$tax number',
+                value: bs.taxId,
+                hint: '27ABCDE1234F1Z5',
+                help:
+                    'It has 15 letters and numbers. It is printed on the '
+                    'bill.',
+                capitals: TextCapitalization.characters,
+                max: 24,
+                // Another country's tax number has another shape.
+                check:
+                    bs.taxLabel.toUpperCase() == 'GST' &&
+                        bs.baseCurrencyCode == 'INR'
+                    ? GstHelpers.gstinProblem
+                    : null,
+                save: (now, t) =>
+                    now.copyWith(taxId: t.toUpperCase().replaceAll(' ', '')),
+              ),
+            ),
+          ),
+          SettingRow(
+            icon: Icons.sell_rounded,
+            title: 'Usual $tax',
+            value: bs.defaultTaxRate <= 0
+                ? 'None'
+                : '${plainNumber(bs.defaultTaxRate)}%',
+            subtitle: 'For items that do not have their own',
+            onTap: tap(() => _rate(context, bs, tax)),
+          ),
+          SettingSwitch(
+            icon: Icons.shopping_bag_rounded,
+            title: 'My selling prices have $tax inside',
+            subtitle: bs.taxInclusive
+                ? 'A 100 rupee item is billed at 100'
+                : bs.defaultTaxRate > 0
+                ? 'A 100 rupee item is billed at '
+                      '${plainNumber(100 + bs.defaultTaxRate)}'
+                : '$tax is added on top',
+            value: bs.taxInclusive,
+            onChanged: can
+                ? (v) => _change((now) => now.copyWith(taxInclusive: v))
+                : null,
+          ),
+          SettingRow(
+            icon: Icons.local_shipping_rounded,
+            title: 'My buying prices',
+            value: switch (bs.costIncludesTax) {
+              true => '$tax inside',
+              false => 'Without $tax',
+              null => '',
+            },
+            empty: 'Tell me, so your profit is right',
+            onTap: tap(
+              () => showChoiceSetting<bool>(
+                context,
+                title: 'The buying prices you write down',
+                help:
+                    'If you write the full amount you pay the supplier, '
+                    '$tax is inside.',
+                selected: bs.costIncludesTax,
+                choices: {true: '$tax is inside', false: '$tax is added later'},
+                onSave: (v) =>
+                    _change((now) => now.copyWith(costIncludesTax: v)),
+              ),
+            ),
+          ),
+          SettingRow(
+            icon: Icons.map_rounded,
+            title: 'State',
+            value: state.isEmpty ? '' : GstHelpers.stateCodes[state] ?? '',
+            subtitle: GstHelpers.stateCodeOf(bs.taxId).isNotEmpty
+                ? 'From your $tax number'
+                : 'So a sale to another state is taxed right',
+            onTap: GstHelpers.stateCodeOf(bs.taxId).isNotEmpty
+                ? null
+                : tap(
+                    () => showChoiceSetting<String>(
+                      context,
+                      title: 'State',
+                      selected: state,
+                      choices: GstHelpers.stateCodes,
+                      onSave: (v) =>
+                          _change((now) => now.copyWith(businessState: v)),
+                    ),
+                  ),
+          ),
+        ],
+      ], anchor: 'billing.tax'),
+      _section('Getting paid', [
+        SettingRow(
+          icon: Icons.qr_code_2_rounded,
+          title: 'UPI ID',
+          value: bs.upiId,
+          subtitle: 'Prints a QR on the bill to pay you',
+          onTap: tap(
+            () => _text(
+              title: 'UPI ID',
+              value: bs.upiId,
+              hint: 'shop@okaxis',
+              help:
+                  'Customers scan the QR on the bill and the money comes to '
+                  'this UPI ID.',
+              keyboard: TextInputType.emailAddress,
+              max: 80,
+              check: (t) => UpiPaymentHelper.isBlankOrValidVpa(t)
+                  ? null
+                  : 'A UPI ID looks like shop@okaxis.',
+              save: (now, t) => now.copyWith(upiId: t),
+            ),
+          ),
+        ),
+        SettingRow(
+          icon: Icons.account_balance_rounded,
+          title: 'Bank account',
+          value: bs.bankAccountNumber.isEmpty
+              ? ''
+              : [
+                  if (bs.bankName.isNotEmpty) bs.bankName,
+                  'ending ${_tail(bs.bankAccountNumber)}',
+                ].join(', '),
+          empty: 'Not added. For big bills only',
+          calm: true,
+          onTap: tap(
+            () => showFieldsSetting(
+              context,
+              title: 'Bank account',
+              help:
+                  'Printed on the bill, for customers who send money to the '
+                  'bank.',
+              fields: [
+                FieldSpec('Bank', bs.bankName, hint: 'State Bank of India'),
+                FieldSpec('Name on the account', bs.bankAccountHolder),
+                FieldSpec(
+                  'Account number',
+                  bs.bankAccountNumber,
+                  keyboard: TextInputType.number,
+                ),
+                FieldSpec(
+                  'IFSC',
+                  bs.bankIfsc,
+                  hint: 'SBIN0001234',
+                  capitals: TextCapitalization.characters,
+                ),
+              ],
+              check: (v) =>
+                  v[3].isEmpty ||
+                      RegExp(
+                        r'^[A-Z]{4}0[A-Z0-9]{6}$',
+                      ).hasMatch(v[3].toUpperCase())
+                  ? null
+                  : 'An IFSC has 11 letters and numbers, like SBIN0001234.',
+              onSave: (v) => _change(
+                (now) => now.copyWith(
+                  bankName: v[0],
+                  bankAccountHolder: v[1],
+                  bankAccountNumber: v[2],
+                  bankIfsc: v[3].toUpperCase(),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                title.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.iconMute(context),
-                  letterSpacing: 1.2,
-                ),
+            ),
+          ),
+        ),
+      ], anchor: 'billing.bank'),
+      _section('Credit and words on the bill', [
+        SettingRow(
+          icon: Icons.schedule_rounded,
+          title: 'Time to pay on credit',
+          value: bs.defaultPaymentTermDays <= 0
+              ? 'Same day'
+              : '${bs.defaultPaymentTermDays} days',
+          subtitle: 'After that a bill counts as late',
+          onTap: tap(
+            () => showChoiceSetting<int>(
+              context,
+              title: 'Time to pay on credit',
+              selected: bs.defaultPaymentTermDays,
+              choices: {
+                0: 'Same day',
+                for (final d in {
+                  7,
+                  15,
+                  30,
+                  45,
+                  60,
+                  90,
+                  bs.defaultPaymentTermDays,
+                })
+                  if (d > 0) d: '$d days',
+              },
+              onSave: (v) =>
+                  _change((now) => now.copyWith(defaultPaymentTermDays: v)),
+            ),
+          ),
+        ),
+        SettingRow(
+          icon: Icons.format_quote_rounded,
+          title: 'Last line of the bill',
+          value: bs.invoiceFooter,
+          empty: 'Thank you, visit again',
+          calm: true,
+          onTap: tap(
+            () => _text(
+              title: 'Last line of the bill',
+              value: bs.invoiceFooter,
+              hint: 'Thank you, visit again',
+              capitals: TextCapitalization.sentences,
+              lines: 2,
+              max: 200,
+              save: (now, t) => now.copyWith(invoiceFooter: t),
+            ),
+          ),
+        ),
+        SettingRow(
+          icon: Icons.notes_rounded,
+          title: 'Note on every big bill',
+          value: bs.defaultNotes,
+          empty: 'None',
+          calm: true,
+          subtitle: 'Such as "Goods once sold are not taken back"',
+          onTap: tap(
+            () => _text(
+              title: 'Note on every big bill',
+              value: bs.defaultNotes,
+              capitals: TextCapitalization.sentences,
+              lines: 3,
+              max: 400,
+              save: (now, t) => now.copyWith(defaultNotes: t),
+            ),
+          ),
+        ),
+        SettingRow(
+          icon: Icons.draw_rounded,
+          title: 'Words above the signature',
+          value: bs.signatoryLabel,
+          onTap: tap(
+            () => _text(
+              title: 'Words above the signature',
+              value: bs.signatoryLabel,
+              hint: 'Authorized Signatory',
+              capitals: TextCapitalization.words,
+              max: 60,
+              save: (now, t) => now.copyWith(
+                signatoryLabel: t.isEmpty ? 'Authorized Signatory' : t,
+              ),
+            ),
+          ),
+        ),
+      ], anchor: 'billing.terms'),
+      _section('At the counter', [
+        SettingSwitch(
+          icon: Icons.discount_rounded,
+          title: 'Give discounts',
+          subtitle: 'On an item or on the whole bill',
+          value: bs.enableDiscounts,
+          onChanged: can
+              ? (v) => _change((now) => now.copyWith(enableDiscounts: v))
+              : null,
+        ),
+        if (bs.enableDiscounts)
+          SettingRow(
+            icon: Icons.shield_rounded,
+            title: 'Most a helper can take off',
+            value: bs.posMaxDiscountPercent <= 0
+                ? 'No limit'
+                : '${plainNumber(bs.posMaxDiscountPercent)}%',
+            onTap: tap(
+              () => showChoiceSetting<double>(
+                context,
+                title: 'Most a helper can take off',
+                help: 'You can always give more yourself.',
+                selected: bs.posMaxDiscountPercent,
+                choices: {
+                  0: 'No limit',
+                  for (final d in {
+                    2.0,
+                    5.0,
+                    10.0,
+                    15.0,
+                    20.0,
+                    bs.posMaxDiscountPercent,
+                  })
+                    if (d > 0) d: '${plainNumber(d)}%',
+                },
+                onSave: (v) =>
+                    _change((now) => now.copyWith(posMaxDiscountPercent: v)),
+              ),
+            ),
+          ),
+        SettingSwitch(
+          icon: Icons.payments_rounded,
+          title: 'Round the bill to a full rupee',
+          subtitle: bs.enableRoundOff
+              ? '99.60 becomes 100'
+              : '99.60 stays 99.60',
+          value: bs.enableRoundOff,
+          onChanged: can
+              ? (v) => _change((now) => now.copyWith(enableRoundOff: v))
+              : null,
+        ),
+        SettingSwitch(
+          icon: Icons.inventory_2_rounded,
+          title: 'Sell even when the app shows none left',
+          subtitle: 'For when the shelf has it but the count is old',
+          value: bs.allowSaleBeyondStock,
+          onChanged: can
+              ? (v) => _change((now) => now.copyWith(allowSaleBeyondStock: v))
+              : null,
+        ),
+      ]),
+      _section('Bill numbers and money sign', [
+        _number(
+          context,
+          can,
+          title: 'Bills',
+          prefix: bs.invoicePrefix,
+          next: bs.nextInvoiceNumber,
+          fallback: 'INV',
+          icon: Icons.tag_rounded,
+          save: (now, p, n) =>
+              now.copyWith(invoicePrefix: p, nextInvoiceNumber: n),
+        ),
+        _number(
+          context,
+          can,
+          title: 'Supplier bills',
+          prefix: bs.purchasePrefix,
+          next: bs.nextPurchaseNumber,
+          fallback: 'BILL',
+          icon: Icons.tag_rounded,
+          save: (now, p, n) =>
+              now.copyWith(purchasePrefix: p, nextPurchaseNumber: n),
+        ),
+        _number(
+          context,
+          can,
+          title: 'Delivery slips',
+          prefix: bs.challanPrefix,
+          next: bs.nextChallanNumber,
+          fallback: 'DC',
+          icon: Icons.tag_rounded,
+          save: (now, p, n) =>
+              now.copyWith(challanPrefix: p, nextChallanNumber: n),
+        ),
+        _number(
+          context,
+          can,
+          title: 'Bills before the sale (proforma)',
+          prefix: bs.proformaPrefix,
+          next: bs.nextProformaNumber,
+          fallback: 'PI',
+          icon: Icons.tag_rounded,
+          save: (now, p, n) =>
+              now.copyWith(proformaPrefix: p, nextProformaNumber: n),
+        ),
+        _number(
+          context,
+          can,
+          title: 'Goods sent back to a supplier',
+          prefix: bs.debitNotePrefix,
+          next: bs.nextDebitNoteNumber,
+          fallback: 'DN',
+          icon: Icons.tag_rounded,
+          save: (now, p, n) =>
+              now.copyWith(debitNotePrefix: p, nextDebitNoteNumber: n),
+        ),
+        SettingRow(
+          icon: Icons.currency_rupee_rounded,
+          title: 'Money sign',
+          value: Money.symbolOrFallback(bs.currencySymbol),
+          onTap: tap(
+            () => _text(
+              title: 'Money sign',
+              value: bs.currencySymbol,
+              hint: Money.fallbackSymbol,
+              help: 'Shown before every amount in the app.',
+              max: 6,
+              save: (now, t) =>
+                  now.copyWith(currencySymbol: Money.symbolOrFallback(t)),
+            ),
+          ),
+        ),
+      ], anchor: 'billing.numbering'),
+      _section('Orders made by themselves', [
+        SettingSwitch(
+          icon: Icons.outbox_rounded,
+          title: 'A sales order for every bill',
+          subtitle: 'For shops that check goods going out against orders',
+          value: bs.autoCreateSalesOrderForStandaloneSales,
+          onChanged: can
+              ? (v) => _change(
+                  (now) =>
+                      now.copyWith(autoCreateSalesOrderForStandaloneSales: v),
+                )
+              : null,
+        ),
+        SettingSwitch(
+          icon: Icons.move_to_inbox_rounded,
+          title: 'A purchase order for every supplier bill',
+          subtitle: 'For shops that check goods coming in against orders',
+          value: bs.autoCreatePurchaseOrderForStandaloneBills,
+          onChanged: can
+              ? (v) => _change(
+                  (now) => now.copyWith(
+                    autoCreatePurchaseOrderForStandaloneBills: v,
+                  ),
+                )
+              : null,
+        ),
+      ]),
+    ];
+  }
+
+  static String _tail(String account) {
+    final digits = account.replaceAll(RegExp(r'\s'), '');
+    return digits.length <= 4 ? digits : digits.substring(digits.length - 4);
+  }
+
+  Future<void> _rate(BuildContext context, BillingSettings bs, String tax) =>
+      showChoiceSetting<double>(
+        context,
+        title: 'Usual $tax',
+        help: 'An item with its own rate keeps it.',
+        selected: bs.defaultTaxRate,
+        choices: {
+          0: 'None',
+          for (final r in ({
+            5.0,
+            12.0,
+            18.0,
+            28.0,
+            40.0,
+            bs.defaultTaxRate,
+          }.toList()..sort()))
+            if (r > 0) r: '${plainNumber(r)}%',
+        },
+        other: 'Another rate',
+        parseOther: (t) {
+          final v = double.tryParse(t.replaceAll('%', '').trim());
+          return v == null || v < 0 || v > 100 ? null : v;
+        },
+        onSave: (v) => _change((now) => now.copyWith(defaultTaxRate: v)),
+      );
+
+  Widget _number(
+    BuildContext context,
+    bool can, {
+    required String title,
+    required String prefix,
+    required int next,
+    required String fallback,
+    required IconData icon,
+    required BillingSettings Function(BillingSettings now, String p, int n)
+    save,
+  }) => SettingRow(
+    icon: icon,
+    title: title,
+    value: '${BillingSettings.documentNumber(prefix, next)} is next',
+    onTap: !can
+        ? null
+        : () => showFieldsSetting(
+            context,
+            title: 'Numbers of: ${title.toLowerCase()}',
+            help:
+                'The next one will be '
+                '${BillingSettings.documentNumber(prefix, next)}. Do not go '
+                'back to a number that was used: no two bills may have the '
+                'same one.',
+            fields: [
+              FieldSpec(
+                'Letters in front',
+                prefix,
+                hint: fallback,
+                capitals: TextCapitalization.characters,
+              ),
+              FieldSpec(
+                'Next number',
+                '$next',
+                keyboard: TextInputType.number,
+                formatters: [FilteringTextInputFormatter.digitsOnly],
               ),
             ],
+            check: (v) {
+              final n = int.tryParse(v[1]);
+              if (n == null || n < 1) return 'Write the next number.';
+              // Read again: a helper may have made a bill since this opened.
+              final used = _numberNow(title);
+              final sameLetters = v[0].trim() == prefix;
+              return sameLetters && used != null && n < used
+                  ? 'Numbers up to ${used - 1} are used already.'
+                  : null;
+            },
+            onSave: (v) => _change((now) {
+              final typed = int.parse(v[1]);
+              // Left as it was, it stays wherever the counter is by now.
+              final n = typed == next ? (_numberNow(title) ?? typed) : typed;
+              return save(now, v[0].trim().isEmpty ? fallback : v[0].trim(), n);
+            }),
           ),
-        ),
-        GlassPanel(
-          borderRadius: 14,
-          useContentVariant: true,
-          padding: const EdgeInsets.all(14),
-          child: Column(children: children),
-        ),
-      ],
-    );
-    // Every section gets the same 4 px inset the search highlight needs; only
-    // the anchored ones had it, so the cards' edges did not line up.
-    final framed = AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: anchor != null && isFlashing(anchor)
-            ? AppTheme.tint(context, color)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-      ),
-      child: body,
-    );
-    if (anchor == null) return framed;
-    return KeyedSubtree(key: keyFor(anchor), child: framed);
-  }
+  );
 
-  Widget _field(
-    TextEditingController ctrl,
-    String label,
-    IconData icon, {
-    TextInputType? keyboard,
-    int maxLines = 1,
-    String? helperText,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextFormField(
-        controller: ctrl,
-        readOnly: !_canEdit(context),
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: helperText,
-          prefixIcon: Icon(icon, size: 18),
-          isDense: true,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-        ),
-        keyboardType: keyboard,
-        maxLines: maxLines,
-      ),
-    );
-  }
-
-  Widget _buildBottomBar() {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        Responsive.horizontalPadding(context),
-        10,
-        Responsive.horizontalPadding(context),
-        10,
-      ),
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        border: Border(top: BorderSide(color: AppTheme.dividerC(context))),
-      ),
-      child: SafeArea(
-        top: false,
-        child: ShimmerButton(
-          label: _isSaving ? 'Saving…' : 'Save Settings',
-          icon: Icons.save_rounded,
-          onPressed: _isSaving ? null : _save,
-        ),
-      ),
-    );
+  int? _numberNow(String title) {
+    final bs = _billing.settings;
+    return switch (title) {
+      'Bills' => bs.nextInvoiceNumber,
+      'Supplier bills' => bs.nextPurchaseNumber,
+      'Delivery slips' => bs.nextChallanNumber,
+      'Bills before the sale (proforma)' => bs.nextProformaNumber,
+      'Goods sent back to a supplier' => bs.nextDebitNoteNumber,
+      _ => null,
+    };
   }
 }

@@ -6,16 +6,20 @@ import 'package:stock_management/services/dead_stock_service.dart';
 void main() {
   final asOf = DateTime(2026, 6, 1);
 
-  ProductModel product(String id, {int quantity = 10, double cost = 100}) =>
-      ProductModel(
-        id: id,
-        name: id,
-        categoryId: 'c',
-        quantity: quantity,
-        costPrice: cost,
-        createdAt: asOf,
-        updatedAt: asOf,
-      );
+  ProductModel product(
+    String id, {
+    int quantity = 10,
+    double cost = 100,
+    DateTime? addedOn,
+  }) => ProductModel(
+    id: id,
+    name: id,
+    categoryId: 'c',
+    quantity: quantity,
+    costPrice: cost,
+    createdAt: addedOn ?? asOf.subtract(const Duration(days: 400)),
+    updatedAt: asOf,
+  );
 
   StockTransactionModel movement(
     String productId,
@@ -35,9 +39,29 @@ void main() {
       report.entries.firstWhere((e) => e.product.id == id);
 
   group('analyse', () {
+    test('what came in this week has not failed to sell yet', () {
+      final report = DeadStockService.analyse(
+        products: [
+          product('new', addedOn: asOf.subtract(const Duration(days: 2))),
+          product('old'),
+        ],
+        transactions: [movement('other', 1)],
+        asOf: asOf,
+      );
+      expect(entryFor(report, 'new').band, MovementBand.justIn);
+      expect(entryFor(report, 'old').band, MovementBand.neverSold);
+      // Only the old one is money stuck.
+      expect(report.deadValue, 1000);
+    });
+
     test('bands a product by how long since its last sale', () {
       final report = DeadStockService.analyse(
-        products: [product('fresh'), product('slowing'), product('stale'), product('dead')],
+        products: [
+          product('fresh'),
+          product('slowing'),
+          product('stale'),
+          product('dead'),
+        ],
         transactions: [
           movement('fresh', 2),
           movement('slowing', 40),
@@ -55,18 +79,21 @@ void main() {
       expect(entryFor(report, 'dead').band, MovementBand.dead);
     });
 
-    test('a product with no outbound history reads as never sold, not as dead', () {
-      // The distinction matters: a new product has no evidence either way.
-      final report = DeadStockService.analyse(
-        products: [product('new')],
-        transactions: const [],
-        asOf: asOf,
-      );
-      final entry = entryFor(report, 'new');
-      expect(entry.band, MovementBand.neverSold);
-      expect(entry.daysSinceLastSale, isNull);
-      expect(entry.lastSaleDate, isNull);
-    });
+    test(
+      'a product with no outbound history reads as never sold, not as dead',
+      () {
+        // The distinction matters: a new product has no evidence either way.
+        final report = DeadStockService.analyse(
+          products: [product('new')],
+          transactions: const [],
+          asOf: asOf,
+        );
+        final entry = entryFor(report, 'new');
+        expect(entry.band, MovementBand.neverSold);
+        expect(entry.daysSinceLastSale, isNull);
+        expect(entry.lastSaleDate, isNull);
+      },
+    );
 
     test('write-offs and transfers are not evidence of demand', () {
       // Counting a damage write-off as a sale would hide exactly the products

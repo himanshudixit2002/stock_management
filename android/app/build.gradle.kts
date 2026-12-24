@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -13,6 +14,13 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+
+// True only for a build made with --dart-define=USE_FIREBASE_EMULATORS=true.
+// Flutter hands the defines over as comma-separated base64.
+val isTestCopy = (project.findProperty("dart-defines") as String?).orEmpty()
+    .split(",")
+    .filter { it.isNotBlank() }
+    .any { String(Base64.getDecoder().decode(it)) == "USE_FIREBASE_EMULATORS=true" }
 
 android {
     namespace = "com.stockmanager.stock_management"
@@ -76,6 +84,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Its own id, so a test copy sits beside the shop's real app on the
+            // same phone and never replaces it or its data.
+            if (isTestCopy) applicationIdSuffix = ".test"
+        }
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
@@ -97,6 +110,18 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// The settings file names the real Firebase project, and Android starts Firebase
+// from it before any Dart runs. Leave it out of a test copy, along with anything
+// an earlier normal build left behind, so there is nothing real to start with.
+if (isTestCopy) {
+    tasks.matching { it.name.startsWith("process") && it.name.endsWith("GoogleServices") }
+        .configureEach {
+            actions.clear()
+            doLast { outputs.files.forEach { it.deleteRecursively() } }
+            outputs.upToDateWhen { false }
+        }
 }
 
 dependencies {

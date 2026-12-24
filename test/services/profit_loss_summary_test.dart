@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
-import 'package:stock_management/screens/reports/profit_loss_screen.dart';
+import 'package:stock_management/services/profit_loss_summary.dart';
 import 'package:stock_management/utils/invoice_totals.dart';
 
 void main() {

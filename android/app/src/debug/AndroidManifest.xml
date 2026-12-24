@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Lets a debug build reach the test database on this computer, which has no
+         https. Release builds do not use this file. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

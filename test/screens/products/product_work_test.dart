@@ -285,7 +285,7 @@ void main() {
     testWidgets('name, price and stock are enough', (tester) async {
       final app = ProductTestApp();
       await app.pump(tester, const AddEditProductScreen());
-      await tester.enterText(find.byType(TextFormField).first, 'Lemon Chai');
+      await tester.enterText(find.byType(TextFormField).first, 'Zeta Nine');
       await tester.enterText(_field('form-price'), '60');
       await tester.enterText(_field('form-cost'), '45');
       await tester.enterText(_field('form-count'), '24');
@@ -294,7 +294,7 @@ void main() {
       await tester.tap(_field('form-save'));
       await tester.pump(const Duration(milliseconds: 300));
       final (saved, withStock) = app.products.created.single;
-      expect(saved.name, 'Lemon Chai');
+      expect(saved.name, 'Zeta Nine');
       expect(saved.sellingPrice, 60);
       expect(saved.locationQuantities, {'Main': 24});
       expect(saved.quantity, 24);
@@ -304,13 +304,14 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 2));
     });
 
-    testWidgets('guesses the category from the shop', (tester) async {
+    testWidgets('fills in its guess for the category, and says so', (
+      tester,
+    ) async {
       final app = ProductTestApp();
       await app.pump(tester, const AddEditProductScreen());
       await tester.enterText(find.byType(TextFormField).first, 'Lemon Chai');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Beverages'));
-      await tester.pumpAndSettle();
+      expect(find.text('My guess. Tap to change it'), findsOneWidget);
       await tester.tap(_field('form-save'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(app.products.created.single.$1.categoryName, 'Beverages');
@@ -333,25 +334,113 @@ void main() {
       expect(app.opened.single.$1, AppRoutes.productDetail);
     });
 
-    testWidgets(
-      'goes straight on to the next, keeping what is likely the same',
-      (tester) async {
-        final app = ProductTestApp();
-        await app.pump(tester, const AddEditProductScreen());
-        await tester.enterText(find.byType(TextFormField).first, 'Lemon Chai');
-        await tester.enterText(_field('form-price'), '60');
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Beverages'));
-        await tester.pumpAndSettle();
+    testWidgets('never files the next product under the last category', (
+      tester,
+    ) async {
+      final app = ProductTestApp();
+      await app.pump(tester, const AddEditProductScreen());
+      final name = find.byType(TextFormField).first;
+      await tester.enterText(name, 'Lemon Chai');
+      await tester.enterText(_field('form-price'), '60');
+      await tester.pumpAndSettle();
+      await tester.tap(_field('form-save-next'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(_text(tester, 'form-price'), isEmpty);
+      expect(find.text('Beverages'), findsNothing);
+      await tester.enterText(name, 'Marie Biscuit');
+      await tester.pump();
+      expect(find.text('Snacks'), findsOneWidget);
+      await tester.enterText(name, 'Something Unknown');
+      await tester.pump();
+      await tester.tap(_field('form-save-next'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        [for (final (p, _) in app.products.created) p.categoryName],
+        ['Beverages', ''],
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('a category that was chosen is left alone', (tester) async {
+      final app = ProductTestApp();
+      await app.pump(tester, const AddEditProductScreen());
+      final name = find.byType(TextFormField).first;
+      await tester.enterText(name, 'Lemon');
+      await tester.pump();
+      await tester.tap(_field('form-category'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Snacks'));
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'Lemon Chai');
+      await tester.pumpAndSettle();
+      expect(find.text('My guess. Tap to change it'), findsNothing);
+      expect(find.text('Snacks'), findsOneWidget);
+    });
+
+    testWidgets('the one just added is not called a repeat of itself', (
+      tester,
+    ) async {
+      final app = ProductTestApp(items: []);
+      await app.pump(tester, const AddEditProductScreen());
+      expect(find.text('Many products?'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, 'Lemon Chai');
+      await tester.pump();
+      await tester.tap(_field('form-save-next'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('Your first product!'), findsOneWidget);
+      expect(find.text('Many products?'), findsNothing);
+      await tester.enterText(find.byType(TextFormField).first, 'Green Soap');
+      await tester.pump();
+      await tester.tap(_field('form-save'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Already in your list?'), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('quick work leaves one message, not a line of them', (
+      tester,
+    ) async {
+      final app = ProductTestApp();
+      await app.pump(tester, const AddEditProductScreen());
+      for (final name in ['Zeta One', 'Yark Two', 'Quil Three']) {
+        await tester.enterText(find.byType(TextFormField).first, name);
+        await tester.pump();
         await tester.tap(_field('form-save-next'));
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(app.products.created, hasLength(1));
-        expect(_text(tester, 'form-price'), isEmpty);
-        expect(find.text('Lemon Chai'), findsNothing);
-        expect(find.text('Beverages'), findsOneWidget);
-        await tester.pumpAndSettle(const Duration(seconds: 5));
-      },
-    );
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Quil Three added'), findsOneWidget);
+      expect(find.textContaining('Zeta One added'), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('the earnings line has its own place for a screen reader', (
+      tester,
+    ) async {
+      // On the web a new line next to the price boxes threw the cursor out of
+      // them, and 543 was saved as 5.
+      final handle = tester.ensureSemantics();
+      final app = ProductTestApp();
+      await app.pump(tester, const AddEditProductScreen());
+      await tester.enterText(find.byType(TextFormField).first, 'Zeta Nine');
+      await tester.enterText(_field('form-price'), '1000');
+      await tester.enterText(_field('form-cost'), '5');
+      await tester.pumpAndSettle();
+      final line = tester.getSemantics(find.textContaining('You earn'));
+      final box = tester.getSemantics(
+        find.descendant(
+          of: _field('form-cost'),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(line.parent, isNotNull);
+      expect(
+        line.parent!.id,
+        isNot(box.parent!.id),
+        reason: 'side by side, the line pushes the box out of the page',
+      );
+      handle.dispose();
+    });
 
     testWidgets('leaving an untouched form asks nothing', (tester) async {
       final app = ProductTestApp();

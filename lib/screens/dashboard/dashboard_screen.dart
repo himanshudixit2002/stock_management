@@ -642,7 +642,7 @@ class _StatsRow extends StatelessWidget {
                                   ),
                                 ),
                                 subtitle: Text(
-                                  '${product.categoryName}${product.locations.isNotEmpty ? ' \u2022 ${product.locations.join(", ")}' : ''}',
+                                  '${product.kindLabel}${product.locations.isNotEmpty ? ' \u2022 ${product.locations.join(", ")}' : ''}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 12),

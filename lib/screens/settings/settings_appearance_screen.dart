@@ -11,6 +11,8 @@ import '../../widgets/app_screen_scaffold.dart';
 import 'settings_focus.dart';
 import 'settings_page_shell.dart';
 import 'settings_summaries.dart';
+import '../../utils/hidden_amounts.dart';
+import '../pos/widgets/pos_ui.dart' show PosChoice;
 
 /// Theme and home-screen preferences.
 ///
@@ -58,6 +60,54 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen>
               title: 'Theme',
               children: [
                 _ThemeChoice(highlighted: isFlashing('appearance.theme')),
+              ],
+            ),
+          ),
+          KeyedSubtree(
+            key: keyFor('appearance.textSize'),
+            child: SettingsGroup(
+              title: 'Size of the words',
+              subtitle: 'Easier to read without glasses',
+              children: [
+                Consumer<ThemeProvider>(
+                  builder: (context, theme, _) => Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final size in TextSize.values)
+                        PosChoice(
+                          key: Key('text-${size.name}'),
+                          label: size.label,
+                          selected: theme.textSize == size,
+                          onTap: () => theme.setTextSize(size),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          KeyedSubtree(
+            key: keyFor('appearance.hideAmounts'),
+            child: SettingsGroup(
+              title: 'Privacy',
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: HiddenAmounts.instance,
+                  builder: (context, hidden, _) => AppSwitchRow(
+                    icon: Icons.visibility_off_rounded,
+                    accent: AppTheme.primaryColor,
+                    title: 'Hide amounts',
+                    subtitle:
+                        'On Home and Reports, for when customers can see your '
+                        'screen',
+                    value: hidden,
+                    onChanged: (_) async {
+                      await HiddenAmounts.instance.toggle();
+                      return true;
+                    },
+                  ),
+                ),
               ],
             ),
           ),

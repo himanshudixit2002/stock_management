@@ -8,7 +8,7 @@ import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/billing_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/screens/billing/credit_note_screen.dart';
-import 'package:stock_management/screens/reports/profit_loss_screen.dart';
+import 'package:stock_management/services/profit_loss_summary.dart';
 
 import '../helpers/credit_note_checks.dart';
 import '../helpers/firebase_test_setup.dart';
