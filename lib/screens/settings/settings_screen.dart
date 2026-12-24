@@ -34,6 +34,7 @@ import 'settings_page_shell.dart';
 import 'settings_search.dart';
 import 'settings_search_field.dart';
 import 'settings_summaries.dart';
+import 'widgets/shop_card.dart';
 
 /// The Settings hub.
 ///
@@ -304,6 +305,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 user: user,
                 summary: _summaryFor(SettingsCategoryId.account, user),
               ),
+              if (!searching) const ShopCard(),
               const SizedBox(height: AppTheme.spacingMD),
               SettingsSearchField(
                 controller: _searchController,

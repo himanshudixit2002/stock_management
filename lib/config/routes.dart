@@ -82,6 +82,7 @@ class AppRoutes {
   static const String createStockTake = '/stock-take/create';
   static const String stockTakeCount = '/stock-take/count';
   static const String profitLoss = '/reports/pnl';
+  static const String salesBy = '/reports/sales-by';
   static const String abcAnalysis = '/reports/abc';
   static const String valuationTrends = '/reports/valuation';
   static const String stockLedger = '/reports/stock-ledger';

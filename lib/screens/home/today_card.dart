@@ -14,6 +14,10 @@ import '../../providers/product_provider.dart';
 import '../../services/day_sales.dart';
 import '../../utils/currency.dart';
 import '../../widgets/glass_panel.dart';
+import '../../utils/hidden_amounts.dart';
+import '../../utils/report_range.dart';
+import '../reports/widgets/report_kit.dart' show HideAmountsButton, reportMoney;
+import '../reports/widgets/share_day_sheet.dart';
 
 /// Today's sale, on top of Home.
 ///
@@ -26,7 +30,12 @@ class TodayCard extends StatelessWidget {
   static bool shownTo(FeatureVisibility vis) => vis.allowsId('invoices');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: HiddenAmounts.instance,
+    builder: (context, _, _) => _card(context),
+  );
+
+  Widget _card(BuildContext context) {
     final vis = FeatureVisibility.watch(context);
     final billing = context.watch<BillingProvider>();
     if (!billing.hasLoaded) return const _Loading();
@@ -61,9 +70,7 @@ class TodayCard extends StatelessWidget {
           HapticFeedback.selectionClick();
           Navigator.pushNamed(
             context,
-            vis.allowsId('billingReports')
-                ? AppRoutes.billingReports
-                : AppRoutes.invoices,
+            seesProfit ? AppRoutes.reports : AppRoutes.invoices,
           );
         },
         child: Padding(
@@ -75,7 +82,7 @@ class TodayCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(child: _words(context, day, symbol, seesProfit)),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   _Week(week: day.week, symbol: symbol),
                 ],
               ),
@@ -89,6 +96,25 @@ class TodayCard extends StatelessWidget {
                   label: Text(
                     day.everSold ? 'Make a bill' : 'Make your first bill',
                   ),
+                ),
+              ],
+              // At closing time, the message many owners write by hand.
+              if (seesProfit && day.bills > 0 && DateTime.now().hour >= 18) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const Key('today-share'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                  ),
+                  onPressed: () => showShareDay(
+                    context,
+                    range: ReportRange.of(
+                      ReportPreset.today,
+                      now: DateTime.now(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.send_rounded, size: 18),
+                  label: const Text('Send today\'s total'),
                 ),
               ],
             ],
@@ -111,24 +137,33 @@ class TodayCard extends StatelessWidget {
     );
     final facts = [
       if (day.bills > 0) day.bills == 1 ? '1 bill' : '${day.bills} bills',
-      if (day.onCredit > 0.5) '${Money.short(symbol, day.onCredit)} on credit',
+      if (day.onCredit > 0.5) '${reportMoney(symbol, day.onCredit)} on credit',
       if (day.bills == 0 && day.yesterday > 0)
-        'Yesterday ${Money.short(symbol, day.yesterday)}',
+        'Yesterday ${reportMoney(symbol, day.yesterday)}',
       if (day.bills == 0 && day.yesterday <= 0) 'No sale yet today',
     ];
     final earned = seesProfit && day.bills > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Sold today',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textSec(context),
-          ),
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                'Sold today',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            const SizedBox(height: 28, child: HideAmountsButton(size: 17)),
+          ],
         ),
-        const SizedBox(height: 2),
         TweenAnimationBuilder<double>(
           tween: Tween(end: day.sold),
           duration: reduceMotion(context)
@@ -139,7 +174,7 @@ class TodayCard extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              Money.short(symbol, value.roundToDouble()),
+              reportMoney(symbol, value),
               style: TextStyle(
                 fontSize: 32,
                 height: 1.15,
@@ -157,7 +192,7 @@ class TodayCard extends StatelessWidget {
           Text(
             // Too good to be true while buying prices are missing.
             '${day.salesWithoutCost > 0.5 ? 'You earned up to' : 'You earned'} '
-            '${Money.short(symbol, day.profit)}',
+            '${reportMoney(symbol, day.profit)}',
             style: quiet.copyWith(
               fontWeight: FontWeight.w600,
               color: day.profit < 0

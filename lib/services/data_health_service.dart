@@ -153,9 +153,19 @@ class DataHealthService {
     String symbol,
   ) {
     final findings = <DataHealthFinding>[];
+    // Money handed back for returned goods. The bill keeps what was paid at
+    // first, so without this every refund looked like money taken twice.
+    final givenBack = <String, double>{};
+    for (final note in invoices) {
+      if (!note.isCreditNote || note.isCancelled || note.isDraft) continue;
+      final paid = note.payments.fold(0.0, (sum, p) => sum + p.amount);
+      givenBack[note.creditedInvoiceId] =
+          (givenBack[note.creditedInvoiceId] ?? 0) + paid;
+    }
     for (final inv in invoices) {
       if (inv.isCancelled || inv.isDraft) continue;
-      final settled = inv.amountPaid + inv.creditedAmount;
+      final settled =
+          inv.amountPaid + inv.creditedAmount - (givenBack[inv.id] ?? 0);
       if (settled <= inv.grandTotal + 0.01) continue;
       findings.add(
         DataHealthFinding(

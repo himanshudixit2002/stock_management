@@ -123,7 +123,7 @@ class TaxSlab {
   final double igst;
 
   TaxSlab _plus(double taxable, double tax, {required bool isInterState}) {
-    final split = GstHelpers.splitTax(tax, isInterState: isInterState);
+    final split = GstHelpers.shareTax(tax, isInterState: isInterState);
     return TaxSlab(
       rate: rate,
       taxableValue: taxableValue + taxable,

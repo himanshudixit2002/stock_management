@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import '../models/price_history_model.dart';
 import '../models/product_model.dart';
 import '../services/database_service.dart';
 import '../services/stats_cache.dart';
@@ -938,7 +939,14 @@ class ProductProvider extends ChangeNotifier {
   }) async {
     try {
       _errorMessage = null;
+      final before = original ?? productById(product.id);
       await _databaseService.updateProduct(product, original: original);
+      _notePrices(
+        {product.id: ?before},
+        {product.id: (product.costPrice, product.sellingPrice)},
+        userId: product.updatedBy,
+        userName: product.updatedByName,
+      );
       await refreshProductsByIds([product.id]);
       return true;
     } catch (e) {
@@ -946,6 +954,51 @@ class ProductProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  /// Writes down what a price was before it changed.
+  ///
+  /// Price changes had a page of their own and nothing on it: only prices that
+  /// came in with a supplier's bill were ever recorded. Not waited for, and a
+  /// failure is let go, since the price itself is saved by then.
+  void _notePrices(
+    Map<String, ProductModel> before,
+    Map<String, (double? cost, double? selling)> after, {
+    required String userId,
+    required String userName,
+  }) {
+    if (userId.isEmpty) return;
+    final now = DateTime.now();
+    final changes = <PriceHistoryModel>[];
+    after.forEach((id, prices) {
+      final was = before[id];
+      if (was == null) return;
+      for (final (field, old, next) in [
+        ('costPrice', was.costPrice, prices.$1),
+        ('sellingPrice', was.sellingPrice, prices.$2),
+      ]) {
+        if (next == null || (next - old).abs() < 0.001) continue;
+        changes.add(
+          PriceHistoryModel(
+            id: '',
+            productId: id,
+            productName: was.name,
+            field: field,
+            oldValue: old,
+            newValue: next,
+            changedBy: userId,
+            changedByName: userName,
+            timestamp: now,
+          ),
+        );
+      }
+    });
+    if (changes.isEmpty) return;
+    unawaited(
+      _databaseService.addPriceHistories(changes).catchError((Object e) {
+        debugPrint('Could not write down a price change: $e');
+      }),
+    );
   }
 
   Future<bool> deleteProduct(String productId) async {
@@ -1007,9 +1060,16 @@ class ProductProvider extends ChangeNotifier {
             ),
           )
           .toList();
+      final before = {for (final p in products) p.id: ?productById(p.id)};
       final count = await _databaseService.bulkUpdateProducts(
         productsWithAudit,
         includeStock: includeStock,
+      );
+      _notePrices(
+        before,
+        {for (final p in products) p.id: (p.costPrice, p.sellingPrice)},
+        userId: userId,
+        userName: userName,
       );
       await refreshProducts();
       return count;
@@ -1030,6 +1090,7 @@ class ProductProvider extends ChangeNotifier {
     _errorMessage = null;
     try {
       final now = Timestamp.now();
+      final before = {for (final id in patches.keys) id: ?productById(id)};
       final count = await _databaseService.patchProducts({
         for (final entry in patches.entries)
           entry.key: {
@@ -1039,6 +1100,18 @@ class ProductProvider extends ChangeNotifier {
             'updatedByName': userName,
           },
       });
+      _notePrices(
+        before,
+        {
+          for (final e in patches.entries)
+            e.key: (
+              (e.value['costPrice'] as num?)?.toDouble(),
+              (e.value['sellingPrice'] as num?)?.toDouble(),
+            ),
+        },
+        userId: userId,
+        userName: userName,
+      );
       await refreshProducts();
       return count;
     } catch (e) {

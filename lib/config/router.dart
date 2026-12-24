@@ -127,6 +127,7 @@ import '../screens/reports/reports_screen.dart' deferred as reports;
 import '../screens/reports/damage_history_screen.dart'
     deferred as reports_damage;
 import '../screens/reports/profit_loss_screen.dart' deferred as reports_pl;
+import '../screens/reports/sales_by_screen.dart' deferred as reports_by;
 import '../screens/reports/abc_analysis_screen.dart' deferred as reports_abc;
 import '../screens/reports/valuation_trends_screen.dart'
     deferred as reports_val;
@@ -553,6 +554,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       DeferredLibraryLoader(
         loadLibrary: reports_damage.loadLibrary,
         builder: (_) => reports_damage.DamageHistoryScreen(),
+      ),
+    ),
+    AppRoutes.salesBy => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: reports_by.loadLibrary,
+        builder: (_) => reports_by.SalesByScreen(
+          by: settings.arguments is String ? settings.arguments as String : '',
+        ),
       ),
     ),
     AppRoutes.profitLoss => _slideRoute(

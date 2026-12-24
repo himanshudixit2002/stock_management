@@ -65,7 +65,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
 
     return AppScreenScaffold(
       icon: Icons.tune_rounded,
-      title: 'Notification settings',
+      title: 'Alerts',
       subtitle: 'Applies to this device',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -74,17 +74,17 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             KeyedSubtree(
               key: keyFor('notifications.delivery'),
               child: FormSection(
-                title: 'Delivery',
+                title: 'On this phone',
                 children: [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: prefs.systemEnabled,
                     onChanged: (v) =>
                         provider.updatePrefs(prefs.copyWith(systemEnabled: v)),
-                    title: const Text('Show alerts in the notification tray'),
+                    title: const Text('Show alerts at the top of the phone'),
                     subtitle: const Text(
-                      'Big alerts also come on your phone when the app is closed. You '
-                      'always see alerts in this list.',
+                      'Also when the app is closed. In the app you always see them '
+                      'under the bell.',
                     ),
                   ),
                   if (_checkedPermission &&
@@ -129,12 +129,12 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           KeyedSubtree(
             key: keyFor('notifications.expiry'),
             child: FormSection(
-              title: 'Expiry warning window',
+              title: 'How early to warn about expiry',
               children: [
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Warn me this far ahead of a batch expiry date.',
+                    'So there is time to sell it.',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.textSec(context),
@@ -162,7 +162,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'Every alert type is off, so nothing new will appear.',
+                'All alerts are off, so nothing new will show.',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppTheme.warningColor,

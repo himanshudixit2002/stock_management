@@ -57,6 +57,10 @@ class BillingSettings {
   /// Zero means no limit.
   final double posMaxDiscountPercent;
 
+  /// Whether the buying prices the shop writes down have GST inside. Null until
+  /// somebody has said, and then profit is worked out as it always was.
+  final bool? costIncludesTax;
+
   const BillingSettings({
     this.billingEnabled = true,
     this.businessName = '',
@@ -98,6 +102,7 @@ class BillingSettings {
     this.autoCreatePurchaseOrderForStandaloneBills = true,
     this.allowSaleBeyondStock = false,
     this.posMaxDiscountPercent = 0,
+    this.costIncludesTax,
   });
 
   factory BillingSettings.fromMap(Map<String, dynamic> map) {
@@ -154,6 +159,9 @@ class BillingSettings {
       posMaxDiscountPercent: safeDouble(
         map['posMaxDiscountPercent'],
       ).clamp(0, 100).toDouble(),
+      costIncludesTax: map['costIncludesTax'] is bool
+          ? map['costIncludesTax'] as bool
+          : null,
     );
   }
 
@@ -200,6 +208,7 @@ class BillingSettings {
         autoCreatePurchaseOrderForStandaloneBills,
     'allowSaleBeyondStock': allowSaleBeyondStock,
     'posMaxDiscountPercent': posMaxDiscountPercent,
+    if (costIncludesTax != null) 'costIncludesTax': costIncludesTax,
   };
 
   BillingSettings copyWith({
@@ -243,6 +252,7 @@ class BillingSettings {
     bool? autoCreatePurchaseOrderForStandaloneBills,
     bool? allowSaleBeyondStock,
     double? posMaxDiscountPercent,
+    bool? costIncludesTax,
   }) {
     return BillingSettings(
       billingEnabled: billingEnabled ?? this.billingEnabled,
@@ -293,6 +303,7 @@ class BillingSettings {
       allowSaleBeyondStock: allowSaleBeyondStock ?? this.allowSaleBeyondStock,
       posMaxDiscountPercent:
           posMaxDiscountPercent ?? this.posMaxDiscountPercent,
+      costIncludesTax: costIncludesTax ?? this.costIncludesTax,
     );
   }
 

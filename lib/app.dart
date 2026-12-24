@@ -218,10 +218,13 @@ class StockManagementApp extends StatelessWidget {
             // 1.25x was too tight to be useful for anyone who actually needs
             // larger text. Layouts now use a 12px floor and grow vertically,
             // so 1.4x is safe; count badges opt out via TextScaler.noScaling.
-            final clampedTextScaler = mediaQuery.textScaler.clamp(
-              minScaleFactor: 0.8,
-              maxScaleFactor: 1.4,
-            );
+            // The size chosen in Settings comes on top of the phone's own, and
+            // both together stay inside what the pages can hold.
+            final clampedTextScaler = TextScaler.linear(
+              mediaQuery.textScaler.scale(14) /
+                  14 *
+                  themeProvider.textSize.factor,
+            ).clamp(minScaleFactor: 0.8, maxScaleFactor: 1.4);
             return MediaQuery(
               data: mediaQuery.copyWith(textScaler: clampedTextScaler),
               // Wraps every route: while a platform admin is inspecting a

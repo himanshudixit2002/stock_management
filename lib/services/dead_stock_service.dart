@@ -2,7 +2,7 @@ import '../models/product_model.dart';
 import '../models/stock_transaction_model.dart';
 
 /// How stale a product's demand is.
-enum MovementBand { fresh, slowing, stale, dead, neverSold }
+enum MovementBand { fresh, slowing, stale, dead, neverSold, justIn }
 
 /// One product, ranked by how long its stock has sat still.
 class DeadStockEntry {
@@ -158,6 +158,7 @@ class DeadStockService {
         daysSinceLastSale: days,
         staleAfterDays: staleAfterDays,
         deadAfterDays: deadAfterDays,
+        daysInShop: now.difference(product.createdAt).inDays,
       );
       final value = product.costPrice * product.quantity;
 
@@ -207,8 +208,14 @@ class DeadStockService {
     required int? daysSinceLastSale,
     required int staleAfterDays,
     required int deadAfterDays,
+    required int daysInShop,
   }) {
-    if (daysSinceLastSale == null) return MovementBand.neverSold;
+    if (daysSinceLastSale == null) {
+      // Put on the shelf this week, it has not failed to sell yet.
+      return daysInShop < staleAfterDays ~/ 2
+          ? MovementBand.justIn
+          : MovementBand.neverSold;
+    }
     if (daysSinceLastSale >= deadAfterDays) return MovementBand.dead;
     if (daysSinceLastSale >= staleAfterDays) return MovementBand.stale;
     if (daysSinceLastSale >= staleAfterDays ~/ 2) return MovementBand.slowing;
@@ -217,6 +224,7 @@ class DeadStockService {
 
   static int _bandRank(MovementBand band) => switch (band) {
     MovementBand.fresh => 0,
+    MovementBand.justIn => 0,
     MovementBand.slowing => 1,
     MovementBand.stale => 2,
     MovementBand.dead => 3,
@@ -229,6 +237,7 @@ class DeadStockService {
     MovementBand.stale => 'Slow',
     MovementBand.dead => 'Dead',
     MovementBand.neverSold => 'Never sold',
+    MovementBand.justIn => 'New',
   };
 
   static String bandDescription(MovementBand band) => switch (band) {
@@ -237,5 +246,6 @@ class DeadStockService {
     MovementBand.stale => 'No sale for long enough to be worth reviewing',
     MovementBand.dead => 'Not sold for a long time. Your money is stuck here',
     MovementBand.neverSold => 'Never went out',
+    MovementBand.justIn => 'Too new to say',
   };
 }

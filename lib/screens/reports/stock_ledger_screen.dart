@@ -8,12 +8,13 @@ import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/stock_calculations.dart';
 import '../../utils/date_formats.dart';
-import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/product_visuals.dart';
 import '../../config/routes.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/product_picker.dart';
+import 'widgets/report_kit.dart';
 
 /// Per-product movement history with a running balance, so a discrepancy can
 /// be traced to the movement that caused it. The transaction history screen
@@ -42,13 +43,7 @@ class _StockLedgerScreenState extends State<StockLedgerScreen> {
     final product = _product;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const AppBarTitleRow(
-          icon: Icons.receipt_long_rounded,
-          color: AppTheme.infoColor,
-          title: 'Stock history',
-        ),
-      ),
+      appBar: AppBar(title: const Text('Stock history of an item')),
       body: SafeArea(
         child: Column(
           children: [
@@ -61,17 +56,77 @@ class _StockLedgerScreenState extends State<StockLedgerScreen> {
             ),
             Expanded(
               child: product == null
-                  ? const EmptyStateWidget(
-                      icon: Icons.inventory_2_rounded,
-                      title: 'Pick a product',
-                      subtitle:
-                          'Choose a product to see every stock change and what was left after it.',
-                    )
+                  ? _Recent(onPick: (p) => setState(() => _product = p))
                   : _Ledger(product: product),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The items that changed last, one tap away. The page used to open empty.
+class _Recent extends StatelessWidget {
+  const _Recent({required this.onPick});
+
+  final ValueChanged<ProductModel> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final byId = {
+      for (final p in context.watch<ProductProvider>().analyticsProducts)
+        p.id: p,
+    };
+    final seen = <String>{};
+    final recent = <ProductModel>[];
+    for (final t in context.watch<StockProvider>().allTransactions) {
+      if (!seen.add(t.productId)) continue;
+      if (byId[t.productId] case final p?) recent.add(p);
+      if (recent.length == 12) break;
+    }
+    if (recent.isEmpty) {
+      return const EmptyStateWidget(
+        icon: Icons.inventory_2_rounded,
+        title: 'Nothing has moved yet',
+        subtitle: 'Every time stock comes in or goes out, it is kept here.',
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ReportCard(
+              title: 'Changed lately',
+              hint: 'Tap one to see every change and what was left after it.',
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+              child: Column(
+                children: [
+                  for (final p in recent)
+                    ListTile(
+                      contentPadding: const EdgeInsets.only(right: 8),
+                      leading: ProductAvatar.of(p, size: 38),
+                      title: Text(
+                        p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text('${p.quantity} ${p.baseUnit} now'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => onPick(p),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

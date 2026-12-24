@@ -27,18 +27,12 @@ void main() {
         isFalse,
       );
       expect(
-        GstHelpers.isInterStateSupply(
-          sellerState: '27',
-          placeOfSupply: '29',
-        ),
+        GstHelpers.isInterStateSupply(sellerState: '27', placeOfSupply: '29'),
         isTrue,
       );
       // Missing either state defaults safely to intra-state.
       expect(
-        GstHelpers.isInterStateSupply(
-          sellerState: '27',
-          placeOfSupply: '',
-        ),
+        GstHelpers.isInterStateSupply(sellerState: '27', placeOfSupply: ''),
         isFalse,
       );
     });
@@ -71,5 +65,41 @@ void main() {
       expect(parsed.queryParameters['tn'], 'INV-0001');
       expect(parsed.queryParameters['cu'], 'INR');
     });
+  });
+
+  group('a GST number', () {
+    test('that is real is fine, however it was typed', () {
+      for (final n in ['27AAPFU0939F1ZV', ' 27aapfu0939f1zv ', '']) {
+        expect(GstHelpers.gstinProblem(n), isNull, reason: n);
+      }
+    });
+
+    test('with one wrong letter is caught', () {
+      expect(
+        GstHelpers.gstinProblem('27AAPFU0939F1ZW'),
+        'One letter or number is not right. Check it once more.',
+      );
+      expect(GstHelpers.gstinProblem('27AAPFU0993F1ZV'), isNotNull);
+    });
+
+    test('says how long it is when it is too short', () {
+      expect(
+        GstHelpers.gstinProblem('27AAPFU0939F1Z'),
+        'A GST number has 15 letters and numbers. This has 14.',
+      );
+    });
+  });
+
+  test('both halves of a month of tax are the same', () {
+    var central = 0.0, state = 0.0, all = 0.0;
+    for (final tax in [7.63, 1.27, 15.25, 0.45, 9.99]) {
+      final half = GstHelpers.shareTax(tax, isInterState: false);
+      central += half.cgst;
+      state += half.sgst;
+      all += tax;
+    }
+    expect(central, state);
+    expect(central + state, closeTo(all, 1e-9));
+    expect(GstHelpers.shareTax(18, isInterState: true).igst, 18);
   });
 }

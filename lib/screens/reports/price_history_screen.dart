@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:fl_chart/fl_chart.dart';
+
+import '../../config/permissions.dart';
 import '../../config/theme.dart';
-import '../../models/product_model.dart';
 import '../../models/price_history_model.dart';
-import '../../providers/product_provider.dart';
+import '../../models/product_model.dart';
 import '../../providers/price_history_provider.dart';
-import '../../utils/responsive.dart';
-import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
-import '../../widgets/empty_state_widget.dart';
-import '../../widgets/shimmer_loading.dart';
-import '../../widgets/animations.dart';
-import '../../config/motion.dart';
+import '../../providers/product_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/product_look.dart';
+import '../../widgets/permission_gate.dart';
+import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/provider_error_banner.dart';
+import '../../widgets/shimmer_loading.dart';
+import 'widgets/report_kit.dart';
 
+/// Which prices changed, newest first, for everything or for one item.
+///
+/// It used to open empty and wait for a product to be chosen, so nobody saw that
+/// a supplier had quietly put up a price.
 class PriceHistoryScreen extends StatefulWidget {
   const PriceHistoryScreen({super.key});
 
@@ -24,471 +29,238 @@ class PriceHistoryScreen extends StatefulWidget {
 }
 
 class _PriceHistoryScreenState extends State<PriceHistoryScreen> {
-  ProductModel? _selectedProduct;
-  String _productSearch = '';
+  ProductModel? _product;
+  int _shown = 40;
+
+  Future<void> _pick() async {
+    final picked = await showProductPicker(
+      context: context,
+      products: context.read<ProductProvider>().analyticsProducts,
+      selectedProductId: _product?.id,
+    );
+    if (picked != null && mounted) setState(() => _product = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) => PermissionGate(
+    permission: AppPermissions.viewReports,
+    child: Builder(builder: _page),
+  );
+
+  Widget _page(BuildContext context) {
+    final provider = context.watch<PriceHistoryProvider>();
+    final products = {
+      for (final p in context.watch<ProductProvider>().analyticsProducts)
+        p.id: p,
+    };
+    final symbol = Money.symbolOf(context);
+    final product = _product;
+    final rows = [
+      for (final h in provider.history)
+        if (product == null || h.productId == product.id) h,
+    ];
+    final groups = <String, List<PriceHistoryModel>>{};
+    for (final h in rows.take(_shown)) {
+      (groups[AppDates.of('EEEE, d MMM yyyy').format(h.timestamp)] ??= []).add(
+        h,
+      );
+    }
+    return ReportPage(
+      title: 'Price changes',
+      showDays: false,
+      maxWidth: 760,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('price-pick'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  alignment: Alignment.centerLeft,
+                ),
+                onPressed: _pick,
+                icon: const Icon(Icons.search_rounded, size: 20),
+                label: Text(
+                  product?.name ?? 'All items. Tap to choose one',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            if (product != null)
+              IconButton(
+                tooltip: 'Show all items',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => setState(() => _product = null),
+              ),
+          ],
+        ),
+        if (provider.errorMessage != null)
+          ProviderErrorBanner(message: provider.errorMessage!),
+        if (provider.isLoading)
+          const ShimmerLoading(itemCount: 4)
+        else if (rows.isEmpty)
+          ReportCard(
+            child: NothingHere(
+              icon: Icons.sell_rounded,
+              text: product == null
+                  ? 'No price has changed yet.\nWhen you or a supplier changes '
+                        'one, it is kept here.'
+                  : 'The price of ${product.name} has not changed.',
+            ),
+          )
+        else ...[
+          for (final g in groups.entries)
+            ReportCard(
+              title: g.key,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Column(
+                children: [
+                  for (final h in g.value)
+                    _Change(
+                      change: h,
+                      product: products[h.productId],
+                      symbol: symbol,
+                      onTap: product != null || products[h.productId] == null
+                          ? null
+                          : () => setState(
+                              () => _product = products[h.productId],
+                            ),
+                    ),
+                ],
+              ),
+            ),
+          if (rows.length > _shown)
+            TextButton(
+              onPressed: () => setState(() => _shown += 60),
+              child: Text('Show more (${rows.length - _shown} left)'),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Change extends StatelessWidget {
+  const _Change({
+    required this.change,
+    required this.product,
+    required this.symbol,
+    this.onTap,
+  });
+
+  final PriceHistoryModel change;
+  final ProductModel? product;
+  final String symbol;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final history = context.watch<PriceHistoryProvider>().history;
-    final isLoading = context.watch<PriceHistoryProvider>().isLoading;
-
-    final filteredHistory = _selectedProduct != null
-        ? history.where((h) => h.productId == _selectedProduct!.id).toList()
-        : <PriceHistoryModel>[];
-
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(
-        title: const AppBarTitleRow(
-          icon: Icons.trending_up_rounded,
-          color: AppTheme.infoColor,
-          title: 'Price History',
-        ),
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.contentMaxWidth(context),
+    final h = change;
+    final up = h.newValue > h.oldValue;
+    final buying = h.field == 'costPrice';
+    // Paying more is bad for the shop, earning more is good.
+    final good = buying ? !up : up;
+    final color = good ? AppTheme.success(context) : AppTheme.warning(context);
+    final name = product?.name ?? h.productName;
+    final percent = h.oldValue <= 0
+        ? null
+        : ((h.newValue - h.oldValue) / h.oldValue * 100).abs().round();
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        child: Row(
+          children: [
+            ProductAvatar(
+              look: product == null
+                  ? ProductLook.named(name)
+                  : ProductLook.of(product!),
+              size: 38,
             ),
-            child: Column(
-              children: [
-                _buildProductSelector(),
-                if (isLoading)
-                  const Expanded(
-                    child: ShimmerLoading(layout: ShimmerLayout.detail),
-                  )
-                else if (_selectedProduct == null)
-                  const Expanded(
-                    child: EmptyStateWidget(
-                      icon: Icons.trending_up_rounded,
-                      title: 'Select a Product',
-                      subtitle: 'Choose a product to view its price history.',
-                    ),
-                  )
-                else if (filteredHistory.isEmpty)
-                  const Expanded(
-                    child: EmptyStateWidget(
-                      icon: Icons.history_rounded,
-                      title: 'No Price History',
-                      subtitle:
-                          'No price changes recorded for this product yet.',
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: ListView(
-                      padding: EdgeInsets.all(
-                        Responsive.horizontalPadding(context),
-                      ),
-                      children: [
-                        FadeSlideIn(child: _buildChart(filteredHistory)),
-                        const SizedBox(height: 20),
-                        FadeSlideIn(
-                          index: 1,
-                          child: _buildHistoryTable(filteredHistory),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProductSelector() {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Material(
-        color: AppTheme.inputFill(context),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: _showProductPicker,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.inputBorder(context)),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.inventory_2_rounded,
-                  color: _selectedProduct != null
-                      ? AppTheme.primaryColor
-                      : AppTheme.textSec(context),
-                  size: 22,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _selectedProduct?.name ?? 'Select a product...',
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name.isEmpty ? 'Removed item' : name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontWeight: _selectedProduct != null
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                      color: _selectedProduct != null
-                          ? AppTheme.textPri(context)
-                          : AppTheme.textSec(context),
-                      fontSize: 15,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPri(context),
                     ),
                   ),
-                ),
-                Icon(
-                  Icons.arrow_drop_down_rounded,
-                  color: AppTheme.textSec(context),
-                ),
-              ],
+                  Text(
+                    [
+                      buying ? 'You buy at' : 'You sell at',
+                      if (h.changedByName.isNotEmpty) 'by ${h.changedByName}',
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showProductPicker() {
-    final products = context.read<ProductProvider>().analyticsProducts;
-    _productSearch = '';
-
-    showModalBottomSheet(
-      context: context,
-      constraints: Responsive.sheetConstraints(context),
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final filtered = _productSearch.isEmpty
-                ? products
-                : products
-                      .where(
-                        (p) => p.name.toLowerCase().contains(
-                          _productSearch.toLowerCase(),
-                        ),
-                      )
-                      .toList();
-            final kb = MediaQuery.viewInsetsOf(ctx).bottom;
-
-            return Padding(
-              padding: EdgeInsets.only(bottom: kb),
-              child: Container(
-                height: MediaQuery.sizeOf(ctx).height * 0.72,
-                decoration: BoxDecoration(
-                  color: AppTheme.surface(ctx),
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(AppTheme.radiusXL),
-                  ),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 10),
-                      Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppTheme.dividerStrongC(ctx),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: TextField(
-                          autofocus: true,
-                          textInputAction: TextInputAction.search,
-                          decoration: const InputDecoration(
-                            hintText: 'Search products...',
-                            prefixIcon: Icon(Icons.search_rounded),
-                          ),
-                          onChanged: (v) =>
-                              setModalState(() => _productSearch = v),
-                        ),
-                      ),
-                      Expanded(
-                        child: ListView.builder(
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          itemCount: filtered.length,
-                          itemBuilder: (ctx, i) {
-                            final p = filtered[i];
-                            return ListTile(
-                              onTap: () {
-                                setState(() => _selectedProduct = p);
-                                Navigator.pop(ctx);
-                              },
-                              leading: const Icon(Icons.inventory_2_rounded),
-                              title: Text(
-                                p.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(p.kindLabel),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildChart(List<PriceHistoryModel> history) {
-    // Resolved here (during build) rather than inside the chart callbacks
-    // below: those run on touch/layout, outside any build of this widget,
-    // where a listening provider read is illegal.
-    final currencySymbol = Money.symbolOf(context);
-    final costEntries = history.where((h) => h.field == 'costPrice').toList()
-      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-    final sellingEntries =
-        history.where((h) => h.field == 'sellingPrice').toList()
-          ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-
-    if (costEntries.isEmpty && sellingEntries.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    List<FlSpot> toSpots(List<PriceHistoryModel> entries) {
-      return entries.asMap().entries.map((e) {
-        return FlSpot(e.key.toDouble(), e.value.newValue);
-      }).toList();
-    }
-
-    final costSpots = toSpots(costEntries);
-    final sellingSpots = toSpots(sellingEntries);
-
-    return GlassPanel(
-      useContentVariant: true,
-      borderRadius: 16,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text(
-                'Price Trend',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-              ),
-              const Spacer(),
-              if (costSpots.isNotEmpty) ...[
-                Container(width: 12, height: 3, color: AppTheme.dangerColor),
-                const SizedBox(width: 4),
-                Text(
-                  'Cost',
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                AmountText(
+                  most: 0.4,
+                  h.oldValue <= 0
+                      ? Money.short(symbol, h.newValue)
+                      : '${Money.short(symbol, h.oldValue)} → '
+                            '${Money.short(symbol, h.newValue)}',
                   style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textSec(context),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppTheme.tabular,
+                    color: AppTheme.textPri(context),
                   ),
                 ),
-                const SizedBox(width: 12),
-              ],
-              if (sellingSpots.isNotEmpty) ...[
-                Container(width: 12, height: 3, color: AppTheme.successColor),
-                const SizedBox(width: 4),
-                Text(
-                  'Selling',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: Responsive.chartHeight(context),
-            child: LineChart(
-              duration: reduceMotion(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 700),
-              curve: Curves.easeOutCubic,
-              LineChartData(
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  horizontalInterval: _calcInterval(costSpots, sellingSpots),
-                  getDrawingHorizontalLine: (value) =>
-                      FlLine(color: AppTheme.dividerC(context), strokeWidth: 1),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  bottomTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 48,
-                      getTitlesWidget: (value, meta) => Text(
-                        Money.withSymbol(
-                          currencySymbol,
-                          value.toInt(),
-                          decimals: 0,
-                        ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (percent != null) ...[
+                      Icon(
+                        up
+                            ? Icons.arrow_upward_rounded
+                            : Icons.arrow_downward_rounded,
+                        size: 14,
+                        color: color,
+                      ),
+                      Text(
+                        '$percent%',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: color,
+                        ),
+                      ),
+                    ] else
+                      Text(
+                        'First price',
+                        style: TextStyle(
+                          fontSize: 12.5,
                           color: AppTheme.textSec(context),
                         ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-                borderData: FlBorderData(show: false),
-                lineBarsData: [
-                  if (costSpots.isNotEmpty)
-                    LineChartBarData(
-                      spots: costSpots,
-                      isCurved: true,
-                      color: AppTheme.danger(context),
-                      barWidth: 2.5,
-                      dotData: FlDotData(
-                        show: costSpots.length <= 20,
-                        getDotPainter: (s, d, b, i) => FlDotCirclePainter(
-                          radius: 3,
-                          color: AppTheme.danger(context),
-                          strokeWidth: 1.5,
-                          strokeColor: AppTheme.surface(context),
-                        ),
-                      ),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        color: AppTheme.danger(context).withValues(alpha: 0.08),
-                      ),
-                    ),
-                  if (sellingSpots.isNotEmpty)
-                    LineChartBarData(
-                      spots: sellingSpots,
-                      isCurved: true,
-                      color: AppTheme.success(context),
-                      barWidth: 2.5,
-                      dotData: FlDotData(
-                        show: sellingSpots.length <= 20,
-                        getDotPainter: (s, d, b, i) => FlDotCirclePainter(
-                          radius: 3,
-                          color: AppTheme.success(context),
-                          strokeWidth: 1.5,
-                          strokeColor: AppTheme.surface(context),
-                        ),
-                      ),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        color: AppTheme.success(
-                          context,
-                        ).withValues(alpha: 0.08),
-                      ),
-                    ),
-                ],
-              ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
-  }
-
-  double _calcInterval(List<FlSpot> cost, List<FlSpot> selling) {
-    final allY = [...cost.map((s) => s.y), ...selling.map((s) => s.y)];
-    if (allY.isEmpty) return 100;
-    final max = allY.reduce((a, b) => a > b ? a : b);
-    final min = allY.reduce((a, b) => a < b ? a : b);
-    final range = max - min;
-    if (range <= 0) return 100;
-    return (range / 4).ceilToDouble();
-  }
-
-  Widget _buildHistoryTable(List<PriceHistoryModel> history) {
-    final dateFormat = AppDates.dayTime;
-
-    return GlassPanel(
-      useContentVariant: true,
-      borderRadius: 16,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Change Log',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-          ),
-          const SizedBox(height: 12),
-          ...history.map((h) {
-            final isIncrease = h.newValue > h.oldValue;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    isIncrease
-                        ? Icons.arrow_upward_rounded
-                        : Icons.arrow_downward_rounded,
-                    size: 16,
-                    color: isIncrease
-                        ? AppTheme.dangerColor
-                        : AppTheme.successColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${_fieldLabel(h.field)}: '
-                          '${Money.of(context, h.oldValue)} → '
-                          '${Money.of(context, h.newValue)}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${dateFormat.format(h.timestamp)} • ${h.changedByName.isNotEmpty ? h.changedByName : 'Unknown'}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  String _fieldLabel(String field) {
-    switch (field) {
-      case 'costPrice':
-        return 'Cost Price';
-      case 'sellingPrice':
-        return 'Selling Price';
-      default:
-        return field;
-    }
   }
 }

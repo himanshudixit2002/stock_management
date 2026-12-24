@@ -6,6 +6,8 @@ import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/glass_panel.dart';
 import '../../config/app_navigation.dart';
+import '../../widgets/branded_splash.dart' show BrandLogo;
+import 'package:url_launcher/url_launcher.dart';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
@@ -69,21 +71,9 @@ class _AboutScreenState extends State<AboutScreen> {
     return Column(
       children: [
         ScaleFadeIn(
-          child: Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              gradient: AppTheme.heroGrad(context),
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: AppTheme.coloredShadow(AppTheme.primaryColor),
-            ),
-            child: const Center(
-              child: Icon(
-                Icons.inventory_2_rounded,
-                size: 44,
-                color: Colors.white,
-              ),
-            ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: const BrandLogo(size: 88),
           ),
         ),
         const SizedBox(height: 16),
@@ -98,7 +88,7 @@ class _AboutScreenState extends State<AboutScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Simple Stock Management',
+          'Stock, bills and reports for your shop',
           style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
         ),
       ],
@@ -121,12 +111,6 @@ class _AboutScreenState extends State<AboutScreen> {
             label: 'Build',
             value: buildNumber,
           ),
-          Divider(height: 1, color: AppTheme.dividerC(context)),
-          _InfoTile(
-            icon: Icons.business_rounded,
-            label: 'Package',
-            value: _packageInfo?.packageName ?? '...',
-          ),
         ],
       ),
     );
@@ -142,27 +126,15 @@ class _AboutScreenState extends State<AboutScreen> {
           _LinkTile(
             icon: Icons.article_rounded,
             iconColor: AppTheme.primaryColor,
-            title: 'Open-Source Licenses',
+            title: 'Licences of the parts we use',
             onTap: () {
               showLicensePage(
                 context: context,
                 applicationName: 'SmartShelfKart',
                 applicationVersion: _packageInfo?.version,
-                applicationIcon: Container(
-                  width: 56,
-                  height: 56,
-                  margin: const EdgeInsets.only(top: 8),
-                  decoration: BoxDecoration(
-                    gradient: AppTheme.heroGrad(context),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.inventory_2_rounded,
-                      size: 28,
-                      color: Colors.white,
-                    ),
-                  ),
+                applicationIcon: const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: BrandLogo(size: 56),
                 ),
               );
             },
@@ -171,7 +143,7 @@ class _AboutScreenState extends State<AboutScreen> {
           _LinkTile(
             icon: Icons.support_agent_rounded,
             iconColor: AppTheme.accentColor,
-            title: 'Support & Feedback',
+            title: 'Ask for help or tell us something',
             onTap: () => context.pushAppRoute(AppRoutes.support),
           ),
         ],
@@ -197,7 +169,7 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Please rate us in the app store. It helps other shops find us.',
+            'Rate us on Google Play. It helps other shops find us.',
             style: TextStyle(
               fontSize: 13,
               color: AppTheme.textSec(context),
@@ -205,20 +177,16 @@ class _AboutScreenState extends State<AboutScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Row(
-            children: List.generate(
-              5,
-              (i) => Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: Icon(
-                  Icons.star_rounded,
-                  size: 28,
-                  color: AppTheme.warningColor.withValues(
-                    alpha: 0.3 + (i < 3 ? 0.7 : 0),
-                  ),
-                ),
+          FilledButton.icon(
+            onPressed: () => launchUrl(
+              Uri.parse(
+                'https://play.google.com/store/apps/details'
+                '?id=com.stockmanager.stock_management',
               ),
+              mode: LaunchMode.externalApplication,
             ),
+            icon: const Icon(Icons.star_rounded, size: 20),
+            label: const Text('Rate us on Google Play'),
           ),
         ],
       ),

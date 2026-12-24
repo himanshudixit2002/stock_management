@@ -120,8 +120,8 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
           _Totals(summary: summary, symbol: symbol),
           const SizedBox(height: 16),
           _SlabTable(
-            title: 'Output tax — sales',
-            subtitle: 'Tax charged to customers',
+            title: 'On what you sold',
+            subtitle: 'Tax you took from customers',
             side: summary.output,
             accent: AppTheme.successColor,
             symbol: symbol,
@@ -131,7 +131,7 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
             const SizedBox(height: 12),
             _SlabTable(
               title: 'Credit notes',
-              subtitle: 'Reduces the output tax above',
+              subtitle: 'Taken off, because goods came back',
               side: summary.credits,
               accent: AppTheme.warningColor,
               symbol: symbol,
@@ -140,8 +140,8 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
           ],
           const SizedBox(height: 12),
           _SlabTable(
-            title: 'Input tax — purchases',
-            subtitle: 'Tax paid to suppliers, offset against output',
+            title: 'On what you bought',
+            subtitle: 'Tax you paid to suppliers. It comes off what you owe',
             side: summary.input,
             accent: AppTheme.indigoColor,
             symbol: symbol,
@@ -151,7 +151,7 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
             const SizedBox(height: 12),
             _SlabTable(
               title: 'Debit notes',
-              subtitle: 'Reduces the input tax above',
+              subtitle: 'Taken off, because goods went back',
               side: summary.debits,
               accent: AppTheme.warningColor,
               symbol: symbol,
@@ -252,23 +252,23 @@ class _Totals extends StatelessWidget {
           children: [
             Expanded(
               child: MetricCard(
-                label: 'Output tax',
+                label: 'Collected',
                 value: Money.withSymbol(symbol, summary.netOutputTax),
                 icon: Icons.trending_up_rounded,
                 color: AppTheme.success(context),
-                caption: '${summary.output.documentCount} sales invoices',
+                caption: 'On ${summary.output.documentCount} bills',
                 index: 0,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: MetricCard(
-                label: 'Input tax',
+                label: 'Paid to suppliers',
                 value: Money.withSymbol(symbol, summary.netInputTax),
                 icon: Icons.trending_down_rounded,
                 color: AppTheme.indigo(context),
                 caption:
-                    '${summary.input.documentCount} bills'
+                    'On ${summary.input.documentCount} bills'
                     '${summary.debits.documentCount > 0 ? ' · ${summary.debits.documentCount} debit notes' : ''}',
                 index: 1,
               ),
@@ -277,13 +277,13 @@ class _Totals extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         MetricCard(
-          label: isRefund ? 'Net refund position' : 'Tax to pay',
+          label: isRefund ? 'Comes back to you' : 'To pay the government',
           value: Money.withSymbol(symbol, payable.abs()),
           icon: isRefund
               ? Icons.account_balance_wallet_rounded
               : Icons.account_balance_rounded,
           color: isRefund ? AppTheme.info(context) : AppTheme.warning(context),
-          caption: 'Output less credit notes, less net input tax',
+          caption: 'Collected, less returns and less what you paid',
           index: 2,
         ),
         const SizedBox(height: 10),
@@ -293,7 +293,7 @@ class _Totals extends StatelessWidget {
             children: [
               Expanded(
                 child: _SplitMini(
-                  label: 'Output CGST',
+                  label: 'CGST collected',
                   value: Money.withSymbol(
                     symbol,
                     summary.output.cgst - summary.credits.cgst,
@@ -302,7 +302,7 @@ class _Totals extends StatelessWidget {
               ),
               Expanded(
                 child: _SplitMini(
-                  label: 'Output SGST',
+                  label: 'SGST collected',
                   value: Money.withSymbol(
                     symbol,
                     summary.output.sgst - summary.credits.sgst,
@@ -311,7 +311,7 @@ class _Totals extends StatelessWidget {
               ),
               Expanded(
                 child: _SplitMini(
-                  label: 'Output IGST',
+                  label: 'IGST collected',
                   value: Money.withSymbol(
                     symbol,
                     summary.output.igst - summary.credits.igst,
@@ -404,9 +404,9 @@ class _SlabTable extends StatelessWidget {
                     dataRowMaxHeight: 48,
                     columns: const [
                       DataColumn(label: Text('Rate')),
-                      DataColumn(label: Text('Taxable'), numeric: true),
+                      DataColumn(label: Text('Value'), numeric: true),
                       DataColumn(label: Text('Tax'), numeric: true),
-                      DataColumn(label: Text('Docs'), numeric: true),
+                      DataColumn(label: Text('Bills'), numeric: true),
                     ],
                     rows: [
                       for (final slab in side.slabs)

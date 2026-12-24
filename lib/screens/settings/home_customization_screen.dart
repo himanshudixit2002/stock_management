@@ -16,7 +16,6 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/shimmer_loading.dart';
-import '../../widgets/success_overlay.dart';
 
 class HomeCustomizationScreen extends StatefulWidget {
   const HomeCustomizationScreen({super.key, this.focusId});
@@ -33,7 +32,11 @@ class HomeCustomizationScreen extends StatefulWidget {
 class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
   late List<String> _selected;
   late Set<HomeSection> _hiddenSections;
-  bool _hasChanges = false;
+
+  /// Each change is kept the moment it is made, one after the other. The page
+  /// used to have a Save button, and going back without it lost everything
+  /// without a word.
+  Future<void> _saving = Future.value();
 
   @override
   void initState() {
@@ -51,13 +54,22 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
 
   void _setSectionVisible(HomeSection section, bool visible) {
     HapticFeedback.selectionClick();
-    setState(() {
-      visible ? _hiddenSections.remove(section) : _hiddenSections.add(section);
-      _hasChanges = true;
-    });
+    setState(
+      () => visible
+          ? _hiddenSections.remove(section)
+          : _hiddenSections.add(section),
+    );
+    _keep();
   }
 
   void _toggle(String id) {
+    if (_selected.contains(id) && _selected.length == 1) {
+      showInfoSnackBar(
+        context,
+        'Keep at least one, or turn Quick actions off above.',
+      );
+      return;
+    }
     HapticFeedback.lightImpact();
     setState(() {
       if (_selected.contains(id)) {
@@ -66,8 +78,8 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
         if (_selected.length >= HomeActionsRegistry.maxActions) return;
         _selected.add(id);
       }
-      _hasChanges = true;
     });
+    _keep();
   }
 
   void _reorder(int oldIndex, int newIndex) {
@@ -75,40 +87,42 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
       if (newIndex > oldIndex) newIndex--;
       final item = _selected.removeAt(oldIndex);
       _selected.insert(newIndex, item);
-      _hasChanges = true;
     });
+    _keep();
   }
 
-  Future<void> _save() async {
+  void _keep() {
     final layout = context.read<HomeCustomizationProvider>();
-    if (_selected.isEmpty &&
-        !_hiddenSections.contains(HomeSection.quickActions)) {
-      showInfoSnackBar(
-        context,
-        'Pick at least one action, or switch Quick actions off',
-      );
-      return;
-    }
-    await layout.saveActions(_selected);
-    for (final section in HomeSection.values) {
-      final visible = !_hiddenSections.contains(section);
-      if (layout.isSectionVisible(section) != visible) {
-        await layout.setSectionVisible(section, visible);
+    final actions = List.of(_selected);
+    final hidden = Set.of(_hiddenSections);
+    _saving = _saving.then((_) async {
+      if (actions.isNotEmpty) await layout.saveActions(actions);
+      for (final section in HomeSection.values) {
+        final visible = !hidden.contains(section);
+        if (layout.isSectionVisible(section) != visible) {
+          await layout.setSectionVisible(section, visible);
+        }
       }
-    }
-    if (!mounted) return;
-    setState(() => _hasChanges = false);
-    showSuccessOverlay(context, message: 'Home updated');
+    });
   }
 
   void _reset() {
     HapticFeedback.mediumImpact();
+    final (actions, hidden) = (_selected, _hiddenSections);
     setState(() {
       _selected = HomeCustomizationProvider.defaultIdsFor(
         FeatureVisibility.read(context),
       ).take(HomeActionsRegistry.maxActions).toList();
       _hiddenSections = Set.of(HomeCustomizationProvider.defaultHiddenSections);
-      _hasChanges = true;
+    });
+    _keep();
+    showUndoSnackBar(context, 'Home is as it was at first', () {
+      if (!mounted) return;
+      setState(() {
+        _selected = actions;
+        _hiddenSections = hidden;
+      });
+      _keep();
     });
   }
 
@@ -193,9 +207,6 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
           label: const Text('Reset'),
         ),
       ],
-      bottomNavigationBar: homeCustomization.isLoaded
-          ? _buildBottomBar()
-          : null,
       body: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxContentWidth),
@@ -249,7 +260,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionLabel('HOME SECTIONS', AppTheme.infoColor),
+        _sectionLabel('WHAT HOME SHOWS', AppTheme.infoColor),
         GlassPanel(
           borderRadius: 14,
           useContentVariant: true,
@@ -309,7 +320,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionLabel(
-          'SELECTED ACTIONS',
+          'YOUR SHORTCUTS',
           AppTheme.primaryColor,
           trailing: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -346,7 +357,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Tap actions below to add them here',
+                    'Tap one below to add it here',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppTheme.textTer(context),
@@ -404,7 +415,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
             padding: const EdgeInsets.only(top: 6, left: 4),
             child: Text(
               // The handle starts a drag straight away; there is no long press.
-              'Drag the handle to reorder',
+              'Hold the lines and move one to change the order',
               style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
             ),
           ),
@@ -455,7 +466,7 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionLabel('AVAILABLE ACTIONS', AppTheme.accentColor),
+        _sectionLabel('MORE SHORTCUTS', AppTheme.accentColor),
         LayoutBuilder(
           builder: (context, constraints) {
             final crossCount = constraints.maxWidth > 500 ? 4 : 3;
@@ -498,43 +509,6 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
           },
         ),
       ],
-    );
-  }
-
-  Widget _buildBottomBar() {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        Responsive.horizontalPadding(context),
-        12,
-        Responsive.horizontalPadding(context),
-        12,
-      ),
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        border: Border(
-          top: BorderSide(color: AppTheme.dividerC(context), width: 1),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Center(
-          // Only as tall as the button: a bottom bar is offered the whole
-          // screen's height, and an unbounded Center took all of it.
-          heightFactor: 1,
-          // The body is capped at a form width; a save button spanning a
-          // 1440 px window sat far from everything it saved.
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: ShimmerButton(
-              label: 'Save Changes',
-              icon: Icons.check_rounded,
-              onPressed: _hasChanges ? _save : null,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -38,4 +38,57 @@ void main() {
     );
     expect(detail(r'$'), contains(r'$328,381.20 paid plus $100,000.00'));
   });
+
+  test('a refund is no mistake, and taking money twice still is', () {
+    final day = DateTime(2026);
+    InvoiceModel doc(
+      String id, {
+      double paid = 0,
+      double credited = 0,
+      InvoiceType type = InvoiceType.sales,
+      String credits = '',
+    }) => InvoiceModel(
+      id: id,
+      invoiceNumber: id,
+      invoiceType: type,
+      customerId: 'c1',
+      status: InvoiceStatus.paid,
+      grandTotal: type == InvoiceType.creditNote ? paid : 100,
+      amountPaid: paid,
+      creditedAmount: credited,
+      payments: [if (paid > 0) PaymentRecord(id: 'p', amount: paid, date: day)],
+      linkedSalesOrderId: credits,
+      invoiceDate: day,
+      dueDate: day,
+      createdAt: day,
+      updatedAt: day,
+    );
+    List<String> wrong(List<InvoiceModel> invoices) => const DataHealthService()
+        .scan(
+          products: const [],
+          holds: const [],
+          salesOrders: const [],
+          invoices: invoices,
+        )
+        .expand((check) => check.findings)
+        .map((f) => f.entityId)
+        .toList();
+
+    // Paid 100, 30 of goods came back, and 30 was handed back.
+    expect(
+      wrong([
+        doc('a', paid: 100, credited: 30),
+        doc('cn', paid: 30, type: InvoiceType.creditNote, credits: 'a'),
+      ]),
+      isEmpty,
+    );
+    // The same, but the 30 was never handed back.
+    expect(
+      wrong([
+        doc('a', paid: 100, credited: 30),
+        doc('cn', type: InvoiceType.creditNote, credits: 'a'),
+      ]),
+      ['a'],
+    );
+  });
 }
