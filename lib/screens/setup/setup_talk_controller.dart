@@ -388,15 +388,15 @@ class SetupTalkController extends ChangeNotifier {
     if (option is NeedOption && value == true) {
       _turnedOn(option);
     } else if (sayBack) {
-      turns.add(
-        NovaSays(
-          '${option.title}: ${option.say(value, shop())}.',
-          more: 'Not right? Tap the pencil next to your words.',
-        ),
-      );
+      turns.add(_saidBack('${option.title}: ${option.say(value, shop())}.'));
     }
     _next();
   }
+
+  static NovaSays _saidBack(String understood) => NovaSays(
+    understood,
+    more: 'Not right? Tap the pencil next to your words.',
+  );
 
   /// Flips a switch in the list at the end, or on a picture that was opened.
   /// False when it did not save.
@@ -590,6 +590,18 @@ class SetupTalkController extends ChangeNotifier {
     }
     final answer = _asking?.id == asking?.id ? reply.answer : null;
     final now = shop();
+    if (reply.none &&
+        asking != null &&
+        _asking?.id == asking.id &&
+        // What is there already is not taken away on a hint.
+        asking.value(now) == null) {
+      mine.about = asking;
+      if (asking.noneTurnsOff == null) {
+        turns.add(_saidBack('${asking.title}: ${asking.noneShown}.'));
+      }
+      await _hasNone(asking);
+      return;
+    }
     final wishes = [
       for (final wish in [...reply.changes, ...reply.maybe])
         // "It is like that already" only when there is nothing else to say.

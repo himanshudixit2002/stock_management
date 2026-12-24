@@ -108,6 +108,20 @@ def test_a_no_is_no_line_for_the_bill():
     assert got["maybe"] == [] and got["reply"] == "Zaroori nahi hai."
 
 
+def test_having_none_of_it_is_an_answer():
+    for given in ("none", "None", "No", False):
+        reply(reply="", answer=given)
+        got = ask("sab apna hi banwaya hua hai", asking="stock.brands")
+        assert got["none"] is True and got["answer"] is None
+    # A name is a name, a question not answered is not, and a switch has its own no.
+    reply(reply="", answer="Amul")
+    assert ask("amul", asking="stock.brands")["none"] is False
+    reply(reply="Koi baat nahi.", answer=None)
+    assert ask("file me hai ghar pe", asking="gst.number")["none"] is False
+    reply(reply="", answer="No")
+    assert ask("nahi", asking="sell.roundOff")["none"] is False
+
+
 def test_none_at_all_is_an_answer():
     for given in ("None", 0, "0%", False):
         reply(reply="", answer=given)
@@ -245,6 +259,8 @@ def test_remembers_what_was_said_just_before():
         ("Hum ise band kar denge.", workspace_setup._INSTEAD),
         ("ठीक है, उधार बंद कर देते हैं।", workspace_setup._INSTEAD),
         ("Theek hai, main yeh on kar deti hoon.", workspace_setup._INSTEAD),
+        ("Main amounts chhupa deti hoon, taaki koi na dekhe.", workspace_setup._INSTEAD),
+        ("Main stock ke sawaalon ka jawaab deti hoon.", "Main stock ke sawaalon ka jawaab deti hoon."),
         (
             "Koi baat nahi, aap baad mein Settings mein jaakar ise daal sakte hain.",
             "Koi baat nahi, aap baad mein Settings mein jaakar ise daal sakte hain.",
