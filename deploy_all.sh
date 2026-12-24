@@ -22,7 +22,12 @@ echo "=== 3b. Building the static marketing site ==="
 # whole directory exists to fix.
 SEO_STRICT=1 node seo/build.mjs
 
-echo "=== 3c. Validating built web assets ==="
+echo "=== 3c. Packing the app for opening without internet ==="
+# Last step that touches build/web: the pack must hold the files exactly as
+# they are deployed. Anything changed after it stops the copy from installing.
+node scripts/build_offline_app.mjs
+
+echo "=== 3d. Validating built web assets ==="
 node scripts/check_web_assets.mjs --built
 
 echo "=== 4. Deploying Firestore rules, indexes, and Firebase Hosting ==="
@@ -43,7 +48,7 @@ for missing in /no-such-page /main.dart.js_9999.part.js; do
     *)    echo "  FAIL  $missing -> $got (expected 404)" >&2; fail=1 ;;
   esac
 done
-for real in / /app /robots.txt; do
+for real in / /app /robots.txt /app_worker.js; do
   got=$(probe "$real")
   case "$got" in
     200*) echo "  ok    $real -> $got" ;;

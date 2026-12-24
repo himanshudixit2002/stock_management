@@ -8,6 +8,7 @@ import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/confirm_sign_out.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/success_overlay.dart';
 import '../../config/app_navigation.dart';
@@ -914,13 +915,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
   }
 
   void _confirmLogout(BuildContext context) async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Logout',
-      message: 'Logout?',
-      confirmLabel: 'Logout',
-      icon: Icons.logout_rounded,
-    );
+    final confirmed = await confirmSignOut(context);
     if (confirmed && context.mounted) {
       await context.read<AuthProvider>().logout();
       if (context.mounted) {

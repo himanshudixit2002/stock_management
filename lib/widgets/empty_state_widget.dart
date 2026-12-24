@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 // animation library into the main bundle; callers without a lottieAsset never
 // fetch it, and the illustrated icon is shown while it loads.
 import 'package:lottie/lottie.dart' deferred as lottie;
+import 'package:provider/provider.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
+import '../providers/connectivity_provider.dart';
 import 'animations.dart';
 import 'neumorphic.dart';
 
@@ -184,6 +186,23 @@ class EmptyStateWidget extends StatelessWidget {
                 subtitle!,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: AppTheme.textSec(context),
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+          // Without internet an empty list may only mean it was never loaded
+          // on this device. Nobody should think their shop is gone.
+          if (Provider.of<ConnectivityProvider?>(context)?.isOffline ??
+              false) ...[
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Text(
+                'There is no internet, so this may not be everything.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppTheme.textPri(context),
+                  fontWeight: FontWeight.w600,
                 ),
                 textAlign: TextAlign.center,
               ),

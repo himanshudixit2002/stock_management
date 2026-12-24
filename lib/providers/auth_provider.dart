@@ -10,6 +10,7 @@ import '../services/auth_service.dart';
 import '../services/membership_access.dart';
 import '../providers/role_provider.dart';
 import '../utils/error_helpers.dart';
+import '../utils/web_device.dart';
 
 class AuthProvider extends ChangeNotifier {
   final AuthService _authService = AuthService();
@@ -317,13 +318,22 @@ class AuthProvider extends ChangeNotifier {
     );
   }
 
+  /// Signed in, but the account could not be read: no internet, as a rule. Not
+  /// a reason to sign out.
+  bool get accountUnreachable => _accountUnreachable && _currentUser == null;
+  bool _accountUnreachable = false;
+
   Future<void> initialize() async {
     _errorMessage = null;
     _sessionExpired = false;
+    _accountUnreachable = false;
     final firebaseUser = _authService.currentUser;
     if (firebaseUser != null) {
       try {
-        _currentUser = await _authService.getUserData(firebaseUser.uid);
+        _currentUser = await _authService.getUserData(
+          firebaseUser.uid,
+          keptFirst: WebDevice.holdsShopData,
+        );
         _resolveUserPermissions();
         if (_currentUser == null) {
           // Signed in to Firebase, but the account record is gone: an older
@@ -337,6 +347,12 @@ class AuthProvider extends ChangeNotifier {
           e,
           fallback: 'Could not load account data.',
         );
+        _accountUnreachable =
+            !(e is FirebaseException &&
+                const {
+                  'permission-denied',
+                  'unauthenticated',
+                }.contains(e.code));
       }
       _watchUserDoc();
       notifyListeners();

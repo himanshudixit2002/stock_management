@@ -1,5 +1,6 @@
 // ignore_for_file: use_build_context_synchronously
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
@@ -71,6 +72,7 @@ import 'services/firestore_config.dart';
 import 'services/local_notification_service.dart';
 import 'utils/notification_routing.dart';
 import 'utils/html_splash.dart';
+import 'utils/web_device.dart';
 import 'widgets/branded_splash.dart';
 import 'widgets/deferred_screen_loader.dart';
 
@@ -396,6 +398,11 @@ class _AuthWrapperState extends State<AuthWrapper>
   /// On web, [main] defers [Firebase.initializeApp] so the first frame can paint
   /// before Firebase completes. [AuthProvider] must not be read until this finishes.
   Future<void> _bootstrapWebFirebase() async {
+    // Asked alongside, so it costs a normal start nothing. A first visit has
+    // nothing to show without internet anyway.
+    final siteAnswers = WebDevice.holdsShopData
+        ? WebDevice.siteAnswers()
+        : Future.value(true);
     try {
       if (!_firebaseAlreadyInitialized()) {
         // The timeout is not belt-and-braces, it is the only way out of a real
@@ -422,6 +429,15 @@ class _AuthWrapperState extends State<AuthWrapper>
       // Before [_initializeApp] reaches Firestore through PlanCatalogProvider.
       FirestoreConfig.apply();
       if (DevEmulators.enabled) await DevEmulators.connect();
+      try {
+        await WebDevice.clearLeftovers(FirebaseAuth.instance.currentUser?.uid);
+      } catch (e) {
+        // Held by another tab. It is tried again at the next start.
+        debugPrint('Old shop data not wiped yet: $e');
+      }
+      if (!await siteAnswers && mounted) {
+        await context.read<ConnectivityProvider>().startWithoutInternet();
+      }
     } catch (e) {
       debugPrint('Firebase web bootstrap failed: $e');
       if (mounted) {
@@ -505,6 +521,11 @@ class _AuthWrapperState extends State<AuthWrapper>
             await _initializeProviders(authProvider.currentUser!.companyId);
           }
         }
+      } else if (authProvider.accountUnreachable) {
+        // Still signed in; the account just could not be read. This used to
+        // sign the person out, so opening the app on a bad line cost them
+        // their session.
+        throw Exception(authProvider.errorMessage);
       } else if (authProvider.currentUser == null) {
         await authProvider.logout();
       }
@@ -543,6 +564,24 @@ class _AuthWrapperState extends State<AuthWrapper>
     _companyRebindPending = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _resetAllProviders(keepPlatformSession: keepPlatformSession);
+    });
+  }
+
+  static const _sessionExpiredNotice =
+      'Your session has expired. Please sign in again.';
+
+  /// Web only: the shop's data is being wiped, and the page starts again after.
+  Future<void>? _forgetting;
+
+  /// Why the person was signed out, when the page had to start again for it.
+  void _showNoticeFromLastVisit() {
+    final notice = WebDevice.takeNotice();
+    if (notice == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(notice), duration: const Duration(seconds: 8)),
+      );
     });
   }
 
@@ -902,6 +941,10 @@ class _AuthWrapperState extends State<AuthWrapper>
     final authProvider = context.watch<AuthProvider>();
 
     if (authProvider.isLoggedIn) {
+      // From here on the browser holds data that has to go at sign-out. For
+      // everyone, so also for a platform admin, whose console never reaches
+      // [_initializeProviders].
+      WebDevice.signedIn(authProvider.currentUser!.uid);
       final currentCompanyId = authProvider.currentUser!.companyId;
       final settings = context.read<SettingsProvider>();
 
@@ -1187,14 +1230,28 @@ class _AuthWrapperState extends State<AuthWrapper>
       );
     } else {
       _releaseProviders();
+      if (WebDevice.holdsShopData) {
+        _forgetting ??= WebDevice.forgetShopData(
+          notice:
+              authProvider.accessNotice ??
+              (authProvider.sessionExpired ? _sessionExpiredNotice : null),
+        );
+        return Scaffold(
+          body: DecoratedBox(
+            decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+            child: const Center(child: CircularProgressIndicator()),
+          ),
+        );
+      }
       _handleAccessNotice(authProvider, clearAfter: true);
+      _showNoticeFromLastVisit();
       if (authProvider.sessionExpired) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           authProvider.clearSessionExpired();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Your session has expired. Please sign in again.'),
+              content: Text(_sessionExpiredNotice),
               duration: Duration(seconds: 4),
             ),
           );

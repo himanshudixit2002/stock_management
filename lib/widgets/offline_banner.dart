@@ -18,40 +18,44 @@ class OfflineBanner extends StatelessWidget {
     // Near-black on the amber, as everywhere else that fill is used: white on
     // it is about 3:1, short of what 13 px text needs.
     final fg = AppTheme.onWarning(context);
-    final banner = Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    // It sits above the Scaffold, and text with no Material above it is drawn
+    // with yellow lines under it.
+    final banner = Material(
       color: AppTheme.warningColor,
       child: SafeArea(
         bottom: false,
-        child: Row(
-          children: [
-            PulsingDot(color: fg, size: 7),
-            const SizedBox(width: 8),
-            Icon(Icons.cloud_off_rounded, size: 16, color: fg),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FutureBuilder<List<QueuedMutation>>(
-                future: isOffline
-                    ? OfflineQueueService().loadAll()
-                    : Future.value(const []),
-                builder: (context, snap) {
-                  final queued = snap.data?.length ?? 0;
-                  final label = queued > 0
-                      ? 'You are offline — $queued queued change${queued == 1 ? '' : 's'} waiting to sync'
-                      : 'No internet. Some things may not work';
-                  return Text(
-                    label,
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  );
-                },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              PulsingDot(color: fg, size: 7),
+              const SizedBox(width: 8),
+              Icon(Icons.cloud_off_rounded, size: 16, color: fg),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FutureBuilder<List<QueuedMutation>>(
+                  future: isOffline
+                      ? OfflineQueueService().loadAll()
+                      : Future.value(const []),
+                  builder: (context, snap) {
+                    final queued = snap.data?.length ?? 0;
+                    final label = queued > 0
+                        ? 'No internet. $queued ${queued == 1 ? 'bill' : 'bills'} '
+                              'will be sent when it is back'
+                        : 'No internet. You can still look and sell';
+                    return Text(
+                      label,
+                      style: TextStyle(
+                        color: fg,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

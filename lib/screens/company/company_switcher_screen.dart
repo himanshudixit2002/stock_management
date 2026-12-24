@@ -9,6 +9,7 @@ import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/confirm_sign_out.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/success_overlay.dart';
 
@@ -540,7 +541,13 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: auth.isLoading ? null : () => auth.logout(),
+                onPressed: auth.isLoading
+                    ? null
+                    : () async {
+                        if (await confirmSignOut(context, askFirst: false)) {
+                          await auth.logout();
+                        }
+                      },
                 icon: const Icon(Icons.logout_rounded, size: 18),
                 label: const Text('Sign out'),
               ),
