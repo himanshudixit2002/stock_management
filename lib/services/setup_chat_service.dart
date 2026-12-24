@@ -14,6 +14,7 @@ class SetupReply {
   const SetupReply({
     this.text = '',
     this.answer,
+    this.problem = '',
     this.changes = const [],
     this.maybe = const [],
     this.show = const [],
@@ -25,6 +26,9 @@ class SetupReply {
 
   /// An answer to the open question, already checked.
   final Object? answer;
+
+  /// Why the answer it heard cannot be: "Choose 7, 14, 30, 60 or 90.".
+  final String problem;
   final List<SetupChange> changes;
 
   /// What it takes them to mean, with a number that is not to be found in their
@@ -37,6 +41,7 @@ class SetupReply {
   bool get isEmpty =>
       text.isEmpty &&
       answer == null &&
+      problem.isEmpty &&
       changes.isEmpty &&
       maybe.isEmpty &&
       show.isEmpty;
@@ -126,7 +131,13 @@ class SetupChatService {
     Object? answer;
     for (final raw in json['changes'] is List ? json['changes'] as List : []) {
       if (raw is! Map) continue;
-      final change = SetupTalk.changeOf('${raw['id']}', raw['value'], shop);
+      // One that is so already as well: "do not stop credit" is worth an answer.
+      final change = SetupTalk.changeOf(
+        '${raw['id']}',
+        raw['value'],
+        shop,
+        same: true,
+      );
       if (change == null ||
           changes.any((c) => c.option.id == change.option.id)) {
         continue;
@@ -137,7 +148,9 @@ class SetupChatService {
         changes.add(change);
       }
     }
-    if (asking != null && json['answer'] != null) {
+    if (asking is PageOption) {
+      answer = json['answer'] is bool ? json['answer'] : null;
+    } else if (asking != null && json['answer'] != null) {
       answer =
           SetupTalk.changeOf(
             asking.id,
@@ -150,6 +163,10 @@ class SetupChatService {
     return SetupReply(
       text: json['reply'] is String ? (json['reply'] as String).trim() : '',
       answer: answer,
+      problem:
+          answer == null && asking is ChoiceOption && json['answer'] != null
+          ? asking.read('${json['answer']}', shop).problem ?? ''
+          : '',
       changes: SetupTalk(shop).withNeeds(changes),
       maybe: [
         for (final raw in json['maybe'] is List ? json['maybe'] as List : [])

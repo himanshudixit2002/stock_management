@@ -385,9 +385,9 @@ void main() {
       final doubtful = hear('atta chawal dal tel', 'stock.categories');
       expect((doubtful as HeardGuess).guess, isA<HeardAnswer>());
       for (final (asking, said, names) in [
-        ('stock.categories', 'cold drinks, atta', ['cold drinks', 'atta']),
+        ('stock.categories', 'cold drinks, atta', ['Cold drinks', 'Atta']),
         ('stock.brands', 'Black & Decker', ['Black & Decker']),
-        ('stock.places', 'upar wala kamra', ['upar wala kamra']),
+        ('stock.places', 'upar wala kamra', ['Upar wala kamra']),
       ]) {
         expect((hear(said, asking) as HeardAnswer).value, names, reason: said);
       }

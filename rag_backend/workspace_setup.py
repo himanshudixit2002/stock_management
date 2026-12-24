@@ -229,13 +229,13 @@ _PERCENT = re.compile(r"%|\bper\s?cent\b|\bpercent|\bparsent|\btakk?a\b|प्�
 class _Said:
     """What the owner actually said, ready to be checked against.
 
-    With [any_number] a number counts that is not in it. That is only for one
-    that is shown to them first: "ஒரு மாதம்" is a month, and no list of number
-    words is long enough for a whole country.
+    With [shown_first] it need not be in there, for they are asked before it is
+    saved: "ஒரு மாதம்" is a month, and no list of number words is long enough for a
+    whole country.
     """
 
-    def __init__(self, source: str, any_number: bool = False):
-        self.any_number = any_number
+    def __init__(self, source: str, shown_first: bool = False):
+        self.shown_first = shown_first
         self.lower = source.lower()
         # "Not more than ten rupees" is no ten percent.
         self.only_rupees = bool(_RUPEES.search(self.lower)) and not _PERCENT.search(self.lower)
@@ -261,7 +261,7 @@ class _Said:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return None
         number = float(value)
-        return number if number >= 0 and (self.any_number or number in self.numbers) else None
+        return number if number >= 0 and (self.shown_first or number in self.numbers) else None
 
 
 def _details(raw: Any, said: _Said) -> Dict[str, str]:
@@ -417,7 +417,7 @@ def _setting_value(key: str, value: Any, said: _Said) -> Any:
                 if choice.lower() == text.lower():
                     numbers = _numbers(choice)
                     # "18%" needs an 18 to have been said; "None" does not.
-                    return choice if said.any_number or numbers <= said.numbers else None
+                    return choice if said.shown_first or numbers <= said.numbers else None
             found = _numbers(text)
             value = found.pop() if len(found) == 1 else None
         if value in (0, False) and value is not None and "None" in entry.get("choices", []):
@@ -429,7 +429,7 @@ def _setting_value(key: str, value: Any, said: _Said) -> Any:
     text = _text(value, 200)
     if not text:
         return None
-    if re.sub(r"\s+", "", text).upper() in said.compact:
+    if said.shown_first or re.sub(r"\s+", "", text).upper() in said.compact:
         return text
     return text if said.names(text, share=0.6) else None
 
@@ -600,7 +600,8 @@ SETTINGS
 - All of NEEDS and SETTINGS can be changed right here, by what they say. Never send them to
   the Settings page for it. When the new value is missing, ask for it.
 - When in doubt, leave it out and ask in "reply".
-- Never make up a number, a name or an id. Use only what they said.
+- Never make up a number, a name or an id. Use only what they said. Only when they ask
+  you to write the line for the bill yourself, "answer" is a short polite one of your own.
 
 "reply"
 - Leave it empty when "answer" or "changes" says it all. The app shows what it understood
@@ -721,9 +722,14 @@ def _reply_text(value: Any, known: Iterable[float] = ()) -> str:
     return out
 
 
-# A number here may be shown on a card though it was not found in their words. Not a
-# GST rate or a discount: those cost money when somebody just taps yes.
-_MAY_ASK = re.compile(r"sell\.creditDays|stock\.lowLimit|stock\.expiryDays|numbers\.\w+\.next")
+# What was not found in their words may be shown on a card here: a number, or the line
+# for the bill that they asked Nova to think of. Not a GST rate or a discount: those
+# cost money when somebody just taps yes.
+_MAY_ASK = re.compile(
+    r"sell\.creditDays|stock\.lowLimit|stock\.expiryDays|numbers\.\w+\.next|bill\.lastLine|bill\.note"
+)
+# "And how many days do they get?" The app asks that by itself, below the card.
+_ASKS = re.compile(r"\?$|\b(?:bataiye|batayein|bataiyega|batao|bata\s+dijiye|tell\s+me|let\s+me\s+know)\b|बताइए|बताएं", re.IGNORECASE)
 
 
 def clean_chat(
@@ -751,17 +757,23 @@ def clean_chat(
                 answer = change["value"]
     if answer is not None or changes:
         # It is changed right here. "Go to Settings for it" says the opposite.
-        reply = " ".join(s for s in re.split(r"(?<=[.!?।])\s+", reply) if not re.search(r"\bsettings?\b", s, re.IGNORECASE))
+        reply = " ".join(
+            s
+            for s in re.split(r"(?<=[.!?।])\s+", reply)
+            if not re.search(r"\bsettings?\b", s, re.IGNORECASE) and not _ASKS.search(s)
+        )
         # In thirteen scripts nobody can look for "it is off now", so it is left out.
         if _other_script(reply) and not message.rstrip().endswith(("?", "؟")):
             reply = ""
     maybe = []
     if answer is None and _MAY_ASK.fullmatch(asking):
-        value = _setting_value(asking, raw.get("answer"), _Said(message, any_number=True))
+        value = _setting_value(asking, raw.get("answer"), _Said(message, shown_first=True))
         if value is not None:
             maybe.append({"id": asking, "value": value})
     show = _known(raw.get("show"), NEEDS)[:2]
-    if not reply and _text(raw.get("reply")) and not (answer is not None or changes or maybe or show):
+    nothing = answer is None and not (changes or maybe or show or asking)
+    # With a question open the app has better words: its buttons.
+    if not reply and _text(raw.get("reply")) and nothing:
         reply = _INSTEAD_HINGLISH if language.is_hinglish(message) else _INSTEAD
     return {"reply": reply, "answer": answer, "changes": changes, "maybe": maybe, "show": show}
 
@@ -797,11 +809,13 @@ async def chat(
     said = " ".join(message.split())[:MAX_MESSAGE_CHARS]
     if not said:
         raise SetupError("empty_message", "Say what you want to change.", 400)
+    page = False
     question = {"id": asking, "question": QUESTIONS[asking]} if asking in QUESTIONS else None
     if asking not in NEEDS and asking not in SETTINGS:
         # A page is opened with its button, not set.
         if question:
-            question["note"] = "a button under the question opens the page for it; answer is null"
+            question["note"] = "yes or no: true when they have or want that, false when not"
+            page = True
         asking = ""
     turns = [
         {"from": "owner" if turn.get("mine") else "nova", "text": _text(turn.get("text"), 200)}
@@ -831,4 +845,8 @@ async def chat(
     except Exception as exc:
         print(f"[setup] chat call failed: {type(exc).__name__}")
         raise SetupError("ai_unavailable", "The assistant is not available right now.", 503) from exc
-    return clean_chat(parse_reply(reply), said, asking, earlier, settings)
+    raw = parse_reply(reply)
+    result = clean_chat(raw, said, asking, earlier, settings)
+    if page:
+        result["answer"] = _switch(raw.get("answer"))
+    return result

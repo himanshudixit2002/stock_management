@@ -335,6 +335,83 @@ void main() {
       expect((talk.turns.last as NovaSays).text, contains('kg, Bori'));
     });
 
+    test('a page is opened with its button, and none is none', () async {
+      final yes = await open(
+        SetupPart.helpers,
+        service: _server({'reply': '', 'answer': true}),
+      );
+      expect(yes.asking!.id, 'helpers.invite');
+      await yes.hear('ek ladka aata hai dukan pe');
+      final button = (yes.asking! as PageOption).button;
+      expect((yes.turns.last as NovaSays).text, contains('"$button"'));
+      expect(yes.asking!.id, 'helpers.invite');
+
+      final no = await open(
+        SetupPart.helpers,
+        service: _server({'reply': '', 'answer': false}),
+      );
+      await no.hear('sab kuch khud hi sambhalta hu');
+      expect(no.asking?.id, isNot('helpers.invite'));
+    });
+
+    test('what is so already is said, unless there is more to say', () async {
+      Future<SetupTalkController> told(String reply) async {
+        final talk = await open(
+          null,
+          needs: {'billing', 'credit'},
+          service: _server({
+            'reply': reply,
+            'changes': [
+              {'id': 'credit', 'value': true},
+            ],
+          }),
+        );
+        await talk.hear('meherbani karke udhaar mat rokna kabhi');
+        expect(talk.turns.whereType<NovaOffers>(), isEmpty);
+        return talk;
+      }
+
+      final said = (await told('')).turns.last as NovaSays;
+      expect(said.text, 'It is like that already.');
+      expect(said.more, 'Sell on credit (udhaar): On');
+      final more = (await told('Old bills stay.')).turns.last as NovaSays;
+      expect(more.text, 'Old bills stay.');
+    });
+
+    test('an answer that cannot be is told what can', () async {
+      final talk = await open(
+        SetupPart.stock,
+        needs: {'billing', 'expiry'},
+        service: _server({'reply': '', 'answer': '3 days before'}),
+      );
+      while (talk.asking!.id != 'stock.expiryDays') {
+        talk.skip();
+      }
+      await talk.hear('teen din pehle bata dena bhai');
+      final said = talk.turns.last as NovaSays;
+      expect(said.text, 'Choose 7, 14, 30, 60 or 90.');
+      expect(said.wrong, isTrue);
+      expect(talk.asking!.id, 'stock.expiryDays');
+    });
+
+    test('a card for a list shows only what is new on it', () async {
+      final talk = await open(
+        null,
+        service: _server({
+          'reply': '',
+          'changes': [
+            {
+              'id': 'stock.units',
+              'value': ['Kilo', 'pcs', 'Bori'],
+            },
+          ],
+        }),
+      );
+      await talk.hear('kilo, pcs aur bori me bikta hai mere yahan');
+      final card = talk.turns.last as NovaOffers;
+      expect(card.made.describe(0), 'add Bori');
+    });
+
     test('is asked first when there is more in a line than was read', () async {
       const line = 'padosi bol raha tha gst band ho gaya sarkar ne';
       final asked = <Map<String, dynamic>>[];

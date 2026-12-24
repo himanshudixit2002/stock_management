@@ -104,8 +104,18 @@ class SettingChanges {
   String describe(int i) {
     final option = changes[i].option;
     final now = shop();
+    if (option is ListOption) {
+      final had = {
+        for (final name in (before[i] as List?) ?? const [])
+          '$name'.toLowerCase(),
+      };
+      final fresh = [
+        for (final name in changes[i].value as List)
+          if (!had.contains('$name'.toLowerCase())) name,
+      ];
+      return 'add ${option.say(fresh, now)}';
+    }
     final next = option.say(changes[i].value, now);
-    if (option is ListOption) return 'add $next';
     final was = option.say(before[i], now);
     return was.isEmpty ? next : '$was to $next';
   }

@@ -612,6 +612,7 @@ class ListOption extends ShopOption {
     this.settled,
     this.sameAs,
     this.mostWords = 2,
+    this.capital = false,
   });
 
   final List<String> Function(ShopSettings s) items;
@@ -632,6 +633,10 @@ class ListOption extends ShopOption {
   /// things and not one, but only the assistant can tell them apart.
   final int mostWords;
 
+  /// Whether a name begins with a capital letter, however it was typed. A unit
+  /// such as "kg" stays as it is said.
+  final bool capital;
+
   /// Whether [names] may be more, or something else, than they look like.
   bool isDoubtful(Iterable<Object?> names) => names.any(
     (n) => RegExp(r'[^\s&/-]+').allMatches('$n').length > mostWords,
@@ -643,8 +648,8 @@ class ListOption extends ShopOption {
     final seen = <String>{};
     return [
       for (final name in names)
-        if (sameAs?.call(name, have) ?? name case final own
-            when seen.add(own.toLowerCase()))
+        if (sameAs?.call(name, have) ?? (capital ? _capital(name) : name)
+            case final own when seen.add(own.toLowerCase()))
           own,
     ];
   }
@@ -1746,6 +1751,7 @@ class ShopOptions {
       icon: Icons.category_rounded,
       picture: OptionPicture.categories,
       one: 'category',
+      capital: true,
       words: const [
         'category', 'categories', 'product category', 'product categories', //
         'product group', 'product groups', 'kinds of things',
@@ -1783,6 +1789,7 @@ class ShopOptions {
       picture: OptionPicture.places,
       one: 'place',
       mostWords: 5,
+      capital: true,
       words: const [
         'place', 'places', 'location', 'locations', 'shelf', 'shelves', //
         'godown', 'branch',

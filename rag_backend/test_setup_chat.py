@@ -103,6 +103,29 @@ def test_none_at_all_is_an_answer():
     assert ask("kabhi bhi", asking="sell.creditDays")["answer"] is None
 
 
+def test_a_line_she_was_asked_to_write_is_shown_first():
+    reply(reply="Maine likh diya hai.", answer="Dhanyavaad, phir aaiyega!")
+    got = ask("kuch accha sa likh do aap hi", asking="bill.lastLine")
+    assert got["answer"] is None and got["reply"] == ""
+    assert got["maybe"] == [{"id": "bill.lastLine", "value": "Dhanyavaad, phir aaiyega!"}]
+    # A name or a number of theirs is never hers to think of.
+    reply(reply="", answer="Gupta General Store")
+    assert ask("aap hi likh do", asking="shop.name")["maybe"] == []
+
+
+def test_does_not_ask_the_next_thing_while_a_card_waits():
+    reply(
+        reply="Purane bill waise hi rehte hain. Ab payment ke din kitne hain, yeh bataiye.",
+        changes=[{"id": "gst", "value": False}],
+    )
+    assert ask("gst hata do", asking="sell.creditDays")["reply"] == "Purane bill waise hi rehte hain."
+    # With nothing to show she may ask back, and with nothing to say the buttons help more.
+    reply(reply="Kitne din, bataiye?")
+    assert ask("diwali tak", asking="sell.creditDays")["reply"] == "Kitne din, bataiye?"
+    reply(reply="30 din kar deti hoon.")
+    assert ask("diwali tak", asking="sell.creditDays")["reply"] == ""
+
+
 def test_rupees_are_no_percent():
     reply(reply="", answer="10%")
     assert ask("das rupaye se zyada nahi", asking="sell.helperDiscount")["answer"] is None
@@ -257,11 +280,13 @@ def test_the_question_goes_along_word_for_word():
     ask("kuch bhi")
     asked = [user["asking"] for _, user in seen]
     assert asked[0] == {"id": "job_work", "question": "Do you send material to outside workers?"}
-    # A page has a button, and no answer of its own.
+    # A page is opened with its button. That there is a boy is an answer all the same.
     assert asked[1]["question"] == "Does somebody work with you?" and "note" in asked[1]
     assert asked[2] is None
-    reply(reply="", answer=True)
-    assert ask("haan ek ladka", asking="helpers.invite")["answer"] is None
+    reply(reply="", answer="Yes")
+    assert ask("ek ladka hai dukan pe", asking="helpers.invite")["answer"] is True
+    reply(reply="", answer="Raju")
+    assert ask("raju", asking="helpers.invite")["answer"] is None
 
 
 @pytest.mark.parametrize(

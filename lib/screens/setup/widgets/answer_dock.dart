@@ -81,14 +81,18 @@ class AnswerDock extends StatelessWidget {
               if (option is ListOption &&
                   option.none.isNotEmpty &&
                   option.items(shop).isEmpty)
-                Flexible(
-                  child: TextButton(
-                    key: const Key('answer-none'),
-                    onPressed: busy ? null : onNone,
-                    child: Text(option.none),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: const Key('answer-none'),
+                      onPressed: busy ? null : onNone,
+                      child: Text(option.none),
+                    ),
                   ),
-                ),
-              const Spacer(),
+                )
+              else
+                const Spacer(),
               _later,
             ],
           ),

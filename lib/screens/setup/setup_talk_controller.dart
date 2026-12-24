@@ -576,15 +576,35 @@ class SetupTalkController extends ChangeNotifier {
       }
       return;
     }
-    if (reply.text.isNotEmpty) turns.add(NovaSays(reply.text));
+    if (reply.problem.isNotEmpty) {
+      turns.add(NovaSays(reply.problem, wrong: true));
+    } else if (reply.text.isNotEmpty) {
+      turns.add(NovaSays(reply.text));
+    }
     for (final option in reply.show) {
+      // The one in question has its picture up there already.
+      if (option.id == asking?.id) continue;
       if (option.picture != OptionPicture.none || option is NeedOption) {
         _show(option);
       }
     }
-    final wishes = [...reply.changes, ...reply.maybe];
     final answer = _asking?.id == asking?.id ? reply.answer : null;
-    if (answer != null && asking != null) {
+    final now = shop();
+    final wishes = [
+      for (final wish in [...reply.changes, ...reply.maybe])
+        // "It is like that already" only when there is nothing else to say.
+        if ((reply.text.isEmpty && answer == null) ||
+            !SetupTalk.isAlready(wish.option, wish.value, now))
+          wish,
+    ];
+    if (asking is PageOption && answer != null) {
+      if (answer == true) {
+        turns.add(NovaSays('Then tap "${asking.button}" below.'));
+      } else if (asking.none.isNotEmpty) {
+        mine.about = asking;
+        await _hasNone(asking);
+      }
+    } else if (answer != null && asking != null) {
       if (!asking.canGoBack || (asking is ListOption && wishes.isNotEmpty)) {
         wishes.add(SetupChange(asking, answer));
       } else if (asking is ListOption && answer is List) {
@@ -594,7 +614,7 @@ class SetupTalkController extends ChangeNotifier {
         await _understood(mine, asking, answer);
         if (_gone) return;
       }
-    } else if (wishes.isEmpty) {
+    } else if (wishes.isEmpty && reply.problem.isEmpty) {
       _backTo(asking);
     }
     // The card comes last, below the next question: a yes is for the card.
