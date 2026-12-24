@@ -511,13 +511,13 @@ Iterable<String> _alphanumericTokens(String lower) sync* {
   final cost = _priceTokens(p.costPrice);
   final sell = _priceTokens(p.sellingPrice);
   for (final pt in cost) {
-    if (pt.contains(token) || token.contains(pt)) {
+    if (pt.contains(token)) {
       take(_kNumericField, 'Cost');
       break;
     }
   }
   for (final pt in sell) {
-    if (pt.contains(token) || token.contains(pt)) {
+    if (pt.contains(token)) {
       take(_kNumericField, 'Price');
       break;
     }
@@ -530,7 +530,10 @@ Iterable<String> _alphanumericTokens(String lower) sync* {
     }
   }
 
-  if (best < _kMinPerTokenContribution) {
+  // A long number is a code off a pack. One that is nearly the same belongs to
+  // something else, so no guessing: the price used to count as a match when the
+  // code merely had its digits in it, and an unknown pack looked found.
+  if (best < _kMinPerTokenContribution && !_packCode.hasMatch(token)) {
     final fz = _fuzzyTokenFields(p, token);
     if (fz.score > best) {
       best = fz.score;
@@ -540,6 +543,8 @@ Iterable<String> _alphanumericTokens(String lower) sync* {
 
   return (score: best, hint: hint);
 }
+
+final _packCode = RegExp(r'^\d{8,}$');
 
 List<String> _priceTokens(double v) {
   if (v <= 0) return [];

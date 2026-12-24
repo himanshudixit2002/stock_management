@@ -610,7 +610,7 @@ class _StatsRow extends StatelessWidget {
                               final product = lowStock[index];
                               final stockColor = AppTheme.stockColorFor(
                                 ctx3,
-                                product.quantity,
+                                product.availableQuantity,
                                 threshold: product.lowStockThreshold,
                               );
                               return ListTile(

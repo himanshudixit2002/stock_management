@@ -47,6 +47,8 @@ dependencies:
 
   # PDF generation & printing
   pdf: ^3.12.0
+  # The bars of a real barcode, for the product page. Already comes with pdf.
+  barcode: ^2.2.9
   printing: ^5.14.3
   lottie: ^3.3.0
   connectivity_plus: ^7.3.2

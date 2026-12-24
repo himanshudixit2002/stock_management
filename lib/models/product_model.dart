@@ -13,6 +13,9 @@ import '../utils/unit_conversion.dart';
 /// user-entered location name.
 const String kUnassignedHoldLocation = '(unassigned)';
 
+/// How much of a product is left to sell.
+enum StockLevel { good, low, out }
+
 class ProductModel {
   final String id;
   final String name;
@@ -32,6 +35,10 @@ class ProductModel {
   final int lowStockThreshold;
   final double costPrice;
   final double sellingPrice;
+
+  /// The price printed on the pack, or 0 when the pack has none. Selling above
+  /// it is not allowed in India, so the forms warn.
+  final double mrp;
   final DateTime createdAt;
   final DateTime updatedAt;
   final String createdBy;
@@ -89,6 +96,7 @@ class ProductModel {
     this.lowStockThreshold = 10,
     this.costPrice = 0,
     this.sellingPrice = 0,
+    this.mrp = 0,
     required this.createdAt,
     required this.updatedAt,
     this.createdBy = '',
@@ -117,10 +125,22 @@ class ProductModel {
   int get availableQuantity =>
       quantity - heldQuantity < 0 ? 0 : quantity - heldQuantity;
 
+  /// Whether there is enough, little or none left to sell.
+  ///
+  /// The one meaning of these words in the app. It goes by what is free, not by
+  /// what stands in the shop: goods kept aside for somebody cannot be sold.
+  /// Cards used to go by the total and filters by what was free, so a product
+  /// could be green on its card and "out" in the filter.
+  StockLevel get stockLevel => availableQuantity <= 0
+      ? StockLevel.out
+      : availableQuantity <= lowStockThreshold
+      ? StockLevel.low
+      : StockLevel.good;
+
   bool get isOutOfStock => availableQuantity <= 0;
-  bool get isLowStock => quantity > 0 && needsReorder;
-  bool get isLowAvailable =>
-      availableQuantity > 0 && availableQuantity <= lowStockThreshold;
+
+  /// Little left, but some. Never true together with [isOutOfStock].
+  bool get isLowStock => stockLevel == StockLevel.low;
   bool get isInStock => availableQuantity > 0;
   bool get needsReorder => availableQuantity <= lowStockThreshold;
   bool get hasPackUnit => unitsPerPack > 1;
@@ -158,6 +178,16 @@ class ProductModel {
   );
 
   double get profit => sellingPrice - costPrice;
+
+  bool get hasPrice => sellingPrice > 0;
+  bool get hasCost => costPrice > 0;
+
+  /// Sold for less than was paid. Only when both are known.
+  bool get sellsBelowCost =>
+      hasPrice && hasCost && sellingPrice < costPrice - 0.005;
+
+  /// Sold for more than the pack says.
+  bool get sellsAboveMrp => hasPrice && mrp > 0 && sellingPrice > mrp + 0.005;
   double get totalStockValue => sellingPrice * quantity;
   double get totalCostValue => costPrice * quantity;
 
@@ -197,6 +227,7 @@ class ProductModel {
     final rawThreshold = safeInt(map['lowStockThreshold'], 10);
     final rawCost = safeDouble(map['costPrice']);
     final rawSelling = safeDouble(map['sellingPrice']);
+    final rawMrp = safeDouble(map['mrp']);
 
     return ProductModel(
       id: docId,
@@ -217,6 +248,7 @@ class ProductModel {
       lowStockThreshold: rawThreshold < 0 ? 0 : rawThreshold,
       costPrice: rawCost < 0 ? 0 : rawCost,
       sellingPrice: rawSelling < 0 ? 0 : rawSelling,
+      mrp: rawMrp < 0 ? 0 : rawMrp,
       createdAt: safeTimestamp(map['createdAt']),
       updatedAt: safeTimestamp(map['updatedAt']),
       createdBy: safeString(map['createdBy']),
@@ -263,6 +295,7 @@ class ProductModel {
       'lowStockThreshold': lowStockThreshold,
       'costPrice': costPrice,
       'sellingPrice': sellingPrice,
+      'mrp': mrp,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
       'createdBy': createdBy,
@@ -339,6 +372,7 @@ class ProductModel {
     int? lowStockThreshold,
     double? costPrice,
     double? sellingPrice,
+    double? mrp,
     DateTime? createdAt,
     DateTime? updatedAt,
     String? createdBy,
@@ -378,6 +412,7 @@ class ProductModel {
       lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
       costPrice: costPrice ?? this.costPrice,
       sellingPrice: sellingPrice ?? this.sellingPrice,
+      mrp: mrp ?? this.mrp,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       createdBy: createdBy ?? this.createdBy,

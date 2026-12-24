@@ -20,11 +20,11 @@ class StockBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = AppTheme.stockColorFor(
       context,
-      product.quantity,
+      product.availableQuantity,
       threshold: product.lowStockThreshold,
     );
     final label = AppTheme.getStockLabel(
-      product.quantity,
+      product.availableQuantity,
       threshold: product.lowStockThreshold,
     );
     final borderAlpha = product.needsReorder ? 0.50 : 0.30;
@@ -46,7 +46,7 @@ class StockBadge extends StatelessWidget {
         children: [
           Icon(
             AppTheme.getStockIcon(
-              product.quantity,
+              product.availableQuantity,
               threshold: product.lowStockThreshold,
             ),
             size: 11,

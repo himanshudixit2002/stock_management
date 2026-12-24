@@ -705,7 +705,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                               decoration: BoxDecoration(
                                 color: AppTheme.stockColorFor(
                                   context,
-                                  product.quantity,
+                                  product.availableQuantity,
                                   threshold: product.lowStockThreshold,
                                 ).withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(8),
@@ -717,7 +717,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                                   fontWeight: FontWeight.w600,
                                   color: AppTheme.stockColorFor(
                                     context,
-                                    product.quantity,
+                                    product.availableQuantity,
                                     threshold: product.lowStockThreshold,
                                   ),
                                 ),

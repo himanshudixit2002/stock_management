@@ -472,15 +472,47 @@ class DatabaseService {
     return CostAtSale.snapshotFromCostPrice(safeDouble(data['costPrice']));
   }
 
-  Future<String> addProduct(ProductModel product) async {
+  /// Creates [product] and returns its id.
+  ///
+  /// With [recordOpeningStock], the stock it starts with is also written to the
+  /// stock history, in the same batch: a product cannot be saved without its
+  /// history, or the other way round. Needs the right to do Stock In.
+  Future<String> addProduct(
+    ProductModel product, {
+    bool recordOpeningStock = false,
+  }) async {
     await _enforcePlanLimit(PlanLimitKeys.products, 'products');
     final docRef = _products.doc();
     final batch = _firestore.batch();
     batch.set(docRef, product.toMap());
+    if (recordOpeningStock) {
+      for (final MapEntry(key: place, value: count)
+          in product.locationQuantities.entries) {
+        if (count <= 0) continue;
+        batch.set(
+          _transactions.doc(),
+          StockTransactionModel(
+            id: '',
+            productId: docRef.id,
+            productName: product.name,
+            type: TransactionType.stockIn,
+            quantity: count,
+            location: place,
+            reason: openingStockReason,
+            userId: product.createdBy,
+            userName: product.createdByName,
+            date: product.createdAt,
+          ).toMap(),
+        );
+      }
+    }
     _incrementUsageOnBatch(batch, PlanLimitKeys.products);
     await batch.commit();
     return docRef.id;
   }
+
+  /// How the history names the stock a product was added with.
+  static const openingStockReason = 'Opening stock';
 
   /// Updates a product's *editable* fields.
   ///

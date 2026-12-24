@@ -16,6 +16,7 @@ import '../screens/home_screen.dart';
 import '../widgets/deferred_screen_loader.dart';
 import '../screens/products/add_edit_product_screen.dart';
 import '../screens/products/product_detail_screen.dart';
+import '../screens/products/product_tidy_screen.dart';
 import '../screens/products/product_list_screen.dart';
 import '../screens/categories/category_screen.dart' deferred as categories_scr;
 import '../screens/shop_scan/shop_scan_screen.dart' deferred as shop_scan;
@@ -371,6 +372,7 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
           ? _slideRoute(settings, const ProductListScreen())
           : _slideRoute(settings, ProductDetailScreen(product: product));
     }(),
+    AppRoutes.productTidy => _slideRoute(settings, const ProductTidyScreen()),
     AppRoutes.categories => _slideRoute(
       settings,
       DeferredLibraryLoader(
@@ -950,7 +952,11 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
       settings,
       DeferredLibraryLoader(
         loadLibrary: bulk_edit.loadLibrary,
-        builder: (_) => bulk_edit.BulkEditScreen(),
+        builder: (_) => bulk_edit.BulkEditScreen(
+          initialIds: settings.arguments is Set<String>
+              ? settings.arguments! as Set<String>
+              : const {},
+        ),
       ),
     ),
 

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import '../../config/shop_type_presets.dart';
 import '../../models/product_model.dart';
 import '../../models/shop_scan_item.dart';
 import '../../models/user_model.dart';
@@ -8,6 +7,7 @@ import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
+import '../../utils/default_location.dart';
 import '../unit_conversion_planner.dart';
 
 /// How a save ended.
@@ -48,10 +48,7 @@ class ShopScanSaver {
   static const _otherCategory = 'General';
 
   /// Where the stock goes when the shop has not named its places.
-  String get defaultLocation =>
-      settings.locations.firstOrNull ??
-      shopTypePresetById(settings.shopType)?.defaultLocation ??
-      'Shop';
+  String get defaultLocation => defaultStockLocation(settings);
 
   Future<ShopScanSaveResult> save(
     List<ShopScanItem> items, {
@@ -157,6 +154,7 @@ class ShopScanSaver {
           locationQuantities: count > 0 ? {location: count} : const {},
           costPrice: item.cost?.value ?? 0,
           sellingPrice: item.price?.value ?? 0,
+          mrp: item.mrp ?? 0,
           barcode: item.barcode,
           hsnCode: useGst ? item.gst?.hsn ?? '' : '',
           taxRate: useGst ? item.gst?.rate : null,
