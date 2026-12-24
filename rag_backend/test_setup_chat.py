@@ -94,6 +94,20 @@ def test_a_number_that_was_not_found_is_only_asked_about():
     assert got["answer"] is None and got["maybe"] == []
 
 
+def test_a_date_is_no_number_of_days():
+    reply(reply="", answer="1st of next month")
+    got = ask("salary ke agle din matlab 1 tarikh ko", asking="sell.creditDays")
+    assert got["answer"] is None and got["maybe"] == []
+    reply(reply="", answer="2 months")
+    assert ask("do mahine ka time dete hain", asking="sell.creditDays")["answer"] == 60
+
+
+def test_a_no_is_no_line_for_the_bill():
+    reply(reply="Zaroori nahi hai.", answer="No")
+    got = ask("kuch likhna zaroori hai kya", asking="bill.lastLine")
+    assert got["maybe"] == [] and got["reply"] == "Zaroori nahi hai."
+
+
 def test_none_at_all_is_an_answer():
     for given in ("None", 0, "0%", False):
         reply(reply="", answer=given)
@@ -228,6 +242,10 @@ def test_remembers_what_was_said_just_before():
         ("We will turn on credit for your shop.", workspace_setup._INSTEAD),
         ("Hum ise band kar denge.", workspace_setup._INSTEAD),
         ("ठीक है, उधार बंद कर देते हैं।", workspace_setup._INSTEAD),
+        ("Theek hai, main yeh on kar deti hoon.", workspace_setup._INSTEAD),
+        # The first half is worth saying.
+        ("Sahi mobile number batayiye, main yahan theek kar deti hoon.", "Sahi mobile number batayiye."),
+        ("Each product has its own page, so we will turn it on.", workspace_setup._INSTEAD),
         # What the owner can do, and a question, are no promise.
         ("Aap bill WhatsApp par bhej sakte hain.", "Aap bill WhatsApp par bhej sakte hain."),
         ("Kya main ise chalu kar doon?", "Kya main ise chalu kar doon?"),

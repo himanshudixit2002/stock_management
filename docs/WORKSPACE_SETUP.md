@@ -104,6 +104,47 @@ that is about settings and nothing else: "GST of Tata Salt 5%" is about a produc
 What is private (UPI ID, bank account) is never told to the server: not as a
 setting, and not as an earlier line of the talk.
 
+#### When it is not plain
+
+- **More in the line than the phone has read** (`HeardGuess`): "the neighbour says
+  GST has ended", "no GST on exports", "atta chawal dal" without a comma. The server
+  is asked first. Without it the phone's guess is put on a card, never saved.
+- **An answer the server worked out** is said back ("Round the bill to a full rupee:
+  Yes, make it 100"), with a pencil next to the owner's words. A wrong reading may
+  happen; one that nobody sees may not.
+- **Names for a list** are ticked in the list on the screen, to be looked at and saved
+  with the rest. A sentence is no name, and "kilo" is the kg that is there already.
+- **A number that is not in the words** ("ஒரு மாதம்" for 30 days) comes back as `maybe`
+  and waits on a card. Never a GST rate or a discount: those cost money when somebody
+  just taps yes. A line for the bill that Nova was asked to write comes the same way.
+- **An answer that cannot be** is told what can: "Choose 7, 14, 30, 60 or 90."
+
+"None" for the most a helper may take off is saved as 0.01, because 0 always meant
+"no limit" (`BillingSettings.noHelperDiscount`). A number from the server is read as
+one that somebody typed, so its 0 is "None" as well.
+
+#### What Nova may not say
+
+`_reply_text` in `workspace_setup.py` cuts any sentence that says or promises that
+something was or will be done, names a GST rate nobody spoke of, says who has to
+register, says that the app is free, sends people to Settings for what is changed right
+here, or shows an inner name such as `price_lists`. What the app can do besides its
+settings stands in `CHAT_PROMPT`; keep that list true when the app changes.
+
+#### Checking it with the real model
+
+After a change of the prompt, the list of settings or the model:
+
+```bash
+cd rag_backend && venv/bin/python -m evals.setup_talk
+```
+
+It asks about 310 lines the way owners type them, in English, Hinglish, Hindi and
+nine more languages, and costs about half a dollar. It needs a Google login and
+touches no shop. On 25 Dec 2026, with `gemini-3.5-flash-lite` and the phone's own
+reading in front of it, about 300 of them came out right, none of the others was saved
+without being said back or put on a card, and an answer took 0.7 seconds, 1.9 at most.
+
 ### Without internet, and on two phones
 
 A save that finds no internet is kept by the database on the phone and sent later.

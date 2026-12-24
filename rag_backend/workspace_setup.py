@@ -385,6 +385,25 @@ def _one_of(names: List[str], value: Any, said: _Said) -> Optional[str]:
     return known[text] if text in known and (not said_too or text in said_too) else None
 
 
+_COUNTED = re.compile(
+    r"\s*(\d+(?:\.\d+)?)\s*(%|per\s?cent|days?(?:\s+before)?|left|pieces?|pcs|weeks?|months?)?\s*",
+    re.IGNORECASE,
+)
+
+
+def _number_in(text: str, kind: str) -> Optional[float]:
+    """The number, when there is nothing else in [text]: "2 months" is 60 days, and
+    "1st of next month" is a date and not one day."""
+    if kind == "number":
+        found = _numbers(text)
+        return found.pop() if len(found) == 1 else None
+    counted = _COUNTED.fullmatch(re.sub(r"(?<=\d),(?=\d)", "", text))
+    if counted is None:
+        return None
+    times = {"w": 7, "m": 30}.get((counted.group(2) or "")[:1].lower(), 1)
+    return float(counted.group(1)) * times
+
+
 def _setting_value(key: str, value: Any, said: _Said) -> Any:
     """[value] for the setting or need [key], or None when it cannot stand.
 
@@ -418,8 +437,7 @@ def _setting_value(key: str, value: Any, said: _Said) -> Any:
                     numbers = _numbers(choice)
                     # "18%" needs an 18 to have been said; "None" does not.
                     return choice if said.shown_first or numbers <= said.numbers else None
-            found = _numbers(text)
-            value = found.pop() if len(found) == 1 else None
+            value = _number_in(text, kind)
         if value in (0, False) and value is not None and "None" in entry.get("choices", []):
             return "None"
         number = said.number(value)
@@ -618,13 +636,14 @@ SETTINGS
   what is good for tax: the rate stands on the supplier's bill, the rest their CA knows.
   Only a shop with a GST number may charge GST. One under composition charges none.
 - Say plainly when the app cannot do something, and send them nowhere else for it. Do not
-  agree with something that is wrong. Do not guess: when you do not know, say so.
+  agree with something that is wrong. Do not guess: when you do not know, say so. Explain
+  no steps that are not written here.
 - Ask Nova on Home knows what was sold, what is in stock and who owes money, and nothing
   else. When they ask for that, say that you help with the settings here and Ask Nova there.
 
 What the app has besides the settings:
 - Each product has its own price, GST rate and low stock limit, on its own page.
-- Each customer can have their own days to pay and a limit, on their own page.
+- Each customer can have their own days to pay, on their own page.
 - On the Helpers page the owner adds people and chooses what each may see and do.
 - Products come in by typing, photo, video or an Excel file, on the Products page.
 - Turning something off only hides it. Nothing that was written down is lost, and it is all
@@ -698,6 +717,20 @@ _INSTEAD = "Tell me in a few words what you want to change, and I will show it t
 _INSTEAD_HINGLISH = "Do-teen shabdon mein bataiye kya badalna hai. Pehle main aapko dikhaungi."
 
 
+def _may_say(sentence: str, known: set) -> bool:
+    return not (
+        _CLAIM.search(sentence)
+        or (_PROMISE.search(sentence) and not _NOT_ME.search(sentence))
+        or (_I_DO.search(sentence) and not sentence.endswith("?"))
+        or any(rule.search(sentence) for rule in (_LAW, _COST, _GO_THERE, _INNER))
+        or any(float(n) not in known for n in _RATE.findall(sentence))
+    )
+
+
+# "Tell me the right number, I put it right here": the first half is a good question.
+_THEN_I = re.compile(r",\s+(?=(?:(?:toh?|aur|isliye|phir)\s+)?(?:main|hum|i|we)\b)", re.IGNORECASE)
+
+
 def _reply_text(value: Any, known: Iterable[float] = ()) -> str:
     """The reply without what Nova may not say: that something was or will be done,
     an inner name, or a percent nobody spoke of. She once told a shop that biscuits
@@ -706,15 +739,10 @@ def _reply_text(value: Any, known: Iterable[float] = ()) -> str:
     known = set(known)
     out = ""
     for sentence in re.split(r"(?<=[.!?।])\s+", text):
-        if (
-            not sentence
-            or _CLAIM.search(sentence)
-            or (_PROMISE.search(sentence) and not _NOT_ME.search(sentence))
-            or (_I_DO.search(sentence) and not sentence.endswith("?"))
-            or any(rule.search(sentence) for rule in (_LAW, _COST, _GO_THERE))
-            or _INNER.search(sentence)
-            or any(float(n) not in known for n in _RATE.findall(sentence))
-        ):
+        if sentence and not _may_say(sentence, known):
+            half = _THEN_I.split(sentence)[0]
+            sentence = f"{half}." if half != sentence and len(_words(half)) > 2 else ""
+        if not sentence or not _may_say(sentence, known):
             continue
         if len(out) + len(sentence) + 1 > MAX_REPLY_CHARS:
             break
@@ -768,7 +796,8 @@ def clean_chat(
     maybe = []
     if answer is None and _MAY_ASK.fullmatch(asking):
         value = _setting_value(asking, raw.get("answer"), _Said(message, shown_first=True))
-        if value is not None:
+        # "Is it necessary?" "No." That is no line for a bill.
+        if value is not None and (SETTINGS[asking]["kind"] != "text" or len(_words(value)) > 1):
             maybe.append({"id": asking, "value": value})
     show = _known(raw.get("show"), NEEDS)[:2]
     nothing = answer is None and not (changes or maybe or show or asking)

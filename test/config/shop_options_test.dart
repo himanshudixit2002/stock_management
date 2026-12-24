@@ -199,6 +199,13 @@ void main() {
       expect(read(id, text).problem, isNotNull, reason: '$id: $text');
     }
     expect(read('numbers.bill.next', '2,410').value, '2410');
+    final days = ShopOptions.byId('sell.creditDays')!;
+    expect(
+      [
+        for (final n in [1, 2, 7]) days.say(n, shop.now),
+      ],
+      ['1 day', '2 days', '7 days'],
+    );
     // Every digit of an account, the zeros in front too.
     expect(
       read('bank.account', 'my account number is 001234567890').value,

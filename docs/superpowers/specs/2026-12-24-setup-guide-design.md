@@ -81,6 +81,22 @@ dates" or "GST 18%", for people allowed to change settings.
 - Alerts, colours and Home are for this phone only, and say so.
 - Simple words. No sentence that needs reading twice.
 
+## Choices made on the way
+
+Agreed on 25 Dec 2026:
+
+- Nova may change settings herself, GST included, after a yes. Before, she only opened
+  the page. The card with the old and the new value comes first.
+
+Told, and open to change:
+
+- A shop is asked only about what its kind usually does, about 25 questions. The rest
+  is shown as pictures.
+- UPI ID and bank account are not in what the app tells the assistant. A sentence the
+  phone cannot read by itself still goes there as it was typed.
+- A new low stock limit is for new products only.
+- Helpers are explained in the talk and added on their own page.
+
 ## Not in this round
 
 - Making helper accounts inside the talk. It explains and opens the page.

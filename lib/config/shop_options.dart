@@ -367,7 +367,9 @@ class ChoiceOption extends ShopOption {
   @override
   String say(Object? value, ShopSettings s) => switch (value) {
     null => '',
-    final num n when choices[value] == null => '${plain(n)}$unit',
+    // "1 day", and "2 days".
+    final num n when choices[value] == null =>
+      '${plain(n)}${n == 1 && unit.endsWith('s') ? unit.substring(0, unit.length - 1) : unit}',
     _ => choices[value] ?? '$value',
   };
 
