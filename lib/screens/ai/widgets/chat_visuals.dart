@@ -917,7 +917,7 @@ class ChatProductSpotlightCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                   ),
                   child: Text(
-                    '+$reorderQty reorder',
+                    'buy $reorderQty',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: AppTheme.warning(context),
                       fontWeight: FontWeight.w700,

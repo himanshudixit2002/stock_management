@@ -14,10 +14,13 @@ import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/product_search.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/success_check_animation.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/debouncer.dart';
@@ -132,7 +135,14 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
       _results = matches;
       _searched = true;
       if (trimmed.isNotEmpty) {
-        _controller.text = rawQuery;
+        // Not while it is typed: setting the same text again throws the cursor
+        // out, and the next letter lands in front of the word.
+        if (_controller.text.trim() != trimmed) {
+          _controller.value = TextEditingValue(
+            text: rawQuery,
+            selection: TextSelection.collapsed(offset: rawQuery.length),
+          );
+        }
         if (matches.length != 1) {
           _showCamera = false;
         }
@@ -238,48 +248,51 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     required String subtitle,
     bool showOpenCamera = false,
   }) {
-    return Container(
-      decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: Text(title),
-          leading: IconButton(
-            tooltip: 'Close scanner',
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => Navigator.maybePop(context),
-          ),
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        leading: IconButton(
+          tooltip: 'Close scanner',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.maybePop(context),
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(subtitle, style: TextStyle(color: AppTheme.textSec(context))),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'Barcode or product code',
-                border: OutlineInputBorder(),
-              ),
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _popCaptureIfValid(),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    hintText: 'Barcode or product code',
+                  ),
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _popCaptureIfValid(),
+                ),
+                const SizedBox(height: 16),
+                ShimmerButton(
+                  label: 'Use this code',
+                  onPressed: _popCaptureIfValid,
+                ),
+                if (showOpenCamera) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _showCamera = true),
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    label: const Text('Use camera'),
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: 16),
-            if (showOpenCamera) ...[
-              OutlinedButton.icon(
-                onPressed: () => setState(() => _showCamera = true),
-                icon: const Icon(Icons.qr_code_scanner_rounded),
-                label: const Text('Use camera'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            FilledButton(
-              onPressed: _popCaptureIfValid,
-              child: const Text('Use this code'),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -307,7 +320,9 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     final isLoading = context.watch<ProductProvider>().isLoadingAnalytics;
 
     if (_showCamera && _scannerController != null) {
-      return Container(
+      // A Material and not only a black ground: words outside of one are drawn
+      // in typewriter letters with yellow lines under them.
+      return Material(
         color: Colors.black,
         child: Stack(
           fit: StackFit.expand,
@@ -339,8 +354,9 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 16,
                         children: [
                           TextButton.icon(
                             onPressed: () {
@@ -356,7 +372,6 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                               style: TextStyle(color: Colors.white70),
                             ),
                           ),
-                          const SizedBox(width: 16),
                           TextButton.icon(
                             onPressed: () =>
                                 setState(() => _showCamera = false),
@@ -404,10 +419,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                     iconTheme: const IconThemeData(color: Colors.white),
                     title: const Text(
                       'Scan barcode',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: TextStyle(color: Colors.white),
                     ),
                     actions: [
                       IconButton(
@@ -415,9 +427,11 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                           _torchOn
                               ? Icons.flash_on_rounded
                               : Icons.flash_off_rounded,
-                          color: _torchOn ? Colors.amber : Colors.white70,
+                          color: _torchOn ? AppTheme.marigold : Colors.white70,
                         ),
-                        tooltip: 'Toggle flashlight',
+                        tooltip: _torchOn
+                            ? 'Turn the torch off'
+                            : 'Turn the torch on',
                         onPressed: _toggleTorch,
                       ),
                       IconButton(
@@ -446,9 +460,6 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.55),
                     borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
-                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -459,9 +470,11 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                         color: AppTheme.primaryLight,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
-                        'Point camera at a barcode',
-                        style: TextStyle(color: Colors.white, fontSize: 13),
+                      const Flexible(
+                        child: Text(
+                          'Point camera at a barcode',
+                          style: TextStyle(color: Colors.white, fontSize: 13),
+                        ),
                       ),
                     ],
                   ),
@@ -473,266 +486,160 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const AppBarTitleRow(
-            icon: Icons.qr_code_scanner_rounded,
-            color: AppTheme.primaryColor,
-            title: 'Barcode Scanner',
-          ),
-          actions: [
-            if (!kIsWeb)
-              IconButton(
-                icon: const Icon(Icons.qr_code_scanner_rounded),
-                tooltip: 'Scan with camera',
-                onPressed: () {
-                  _scannerController ??= MobileScannerController(
-                    detectionSpeed: DetectionSpeed.normal,
-                    facing: CameraFacing.back,
-                    torchEnabled: false,
-                  );
-                  setState(() => _showCamera = true);
-                },
-              ),
-          ],
+    return Scaffold(
+      appBar: AppBar(
+        title: const AppBarTitleRow(
+          icon: Icons.qr_code_scanner_rounded,
+          color: AppTheme.primaryColor,
+          title: 'Barcode Scanner',
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (kIsWeb)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.info(context).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppTheme.info(context).withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        color: AppTheme.info(context),
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Camera scanning requires a mobile device. Use manual search below.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            GlassPanel(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: _controller,
-                    focusNode: _focusNode,
-                    autofocus: !_showCamera,
-                    decoration: InputDecoration(
-                      hintText: 'Enter barcode or product name...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _controller.text.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'Clear search',
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                              onPressed: () {
-                                _searchDebounce.cancel();
-                                _controller.clear();
-                                setState(() {
-                                  _results = [];
-                                  _searched = false;
-                                });
-                              },
-                            )
-                          : null,
-                    ),
-                    textInputAction: TextInputAction.search,
-                    onChanged: _onSearchChanged,
-                    onSubmitted: (_) => _lookup(),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: isLoading ? null : _lookup,
-                    icon: isLoading
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppTheme.textSec(context),
-                            ),
-                          )
-                        : const Icon(Icons.search_rounded),
-                    label: Text(isLoading ? 'Loading products...' : 'Search'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (_recentScans.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  'Recent Scans',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _recentScans.map((query) {
-                  return Dismissible(
-                    key: ValueKey(query),
-                    direction: DismissDirection.up,
-                    onDismissed: (_) => _removeRecentScan(query),
-                    child: ActionChip(
-                      avatar: Icon(
-                        Icons.history_rounded,
-                        size: 18,
-                        color: AppTheme.primary(context),
-                      ),
-                      label: Text(query),
-                      onPressed: () => _onRecentScanTap(query),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (_searched && _results.isEmpty)
-              const EmptyStateWidget(
-                icon: Icons.search_off_rounded,
-                title: 'No Products Found',
-                subtitle: 'No products found. Try another barcode or name.',
-              ),
-            if (_results.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '${_results.length} product${_results.length == 1 ? '' : 's'} found',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              ..._results.asMap().entries.map((entry) {
-                final product = entry.value;
-                return FadeSlideIn(
-                  index: entry.key,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: GlassCard(
-                      onTap: () => context.pushAppRoute(
-                        AppRoutes.productDetail,
-                        extra: product,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: AppTheme.primaryTint(context),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                Icons.inventory_2_rounded,
-                                color: AppTheme.primary(context),
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    product.name,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 15,
-                                      color: AppTheme.textPri(context),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    [
-                                      if (product.categoryName.isNotEmpty)
-                                        product.categoryName,
-                                      if (product.barcode.isNotEmpty)
-                                        'Barcode: ${product.barcode}',
-                                      'Qty: ${product.formatQuantity(product.quantity)}',
-                                    ].join(' \u2022 '),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.textSec(context),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.stockColorFor(
-                                  context,
-                                  product.availableQuantity,
-                                  threshold: product.lowStockThreshold,
-                                ).withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                product.stockStatus,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.stockColorFor(
-                                    context,
-                                    product.availableQuantity,
-                                    threshold: product.lowStockThreshold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+        actions: [
+          if (!kIsWeb)
+            IconButton(
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              tooltip: 'Scan with camera',
+              onPressed: () {
+                _scannerController ??= MobileScannerController(
+                  detectionSpeed: DetectionSpeed.normal,
+                  facing: CameraFacing.back,
+                  torchEnabled: false,
                 );
-              }),
+                setState(() => _showCamera = true);
+              },
+            ),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final side = math.max(
+            Responsive.horizontalPadding(context),
+            (box.maxWidth - 760) / 2,
+          );
+          return ListView(
+            padding: EdgeInsets.fromLTRB(
+              side,
+              8,
+              side,
+              32 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              GlassPanel(
+                useContentVariant: true,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (kIsWeb) ...[
+                      Text(
+                        'The camera scans on a phone. Here, use a USB scanner, '
+                        'or type the code or the name.',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      autofocus: !_showCamera,
+                      decoration: InputDecoration(
+                        hintText: 'Enter barcode or product name...',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _controller.text.isNotEmpty
+                            ? IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.clear_rounded, size: 18),
+                                onPressed: () {
+                                  _searchDebounce.cancel();
+                                  _controller.clear();
+                                  setState(() {
+                                    _results = [];
+                                    _searched = false;
+                                  });
+                                },
+                              )
+                            : null,
+                      ),
+                      textInputAction: TextInputAction.search,
+                      onChanged: _onSearchChanged,
+                      onSubmitted: (_) => _lookup(),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: isLoading ? null : _lookup,
+                      child: Text(isLoading ? 'Loading products...' : 'Search'),
+                    ),
+                  ],
+                ),
+              ),
+              if (_recentScans.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Scanned lately',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: _recentScans.map((query) {
+                    return Dismissible(
+                      key: ValueKey(query),
+                      direction: DismissDirection.up,
+                      onDismissed: (_) => _removeRecentScan(query),
+                      child: ActionChip(
+                        label: Text(query),
+                        onPressed: () => _onRecentScanTap(query),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+              if (_searched && _results.isEmpty)
+                const EmptyStateWidget(
+                  icon: Icons.search_off_rounded,
+                  title: 'No Products Found',
+                  subtitle: 'Try another barcode or name.',
+                ),
+              if (_results.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                Text(
+                  _results.length == 1
+                      ? '1 product found'
+                      : '${_results.length} products found',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                for (final (i, product) in _results.indexed)
+                  FadeSlideIn(
+                    index: i,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: RecordCard(
+                        leading: ProductAvatar.of(product),
+                        title: product.name,
+                        subtitle: [
+                          if (product.categoryName.isNotEmpty)
+                            product.categoryName,
+                          if (product.barcode.isNotEmpty)
+                            'barcode ${product.barcode}',
+                          // Without it "30 pcs, out of stock" makes no sense.
+                          if (product.heldQuantity > 0)
+                            '${product.formatQuantity(product.heldQuantity)} '
+                                'kept aside',
+                        ].join(', '),
+                        amount: product.formatQuantity(product.quantity),
+                        amountColor: product.stockLevel.color(context),
+                        note: product.stockLevel.label,
+                        onTap: () => context.pushAppRoute(
+                          AppRoutes.productDetail,
+                          extra: product,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ],
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -827,20 +734,17 @@ class _ViewfinderPainter extends CustomPainter {
     const cornerLen = 28.0;
     const r = 14.0;
 
-    // Sweeping scan line with a soft teal glow that fades at the edges.
-    const inset = 8.0;
+    // Clear of the round corners at both ends of its way.
+    const inset = 14.0;
     final y = scanPos.clamp(0.0, 1.0) * size.height;
-    final glowPaint = Paint()
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round
-      ..shader = LinearGradient(
-        colors: [
-          AppTheme.primaryLight.withValues(alpha: 0.0),
-          AppTheme.primaryLight.withValues(alpha: 0.95),
-          AppTheme.primaryLight.withValues(alpha: 0.0),
-        ],
-      ).createShader(Rect.fromLTWH(inset, y - 2, size.width - inset * 2, 4));
-    canvas.drawLine(Offset(inset, y), Offset(size.width - inset, y), glowPaint);
+    canvas.drawLine(
+      Offset(inset, y),
+      Offset(size.width - inset, y),
+      Paint()
+        ..color = AppTheme.primaryLight
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round,
+    );
 
     // Top-left corner
     canvas.drawPath(

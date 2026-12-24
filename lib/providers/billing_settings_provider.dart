@@ -40,6 +40,7 @@ class BillingSettingsProvider extends ChangeNotifier {
     _sequenceSub = null;
     _companyId = '';
     _settings = const BillingSettings();
+    _isCounting = false;
     _initialized = false;
     _errorMessage = null;
     notifyListeners();
@@ -69,6 +70,7 @@ class BillingSettingsProvider extends ChangeNotifier {
   }) async {
     _companyId = companyId;
     _settings = const BillingSettings();
+    _isCounting = false;
     _errorMessage = null;
     try {
       Map<String, dynamic>? billing;
@@ -86,13 +88,13 @@ class BillingSettingsProvider extends ChangeNotifier {
       }
       final seqRef = _companyDoc.collection('billingSequences').doc('default');
       final seqSnap = await seqRef.get();
-      if (seqSnap.exists && seqSnap.data() != null) {
-        _applySequences(seqSnap.data()!);
-      }
+      _isCounting = seqSnap.exists;
+      _applySequences(seqSnap.data() ?? const {});
       _sequenceSub?.cancel();
       _sequenceSub = seqRef.snapshots().listen((snap) {
         final data = snap.data();
         if (data == null || companyId != _companyId) return;
+        _isCounting = true;
         if (_applySequences(data)) notifyListeners();
       }, onError: (_) {});
     } catch (e) {
@@ -105,23 +107,75 @@ class BillingSettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Takes the counters from the sequences document; true if either moved.
+  /// Takes [billing] as read again with the shop's other settings. The numbers
+  /// come from their counters, which are followed all the time.
+  void refresh(Map<String, dynamic>? billing) {
+    if (_companyId.isEmpty || !_initialized || billing == null) return;
+    final now = _settings.toMap();
+    _settings = BillingSettings.fromMap({
+      ...billing,
+      for (final key in _counters)
+        if (_isCounting || !_isBill(key)) key: now[key],
+    });
+    notifyListeners();
+  }
+
+  /// The numbers papers are really given, by the name they have in both places.
+  /// Delivery slips, bills before the sale and goods sent back were missing
+  /// here: a new number for them was saved, shown, and never used.
+  static const _counters = {
+    'nextInvoiceNumber',
+    'nextPurchaseNumber',
+    'nextChallanNumber',
+    'nextProformaNumber',
+    'nextDebitNoteNumber',
+  };
+
+  /// These two go on from the settings while there is no document with counters.
+  /// Any other counter that is missing begins at 1, whatever the settings say.
+  static bool _isBill(String key) =>
+      key == 'nextInvoiceNumber' || key == 'nextPurchaseNumber';
+
+  /// Whether the counters have a document yet. It is made with the first bill,
+  /// or here.
+  bool _isCounting = false;
+
+  /// The counters to write for [changed]. A document that is only now made gets
+  /// the two bill numbers as well: a bill starts at 1 when it finds one without
+  /// them.
+  Map<String, Object?> _countersFor(
+    Map<String, Object?> changed,
+    BillingSettings next,
+  ) {
+    if (!changed.keys.any(_counters.contains)) return const {};
+    final now = next.toMap();
+    return {
+      for (final key in _counters)
+        if (changed.containsKey(key) || (!_isCounting && _isBill(key)))
+          key: now[key],
+    };
+  }
+
+  /// Takes the counters from the sequences document; true if any moved.
   bool _applySequences(Map<String, dynamic> data) {
-    final inv =
-        (data['nextInvoiceNumber'] as num?)?.toInt() ??
-        _settings.nextInvoiceNumber;
-    final pur =
-        (data['nextPurchaseNumber'] as num?)?.toInt() ??
-        _settings.nextPurchaseNumber;
-    if (inv == _settings.nextInvoiceNumber &&
-        pur == _settings.nextPurchaseNumber) {
-      return false;
-    }
-    _settings = _settings.copyWith(
-      nextInvoiceNumber: inv,
-      nextPurchaseNumber: pur,
+    int read(String key, int otherwise) =>
+        (data[key] as num?)?.toInt() ?? otherwise;
+    final was = _settings;
+    _settings = was.copyWith(
+      nextInvoiceNumber: read(
+        'nextInvoiceNumber',
+        _isCounting ? 1 : was.nextInvoiceNumber,
+      ),
+      nextPurchaseNumber: read(
+        'nextPurchaseNumber',
+        _isCounting ? 1 : was.nextPurchaseNumber,
+      ),
+      nextChallanNumber: read('nextChallanNumber', 1),
+      nextProformaNumber: read('nextProformaNumber', 1),
+      nextDebitNoteNumber: read('nextDebitNoteNumber', 1),
     );
-    return true;
+    final (before, after) = (was.toMap(), _settings.toMap());
+    return _counters.any((key) => before[key] != after[key]);
   }
 
   @override
@@ -205,17 +259,18 @@ class BillingSettingsProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      await _writeBilling(changed);
-      final numbers = {
-        for (final key in const ['nextInvoiceNumber', 'nextPurchaseNumber'])
-          if (changed.containsKey(key)) key: changed[key],
-      };
-      if (numbers.isNotEmpty) {
-        await _companyDoc.collection('billingSequences').doc('default').set({
-          ...numbers,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      }
+      final numbers = _countersFor(changed, next);
+      await Future.wait([
+        _writeBilling(changed),
+        // Bills are numbered from a document of its own. Both are sent at once:
+        // with no internet the first would wait, and somebody who closed the
+        // app in the meantime would find the old number back.
+        if (numbers.isNotEmpty)
+          _companyDoc.collection('billingSequences').doc('default').set({
+            ...numbers,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true)),
+      ]);
       return true;
     } catch (e) {
       // Put back only this change: a bill number may have moved on since.
@@ -223,6 +278,27 @@ class BillingSettingsProvider extends ChangeNotifier {
         ..._settings.toMap(),
         for (final key in changed.keys) key: was[key],
       });
+      _errorMessage = friendlyError(e, fallback: 'Could not save. Try again.');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Nobody has said whether GST is in the buying prices, once more.
+  Future<bool> forgetCostChoice() async {
+    if (_companyId.isEmpty) return false;
+    final previous = _settings;
+    if (previous.costIncludesTax == null) return true;
+    _settings = BillingSettings.fromMap(
+      {...previous.toMap()}..remove('costIncludesTax'),
+    );
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _writeBilling({'costIncludesTax': FieldValue.delete()});
+      return true;
+    } catch (e) {
+      _settings = _settings.copyWith(costIncludesTax: previous.costIncludesTax);
       _errorMessage = friendlyError(e, fallback: 'Could not save. Try again.');
       notifyListeners();
       return false;

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
+import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -34,8 +35,11 @@ import '../../utils/currency.dart';
 import '../../utils/invoice_print_format.dart';
 import '../../utils/linked_order_policy.dart';
 import '../../utils/pos_invoice_builder.dart';
+import '../../utils/product_look.dart';
 import '../../utils/whatsapp_share_ui.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/brand/toy_elephant.dart';
 import '../../widgets/permission_gate.dart';
 import 'pos_catalog.dart';
 import 'pos_controller.dart';
@@ -53,6 +57,7 @@ import 'widgets/recent_bills_sheet.dart';
 import 'widgets/refund_sheet.dart';
 import 'widgets/sale_done_view.dart';
 import 'widgets/shift_sheet.dart';
+import 'widgets/toy_flight.dart';
 
 /// The counter: ring items up, take the money, start the next customer.
 class FastPosScreen extends StatelessWidget {
@@ -99,6 +104,11 @@ class _CounterState extends State<_Counter> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _sounds = PosSounds();
+
+  /// The elephant's crate, where a tapped toy lands, and how many are on their
+  /// way there.
+  final _crate = GlobalKey();
+  int _flying = 0;
 
   /// Messages while the bill is open as a sheet, which covers the usual ones.
   final _sheetMessages = GlobalKey<ScaffoldMessengerState>();
@@ -310,6 +320,37 @@ class _CounterState extends State<_Counter> {
           added: true,
         );
     }
+  }
+
+  /// Tapped on the shelf: once it is on the bill, its toy goes over to it.
+  Future<void> _tapped(ProductModel product, Rect? from) async {
+    final reply = await _add(product);
+    if (reply.added && from != null && mounted) _fly(product, from);
+  }
+
+  void _fly(ProductModel product, Rect from) {
+    final crate = _crate.currentContext?.findRenderObject();
+    // A fast cashier gets three in the air, not thirty.
+    if (crate is! RenderBox || _flying >= 3 || reduceMotion(context)) return;
+    final corner = crate.localToGlobal(Offset.zero);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => Positioned.fill(
+        child: ToyFlight(
+          toy: ProductLook.of(product).toy ?? 'box',
+          from: from,
+          // The crate stands on its back, a quarter of the way in.
+          to: corner + Offset(crate.size.width * .26, crate.size.height * .22),
+          onDone: () {
+            entry.remove();
+            entry.dispose();
+            _flying--;
+          },
+        ),
+      ),
+    );
+    _flying++;
+    Overlay.of(context).insert(entry);
   }
 
   /// Enter in the search box, or the end of a scan.
@@ -774,6 +815,8 @@ class _CounterState extends State<_Counter> {
       ),
     );
     if (!mounted || paid == null) return;
+    final took = _pos.timeOnBill;
+    final goods = goodsOnBill(_pos);
     // The next bill is ready before the last one's screen closes.
     _pos.startNext();
     _search.clear();
@@ -783,6 +826,8 @@ class _CounterState extends State<_Counter> {
       context,
       builder: (_) => PosSaleDone(
         paid: paid,
+        took: took,
+        goods: goods,
         symbol: _symbol,
         settings: settings,
         printNow: _autoPrint,
@@ -1057,7 +1102,7 @@ class _CounterState extends State<_Counter> {
       keyHint: _hasKeyboard,
       onSection: (id) => setState(() => _section = id),
       onSubmitSearch: _submit,
-      onAdd: _add,
+      onAdd: _tapped,
       onCustomItem: _customItem,
       onReload: () =>
           context.read<ProductProvider>().loadAnalytics(force: true),
@@ -1084,6 +1129,8 @@ class _CounterState extends State<_Counter> {
           showLocations: context.read<SettingsProvider>().locations.length > 1,
           keyHints: _hasKeyboard,
           inSheet: inSheet,
+          // On a phone it is on the bar under the shelf.
+          crateKey: inSheet ? null : _crate,
           onPay: onPay ?? _pay,
           onHold: _hold,
           onShowHeld: _showHeld,
@@ -1140,6 +1187,7 @@ class _CounterState extends State<_Counter> {
           onPay: _pay,
           onHeld: _showHeld,
           onScan: _hasCamera ? _scanWithCamera : null,
+          crateKey: _crate,
         ),
       ),
     ],
@@ -1147,6 +1195,9 @@ class _CounterState extends State<_Counter> {
 }
 
 /// The bill on a phone, under the thumb: scan, look, pay.
+///
+/// The elephant waits here from the start, so that nothing jumps when the first
+/// thing goes on the bill.
 class _BillBar extends StatelessWidget {
   const _BillBar({
     required this.pos,
@@ -1155,6 +1206,7 @@ class _BillBar extends StatelessWidget {
     required this.onPay,
     required this.onHeld,
     required this.onScan,
+    required this.crateKey,
   });
 
   final PosController pos;
@@ -1163,132 +1215,167 @@ class _BillBar extends StatelessWidget {
   final VoidCallback onPay;
   final VoidCallback onHeld;
   final VoidCallback? onScan;
+  final GlobalKey crateKey;
 
   @override
   Widget build(BuildContext context) {
     final cart = pos.cart;
-    final count = cart.unitCount;
-    final total = cart.totals(pos.settings()).grandTotal;
-    if (cart.isEmpty && onScan == null && pos.held.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-      decoration: BoxDecoration(
-        color: AppTheme.card(context),
-        border: Border(top: BorderSide(color: AppTheme.dividerC(context))),
-      ),
-      child: Row(
-        children: [
-          if (onScan != null && cart.isEmpty)
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('pos-scan'),
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
-                onPressed: onScan,
-                icon: const Icon(Icons.qr_code_scanner_rounded),
-                label: const Text('Scan items'),
-              ),
-            )
-          else if (onScan != null)
-            IconButton.outlined(
-              key: const Key('pos-scan'),
-              tooltip: 'Scan items',
-              style: IconButton.styleFrom(
-                minimumSize: const Size(56, 56),
-                side: BorderSide(color: AppTheme.dividerStrongC(context)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                ),
-              ),
-              onPressed: onScan,
-              icon: const Icon(Icons.qr_code_scanner_rounded),
-            ),
-          if (cart.isEmpty && pos.held.isNotEmpty) ...[
-            if (onScan != null) const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('pos-held'),
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
-                onPressed: onHeld,
-                icon: const Icon(Icons.receipt_long_rounded),
-                label: Text('${pos.held.length} on hold'),
-              ),
-            ),
-          ],
-          if (cart.isNotEmpty) ...[
-            if (onScan != null) const SizedBox(width: 10),
-            Expanded(
-              child: Semantics(
-                button: true,
-                label:
-                    'See the bill, $count ${count == 1 ? 'item' : 'items'}, '
-                    '${fullMoney(symbol, total)}',
-                excludeSemantics: true,
-                onTap: onOpen,
-                child: InkWell(
-                  key: const Key('pos-open-bill'),
-                  onTap: onOpen,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 4,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            fullMoney(symbol, total),
-                            style: posFigures.copyWith(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '$count ${count == 1 ? 'item' : 'items'}, '
-                                'see bill',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.primaryText(context),
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              Icons.expand_less_rounded,
-                              size: 18,
-                              color: AppTheme.primaryText(context),
-                            ),
-                          ],
-                        ),
-                      ],
+    final scan = onScan;
+    return Material(
+      color: AppTheme.peacock,
+      child: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, box) => Padding(
+            padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+            child: Row(
+              children: [
+                // The first to go where there is no room for everything.
+                if (box.maxWidth >= (scan == null ? 300 : 370)) ...[
+                  KeyedSubtree(
+                    key: crateKey,
+                    child: ToyElephant(
+                      width: 62,
+                      load: ElephantLoad.crate,
+                      goods: goodsOnBill(pos),
                     ),
                   ),
-                ),
-              ),
+                  const SizedBox(width: 12),
+                ],
+                if (cart.isEmpty) ..._waiting(scan) else ..._open(cart, scan),
+              ],
             ),
-            const SizedBox(width: 10),
-            FilledButton(
-              key: const Key('pos-bar-pay'),
-              style: FilledButton.styleFrom(minimumSize: const Size(104, 56)),
-              onPressed: onPay,
-              child: const Text('Pay', style: TextStyle(fontSize: 17)),
-            ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
+  }
+
+  List<Widget> _waiting(VoidCallback? scan) => [
+    if (scan != null)
+      Expanded(
+        child: ShimmerButton(
+          key: const Key('pos-scan'),
+          label: 'Scan items',
+          icon: Icons.qr_code_scanner_rounded,
+          height: 56,
+          onPressed: scan,
+        ),
+      )
+    else if (pos.held.isEmpty)
+      const Expanded(
+        child: Text(
+          'Tap something to start a bill.',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    if (pos.held.isNotEmpty) ...[
+      if (scan != null) const SizedBox(width: 10),
+      Expanded(
+        child: OutlinedButton.icon(
+          key: const Key('pos-held'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 56),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            backgroundColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Color(0x80FFFFFF)),
+          ),
+          onPressed: onHeld,
+          icon: const Icon(Icons.receipt_long_rounded, size: 20),
+          label: Text('${pos.held.length} on hold'),
+        ),
+      ),
+    ],
+  ];
+
+  List<Widget> _open(PosCart cart, VoidCallback? scan) {
+    final count = cart.unitCount;
+    final items = '$count ${count == 1 ? 'item' : 'items'}';
+    final total = cart.totals(pos.settings()).grandTotal;
+    return [
+      if (scan != null) ...[
+        IconButton.outlined(
+          key: const Key('pos-scan'),
+          tooltip: 'Scan items',
+          style: IconButton.styleFrom(
+            minimumSize: const Size(52, 56),
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Color(0x80FFFFFF)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+            ),
+          ),
+          onPressed: scan,
+          icon: const Icon(Icons.qr_code_scanner_rounded),
+        ),
+        const SizedBox(width: 8),
+      ],
+      Expanded(
+        child: Semantics(
+          button: true,
+          label: 'See the bill, $items, ${fullMoney(symbol, total)}',
+          excludeSemantics: true,
+          onTap: onOpen,
+          child: InkWell(
+            key: const Key('pos-open-bill'),
+            onTap: onOpen,
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      fullMoney(symbol, total),
+                      style: AppTheme.display(21, color: Colors.white),
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '$items, see bill',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.sceneQuiet,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.expand_less_rounded,
+                        size: 18,
+                        color: AppTheme.sceneQuiet,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 100,
+        child: ShimmerButton(
+          key: const Key('pos-bar-pay'),
+          label: 'Pay',
+          height: 56,
+          onPressed: onPay,
+        ),
+      ),
+    ];
   }
 }

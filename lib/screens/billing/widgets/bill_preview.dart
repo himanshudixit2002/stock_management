@@ -19,10 +19,14 @@ class BillPreview extends StatelessWidget {
     super.key,
     required this.settings,
     required this.products,
+    this.sample = const ('Tata Salt 1kg', 28),
   });
 
   final BillingSettings settings;
   final List<ProductModel> products;
+
+  /// On the bill while the shop has no products with a price.
+  final (String, double) sample;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +37,7 @@ class BillPreview extends StatelessWidget {
         if (p.sellingPrice > 0) p,
     ].take(2).toList();
     final lines = own.isEmpty
-        ? [('Tata Salt 1kg', 2, 28.0, bs.defaultTaxRate)]
+        ? [(sample.$1, 2, sample.$2, bs.defaultTaxRate)]
         : [
             for (final (i, p) in own.indexed)
               (
@@ -100,7 +104,8 @@ class BillPreview extends StatelessWidget {
     final tax = bs.taxLabel.isEmpty ? 'Tax' : bs.taxLabel;
     return Semantics(
       label:
-          'How your bill looks. ${bs.businessName}, total '
+          'How your bill looks. ${bs.businessName.isEmpty ? 'Your shop '
+                    'name' : bs.businessName}, total '
           '${money(totals.grandTotal)}',
       excludeSemantics: true,
       child: Column(
@@ -234,7 +239,8 @@ class BillPreview extends StatelessWidget {
                         const SizedBox(height: 10),
                         Text(
                           bs.invoiceFooter.trim().isEmpty
-                              ? 'Thank you, visit again'
+                              // What the printer puts there by itself.
+                              ? 'Thank you!'
                               : bs.invoiceFooter,
                           textAlign: TextAlign.center,
                           maxLines: 3,

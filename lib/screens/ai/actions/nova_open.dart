@@ -35,6 +35,18 @@ class NovaOpen {
   /// Screens [FeatureMap] does not list, mostly settings and new-item forms.
   static const List<NovaScreen> _extra = [
     NovaScreen('settings', 'Settings', AppRoutes.settings),
+    NovaScreen(
+      'setup',
+      'Set up your shop',
+      AppRoutes.setupGuide,
+      permission: AppPermissions.manageCompanySettings,
+    ),
+    NovaScreen(
+      'everything',
+      'Everything the app can do',
+      AppRoutes.setupEverything,
+      permission: AppPermissions.manageCompanySettings,
+    ),
     NovaScreen('profile', 'Profile', AppRoutes.profile),
     NovaScreen('notifications', 'Notifications', AppRoutes.notifications),
     NovaScreen('search', 'Search', AppRoutes.globalSearch),
@@ -84,12 +96,13 @@ class NovaOpen {
     ),
   ];
 
-  /// What people call screens, beyond the name on them.
+  /// What people call screens, beyond the name on them, and names they used to
+  /// have. Written as [_plain] leaves them, without the words of [_filler].
   static const Map<String, List<String>> _alsoCalled = {
     'invoices': ['invoices', 'invoice', 'bills', 'bill list'],
     'paymentsLedger': ['payments', 'payment list'],
     'taxSummary': ['gst', 'gst report', 'tax report'],
-    'dayBook': ['day book', 'daybook', 'cash book'],
+    'dayBook': ['day book', 'daybook', 'cash book', 'day book and cash'],
     'registerSessions': ['register', 'cash drawer', 'shift', 'shifts'],
     'transactionHistory': ['history', 'transactions', 'stock history'],
     'profitLoss': ['p and l', 'pnl', 'profit', 'profit and loss'],
@@ -98,7 +111,14 @@ class NovaOpen {
       'inventory valuation',
       'stock value report',
     ],
-    'stockForecast': ['stock forecast', 'forecast', 'forecasts'],
+    'stockForecast': [
+      'future sales',
+      'stock forecast',
+      'forecast',
+      'forecasts',
+      'how long stock will last',
+      'kitne din chalega',
+    ],
     'stockLedger': ['stock ledger', 'ledger'],
     'requisitions': ['requisitions', 'requisition'],
     'vendorScorecard': ['vendor scorecard', 'supplier scorecard'],
@@ -106,11 +126,60 @@ class NovaOpen {
     'aging': ['aging', 'ageing', 'aging report'],
     'fastPos': ['pos', 'counter', 'fast billing'],
     'barcodeScanner': ['scanner', 'scan'],
-    'reorder': ['reorder list', 'reorder suggestions'],
-    'stockTake': ['stock count', 'stock taking', 'physical count'],
-    'batchTracking': ['batches', 'batch'],
+    'adjust': [
+      'adjust',
+      'adjust stock',
+      'adjustment',
+      'stock adjustment',
+      'stock correction',
+      'stock sudhar',
+    ],
+    'reorder': [
+      'reorder',
+      'reorder list',
+      'reorder suggestions',
+      'buying list',
+      'maal mangwana',
+    ],
+    'stockTake': [
+      'stock take',
+      'stock count',
+      'stock taking',
+      'counting',
+      'physical count',
+      'ginti',
+      'stock ginti',
+    ],
+    'batchTracking': ['batches', 'batch', 'batch tracking'],
     'expiryAlerts': ['expiry', 'expiring items'],
-    'stockHolds': ['holds', 'reserved stock'],
+    'hold': [
+      'hold stock',
+      'stock hold',
+      'reserve stock',
+      'booking',
+      'maal alag rakho',
+    ],
+    'release': [
+      'release',
+      'release hold',
+      'release stock',
+      'release held stock',
+      'unhold',
+      'maal chhodo',
+    ],
+    'stockHolds': [
+      'stock holds',
+      'hold dashboard',
+      'holds',
+      'held stock',
+      'reserved stock',
+      'alag rakha maal',
+    ],
+    // Not "billing reports": "open reports" would then open only this one.
+    'billingReports': ['billing report'],
+    'abcAnalysis': ['abc analysis', 'abc'],
+    'deadStock': ['dead stock', 'slow stock'],
+    'priceHistory': ['price history'],
     'damageHistory': ['damage history'],
     'userManagement': ['users', 'team', 'staff'],
     'shopScan': [
@@ -125,7 +194,14 @@ class NovaOpen {
     'excelExport': ['export', 'excel export'],
     'labelPrint': ['labels', 'print labels', 'barcode labels'],
     'recurringInvoices': ['recurring invoices', 'recurring bills'],
-    'boms': ['bom', 'recipes'],
+    'boms': [
+      'bom',
+      'bill of materials',
+      'bills of materials',
+      'formula',
+      'raw material',
+      'kaccha maal',
+    ],
     'serviceJobs': ['service jobs', 'repairs'],
     'shipments': ['shipments', 'deliveries'],
     'creditControl': ['credit', 'udhaar'],
@@ -135,6 +211,8 @@ class NovaOpen {
     'createPurchaseOrder': ['new po', 'create purchase order'],
     'addProduct': ['add product', 'add new product'],
     'companies': ['companies', 'change company'],
+    'setup': ['setup', 'set up', 'setup guide', 'shop setup'],
+    'everything': ['everything', 'app tour', 'features', 'feature list'],
   };
 
   static final RegExp _asks = RegExp(

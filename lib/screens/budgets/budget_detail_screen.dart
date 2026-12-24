@@ -13,11 +13,13 @@ import '../../providers/purchase_order_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/budget_variance_service.dart';
 import '../../utils/currency.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
+import 'widgets/budget_line_toy.dart';
 
 /// One budget against what actually happened.
 class BudgetDetailScreen extends StatefulWidget {
@@ -60,12 +62,11 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
       return AppScreenScaffold(
         icon: Icons.donut_small_rounded,
         title: 'Budget',
-        iconColor: AppTheme.successColor,
         isLoading: provider.isLoading,
         body: const NotFoundState(
           icon: Icons.donut_small_rounded,
           title: 'Budget not found',
-          message: 'It may have been deleted since this link was opened.',
+          message: 'Someone may have deleted it.',
         ),
       );
     }
@@ -85,8 +86,11 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
       icon: Icons.donut_small_rounded,
       title: budget.name.isEmpty ? budget.periodLabel : budget.name,
       subtitle:
-          '${budget.periodLabel} · ${(report.elapsedShare * 100).round()}% elapsed',
-      iconColor: AppTheme.successColor,
+          '${budget.periodLabel}, ${switch (report.elapsedShare) {
+            <= 0 => 'not started',
+            >= 1 => 'finished',
+            final share => '${(share * 100).round()}% of the time is gone',
+          }}',
       actions: [
         if (canManage)
           IconButton(
@@ -96,97 +100,107 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
             icon: const Icon(Icons.edit_rounded),
           ),
       ],
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: MetricCard(
-                  label: 'Net planned',
-                  value: Money.compactWithSymbol(symbol, report.plannedNet),
-                  icon: Icons.flag_rounded,
-                  color: AppTheme.infoColor,
-                  dense: true,
-                  index: 0,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: MetricCard(
-                  label: 'Net actual',
-                  value: Money.compactWithSymbol(symbol, report.actualNet),
-                  icon: report.netVariance >= 0
-                      ? Icons.trending_up_rounded
-                      : Icons.trending_down_rounded,
-                  color: report.netVariance >= 0
-                      ? AppTheme.successColor
-                      : AppTheme.dangerColor,
-                  caption:
-                      '${report.netVariance >= 0 ? '+' : ''}'
-                      '${Money.compactWithSymbol(symbol, report.netVariance)} vs plan',
-                  dense: true,
-                  index: 1,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (report.hasProblems)
-            GlassPanel(
-              padding: const EdgeInsets.all(12),
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            // One height for both, also when one amount is so long that it is
+            // drawn smaller.
+            IntrinsicHeight(
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    size: 18,
-                    color: report.overBudget.isNotEmpty
-                        ? AppTheme.dangerColor
-                        : AppTheme.warningColor,
-                  ),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      [
-                        if (report.overBudget.isNotEmpty)
-                          '${report.overBudget.length} line(s) over budget',
-                        if (report.aheadOfPace.isNotEmpty)
-                          '${report.aheadOfPace.length} spending faster than the period is passing',
-                      ].join(' · '),
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
+                    child: MetricCard(
+                      label: 'Planned result',
+                      value: Money.withSymbol(
+                        symbol,
+                        report.plannedNet,
+                        decimals: 0,
                       ),
+                      icon: Icons.flag_rounded,
+                      caption: 'sales less spending',
+                      index: 0,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: MetricCard(
+                      label: 'Result so far',
+                      value: Money.withSymbol(
+                        symbol,
+                        report.actualNet,
+                        decimals: 0,
+                      ),
+                      icon: report.netVariance >= 0
+                          ? Icons.trending_up_rounded
+                          : Icons.trending_down_rounded,
+                      color: report.netVariance >= 0
+                          ? AppTheme.successColor
+                          : AppTheme.dangerColor,
+                      caption:
+                          '${report.netVariance >= 0 ? 'better' : 'worse'} by '
+                          '${Money.withSymbol(symbol, report.netVariance.abs(), decimals: 0)}',
+                      index: 1,
                     ),
                   ),
                 ],
               ),
             ),
-          const SizedBox(height: 12),
-          for (final line in report.lines)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _LineCard(
-                line: line,
-                symbol: symbol,
-                elapsed: report.elapsedShare,
+            const SizedBox(height: 12),
+            GlassPanel(
+              useContentVariant: true,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _verdict(report),
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 4),
+                  for (final (i, line) in report.lines.indexed) ...[
+                    if (i > 0) const Divider(height: 1),
+                    _LineRow(
+                      line: line,
+                      symbol: symbol,
+                      elapsed: report.elapsedShare,
+                    ),
+                  ],
+                ],
               ),
             ),
-          const SizedBox(height: 4),
-          Text(
-            'The bar shows two things: how much money is used, and how much '
-            'time has gone. Using 60% of the money in month 8 is fine. In '
-            'month 2 it is a problem.',
-            style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Text(
+              'The bar shows the money and the thin mark shows today. Spending '
+              'past the mark is too fast. Sales before the mark are behind.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppTheme.textSec(context),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  static String _verdict(BudgetVarianceReport report) {
+    final over = report.overBudget.length;
+    final tooFast = report.aheadOfPace.length;
+    if (!report.hasProblems) return 'Spending is within the plan';
+    return [
+      if (over > 0) '$over over the plan',
+      if (tooFast > 0) '$tooFast too fast',
+    ].join(', ');
+  }
 }
 
-class _LineCard extends StatelessWidget {
-  const _LineCard({
+/// One planned amount: what it is, how far it has come and what that means.
+class _LineRow extends StatelessWidget {
+  const _LineRow({
     required this.line,
     required this.symbol,
     required this.elapsed,
@@ -196,103 +210,117 @@ class _LineCard extends StatelessWidget {
   final String symbol;
   final double elapsed;
 
+  String _money(double value) => Money.short(symbol, value.abs());
+
   @override
   Widget build(BuildContext context) {
     final usage = line.usage;
     final color = line.isOverBudget
-        ? AppTheme.dangerColor
+        ? AppTheme.danger(context)
         : (line.isAheadOfPace || line.isBehindTarget
-              ? AppTheme.warningColor
-              : AppTheme.successColor);
+              ? AppTheme.warning(context)
+              : AppTheme.success(context));
+    // Good is positive in both: money left to spend, or more sold than planned.
+    final good = line.variance >= 0;
+    final pace = '${(line.paceGap * 100).round()}% of the plan';
 
-    return GlassCard(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          BudgetLineToy(line.line),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text(
-                    line.line.displayLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
+                // The amount goes under a name that leaves it no room.
+                Wrap(
+                  spacing: 10,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      line.line.displayLabel,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        line.line.isSpend
+                            ? '${_money(line.variance)} ${good ? 'left' : 'over'}'
+                            : '${_money(line.variance)} ${good ? 'more' : 'to go'}',
+                        style: AppTheme.display(
+                          15,
+                          weight: FontWeight.w700,
+                          height: 1.3,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 2),
                 Text(
-                  '${line.variance >= 0 ? '+' : ''}'
-                  '${Money.withSymbol(symbol, line.variance)}',
+                  '${_money(line.actual)} of ${_money(line.budget)}'
+                  '${usage == null ? '' : ', ${(usage * 100).round()}%'}',
                   style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: line.variance >= 0
-                        ? AppTheme.successColor
-                        : AppTheme.dangerColor,
+                    fontSize: 13,
+                    color: AppTheme.textSec(context),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${Money.withSymbol(symbol, line.actual)} of '
-              '${Money.withSymbol(symbol, line.budget)}'
-              '${usage == null ? '' : ' · ${(usage * 100).round()}%'}',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-            ),
-            const SizedBox(height: 8),
-            Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: usage == null ? 0 : (usage > 1 ? 1 : usage),
-                    minHeight: 6,
-                    backgroundColor: color.withValues(alpha: 0.15),
-                    valueColor: AlwaysStoppedAnimation(color),
-                  ),
+                const SizedBox(height: 8),
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: usage == null ? 0 : (usage > 1 ? 1 : usage),
+                        minHeight: 7,
+                        color: color,
+                        backgroundColor: AppTheme.well(context),
+                      ),
+                    ),
+                    // The pace marker: where an evenly spread budget would be
+                    // today.
+                    Positioned.fill(
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: elapsed.clamp(0.0, 1.0),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: Container(
+                            width: 2,
+                            color: AppTheme.textPri(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                // The pace marker: where an evenly spread budget would be today.
-                Positioned.fill(
-                  child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: elapsed.clamp(0.0, 1.0),
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: Container(
-                        width: 2,
-                        height: 10,
-                        color: AppTheme.textSec(context),
+                if (!line.isOverBudget &&
+                    (line.isAheadOfPace || line.isBehindTarget))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      line.isAheadOfPace
+                          ? 'Too fast by $pace'
+                          : 'Behind by $pace',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: color,
                       ),
                     ),
                   ),
-                ),
               ],
             ),
-            if (line.isOverBudget || line.isAheadOfPace || line.isBehindTarget)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  line.isOverBudget
-                      ? 'Over budget'
-                      : (line.isAheadOfPace
-                            ? 'Ahead of pace by '
-                                  '${(line.paceGap * 100).round()}% of the budget'
-                            : 'Behind target by '
-                                  '${(line.paceGap * 100).round()}% of the budget'),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
-                ),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

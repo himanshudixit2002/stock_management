@@ -21,6 +21,7 @@ import '../../services/rag_api_service.dart';
 import 'actions/nova_action_launcher.dart';
 import 'actions/nova_actions.dart';
 import 'actions/nova_open.dart';
+import 'actions/nova_settings.dart';
 import 'actions/nova_yes_no.dart';
 import 'widgets/chat_action_card.dart';
 import 'widgets/chat_markdown.dart';
@@ -418,7 +419,9 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   List<Map<String, String>> _historyPayload() {
     final blankRuns = RegExp(r'\n{3,}');
     final prior = _turns.length > 1
-        ? _turns.take(_turns.length - 1).where((m) => !m.hasFailed).toList()
+        ? NovaSettings.toSend(
+            _turns.take(_turns.length - 1).where((m) => !m.hasFailed),
+          )
         : const <ChatMessage>[];
     final recent = prior.length > 12 ? prior.sublist(prior.length - 12) : prior;
     final payload = <Map<String, String>>[];
@@ -451,6 +454,13 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     if (screens != null && screens.length == 1) {
       _report(NovaOutcome(openNovaScreen(context, screens.single)), said: said);
       return true;
+    }
+    // Not while she waits for an answer about something else.
+    if (NovaSettings.isFree(_latestAssistant)) {
+      if (NovaSettings.cardFor(context, said) case final change?) {
+        _offer(change, said: said);
+        return true;
+      }
     }
     final card = _latestAssistant;
     if (card?.pendingAction?['runs'] != 'app' || card!.isActionExecuted) {
@@ -492,6 +502,30 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       if (outcome.ok || outcome.wroteSome) _settle(card);
     });
     _report(outcome);
+  }
+
+  /// Shows a card the app made itself, and asks about it aloud.
+  void _offer(Map<String, dynamic> action, {required String said}) {
+    final card = ChatMessage(
+      text: 'Shall I change this?',
+      role: ChatRole.assistant,
+      pendingAction: action,
+    );
+    setState(() {
+      _errorText = null;
+      _lastTranscript = said;
+      _turns
+        ..add(ChatMessage(text: said, role: ChatRole.user))
+        ..add(card);
+      _shown++;
+    });
+    final spoken = [
+      card.text,
+      for (final field in action['fields'] as List)
+        '${(field as Map)['label']}: ${field['value']}.',
+    ].join(' ');
+    _announce(spoken);
+    if (_autoSpeak) unawaited(_voice.speak(spoken, messageId: card.id));
   }
 
   void _report(NovaOutcome outcome, {String? said}) {
@@ -1243,20 +1277,11 @@ class _VoiceDockMic extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduce = reduceMotion(context);
-    final accent = AppTheme.primary(context);
     final label = isListening
         ? 'Stop listening and send'
         : isThinking
         ? 'Stop'
         : 'Talk to Nova. Tap or hold to speak.';
-    final grad = isListening
-        ? const LinearGradient(
-            colors: [Color(0xFFDC2626), Color(0xFFEF4444)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          )
-        : AppTheme.primaryGrad(context);
-
     return Semantics(
       button: true,
       toggled: isListening,
@@ -1278,19 +1303,7 @@ class _VoiceDockMic extends StatelessWidget {
               height: isListening ? 74 : 64,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: grad,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: (isListening ? const Color(0xFFEF4444) : accent)
-                        .withValues(alpha: 0.42),
-                    blurRadius: isListening ? 22 : 14,
-                    spreadRadius: isListening ? 3 : 0,
-                  ),
-                ],
+                color: isListening ? AppTheme.rani : AppTheme.marigold,
               ),
               child: AnimatedSwitcher(
                 duration: reduce
@@ -1301,7 +1314,7 @@ class _VoiceDockMic extends StatelessWidget {
                   isListening || isThinking
                       ? Icons.stop_rounded
                       : Icons.mic_rounded,
-                  color: Colors.white,
+                  color: isListening ? AppTheme.cream : AppTheme.toyInk,
                   size: 30,
                 ),
               ),

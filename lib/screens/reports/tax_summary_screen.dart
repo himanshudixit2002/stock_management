@@ -123,7 +123,7 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
             title: 'On what you sold',
             subtitle: 'Tax you took from customers',
             side: summary.output,
-            accent: AppTheme.successColor,
+            accent: AppTheme.success(context),
             symbol: symbol,
             index: 0,
           ),
@@ -133,7 +133,7 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
               title: 'Credit notes',
               subtitle: 'Taken off, because goods came back',
               side: summary.credits,
-              accent: AppTheme.warningColor,
+              accent: AppTheme.warning(context),
               symbol: symbol,
               index: 1,
             ),
@@ -143,7 +143,7 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
             title: 'On what you bought',
             subtitle: 'Tax you paid to suppliers. It comes off what you owe',
             side: summary.input,
-            accent: AppTheme.indigoColor,
+            accent: AppTheme.indigo(context),
             symbol: symbol,
             index: 2,
           ),
@@ -153,7 +153,7 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
               title: 'Debit notes',
               subtitle: 'Taken off, because goods went back',
               side: summary.debits,
-              accent: AppTheme.warningColor,
+              accent: AppTheme.warning(context),
               symbol: symbol,
               index: 3,
             ),
@@ -496,10 +496,10 @@ class _ExcludedNote extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.filter_alt_off_rounded,
             size: 18,
-            color: AppTheme.warningColor,
+            color: AppTheme.warning(context),
           ),
           const SizedBox(width: 10),
           Expanded(

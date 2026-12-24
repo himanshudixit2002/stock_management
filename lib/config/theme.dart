@@ -1,4 +1,5 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/cupertino.dart'
+    show CupertinoPageTransitionsBuilder, NoDefaultCupertinoThemeData;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,6 +15,27 @@ class AppTheme {
   /// is given as-is instead of merging it with the theme (NavigationRail
   /// labels): without it those fall back to a font fetched from the network.
   static const String fontFamily = 'Inter';
+
+  /// The lettering of the logo's world: headings, big amounts and the one
+  /// button that matters. Wide and heavy, like painted blocks. Never for
+  /// reading text, and only in w700 and w800, which are the cuts bundled.
+  static const String displayFamily = 'Anek Shelf';
+
+  /// A heading or an amount in [displayFamily].
+  static TextStyle display(
+    double size, {
+    Color? color,
+    FontWeight weight = FontWeight.w800,
+    double height = 1.1,
+  }) => TextStyle(
+    fontFamily: displayFamily,
+    fontSize: size,
+    fontWeight: weight,
+    height: height,
+    color: color,
+    letterSpacing: 0,
+    fontFeatures: tabular,
+  );
 
   /// Tabular lining figures so KPI numbers, invoice totals, and ledger columns
   /// align vertically and never jitter while animating.
@@ -46,101 +68,120 @@ class AppTheme {
   static const String currencySymbol = '₹';
 
   // ---------------------------------------------------------------------------
-  // Palette — porcelain slate & precision electric cyan
+  // Palette: a painted wooden toy shop
   //
-  // Sits alongside the peacock-teal logo tile (#0A5566, brand/logo.svg) while
-  // keeping the soft machined elevation and tactile inset wells.
+  // It all comes from brand/logo.svg: peacock teal is the ground, marigold is
+  // the one next thing to press, cream belongs to the toys. Colour lies flat.
   // Every light/dark pair clears WCAG AA in test/config/theme_tokens_test.dart.
   // ---------------------------------------------------------------------------
 
-  static const Color primaryColor = Color(
-    0xFF0E7490,
-  ); // precision cyan 700 (5.36:1 w/ white)
-  static const Color primaryLight = Color(
-    0xFF22D3EE,
-  ); // electric cyan (10.63:1 w/ darkBg)
-  static const Color primaryDark = Color(
-    0xFF0C5E75,
-  ); // deep cyan ink (5.87-7.31:1 on light clay)
-  static const Color accentColor = Color(0xFF0284C7); // steel sky blue
-  static const Color _coralGlowLight = Color(
-    0xFF0284C7,
-  ); // active accent dot / theme indicator
-  static const Color _coralGlowDark = Color(0xFF22D3EE);
-  static const Color successColor = Color(0xFF047857);
-  static const Color warningColor = Color(
-    0xFFA15107,
-  ); // 4.87:1 on bg, 5.68:1 on card
-  static const Color dangerColor = Color(0xFFB91C1C);
-  static const Color infoColor = Color(0xFF1D4ED8);
+  /// The next thing to do, and nothing else. Text on it is [toyInk].
+  static const Color marigold = Color(0xFFFFA91F);
+  static const Color marigoldDeep = Color(0xFFF07F0E);
 
-  // Dark counterparts — lifted for crisp readability on #0B0F14.
-  static const Color _primaryDarkMode = Color(0xFF22D3EE);
-  static const Color _accentDarkMode = Color(0xFF38BDF8);
-  static const Color _successDarkMode = Color(0xFF34D399);
-  static const Color _warningDarkMode = Color(0xFFFBBF24);
-  static const Color _dangerDarkMode = Color(0xFFF87171);
-  static const Color _infoDarkMode = Color(0xFF60A5FA);
-  static const Color _indigoDarkMode = Color(0xFF818CF8);
-  static const Color _violetDarkMode = Color(0xFFA78BFA);
+  /// The foot under a marigold button.
+  static const Color marigoldFoot = Color(0xFFD0820A);
+  static const Color cream = Color(0xFFFFF6E5);
+  static const Color creamShade = Color(0xFFE9D9B8);
+  static const Color leaf = Color(0xFF1F9D6B);
+  static const Color rani = Color(0xFFD93A5E);
+  static const Color sky = Color(0xFF6CC4DE);
+  static const Color toyInk = Color(0xFF07333F);
+
+  /// The big coloured scenes: sign-in, setup, the day's sales. The same in
+  /// light and dark, as the logo is.
+  static const Color peacock = Color(0xFF0A5566);
+  static const Color peacockDeep = Color(0xFF063E4B);
+  static const Color peacockLit = Color(0xFF12788D);
+
+  /// What a scene stands on, its quiet words, and the band on its crates.
+  static const Color sceneFloor = Color(0xFF084A59);
+  static const Color sceneQuiet = Color(0xFFCFE3E6);
+  static const Color sceneBand = Color(0xFF0E677A);
+
+  /// The brand colour for code that has no context to ask with. It is a step
+  /// lighter than [peacock], because hundreds of icons use it as it is in both
+  /// themes, and the logo's own teal cannot be read on the night surfaces.
+  /// With a context, use [primary]: that is [peacock] by day.
+  static const Color primaryColor = peacockLit;
+  static const Color primaryLight = Color(0xFF7CD3DE); // peacock at night
+  static const Color primaryDark = peacockDeep;
+  static const Color accentColor = Color(0xFF106F83);
+  static const Color _coralGlowLight = marigoldDeep;
+  static const Color _coralGlowDark = marigold;
+  static const Color successColor = Color(0xFF12734B);
+  static const Color warningColor = Color(0xFFA14A05);
+  static const Color dangerColor = Color(0xFFB3243B);
+  static const Color infoColor = Color(0xFF17668F);
+
+  // Dark counterparts, lifted to be read on deep teal. Warning leans to orange
+  // so that "low stock" is never mistaken for the marigold "press here".
+  static const Color _primaryDarkMode = primaryLight;
+  static const Color _accentDarkMode = Color(0xFFA5E0E8);
+  static const Color _successDarkMode = Color(0xFF71DDAA);
+  static const Color _warningDarkMode = Color(0xFFFFB27A);
+  static const Color _dangerDarkMode = Color(0xFFFF9DA8);
+  static const Color _infoDarkMode = Color(0xFF90CDEC);
+  static const Color _indigoDarkMode = Color(0xFFC6B0E6);
+  static const Color _violetDarkMode = Color(0xFFE0AEDB);
 
   /// Tinted fill behind an icon or chip in the brand colour.
-  static const Color primaryTintLight = Color(0xFFE0F2F7);
+  static const Color primaryTintLight = Color(0xFFDCEEEE);
 
-  // Neutrals — crisp architectural porcelain & cool slate mist.
-  static const Color backgroundColor = Color(0xFFE9EEF3);
-  static const Color surfaceColor = Color(0xFFF4F7FA);
+  // Neutrals: morning mist, with the teal in them. Never plain grey.
+  static const Color backgroundColor = Color(0xFFE8F2F1);
+  static const Color surfaceColor = Color(0xFFF7FBFA);
   static const Color _cardLight = Color(0xFFFFFFFF);
-  static const Color _wellLight = Color(0xFFE1E7EF);
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF334155);
-  static const Color textTertiary = Color(0xFF526071);
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color iconMuted = Color(0xFF64748B);
-  static const Color emptyStateIcon = Color(0xFFCBD5E1);
-  static const Color dividerColor = Color(0xFFD5DDE7);
-  static const Color dividerStrong = Color(0xFFBFCBD9);
+  static const Color _wellLight = Color(0xFFDAE9E7);
+  static const Color textPrimary = toyInk;
+  static const Color textSecondary = Color(0xFF2B515C);
+  static const Color textTertiary = Color(0xFF45656E);
+  static const Color textMuted = Color(0xFF587981);
+  static const Color iconMuted = Color(0xFF587981);
+  static const Color emptyStateIcon = Color(0xFFB9D2D0);
+  static const Color dividerColor = Color(0xFFD3E4E2);
+  static const Color dividerStrong = Color(0xFFB0CBC9);
 
-  // Section accent extras (cool steel-tuned to stay harmonious with cyan)
-  static const Color violetColor = Color(0xFF6D28D9);
-  static const Color pinkColor = Color(0xFFBE185D);
-  static const Color cyanColor = Color(0xFF0891B2);
-  static const Color indigoColor = Color(0xFF4338CA);
+  // Section accents: jamun, rani, a second teal and brinjal.
+  static const Color violetColor = Color(0xFF7D3A78);
+  static const Color pinkColor = Color(0xFFB62757);
+  static const Color cyanColor = Color(0xFF0B7285);
+  static const Color indigoColor = Color(0xFF5A4391);
 
   // Stock level colors
-  static const Color stockGood = Color(0xFF047857);
-  static const Color stockLow = Color(0xFFA15107);
-  static const Color stockOut = Color(0xFFB91C1C);
+  static const Color stockGood = successColor;
+  static const Color stockLow = warningColor;
+  static const Color stockOut = dangerColor;
 
   /// A categorical ramp ordered so adjacent slices alternate hue clearly.
   static const List<Color> chartRampLight = [
-    Color(0xFF0E7490),
-    Color(0xFFA15107),
-    Color(0xFF047857),
-    Color(0xFFBE185D),
-    Color(0xFF4338CA),
-    Color(0xFFB91C1C),
-    Color(0xFF0284C7),
-    Color(0xFF6D28D9),
-    Color(0xFF0F766E),
-    Color(0xFF1D4ED8),
-    Color(0xFF0891B2),
-    Color(0xFF475569),
+    peacock,
+    marigoldDeep,
+    leaf,
+    rani,
+    Color(0xFF4FAFC9),
+    Color(0xFF7D3A78),
+    Color(0xFFD99A14),
+    Color(0xFF106F83),
+    Color(0xFFB3243B),
+    Color(0xFF5A4391),
+    Color(0xFF12734B),
+    Color(0xFF587981),
   ];
 
   static const List<Color> chartRampDark = [
-    Color(0xFF22D3EE),
-    Color(0xFFFBBF24),
-    Color(0xFF34D399),
-    Color(0xFFF472B6),
-    Color(0xFF818CF8),
-    Color(0xFFF87171),
-    Color(0xFF38BDF8),
-    Color(0xFFA78BFA),
-    Color(0xFF2DD4BF),
-    Color(0xFF60A5FA),
-    Color(0xFF4ADE80),
-    Color(0xFF94A3B8),
+    primaryLight,
+    marigold,
+    Color(0xFF71DDAA),
+    Color(0xFFFF8FA9),
+    Color(0xFFB5E6F2),
+    Color(0xFFE0AEDB),
+    Color(0xFFFFD48C),
+    Color(0xFF3FA9BC),
+    Color(0xFFFF9DA8),
+    Color(0xFFC6B0E6),
+    Color(0xFF3FBF88),
+    Color(0xFF9DBDC3),
   ];
 
   static List<Color> chartRamp(BuildContext context) =>
@@ -165,31 +206,32 @@ class AppTheme {
   static const double spacingXL = 24;
   static const double spacingXXL = 32;
 
-  /// Corner radius scale — crisp high-tech machined geometry.
+  /// Corner radius scale. Round, as wood is after sanding.
   static const double radiusXS = 6;
   static const double radiusSM = 10;
   static const double radiusMD = 14;
-  static const double radiusLG = 18;
+  static const double radiusLG = 20;
   static const double radiusXL = 24;
-  static const double radiusCardXL = 26;
+  static const double radiusCardXL = 28;
   static const double radiusPill = 999;
 
-  // Input field colors (machined cool concave wells)
-  static const Color inputFillColor = Color(0xFFE1E7EF);
-  static const Color inputBorderColor = Color(0xFFCFD8E3);
+  // Input field colors
+  static const Color inputFillColor = Color(0xFFF0F7F6);
+  static const Color inputBorderColor = Color(0xFFB9D2D0);
 
-  // Dark-mode neutrals — carbon obsidian slate (strictly bg < surface < card).
-  static const Color _darkBg = Color(0xFF0B0F14);
-  static const Color _darkSurface = Color(0xFF121922);
-  static const Color _darkCard = Color(0xFF1A232E);
-  static const Color _darkWell = Color(0xFF080B0F);
-  static const Color _darkText = Color(0xFFF1F5F9);
-  static const Color _darkTextSec = Color(0xFFCBD5E1);
-  static const Color _darkTextTer = Color(0xFF94A3B8);
-  static const Color _darkMuted = Color(0xFF64748B);
-  static const Color _darkDivider = Color(0xFF1F2B38);
-  static const Color _darkDividerStrong = Color(0xFF2D3C4E);
-  static const Color _darkInputFill = Color(0xFF0E141C);
+  // Dark-mode neutrals: the shop at night, teal all the way down (strictly
+  // bg < surface < card).
+  static const Color _darkBg = Color(0xFF031A22);
+  static const Color _darkSurface = Color(0xFF06242E);
+  static const Color _darkCard = Color(0xFF082E39);
+  static const Color _darkWell = Color(0xFF02141A);
+  static const Color _darkText = Color(0xFFF3FAFA);
+  static const Color _darkTextSec = Color(0xFFC5DCDF);
+  static const Color _darkTextTer = Color(0xFF9DBDC3);
+  static const Color _darkMuted = Color(0xFF7FA3AA);
+  static const Color _darkDivider = Color(0xFF103E4B);
+  static const Color _darkDividerStrong = Color(0xFF1F5866);
+  static const Color _darkInputFill = Color(0xFF041F28);
 
   // Context-aware color getters (automatically pick light/dark)
   static bool isDark(BuildContext context) =>
@@ -206,6 +248,11 @@ class AppTheme {
 
   static Color well(BuildContext context) =>
       isDark(context) ? _darkWell : _wellLight;
+
+  /// What a toy stands on in a list. At night the shop's own teal: on black the
+  /// dark parts of a toy cannot be seen.
+  static Color toyTile(BuildContext context) =>
+      isDark(context) ? peacock : _wellLight;
 
   static Color coralGlow(BuildContext context) =>
       isDark(context) ? _coralGlowDark : _coralGlowLight;
@@ -244,9 +291,9 @@ class AppTheme {
 
   // Semantic colours, theme-aware.
   static Color primary(BuildContext context) =>
-      isDark(context) ? _primaryDarkMode : primaryColor;
+      isDark(context) ? _primaryDarkMode : peacock;
 
-  /// Accessible cyan ink for body/link text on porcelain/slate surfaces.
+  /// Brand ink for links and small text.
   static Color primaryText(BuildContext context) =>
       isDark(context) ? _primaryDarkMode : primaryDark;
 
@@ -271,13 +318,13 @@ class AppTheme {
   static Color violet(BuildContext context) =>
       isDark(context) ? _violetDarkMode : violetColor;
 
-  static const Color _pinkDarkMode = Color(0xFFF472B6);
-  static const Color _cyanDarkMode = Color(0xFF22D3EE);
+  static const Color _pinkDarkMode = Color(0xFFFFA6C2);
+  static const Color _cyanDarkMode = Color(0xFF86D9E4);
 
   /// Maps bare light-mode accent constants (used inside const catalog tables)
   /// to their high-contrast dark counterparts when rendered in dark mode.
   static Color adaptiveAccent(BuildContext context, Color color) {
-    if (!isDark(context)) return color;
+    if (!isDark(context)) return color == primaryColor ? peacock : color;
     if (color == primaryColor || color == primaryDark) return _primaryDarkMode;
     if (color == accentColor) return _accentDarkMode;
     if (color == successColor) return _successDarkMode;
@@ -288,6 +335,7 @@ class AppTheme {
     if (color == violetColor) return _violetDarkMode;
     if (color == pinkColor) return _pinkDarkMode;
     if (color == cyanColor) return _cyanDarkMode;
+    if (color == textMuted || color == textSecondary) return textSec(context);
     return color;
   }
 
@@ -306,6 +354,11 @@ class AppTheme {
   static Color tint(BuildContext context, Color color) =>
       color.withValues(alpha: isDark(context) ? 0.16 : 0.10);
 
+  /// [tint] for a note that lies on the ground and not on a card. The ground is
+  /// teal, and a warm tint seen through to it turned a muddy grey.
+  static Color noteFill(BuildContext context, Color color) =>
+      Color.alphaBlend(tint(context, color), surface(context));
+
   static Color primaryTint(BuildContext context) => isDark(context)
       ? _primaryDarkMode.withValues(alpha: 0.14)
       : primaryTintLight;
@@ -314,7 +367,7 @@ class AppTheme {
   static Color hoverTint(BuildContext context) =>
       primary(context).withValues(alpha: isDark(context) ? 0.10 : 0.05);
 
-  /// Elevation as crisp machined shadows in light mode and nothing in dark
+  /// Elevation as a soft shadow in light mode and nothing in dark
   /// (preserving the theme_tokens contract; dark surfaces separate via
   /// tonal steps `bg < surface < card` plus specular rim borders).
   static List<BoxShadow> shadowFor(BuildContext context, {int level = 1}) {
@@ -327,8 +380,7 @@ class AppTheme {
     };
   }
 
-  /// Crisp machined dual-shadow elevation for hero cards, toggles, and raised
-  /// controls (clean cool slate ambient shadow — zero muddy taupe smudge).
+  /// Elevation for things that float over the page: sheets, menus, controls.
   static List<BoxShadow> neuShadow(BuildContext context, {int level = 1}) {
     if (isDark(context)) {
       return switch (level) {
@@ -347,136 +399,87 @@ class AppTheme {
   }
 
   static const List<BoxShadow> neuLightLevel3 = [
-    BoxShadow(color: Color(0xD9FFFFFF), blurRadius: 16, offset: Offset(-6, -6)),
-    BoxShadow(color: Color(0x1F0F172A), blurRadius: 28, offset: Offset(0, 14)),
-    BoxShadow(color: Color(0x120F172A), blurRadius: 8, offset: Offset(0, 3)),
+    BoxShadow(color: Color(0x2907333F), blurRadius: 34, offset: Offset(0, 16)),
   ];
 
   static const List<BoxShadow> neuDarkLevel1 = [
-    BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 4)),
+    BoxShadow(color: Color(0x4D000000), blurRadius: 10, offset: Offset(0, 4)),
   ];
 
   static const List<BoxShadow> neuDarkLevel2 = [
-    BoxShadow(color: Color(0x80000000), blurRadius: 16, offset: Offset(0, 6)),
-    BoxShadow(color: Color(0x1422D3EE), blurRadius: 12, offset: Offset(0, 0)),
+    BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 6)),
   ];
 
   static const List<BoxShadow> neuDarkLevel3 = [
-    BoxShadow(color: Color(0xA6000000), blurRadius: 30, offset: Offset(0, 14)),
-    BoxShadow(color: Color(0x1822D3EE), blurRadius: 24, offset: Offset(0, 0)),
+    BoxShadow(color: Color(0x80000000), blurRadius: 30, offset: Offset(0, 14)),
   ];
 
   static LinearGradient scaffoldGrad(BuildContext context) => isDark(context)
-      ? const LinearGradient(
-          colors: [Color(0xFF0D131A), Color(0xFF0B0F14), Color(0xFF090C10)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        )
+      ? const LinearGradient(colors: [_darkBg, _darkBg])
       : scaffoldGradient;
 
-  // Machined surface tokens (opaque, zero BackdropFilter)
-  static Color glassSurface(BuildContext context) =>
-      isDark(context) ? _darkSurface : surfaceColor;
-
+  // Panels. On white a border would only draw the box a second time, so in the
+  // light theme it has the panel's own colour; at night it does the work the
+  // shadow cannot.
   static Color glassBorder(BuildContext context) =>
-      isDark(context) ? const Color(0xFF233040) : const Color(0xFFDCE4EE);
+      isDark(context) ? _darkDivider : dividerColor;
 
   static Color glassContent(BuildContext context) =>
       isDark(context) ? _darkCard : _cardLight;
 
   static Color glassBorderCont(BuildContext context) =>
-      isDark(context) ? const Color(0xFF233040) : const Color(0xFFDDE5EE);
+      isDark(context) ? _darkDivider : _cardLight;
 
-  // Legacy token aliases
-  static Color get glassSurfaceLight => surfaceColor.withValues(alpha: 0.90);
-  static Color get glassBorderLight => const Color(0xFFDCE4EE);
-  static Color get glassOverlay => surfaceColor.withValues(alpha: 0.65);
-  static const double glassBlurSigma = 0;
-
-  // Content-safe surface tokens
-  static Color get glassSurfaceContent => _cardLight;
-  static Color get glassBorderContent => const Color(0xFFDDE5EE);
-  static Color get glassInputBackground => _wellLight;
-  static Color get glassOverlaySubtle => surfaceColor.withValues(alpha: 0.5);
-
-  // Gradients — deep carbon obsidian & electric cyan precision.
+  // Fills for large coloured areas. They keep the type they always had, because
+  // a hundred places ask for a gradient, but the paint is flat: one colour.
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF0C5E75), Color(0xFF0E7490)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [peacock, peacock],
   );
 
   static const LinearGradient successGradient = LinearGradient(
-    colors: [Color(0xFF04684B), Color(0xFF047857)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [successColor, successColor],
   );
 
   static const LinearGradient dangerGradient = LinearGradient(
-    colors: [Color(0xFF991B1B), Color(0xFFB91C1C)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [dangerColor, dangerColor],
   );
 
   static const LinearGradient indigoGradient = LinearGradient(
-    colors: [Color(0xFF3730A3), Color(0xFF4338CA)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [indigoColor, indigoColor],
   );
 
   static const LinearGradient warmGradient = LinearGradient(
-    colors: [Color(0xFF0C5E75), Color(0xFF0284C7)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [accentColor, accentColor],
   );
 
   static const LinearGradient warningGradient = LinearGradient(
-    colors: [Color(0xFF92400E), Color(0xFFB45309)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [warningColor, warningColor],
+  );
+
+  /// The counter: what a shop does all day.
+  static const LinearGradient marigoldGradient = LinearGradient(
+    colors: [marigold, marigold],
+  );
+
+  static const LinearGradient raniGradient = LinearGradient(
+    colors: [rani, rani],
   );
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF0F172A), Color(0xFF0C5E75), Color(0xFF0E7490)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [peacock, peacock],
   );
 
   static const LinearGradient scaffoldGradient = LinearGradient(
-    colors: [Color(0xFFEEF2F6), Color(0xFFE9EEF3), Color(0xFFE3E9F0)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [backgroundColor, backgroundColor],
   );
 
-  // Dark counterparts — deep ocean-carbon tones so white ink stays strong.
+  // At night, a step deeper, so that white text on them stays strong.
   static const LinearGradient _primaryGradientDark = LinearGradient(
-    colors: [Color(0xFF0B4A5E), Color(0xFF0E7490)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [Color(0xFF0B6478), Color(0xFF0B6478)],
   );
 
   static const LinearGradient _heroGradientDark = LinearGradient(
-    colors: [Color(0xFF0B121B), Color(0xFF0E3B4C), Color(0xFF0E7490)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-
-  static const LinearGradient _successGradientDark = LinearGradient(
-    colors: [Color(0xFF064E3B), Color(0xFF047857)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-
-  static const LinearGradient _dangerGradientDark = LinearGradient(
-    colors: [Color(0xFF7F1D1D), Color(0xFF991B1B)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-
-  static const LinearGradient _warningGradientDark = LinearGradient(
-    colors: [Color(0xFF78350F), Color(0xFF92400E)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [peacock, peacock],
   );
 
   static LinearGradient primaryGrad(BuildContext context) =>
@@ -485,102 +488,24 @@ class AppTheme {
   static LinearGradient heroGrad(BuildContext context) =>
       isDark(context) ? _heroGradientDark : heroGradient;
 
-  static LinearGradient successGrad(BuildContext context) =>
-      isDark(context) ? _successGradientDark : successGradient;
-
-  static LinearGradient dangerGrad(BuildContext context) =>
-      isDark(context) ? _dangerGradientDark : dangerGradient;
-
-  static LinearGradient warningGrad(BuildContext context) =>
-      isDark(context) ? _warningGradientDark : warningGradient;
-
-  // Shadow helpers — crisp cool slate lift, never muddy halos.
+  // One soft shadow, straight down. Not two lights from two sides.
   static List<BoxShadow> get cardShadow => const [
-    BoxShadow(color: Color(0xCCFFFFFF), blurRadius: 8, offset: Offset(-2, -2)),
-    BoxShadow(color: Color(0x140F172A), blurRadius: 10, offset: Offset(0, 4)),
-    BoxShadow(color: Color(0x0A0F172A), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x1207333F), blurRadius: 14, offset: Offset(0, 5)),
   ];
 
   static List<BoxShadow> get softShadow => const [
-    BoxShadow(color: Color(0xD9FFFFFF), blurRadius: 12, offset: Offset(-4, -4)),
-    BoxShadow(color: Color(0x1A0F172A), blurRadius: 18, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x1F07333F), blurRadius: 22, offset: Offset(0, 9)),
   ];
 
   static List<BoxShadow> coloredShadow(Color color) => [
     BoxShadow(
-      color: color.withValues(alpha: 0.28),
+      color: color.withValues(alpha: 0.22),
       blurRadius: 16,
-      offset: const Offset(0, 6),
-    ),
-    BoxShadow(
-      color: color.withValues(alpha: 0.10),
-      blurRadius: 4,
-      offset: const Offset(0, 1),
+      offset: const Offset(0, 8),
     ),
   ];
 
-  // Decoration helpers (rounded machined porcelain/slate cards)
-  static BoxDecoration get cardDecoration => BoxDecoration(
-    color: surfaceColor,
-    borderRadius: BorderRadius.circular(radiusLG),
-    boxShadow: cardShadow,
-  );
-
-  static BoxDecoration cardDeco(BuildContext context) => BoxDecoration(
-    color: card(context),
-    borderRadius: BorderRadius.circular(radiusLG),
-    boxShadow: shadowFor(context, level: 1),
-    border: isDark(context)
-        ? Border.all(color: Colors.white.withValues(alpha: 0.06))
-        : null,
-  );
-
-  static BoxDecoration get elevatedCardDecoration => BoxDecoration(
-    color: surfaceColor,
-    borderRadius: BorderRadius.circular(radiusLG),
-    boxShadow: softShadow,
-  );
-
-  static BoxDecoration elevatedCardDeco(BuildContext context) => BoxDecoration(
-    color: card(context),
-    borderRadius: BorderRadius.circular(radiusLG),
-    boxShadow: shadowFor(context, level: 2),
-    border: isDark(context)
-        ? Border.all(color: Colors.white.withValues(alpha: 0.06))
-        : null,
-  );
-
-  static BoxDecoration glassDecoration({
-    double borderRadius = 20,
-    Border? border,
-  }) => BoxDecoration(
-    color: surfaceColor,
-    borderRadius: BorderRadius.circular(borderRadius),
-    border: border ?? Border.all(color: glassBorderLight, width: 1),
-    boxShadow: cardShadow,
-  );
-
-  static BoxDecoration glassDeco(
-    BuildContext context, {
-    double borderRadius = 20,
-    Border? border,
-  }) => BoxDecoration(
-    color: surface(context),
-    borderRadius: BorderRadius.circular(borderRadius),
-    border: border ?? Border.all(color: glassBorder(context), width: 1),
-    boxShadow: shadowFor(context, level: 1),
-  );
-
-  static BoxDecoration glassContentDecoration({
-    double borderRadius = 20,
-    Border? border,
-  }) => BoxDecoration(
-    color: surfaceColor,
-    borderRadius: BorderRadius.circular(borderRadius),
-    border: border ?? Border.all(color: glassBorderContent, width: 1),
-    boxShadow: cardShadow,
-  );
-
+  // Decoration helpers
   static BoxDecoration glassContentDeco(
     BuildContext context, {
     double borderRadius = 20,
@@ -591,12 +516,6 @@ class AppTheme {
     border: border ?? Border.all(color: glassBorderCont(context), width: 1),
     boxShadow: shadowFor(context, level: 1),
   );
-
-  static Color getStockColor(int quantity, {int threshold = 10}) {
-    if (quantity <= 0) return stockOut;
-    if (quantity <= threshold) return stockLow;
-    return stockGood;
-  }
 
   static String getStockLabel(int quantity, {int threshold = 10}) {
     if (quantity <= 0) return 'Out of Stock';
@@ -617,7 +536,7 @@ class AppTheme {
   /// `ColorScheme.fromSeed`, which runs the Material 3 HCT algorithm to derive
   /// thirteen tonal palettes. Both themes were rebuilt each time, on the
   /// startup path, for a value that never changes.
-  /// The full type scale, in Inter.
+  /// The full type scale: headings in [displayFamily], reading text in Inter.
   ///
   /// Every slot is defined on purpose. Six were previously left null
   /// (`displayLarge/Medium/Small`, `titleSmall`, `labelMedium/Small`) and fell
@@ -633,54 +552,18 @@ class AppTheme {
     required Color sec,
     required Color ter,
   }) => TextTheme(
-    displayLarge: TextStyle(
-      fontSize: 44,
-      fontWeight: FontWeight.w700,
+    displayLarge: display(44, color: ink),
+    displayMedium: display(36, color: ink),
+    displaySmall: display(30, color: ink),
+    headlineLarge: display(26, color: ink, height: 1.15),
+    headlineMedium: display(22, color: ink, height: 1.2),
+    headlineSmall: display(
+      19,
       color: ink,
-      letterSpacing: -1.2,
-      height: 1.1,
-    ),
-    displayMedium: TextStyle(
-      fontSize: 36,
-      fontWeight: FontWeight.w700,
-      color: ink,
-      letterSpacing: -0.9,
-      height: 1.15,
-    ),
-    displaySmall: TextStyle(
-      fontSize: 30,
-      fontWeight: FontWeight.w700,
-      color: ink,
-      letterSpacing: -0.7,
       height: 1.2,
+      weight: FontWeight.w700,
     ),
-    headlineLarge: TextStyle(
-      fontSize: 26,
-      fontWeight: FontWeight.w700,
-      color: ink,
-      letterSpacing: -0.6,
-      height: 1.25,
-    ),
-    headlineMedium: TextStyle(
-      fontSize: 22,
-      fontWeight: FontWeight.w700,
-      color: ink,
-      letterSpacing: -0.4,
-      height: 1.3,
-    ),
-    headlineSmall: TextStyle(
-      fontSize: 19,
-      fontWeight: FontWeight.w600,
-      color: ink,
-      letterSpacing: -0.3,
-      height: 1.3,
-    ),
-    titleLarge: TextStyle(
-      fontSize: 17,
-      fontWeight: FontWeight.w600,
-      color: ink,
-      letterSpacing: -0.2,
-    ),
+    titleLarge: display(17, color: ink, height: 1.25, weight: FontWeight.w700),
     titleMedium: TextStyle(
       fontSize: 15,
       fontWeight: FontWeight.w600,
@@ -723,19 +606,154 @@ class AppTheme {
     ),
   );
 
+  /// Every colour Material reaches for by itself, named. Left to `fromSeed`, the
+  /// ones nobody set came out as a cold blue that is in no drawing of ours: tonal
+  /// buttons, menus, pickers and the grey behind them.
+  static const ColorScheme _lightScheme = ColorScheme(
+    brightness: Brightness.light,
+    primary: peacock,
+    onPrimary: Colors.white,
+    primaryContainer: primaryTintLight,
+    onPrimaryContainer: toyInk,
+    secondary: accentColor,
+    onSecondary: Colors.white,
+    secondaryContainer: Color(0xFFCDE4E3),
+    onSecondaryContainer: toyInk,
+    tertiary: warningColor,
+    onTertiary: Colors.white,
+    tertiaryContainer: cream,
+    onTertiaryContainer: toyInk,
+    error: dangerColor,
+    onError: Colors.white,
+    errorContainer: Color(0xFFFBE3E7),
+    onErrorContainer: Color(0xFF7E1427),
+    surface: surfaceColor,
+    onSurface: textPrimary,
+    onSurfaceVariant: textTertiary,
+    surfaceContainerLowest: _cardLight,
+    surfaceContainerLow: surfaceColor,
+    surfaceContainer: Color(0xFFEEF5F4),
+    surfaceContainerHigh: backgroundColor,
+    surfaceContainerHighest: _wellLight,
+    surfaceDim: _wellLight,
+    surfaceBright: _cardLight,
+    surfaceTint: Colors.transparent,
+    outline: textMuted,
+    outlineVariant: dividerColor,
+    inverseSurface: textPrimary,
+    onInverseSurface: surfaceColor,
+    inversePrimary: primaryLight,
+    shadow: toyInk,
+    scrim: Colors.black,
+  );
+
+  static const ColorScheme _darkScheme = ColorScheme(
+    brightness: Brightness.dark,
+    primary: primaryLight,
+    onPrimary: _darkBg,
+    primaryContainer: Color(0xFF0E4A58),
+    onPrimaryContainer: _darkText,
+    secondary: _accentDarkMode,
+    onSecondary: _darkBg,
+    secondaryContainer: Color(0xFF12505F),
+    onSecondaryContainer: _darkText,
+    tertiary: _warningDarkMode,
+    onTertiary: _darkBg,
+    tertiaryContainer: Color(0xFF4A3413),
+    onTertiaryContainer: cream,
+    error: _dangerDarkMode,
+    onError: _darkBg,
+    errorContainer: Color(0xFF5E1A27),
+    onErrorContainer: Color(0xFFFFDADF),
+    surface: _darkSurface,
+    onSurface: _darkText,
+    onSurfaceVariant: _darkTextTer,
+    surfaceContainerLowest: _darkWell,
+    surfaceContainerLow: _darkBg,
+    surfaceContainer: _darkSurface,
+    surfaceContainerHigh: _darkCard,
+    surfaceContainerHighest: _darkDivider,
+    surfaceDim: _darkBg,
+    surfaceBright: _darkCard,
+    surfaceTint: Colors.transparent,
+    outline: _darkMuted,
+    outlineVariant: _darkDivider,
+    inverseSurface: _darkText,
+    onInverseSurface: _darkBg,
+    inversePrimary: peacock,
+    shadow: Colors.black,
+    scrim: Colors.black,
+  );
+
+  /// One chip for the whole app: the chosen one is painted, the others are paper.
+  /// The colour says which it is; a tick in front only moved the words.
+  static ChipThemeData _chips({
+    required Color chosen,
+    required Color onChosen,
+    required Color paper,
+    required Color ink,
+    required Color line,
+    required Color off,
+  }) => ChipThemeData(
+    showCheckmark: false,
+    color: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.selected)
+          ? chosen
+          : states.contains(WidgetState.disabled)
+          ? off
+          : paper,
+    ),
+    side: WidgetStateBorderSide.resolveWith(
+      (states) => BorderSide(
+        color: states.contains(WidgetState.selected) ? chosen : line,
+      ),
+    ),
+    labelStyle: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      color: WidgetStateColor.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? onChosen
+            : states.contains(WidgetState.disabled)
+            ? ink.withValues(alpha: 0.6)
+            : ink,
+      ),
+    ),
+    secondaryLabelStyle: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      color: onChosen,
+    ),
+    checkmarkColor: onChosen,
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+    shape: const StadiumBorder(),
+  );
+
+  /// The round button of a list, for the one thing people come there to do. It
+  /// is marigold, as everything is that waits to be pressed next.
+  static const FloatingActionButtonThemeData _roundButton =
+      FloatingActionButtonThemeData(
+        backgroundColor: marigold,
+        foregroundColor: toyInk,
+        elevation: 3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(18)),
+        ),
+        extendedTextStyle: TextStyle(
+          fontFamily: displayFamily,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+      );
+
   static final ThemeData lightTheme = _buildLightTheme();
 
   static ThemeData _buildLightTheme() {
     return ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: primaryColor,
-        brightness: Brightness.light,
-        primary: primaryColor,
-        secondary: accentColor,
-        surface: surfaceColor,
-        error: dangerColor,
-      ),
+      colorScheme: _lightScheme,
       scaffoldBackgroundColor: backgroundColor,
       splashFactory: InkSparkle.splashFactory,
 
@@ -748,11 +766,10 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
         titleTextStyle: const TextStyle(
-          fontFamily: _fontFamily,
+          fontFamily: displayFamily,
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: textPrimary,
-          letterSpacing: -0.4,
         ),
         iconTheme: const IconThemeData(color: textPrimary, size: 22),
       ),
@@ -770,7 +787,7 @@ class AppTheme {
       // rendering in the framework default rather than the app's ink.
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: primaryColor,
+          foregroundColor: peacock,
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           shape: RoundedRectangleBorder(
@@ -787,7 +804,7 @@ class AppTheme {
 
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: primaryColor,
+          backgroundColor: peacock,
           foregroundColor: Colors.white,
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
@@ -868,9 +885,7 @@ class AppTheme {
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return dividerColor;
-          return states.contains(WidgetState.selected)
-              ? primaryColor
-              : _wellLight;
+          return states.contains(WidgetState.selected) ? peacock : _wellLight;
         }),
         trackOutlineColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.transparent;
@@ -888,7 +903,7 @@ class AppTheme {
                 : Colors.transparent;
           }
           return states.contains(WidgetState.selected)
-              ? primaryColor
+              ? peacock
               : Colors.transparent;
         }),
         checkColor: WidgetStateProperty.all(Colors.white),
@@ -906,16 +921,14 @@ class AppTheme {
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return dividerStrong;
-          return states.contains(WidgetState.selected)
-              ? primaryColor
-              : textMuted;
+          return states.contains(WidgetState.selected) ? peacock : textMuted;
         }),
       ),
 
       tabBarTheme: TabBarThemeData(
-        labelColor: primaryColor,
+        labelColor: peacock,
         unselectedLabelColor: textTertiary,
-        indicatorColor: primaryColor,
+        indicatorColor: peacock,
         indicatorSize: TabBarIndicatorSize.label,
         dividerColor: Colors.transparent,
         labelStyle: const TextStyle(
@@ -932,7 +945,7 @@ class AppTheme {
       ),
 
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: primaryColor,
+        color: peacock,
         linearTrackColor: dividerColor,
         circularTrackColor: Colors.transparent,
         linearMinHeight: 4,
@@ -940,9 +953,9 @@ class AppTheme {
 
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          selectedBackgroundColor: primaryColor.withValues(alpha: 0.14),
-          selectedForegroundColor: primaryColor,
-          foregroundColor: textTertiary,
+          selectedBackgroundColor: peacock,
+          selectedForegroundColor: Colors.white,
+          foregroundColor: textPrimary,
           side: BorderSide(color: dividerColor),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSM),
@@ -971,7 +984,7 @@ class AppTheme {
       ),
 
       expansionTileTheme: ExpansionTileThemeData(
-        iconColor: primaryColor,
+        iconColor: peacock,
         collapsedIconColor: textTertiary,
         textColor: textPrimary,
         collapsedTextColor: textPrimary,
@@ -991,12 +1004,12 @@ class AppTheme {
 
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surfaceColor,
-        indicatorColor: primaryColor.withValues(alpha: 0.14),
-        selectedIconTheme: IconThemeData(color: primaryColor, size: 24),
+        indicatorColor: peacock.withValues(alpha: 0.14),
+        selectedIconTheme: IconThemeData(color: peacock, size: 24),
         unselectedIconTheme: IconThemeData(color: textTertiary, size: 24),
         selectedLabelTextStyle: TextStyle(
           fontFamily: _fontFamily,
-          color: primaryColor,
+          color: peacock,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
@@ -1008,17 +1021,23 @@ class AppTheme {
       ),
 
       sliderTheme: SliderThemeData(
-        activeTrackColor: primaryColor,
+        activeTrackColor: peacock,
         inactiveTrackColor: dividerColor,
-        thumbColor: primaryColor,
-        overlayColor: primaryColor.withValues(alpha: 0.12),
+        thumbColor: peacock,
+        overlayColor: peacock.withValues(alpha: 0.12),
+      ),
+
+      // `Switch.adaptive` on a Mac or an iPhone is Apple's, and green, unless told.
+      cupertinoOverrideTheme: const NoDefaultCupertinoThemeData(
+        primaryColor: peacock,
+        applyThemeToAll: true,
       ),
 
       materialTapTargetSize: MaterialTapTargetSize.padded,
 
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
+          backgroundColor: peacock,
           foregroundColor: Colors.white,
           minimumSize: const Size(double.infinity, 52),
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
@@ -1076,7 +1095,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMD),
-          borderSide: const BorderSide(color: primaryColor, width: 1.8),
+          borderSide: const BorderSide(color: peacock, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMD),
@@ -1129,18 +1148,11 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
       ),
 
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusLG),
-        ),
-      ),
+      floatingActionButtonTheme: _roundButton,
 
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: surfaceColor,
-        selectedItemColor: primaryColor,
+        selectedItemColor: peacock,
         unselectedItemColor: textTertiary,
         selectedLabelStyle: TextStyle(
           fontFamily: _fontFamily,
@@ -1168,11 +1180,10 @@ class AppTheme {
           side: const BorderSide(color: dividerColor),
         ),
         titleTextStyle: const TextStyle(
-          fontFamily: _fontFamily,
+          fontFamily: displayFamily,
           fontSize: 19,
           fontWeight: FontWeight.w700,
           color: textPrimary,
-          letterSpacing: -0.2,
         ),
         contentTextStyle: const TextStyle(
           fontFamily: _fontFamily,
@@ -1185,21 +1196,21 @@ class AppTheme {
       datePickerTheme: DatePickerThemeData(
         backgroundColor: _cardLight,
         surfaceTintColor: Colors.transparent,
-        headerBackgroundColor: primaryColor,
+        headerBackgroundColor: peacock,
         headerForegroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusXL),
           side: const BorderSide(color: dividerColor),
         ),
-        todayForegroundColor: WidgetStateProperty.all(primaryColor),
-        todayBorder: const BorderSide(color: primaryColor, width: 1.2),
+        todayForegroundColor: WidgetStateProperty.all(peacock),
+        todayBorder: const BorderSide(color: peacock, width: 1.2),
         dayForegroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.white;
           if (states.contains(WidgetState.disabled)) return textMuted;
           return textPrimary;
         }),
         dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return primaryColor;
+          if (states.contains(WidgetState.selected)) return peacock;
           return Colors.transparent;
         }),
         cancelButtonStyle: TextButton.styleFrom(foregroundColor: textSecondary),
@@ -1218,7 +1229,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radiusXL),
           side: const BorderSide(color: dividerColor),
         ),
-        dialHandColor: primaryColor,
+        dialHandColor: peacock,
         dialBackgroundColor: surfaceColor,
         hourMinuteColor: WidgetStateColor.resolveWith(
           (states) => states.contains(WidgetState.selected)
@@ -1258,27 +1269,13 @@ class AppTheme {
         ),
       ),
 
-      chipTheme: ChipThemeData(
-        backgroundColor: _wellLight,
-        selectedColor: primaryColor.withValues(alpha: 0.14),
-        checkmarkColor: primaryDark,
-        labelStyle: const TextStyle(
-          fontFamily: _fontFamily,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: textPrimary,
-        ),
-        secondaryLabelStyle: const TextStyle(
-          fontFamily: _fontFamily,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: primaryDark,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusPill),
-        ),
-        side: const BorderSide(color: dividerColor, width: 1),
+      chipTheme: _chips(
+        chosen: peacock,
+        onChosen: Colors.white,
+        paper: _cardLight,
+        ink: textPrimary,
+        line: dividerColor,
+        off: _wellLight,
       ),
 
       dividerTheme: const DividerThemeData(
@@ -1332,14 +1329,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: primaryColor,
-        brightness: Brightness.dark,
-        primary: primaryLight,
-        secondary: _accentDarkMode,
-        surface: darkSurface,
-        error: _dangerDarkMode,
-      ),
+      colorScheme: _darkScheme,
       scaffoldBackgroundColor: darkBg,
       splashFactory: InkSparkle.splashFactory,
 
@@ -1352,11 +1342,10 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
         titleTextStyle: const TextStyle(
-          fontFamily: _fontFamily,
+          fontFamily: displayFamily,
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: darkText,
-          letterSpacing: -0.4,
         ),
         iconTheme: const IconThemeData(color: darkText, size: 22),
       ),
@@ -1544,9 +1533,9 @@ class AppTheme {
 
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          selectedBackgroundColor: primaryLight.withValues(alpha: 0.14),
-          selectedForegroundColor: primaryLight,
-          foregroundColor: darkTextTer,
+          selectedBackgroundColor: primaryLight,
+          selectedForegroundColor: darkBg,
+          foregroundColor: darkText,
           side: BorderSide(color: darkDividerStrong),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSM),
@@ -1616,6 +1605,11 @@ class AppTheme {
         inactiveTrackColor: darkDivider,
         thumbColor: primaryLight,
         overlayColor: primaryLight.withValues(alpha: 0.12),
+      ),
+
+      cupertinoOverrideTheme: const NoDefaultCupertinoThemeData(
+        primaryColor: primaryLight,
+        applyThemeToAll: true,
       ),
 
       materialTapTargetSize: MaterialTapTargetSize.padded,
@@ -1733,14 +1727,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
       ),
 
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: primaryLight,
-        foregroundColor: darkBg,
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusLG),
-        ),
-      ),
+      floatingActionButtonTheme: _roundButton,
 
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: darkSurface,
@@ -1772,11 +1759,10 @@ class AppTheme {
         backgroundColor: darkCard,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: const TextStyle(
-          fontFamily: _fontFamily,
+          fontFamily: displayFamily,
           fontSize: 19,
           fontWeight: FontWeight.w700,
           color: darkText,
-          letterSpacing: -0.2,
         ),
         contentTextStyle: const TextStyle(
           fontFamily: _fontFamily,
@@ -1865,27 +1851,13 @@ class AppTheme {
         ),
       ),
 
-      chipTheme: ChipThemeData(
-        backgroundColor: _darkWell,
-        selectedColor: primaryLight.withValues(alpha: 0.24),
-        checkmarkColor: primaryLight,
-        labelStyle: const TextStyle(
-          fontFamily: _fontFamily,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: darkText,
-        ),
-        secondaryLabelStyle: const TextStyle(
-          fontFamily: _fontFamily,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: primaryLight,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusPill),
-        ),
-        side: const BorderSide(color: darkDividerStrong, width: 1),
+      chipTheme: _chips(
+        chosen: primaryLight,
+        onChosen: darkBg,
+        paper: darkCard,
+        ink: darkText,
+        line: darkDividerStrong,
+        off: _darkWell,
       ),
 
       dividerTheme: const DividerThemeData(

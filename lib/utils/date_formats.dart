@@ -30,4 +30,20 @@ class AppDates {
 
   /// `2025-03-12` — a sortable grouping key, not for display.
   static DateFormat get isoDay => of('yyyy-MM-dd');
+
+  /// Calendar days from today to [day]: 0 is today, below 0 is over.
+  ///
+  /// A day picked in the calendar is its midnight. Compared as a time it was
+  /// over before the day had begun, so what was due today was already "late".
+  static int daysUntil(DateTime day, {DateTime? now}) {
+    final today = now ?? DateTime.now();
+    return DateTime.utc(
+      day.year,
+      day.month,
+      day.day,
+    ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+  }
+
+  static bool isOver(DateTime day, {DateTime? now}) =>
+      daysUntil(day, now: now) < 0;
 }

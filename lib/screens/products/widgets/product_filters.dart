@@ -455,24 +455,16 @@ class _FilterChipItemState extends State<_FilterChipItem> {
                   ? Duration.zero
                   : const Duration(milliseconds: 150),
               curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(
-                color: widget.isSelected
-                    ? primary
-                    : AppTheme.inputFill(context),
-                borderRadius: BorderRadius.circular(10),
-                border: widget.isSelected
-                    ? null
-                    : Border.all(color: AppTheme.inputBorder(context)),
-                boxShadow: widget.isSelected
-                    ? [
-                        BoxShadow(
-                          color: primary.withValues(alpha: 0.25),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : null,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              decoration: ShapeDecoration(
+                color: widget.isSelected ? primary : AppTheme.card(context),
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: widget.isSelected
+                        ? primary
+                        : AppTheme.dividerC(context),
+                  ),
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -491,20 +483,10 @@ class _FilterChipItemState extends State<_FilterChipItem> {
                       color: widget.isSelected
                           ? selectedFg
                           : AppTheme.textPri(context),
-                      fontWeight: widget.isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
                     ),
                   ),
-                  if (widget.isSelected) ...[
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.check_rounded,
-                      size: 14,
-                      color: selectedFg.withValues(alpha: 0.9),
-                    ),
-                  ],
                 ],
               ),
             ),

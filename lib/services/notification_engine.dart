@@ -2,6 +2,7 @@ import '../models/batch_model.dart';
 import '../models/invoice_model.dart';
 import '../models/product_model.dart';
 import '../models/purchase_order_model.dart';
+import '../utils/date_formats.dart';
 
 /// How loud an alert is. Drives icon, colour, and whether it is allowed to
 /// raise a system-tray notification.
@@ -43,11 +44,13 @@ class AlertType {
     if (purchaseOrders) purchaseOrderOverdue,
   };
 
+  /// The name of [type] on a switch and on a filter. It has to read well after
+  /// "Tell me:" and in "Should I tell you about ...?" too: the setup asks so.
   static String label(String type) => switch (type) {
     outOfStock => 'Out of stock',
     lowStock => 'Low stock',
-    batchExpired => 'Expired batches',
-    batchExpiring => 'Batches nearing expiry',
+    batchExpired => 'Expired stock',
+    batchExpiring => 'Stock that expires soon',
     invoiceOverdue => 'Late invoices',
     purchaseOrderOverdue => 'Late purchase orders',
     _ => 'Other',
@@ -56,11 +59,10 @@ class AlertType {
   static String description(String type) => switch (type) {
     outOfStock => 'A product has no stock left to sell.',
     lowStock => 'A product is at or below its low stock limit.',
-    batchExpired => 'An active batch is past its expiry date.',
-    batchExpiring => 'A batch is about to expire.',
-    invoiceOverdue => 'An invoice is unpaid past its due date.',
-    purchaseOrderOverdue =>
-      'A sent order has not arrived by its expected date.',
+    batchExpired => 'It is past its date and must come off the shelf.',
+    batchExpiring => 'There is still time to sell it first.',
+    invoiceOverdue => 'An invoice was not paid in time.',
+    purchaseOrderOverdue => 'The goods you ordered did not come in time.',
     _ => '',
   };
 }
@@ -198,7 +200,12 @@ class NotificationEngine {
   }) {
     return [
       ..._stockAlerts(now: now, products: products, config: config),
-      ..._batchAlerts(now: now, batches: batches, config: config),
+      ..._batchAlerts(
+        now: now,
+        batches: batches,
+        products: products,
+        config: config,
+      ),
       ..._invoiceAlerts(now: now, invoices: invoices, config: config),
       ..._orderAlerts(now: now, orders: purchaseOrders, config: config),
     ];
@@ -254,7 +261,7 @@ class NotificationEngine {
             id: _summaryId(AlertType.outOfStock, now),
             type: AlertType.outOfStock,
             title: '$count products are out of stock',
-            message: 'Tap to review and reorder.',
+            message: 'Tap to see them and buy again.',
             severity: AlertSeverity.critical,
             entityType: 'low_stock_list',
           ),
@@ -287,7 +294,7 @@ class NotificationEngine {
             id: _summaryId(AlertType.lowStock, now),
             type: AlertType.lowStock,
             title: '$count products are running low',
-            message: 'Tap to review reorder suggestions.',
+            message: 'Tap to see what to buy again.',
             severity: AlertSeverity.warning,
             entityType: 'low_stock_list',
           ),
@@ -301,6 +308,7 @@ class NotificationEngine {
   List<NotificationCandidate> _batchAlerts({
     required DateTime now,
     required List<BatchModel> batches,
+    required List<ProductModel> products,
     required AlertScanConfig config,
   }) {
     final out = <NotificationCandidate>[];
@@ -308,6 +316,14 @@ class NotificationEngine {
     final active = batches
         .where((b) => b.status == BatchStatus.active && b.quantity > 0)
         .toList();
+    // A batch does not say what it is counted in, its product does. The same
+    // words as on its card.
+    String howMany(BatchModel b) =>
+        products
+            .where((p) => p.id == b.productId)
+            .firstOrNull
+            ?.formatQuantity(b.quantity) ??
+        (b.quantity == 1 ? '1 piece' : '${b.quantity} pieces');
 
     if (config.enabledTypes.contains(AlertType.batchExpired)) {
       final expired = active.where((b) => b.expiryDate.isBefore(now)).toList()
@@ -322,7 +338,9 @@ class NotificationEngine {
             id: _id(AlertType.batchExpired, b.id, now),
             type: AlertType.batchExpired,
             title: '${_batchLabel(b)} has expired',
-            message: '${b.quantity} units still marked active.',
+            message:
+                '${howMany(b)} ${b.quantity == 1 ? 'is' : 'are'} still on the '
+                'shelf list.',
             severity: AlertSeverity.critical,
             entityType: 'batch',
             entityId: b.id,
@@ -331,7 +349,7 @@ class NotificationEngine {
             id: _summaryId(AlertType.batchExpired, now),
             type: AlertType.batchExpired,
             title: '$count batches have expired',
-            message: 'Tap to write them off or dispose of them.',
+            message: 'Tap to see them, and take them off the shelf.',
             severity: AlertSeverity.critical,
             entityType: 'expiry_list',
           ),
@@ -357,15 +375,19 @@ class NotificationEngine {
           now: now,
           config: config,
           itemBuilder: (b) {
-            final days = b.expiryDate.difference(now).inDays;
+            // An alert is written once and read for a week. "In 3 days" is old
+            // the next morning, the date is not.
+            final on = AppDates.shortDay.format(b.expiryDate);
+            final when = switch (AppDates.daysUntil(b.expiryDate, now: now)) {
+              <= 0 => 'today',
+              1 => 'tomorrow',
+              final days => 'in $days days',
+            };
             return NotificationCandidate(
               id: _id(AlertType.batchExpiring, b.id, now),
               type: AlertType.batchExpiring,
               title: '${_batchLabel(b)} expires soon',
-              message: days <= 0
-                  ? 'Expires today · ${b.quantity} units'
-                  : 'Expires in $days ${days == 1 ? 'day' : 'days'} · '
-                        '${b.quantity} units',
+              message: 'Expires $when, on $on · ${howMany(b)}',
               severity: AlertSeverity.warning,
               entityType: 'batch',
               entityId: b.id,
@@ -375,9 +397,9 @@ class NotificationEngine {
             id: _summaryId(AlertType.batchExpiring, now),
             type: AlertType.batchExpiring,
             title:
-                '$count batches expire within '
+                '$count batches expire in the next '
                 '${config.expiryWarningDays} days',
-            message: 'Tap to plan sell-through or returns.',
+            message: 'Tap to see them, and sell them first.',
             severity: AlertSeverity.warning,
             entityType: 'expiry_list',
           ),
@@ -426,17 +448,18 @@ class NotificationEngine {
       now: now,
       config: config,
       itemBuilder: (i) {
-        final days = now.difference(i.dueDate).inDays;
+        final late = -AppDates.daysUntil(i.dueDate, now: now);
         final who = i.isPurchase ? i.vendorName : i.customerName;
         return NotificationCandidate(
           id: _id(AlertType.invoiceOverdue, i.id, now),
           type: AlertType.invoiceOverdue,
-          title: 'Invoice ${i.invoiceNumber} is late',
+          // Nobody is late on the day itself.
+          title:
+              'Invoice ${i.invoiceNumber} is '
+              '${late <= 0 ? 'due today' : 'late'}',
           message: [
             if (who.isNotEmpty) who,
-            days <= 0
-                ? 'due today'
-                : '$days ${days == 1 ? 'day' : 'days'} overdue',
+            if (late > 0) late == 1 ? '1 day late' : '$late days late',
           ].join(' · '),
           severity: AlertSeverity.warning,
           entityType: 'invoice',
@@ -447,7 +470,7 @@ class NotificationEngine {
         id: _summaryId(AlertType.invoiceOverdue, now),
         type: AlertType.invoiceOverdue,
         title: '$count invoices are late',
-        message: 'Tap to chase payment.',
+        message: 'Tap to see which ones.',
         severity: AlertSeverity.warning,
         entityType: 'invoice_list',
       ),
@@ -480,16 +503,19 @@ class NotificationEngine {
       now: now,
       config: config,
       itemBuilder: (o) {
-        final days = now.difference(o.expectedDate).inDays;
+        final late = -AppDates.daysUntil(o.expectedDate, now: now);
+        final from = o.vendorName.isEmpty ? 'a supplier' : o.vendorName;
         return NotificationCandidate(
           id: _id(AlertType.purchaseOrderOverdue, o.id, now),
           type: AlertType.purchaseOrderOverdue,
-          title:
-              'Order from ${o.vendorName.isEmpty ? 'vendor' : o.vendorName} '
-              'is late',
-          message: days <= 0
-              ? 'Expected today'
-              : 'Expected $days ${days == 1 ? 'day' : 'days'} ago',
+          title: late <= 0
+              ? 'Order from $from should come today'
+              : 'Order from $from is late',
+          message: switch (late) {
+            <= 0 => '',
+            1 => 'It should have come yesterday',
+            _ => 'It should have come $late days ago',
+          },
           severity: AlertSeverity.info,
           entityType: 'purchase_order',
           entityId: o.id,
@@ -499,7 +525,7 @@ class NotificationEngine {
         id: _summaryId(AlertType.purchaseOrderOverdue, now),
         type: AlertType.purchaseOrderOverdue,
         title: '$count purchase orders are late',
-        message: 'Press to call your suppliers.',
+        message: 'Tap to see which ones, and call the suppliers.',
         severity: AlertSeverity.info,
         entityType: 'purchase_order_list',
       ),

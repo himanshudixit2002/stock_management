@@ -4,26 +4,34 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../config/plan_limits.dart';
+import '../../config/feature_map.dart';
 import '../../config/theme.dart';
 import '../../models/company_model.dart';
 import '../../models/company_plan_model.dart';
 import '../../providers/super_admin_provider.dart';
 import '../../services/super_admin_service.dart';
+import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/admin_search_bar.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/app_list_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/document_sheet.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/shimmer_loading.dart';
+import '../orders/widgets/order_kit.dart' show orderNumber;
 import 'console_widgets.dart';
 import 'inspection_banner.dart';
 import 'plan_editor_dialog.dart';
 
-/// One workspace, in full: what it holds, who is in it, what it is on, and the
+/// One company, in full: what it holds, who is in it, what it is on, and the
 /// lifecycle controls.
 ///
 /// Every list here is read-only. A platform admin's write powers are lifecycle
@@ -45,13 +53,13 @@ class _SuperAdminCompanyScreenState extends State<SuperAdminCompanyScreen>
     _TabSpec('Overview', null),
     _TabSpec('Users', SuperAdminSection.users),
     _TabSpec('Roles', SuperAdminSection.roles),
-    _TabSpec('Inventory', SuperAdminSection.products),
-    _TabSpec('Stock ledger', SuperAdminSection.transactions),
+    _TabSpec('Products', SuperAdminSection.products),
+    _TabSpec('Stock changes', SuperAdminSection.transactions),
     _TabSpec('Invoices', SuperAdminSection.invoices),
     _TabSpec('Sales orders', SuperAdminSection.salesOrders),
     _TabSpec('Purchase orders', SuperAdminSection.purchaseOrders),
     _TabSpec('Activity', SuperAdminSection.auditLogs),
-    _TabSpec('Modules', null),
+    _TabSpec('Features', null),
     _TabSpec('Settings', null),
   ];
 
@@ -76,9 +84,10 @@ class _SuperAdminCompanyScreenState extends State<SuperAdminCompanyScreen>
     _tabController.addListener(_subscribeToVisibleTab);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<SuperAdminProvider>().startWatchingCompanyDetail(
-        widget.company.id,
-      );
+      context.read<SuperAdminProvider>()
+        ..startWatchingCompanyDetail(widget.company.id)
+        // The first tab names the owner. The company only knows their id.
+        ..watchSection(SuperAdminSection.users);
     });
   }
 
@@ -99,7 +108,7 @@ class _SuperAdminCompanyScreenState extends State<SuperAdminCompanyScreen>
     _tabController.dispose();
     // Without this the detail streams outlived the screen. Scoped to this
     // company: the teardown runs a frame later, by which point another
-    // workspace may already have bound its own streams.
+    // company may already have bound its own streams.
     final provider = _provider;
     final companyId = widget.company.id;
     if (provider != null) {
@@ -116,11 +125,11 @@ class _SuperAdminCompanyScreenState extends State<SuperAdminCompanyScreen>
 
     if (!provider.isSuperAdmin) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Workspace')),
+        appBar: AppBar(title: const Text('Company')),
         body: const EmptyStateWidget(
           icon: Icons.lock_rounded,
           title: 'Not available',
-          subtitle: 'This area is restricted to platform administrators.',
+          subtitle: 'Only the people who run the platform can open this.',
         ),
       );
     }
@@ -132,16 +141,19 @@ class _SuperAdminCompanyScreenState extends State<SuperAdminCompanyScreen>
     return Scaffold(
       appBar: AppBar(
         title: AppBarTitleRow(
-          icon: Icons.business_rounded,
-          color: AppTheme.infoColor,
-          title: company.displayName,
-          subtitle: company.statusLabel,
+          icon: Icons.storefront_rounded,
+          color: AppTheme.primaryColor,
+          // Whichever of the tabs is open, nobody forgets that it is stopped.
+          title: company.isActive
+              ? 'Company'
+              : '${company.statusLabel} company',
+          subtitle: company.displayName,
         ),
         actions: [
           IconButton(
-            tooltip: 'Open workspace (read-only)',
+            tooltip: 'Look inside (you cannot change anything)',
             icon: const Icon(Icons.visibility_rounded),
-            onPressed: () => _openWorkspace(context, company),
+            onPressed: () => _openCompany(context, company),
           ),
         ],
         bottom: TabBar(
@@ -151,16 +163,16 @@ class _SuperAdminCompanyScreenState extends State<SuperAdminCompanyScreen>
           // remaining ones visibly run off the edge; centred, ten tabs give no
           // hint that there is anything past the fold.
           tabAlignment: TabAlignment.start,
-          labelColor: AppTheme.infoColor,
-          unselectedLabelColor: AppTheme.textSec(context),
-          indicatorColor: AppTheme.infoColor,
           tabs: [for (final tab in _tabs) Tab(text: tab.label)],
         ),
       ),
       body: TabBarView(
         controller: _tabController,
         children: [
-          _OverviewTab(company: company),
+          _OverviewTab(
+            company: company,
+            onOpen: () => _openCompany(context, company),
+          ),
           _UsersTab(company: company),
           const _RolesTab(),
           const _ProductsTab(),
@@ -169,26 +181,29 @@ class _SuperAdminCompanyScreenState extends State<SuperAdminCompanyScreen>
           const _SalesOrdersTab(),
           const _PurchaseOrdersTab(),
           const _AuditTab(),
-          const _ModulesTab(),
+          const _FeaturesTab(),
           _SettingsTab(company: company),
         ],
       ),
     );
   }
 
-  Future<void> _openWorkspace(
-    BuildContext context,
-    CompanyModel company,
-  ) async {
+  Future<void> _openCompany(BuildContext context, CompanyModel company) async {
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Open ${company.displayName}?',
-      message:
-          'You will see the app exactly as this workspace does, with every '
-          'create, edit and delete control hidden. The security rules refuse '
-          'writes from a platform admin regardless. The visit is recorded in '
-          'the platform audit log.',
-      confirmLabel: 'Open read-only',
+      title: 'Look inside ${company.displayName}?',
+      message: [
+        // The app shows its people nothing else, and so it does here.
+        if (!company.isActive)
+          'This company is ${company.statusLabel.toLowerCase()}, so you only '
+              'see the page that says so.'
+        else
+          'You see the app as the people of this company see it, without the '
+              'buttons to add, change or delete. You can only look: the server '
+              'refuses every change from a platform admin.',
+        'Your visit is written into the audit log.',
+      ].join(' '),
+      confirmLabel: 'Look inside',
       icon: Icons.visibility_rounded,
       iconColor: AppTheme.infoColor,
     );
@@ -211,9 +226,10 @@ class _TabSpec {
 // -----------------------------------------------------------------------------
 
 class _OverviewTab extends StatelessWidget {
-  const _OverviewTab({required this.company});
+  const _OverviewTab({required this.company, required this.onOpen});
 
   final CompanyModel company;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -224,157 +240,163 @@ class _OverviewTab extends StatelessWidget {
         : provider.expandedStatsFor(company.id) ??
               provider.statsFor(company.id);
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        Responsive.horizontalPadding(context),
-        16,
-        Responsive.horizontalPadding(context),
-        32,
-      ),
+    return ConsolePageList(
+      // On a laptop as wide as the lists on the other tabs.
+      maxWidth: 1184,
       children: [
-        _StatusCard(company: company),
-        const ConsoleSectionTitle(
-          title: 'Contents',
-          icon: Icons.dataset_rounded,
-          color: AppTheme.primaryColor,
-        ),
-        GlassPanel(
-          padding: const EdgeInsets.all(16),
-          child: stats == null
-              ? Text(failed ? 'Counts could not be read.' : 'Loading counts…')
-              : Wrap(
-                  spacing: 24,
-                  runSpacing: 14,
-                  children: [
-                    _Count(
-                      'Users',
-                      stats.usersUnknown ? null : stats.users,
-                    ),
-                    _Count('Roles', stats.roles),
-                    _Count('Products', stats.products),
-                    _Count('Categories', stats.categories),
-                    _Count('Invoices', stats.invoices),
-                    _Count('Sales orders', stats.salesOrders),
-                    _Count('Purchase orders', stats.purchaseOrders),
-                    _Count('Transactions', stats.transactions),
-                    _Count('Customers', stats.customers),
-                    _Count('Vendors', stats.vendors),
-                    _Count('Batches', stats.batches),
-                    _Count('Returns', stats.returns),
-                    // The module collections are counted on their own tab, but
-                    // a workspace's total belongs next to the core figures —
-                    // otherwise the Contents card reads as the whole tenant
-                    // when it is only part of it.
-                    _Count(
-                      'Module records',
-                      provider.moduleCountsLoading &&
-                              provider.moduleCounts.isEmpty
-                          ? null
-                          : provider.moduleDocumentTotal,
-                    ),
-                  ],
-                ),
-        ),
-        const ConsoleSectionTitle(
-          title: 'Plan',
-          icon: Icons.workspace_premium_rounded,
-          color: AppTheme.violetColor,
-        ),
-        _PlanCard(company: company, stats: stats),
-        const ConsoleSectionTitle(
-          title: 'Lifecycle',
-          icon: Icons.warning_amber_rounded,
-          color: AppTheme.dangerColor,
-        ),
-        _DangerZone(company: company),
-      ],
-    );
-  }
-}
-
-class _Count extends StatelessWidget {
-  const _Count(this.label, this.value);
-
-  final String label;
-
-  /// Null renders as "—": a figure that could not be read, not a zero.
-  final int? value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value?.toString() ?? '—',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        Text(
-          label,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: AppTheme.textSec(context)),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.company});
-
-  final CompanyModel company;
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassPanel(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        ConsolePair(
+          first: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
             children: [
-              ConsoleBadge(
-                label: company.statusLabel,
-                color: statusColorOf(company.status),
-              ),
-              const SizedBox(width: 8),
-              ConsoleBadge(
-                label: company.plan.label,
-                color: AppTheme.infoColor,
+              _AboutCard(company: company, onOpen: onOpen),
+              ConsoleCard(
+                title: 'What is in it',
+                child: stats == null
+                    ? Text(
+                        failed ? 'Could not be counted.' : 'Counting…',
+                        style: consoleQuiet(context),
+                      )
+                    : ConsoleFigures([
+                        ('Users', stats.usersUnknown ? null : stats.users),
+                        ('Roles', stats.roles),
+                        ('Products', stats.products),
+                        ('Categories', stats.categories),
+                        ('Invoices', stats.invoices),
+                        ('Sales orders', stats.salesOrders),
+                        ('Purchase orders', stats.purchaseOrders),
+                        ('Stock changes', stats.transactions),
+                        ('Customers', stats.customers),
+                        ('Suppliers', stats.vendors),
+                        ('Batches', stats.batches),
+                        ('Returns', stats.returns),
+                        // The other features are counted on their own tab, but a
+                        // company's total belongs next to the core figures —
+                        // otherwise this card reads as the whole company when it
+                        // is only part of it.
+                        (
+                          'In other features',
+                          provider.moduleCounts.isEmpty &&
+                                  (provider.moduleCountsLoading ||
+                                      provider.moduleCountsError != null)
+                              ? null
+                              : provider.moduleDocumentTotal,
+                        ),
+                      ]),
               ),
             ],
           ),
-          if (company.statusNote.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              company.statusNote,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          const SizedBox(height: 12),
-          _Row(label: 'Workspace id', value: company.id),
-          _Row(
-            label: 'Join code',
-            value: company.permanentJoinCode.isEmpty
-                ? '—'
-                : company.permanentJoinCode,
+          second: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              _PlanCard(company: company, stats: stats, failed: failed),
+              _DangerZone(company: company),
+            ],
           ),
-          _Row(label: 'Owner uid', value: company.adminUid),
-          _Row(
-            label: 'Created',
-            value: company.createdAt == null
-                ? '—'
+        ),
+      ],
+    );
+  }
+}
+
+/// Which company it is, who owns it, and the ids people ask for.
+class _AboutCard extends StatelessWidget {
+  const _AboutCard({required this.company, required this.onOpen});
+
+  final CompanyModel company;
+  final VoidCallback onOpen;
+
+  /// Who owns it, from whichever list of users has been read already.
+  String? _owner(SuperAdminProvider provider) {
+    for (final user in [...provider.companyUsers, ...provider.globalUsers]) {
+      if (user['id'] != company.adminUid) continue;
+      final name = personNameOf(user);
+      final email = (user['email']?.toString() ?? '').trim();
+      return [?name, if (email.isNotEmpty && email != name) email].join('\n');
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final owner = _owner(context.watch<SuperAdminProvider>());
+    final code = company.permanentJoinCode;
+    return ConsoleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              LetterBlock(company.displayName, size: 56),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        company.displayName,
+                        style: TextStyle(
+                          fontSize: 19,
+                          height: 1.25,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 5,
+                      children: [
+                        if (company.isActive)
+                          StatusBadge(
+                            company.statusLabel,
+                            color: statusColorOf(company.status),
+                          ),
+                        ...companyBadges(company),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (company.statusNote.isNotEmpty)
+            ConsoleFact('Note', company.statusNote),
+          if (owner != null && owner.isNotEmpty) ConsoleFact('Owner', owner),
+          ConsoleFact(
+            'Since',
+            company.createdAt == null
+                ? 'Not known'
                 : AppDates.dayTime.format(company.createdAt!),
           ),
-          if (company.statusChangedAt != null)
-            _Row(
-              label: 'Status changed',
-              value: AppDates.dayTime.format(company.statusChangedAt!),
+          if (company.statusChangedAt case final day?)
+            ConsoleFact('State changed', AppDates.dayTime.format(day)),
+          ConsoleFact(
+            'Company code',
+            code.isEmpty ? 'None' : code,
+            copyAs: code.isEmpty ? null : 'Company code',
+          ),
+          ConsoleFact('Company id', company.id, copyAs: 'Company id'),
+          ConsoleFact(
+            'Owner id',
+            company.adminUid.isEmpty ? 'None' : company.adminUid,
+            copyAs: company.adminUid.isEmpty ? null : 'Owner id',
+          ),
+          // Inside a company that is stopped there is nothing to see.
+          if (company.isActive) ...[
+            const SizedBox(height: 14),
+            ShimmerButton(
+              label: 'Look inside',
+              icon: Icons.visibility_rounded,
+              onPressed: onOpen,
             ),
+          ],
         ],
       ),
     );
@@ -382,97 +404,72 @@ class _StatusCard extends StatelessWidget {
 }
 
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.company, required this.stats});
+  const _PlanCard({
+    required this.company,
+    required this.stats,
+    required this.failed,
+  });
 
   final CompanyModel company;
   final CompanyStats? stats;
 
+  /// The company could not be counted, so there are no [stats].
+  final bool failed;
+
   @override
   Widget build(BuildContext context) {
     final plan = company.plan;
-    final results = stats == null
-        ? const <PlanLimitResult>[]
-        : PlanLimits.checkAll(plan, planUsageOf(stats!));
-
-    return GlassPanel(
-      padding: const EdgeInsets.all(16),
+    return ConsoleCard(
+      title: 'Plan',
+      trailing: TextButton(
+        onPressed: () => showPlanEditor(context, company),
+        child: const Text('Change'),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
             children: [
-              Expanded(
-                child: Text(
-                  plan.label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
+              Text(
+                plan.label,
+                style: AppTheme.display(22, color: AppTheme.textPri(context)),
               ),
-              ConsoleBadge(
-                label: CompanyPlan.statusLabel(plan.status),
+              StatusBadge(
+                CompanyPlan.statusLabel(plan.status),
                 color: plan.isActive
                     ? AppTheme.successColor
                     : AppTheme.dangerColor,
               ),
-              IconButton(
-                tooltip: 'Change plan',
-                icon: const Icon(Icons.edit_rounded, size: 18),
-                onPressed: () => showPlanEditor(context, company),
-              ),
             ],
           ),
-          Text(
-            plan.definition.description,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          if (plan.startedAt != null)
-            _Row(
-              label: 'On this plan since',
-              value: AppDates.day.format(plan.startedAt!),
-            ),
-          if (plan.trialEndsAt != null)
-            _Row(
-              label: plan.trialExpired ? 'Trial ended' : 'Trial ends',
-              value: AppDates.day.format(plan.trialEndsAt!),
-            ),
-          if (plan.note.isNotEmpty) _Row(label: 'Note', value: plan.note),
-          if (plan.limitOverrides.isNotEmpty)
-            _Row(
-              label: 'Overrides',
-              value: plan.limitOverrides.entries
-                  .map(
-                    (e) =>
-                        '${PlanLimitKeys.labelOf(e.key)} '
-                        '${e.value < 0 ? 'unlimited' : e.value}',
-                  )
-                  .join(', '),
-            ),
+          if (plan.definition.description.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(plan.definition.description, style: consoleQuiet(context)),
+          ],
           const SizedBox(height: 8),
-          if (stats == null)
-            Text(
-              'Counts still loading — usage against the plan will appear here.',
-              style: Theme.of(context).textTheme.bodySmall,
-            )
-          else if (results.every((r) => !r.isCapped))
-            Text(
-              'This tier applies no limits.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppTheme.textSec(context)),
-            )
-          else
-            for (final result in results.where((r) => r.isCapped))
-              ConsoleMeter(
-                label: result.label,
-                valueText: result.usageText,
-                fraction: result.fraction,
-                color: switch (result.state) {
-                  PlanLimitState.blocked => AppTheme.dangerColor,
-                  PlanLimitState.warning => AppTheme.warningColor,
-                  PlanLimitState.ok => AppTheme.successColor,
-                },
-              ),
+          if (plan.startedAt case final day?)
+            ConsoleFact('Since', AppDates.day.format(day)),
+          if (plan.trialEndsAt case final day?)
+            ConsoleFact(
+              plan.trialExpired ? 'Trial ended' : 'Trial ends',
+              AppDates.day.format(day),
+            ),
+          if (plan.note.isNotEmpty) ConsoleFact('Note', plan.note),
+          if (plan.limitOverrides.isNotEmpty)
+            ConsoleFact(
+              'Own limits',
+              [
+                for (final MapEntry(:key, :value)
+                    in plan.limitOverrides.entries)
+                  '${PlanLimitKeys.labelOf(key)}: '
+                      '${value < 0 ? 'no limit' : consoleNumber(value)}',
+              ].join('\n'),
+            ),
+          const SizedBox(height: 6),
+          ConsoleLimits(plan: plan, stats: stats, failed: failed),
         ],
       ),
     );
@@ -483,6 +480,31 @@ class _PlanCard extends StatelessWidget {
 // List tabs
 // -----------------------------------------------------------------------------
 
+/// What a list says about one document, on its card and in the copied table.
+class _Entry {
+  const _Entry({
+    required this.leading,
+    required this.title,
+    this.facts = const [],
+    this.amount,
+    this.states = const [],
+  });
+
+  final Widget leading;
+  final String title;
+
+  /// The first stands under the title, the others as wide as the card.
+  final List<String> facts;
+  final String? amount;
+  final List<(String word, Color color)> states;
+
+  Iterable<String> get words => [
+    ...facts,
+    ?amount,
+    for (final (word, _) in states) word,
+  ].where((said) => said.isNotEmpty);
+}
+
 /// A searchable, read-only view of one company subcollection.
 ///
 /// Every list tab is this widget with a different projection, so none of them
@@ -490,36 +512,34 @@ class _PlanCard extends StatelessWidget {
 class _SectionList extends StatefulWidget {
   const _SectionList({
     required this.section,
-    required this.hintText,
-    required this.emptyIcon,
-    required this.emptyTitle,
+    required this.one,
+    required this.many,
+    required this.icon,
     required this.searchFields,
-    required this.titleOf,
-    required this.subtitleOf,
-    this.trailingOf,
-    this.icon,
-    this.iconColor,
+    required this.entryOf,
   });
 
   final SuperAdminSection section;
-  final String hintText;
-  final IconData emptyIcon;
-  final String emptyTitle;
 
-  /// Document keys the search box matches against.
+  /// `invoice` and `invoices`.
+  final String one;
+  final String many;
+  final IconData icon;
+
+  /// Document keys the search box matches against, beside what the card says.
   final List<String> searchFields;
 
-  final String Function(Map<String, dynamic>) titleOf;
-  final String Function(Map<String, dynamic>) subtitleOf;
-  final Widget? Function(BuildContext, Map<String, dynamic>)? trailingOf;
-  final IconData? icon;
-  final Color? iconColor;
+  final _Entry Function(SuperAdminProvider, Map<String, dynamic>) entryOf;
 
   @override
   State<_SectionList> createState() => _SectionListState();
 }
 
 class _SectionListState extends State<_SectionList> {
+  /// How many documents of a kind the provider reads. Users and roles come
+  /// whole.
+  static const _most = 200;
+
   String _query = '';
 
   @override
@@ -534,85 +554,91 @@ class _SectionListState extends State<_SectionList> {
     });
   }
 
+  /// `12 invoices`, or that there may be more than the ones that are here.
+  String _howMany(int found, int all) {
+    final said = howMany(found, widget.one, widget.many);
+    final whole = switch (widget.section) {
+      SuperAdminSection.users || SuperAdminSection.roles => true,
+      _ => all < _most,
+    };
+    if (whole) return said;
+    return _query.isEmpty
+        ? 'The newest $said'
+        : '$said, among the newest ${consoleNumber(all)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<SuperAdminProvider>();
-    final all = provider.sectionData(widget.section);
     final q = _query.toLowerCase();
+    final all = [
+      for (final row in provider.sectionData(widget.section))
+        (row, widget.entryOf(provider, row)),
+    ];
     final visible = q.isEmpty
         ? all
-        : all
-              .where(
-                (row) => widget.searchFields.any(
-                  (field) =>
-                      (row[field]?.toString().toLowerCase() ?? '').contains(q),
-                ),
-              )
-              .toList();
+        : [
+            for (final (row, entry) in all)
+              if ([
+                for (final field in widget.searchFields)
+                  row[field]?.toString() ?? '',
+                entry.title,
+                ...entry.words,
+              ].any((words) => words.toLowerCase().contains(q)))
+                (row, entry),
+          ];
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            Responsive.horizontalPadding(context),
-            12,
-            Responsive.horizontalPadding(context),
-            0,
-          ),
-          child: AdminSearchBar<void, void>(
-            hintText: widget.hintText,
-            onChanged: (v) => setState(() => _query = v),
-            trailing: [
-              IconButton(
-                tooltip: 'Copy visible rows',
-                icon: const Icon(Icons.copy_all_rounded),
-                onPressed: () => copyRowsAsTsv(
-                  context,
-                  headers: const ['Id', 'Title', 'Detail'],
-                  rows: [
-                    for (final row in visible)
-                      [
-                        row['id']?.toString() ?? '',
-                        widget.titleOf(row),
-                        widget.subtitleOf(row).replaceAll('\n', ' · '),
-                      ],
-                  ],
-                ),
+        ConsoleSearch<void>(
+          hint: 'Search ${widget.many}',
+          onChanged: (v) => setState(() => _query = v),
+          trailing: [
+            ConsoleCopyButton(
+              onPressed: () => copyRowsAsTsv(
+                context,
+                headers: const ['Id', 'Title', 'Detail'],
+                rows: [
+                  for (final (row, entry) in visible)
+                    [
+                      row['id']?.toString() ?? '',
+                      entry.title,
+                      entry.words.join(' · ').replaceAll('\n', ' · '),
+                    ],
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         Expanded(
           child: ConsoleListState(
             isLoading: provider.sectionLoading(widget.section),
             error: provider.sectionError(widget.section),
             isEmpty: visible.isEmpty,
-            emptyIcon: widget.emptyIcon,
-            emptyTitle: all.isEmpty ? widget.emptyTitle : 'Nothing matches',
+            emptyIcon: widget.icon,
+            emptyTitle: all.isEmpty ? 'No ${widget.many}' : 'Nothing found',
             emptySubtitle: all.isEmpty
-                ? 'This workspace has none.'
-                : 'Try a different search.',
-            onRetry: () => context.read<SuperAdminProvider>().retrySection(
-              widget.section,
-            ),
-            child: ListView.builder(
-              padding: EdgeInsets.fromLTRB(
-                Responsive.horizontalPadding(context),
-                12,
-                Responsive.horizontalPadding(context),
-                32,
-              ),
-              itemCount: visible.length,
-              itemBuilder: (context, i) {
-                final row = visible[i];
+                ? 'This company has none.'
+                : 'Try other words.',
+            onRetry: () =>
+                context.read<SuperAdminProvider>().retrySection(widget.section),
+            child: ConsoleRecords(
+              said: _howMany(visible.length, all.length),
+              count: visible.length,
+              card: (context, i) {
+                final (row, entry) = visible[i];
                 return ConsoleDocTile(
-                  index: i,
                   data: row,
-                  icon: widget.icon,
-                  iconColor: widget.iconColor,
-                  title: widget.titleOf(row),
-                  subtitle: widget.subtitleOf(row),
-                  trailing: widget.trailingOf?.call(context, row),
+                  leading: entry.leading,
+                  title: entry.title,
+                  subtitle: entry.facts.firstOrNull,
+                  below: entry.facts.skip(1).join('\n'),
+                  amount: entry.amount,
+                  badges: [
+                    for (final (word, color) in entry.states)
+                      StatusBadge(word, color: color),
+                  ],
                 );
               },
             ),
@@ -623,16 +649,65 @@ class _SectionListState extends State<_SectionList> {
   }
 }
 
-String _str(Map<String, dynamic> row, String key, [String fallback = '—']) {
-  final value = row[key];
-  if (value == null) return fallback;
-  final text = value.toString().trim();
+/// [key] as text, or [fallback] when there is nothing in it.
+String _str(Map<String, dynamic> row, String key, [String fallback = '']) {
+  final text = (row[key]?.toString() ?? '').trim();
   return text.isEmpty ? fallback : text;
 }
 
+/// The day and time of [key], or nothing.
 String _when(Map<String, dynamic> row, String key) {
   final value = row[key];
-  return value is Timestamp ? AppDates.dayTime.format(value.toDate()) : '—';
+  return value is Timestamp ? AppDates.dayTime.format(value.toDate()) : '';
+}
+
+/// The parts that are there, with a comma between them.
+String _line(List<String> parts) =>
+    parts.where((part) => part.isNotEmpty).join(', ');
+
+/// An amount as the company writes its money.
+///
+/// Until its settings are here nobody knows the currency, and then there is only
+/// the number.
+String? _money(SuperAdminProvider provider, Object? amount) {
+  if (amount is! num) {
+    final said = (amount?.toString() ?? '').trim();
+    return said.isEmpty ? null : said;
+  }
+  if (provider.companySettingsLoading ||
+      provider.companySettingsError != null) {
+    return Money.number(amount, symbol: Money.fallbackSymbol);
+  }
+  final billing = provider.companySettings?['billing'];
+  return Money.short(
+    Money.symbolOrFallback(
+      billing is Map ? billing['currencySymbol']?.toString() : null,
+    ),
+    amount,
+  );
+}
+
+/// The state of a bill or an order, by the word the company itself is shown.
+List<(String, Color)> _stateOf(Map<String, dynamic> row) {
+  final stored = _str(row, 'status');
+  if (stored.isEmpty) return const [];
+  return [
+    (
+      switch (stored) {
+        'partiallyPaid' => 'Part paid',
+        'overdue' => 'Late',
+        'partial' => 'Some received',
+        _ => plainWords(stored),
+      },
+      switch (stored) {
+        'paid' || 'delivered' || 'received' => AppTheme.successColor,
+        'overdue' || 'cancelled' => AppTheme.dangerColor,
+        'partiallyPaid' || 'partial' => AppTheme.warningColor,
+        'draft' => AppTheme.textMuted,
+        _ => AppTheme.infoColor,
+      },
+    ),
+  ];
 }
 
 class _UsersTab extends StatelessWidget {
@@ -644,23 +719,20 @@ class _UsersTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionList(
       section: SuperAdminSection.users,
-      hintText: 'Search members by name, email, or uid',
-      emptyIcon: Icons.people_outline_rounded,
-      emptyTitle: 'No members',
+      one: 'user',
+      many: 'users',
+      icon: Icons.people_alt_rounded,
       searchFields: const ['name', 'email', 'id', 'role'],
-      icon: Icons.person_rounded,
-      iconColor: AppTheme.indigoColor,
-      titleOf: (row) => _str(row, 'name', 'Unnamed user'),
-      subtitleOf: (row) =>
-          '${_str(row, 'email', 'no email')}\n'
-          '${_str(row, 'id', '')}'
-          '${row['id'] == company.adminUid ? '  ·  owner' : ''}',
-      trailingOf: (context, row) {
-        final role = _str(row, 'role', '').toUpperCase();
-        return role.isEmpty || role == '—'
-            ? null
-            : ConsoleBadge(label: role, color: AppTheme.accentColor);
-      },
+      entryOf: (_, row) => _Entry(
+        leading: LetterBlock(personNameOf(row) ?? ''),
+        title: _str(row, 'name', 'No name'),
+        facts: [_str(row, 'email', 'No email')],
+        states: [
+          if (row['id'] == company.adminUid) ('Owner', AppTheme.successColor),
+          if (_str(row, 'role').isNotEmpty)
+            (plainWords(_str(row, 'role')), AppTheme.primaryColor),
+        ],
+      ),
     );
   }
 }
@@ -672,24 +744,31 @@ class _RolesTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionList(
       section: SuperAdminSection.roles,
-      hintText: 'Search roles',
-      emptyIcon: Icons.shield_outlined,
-      emptyTitle: 'No roles',
+      one: 'role',
+      many: 'roles',
+      icon: Icons.badge_rounded,
       searchFields: const ['name', 'id', 'description'],
-      icon: Icons.shield_rounded,
-      iconColor: AppTheme.violetColor,
-      titleOf: (row) => _str(row, 'name', 'Unnamed role'),
-      subtitleOf: (row) {
+      entryOf: (_, row) {
         final permissions = row['permissions'];
-        final granted = permissions is Map
+        final allowed = permissions is Map
             ? permissions.values.where((v) => v == true).length
             : 0;
-        return '${_str(row, 'description', 'No description')}\n'
-            '$granted permissions granted';
+        return _Entry(
+          leading: const ToyBlock(
+            icon: Icons.badge_rounded,
+            color: AppTheme.violetColor,
+            size: 44,
+          ),
+          title: _str(row, 'name', 'No name'),
+          facts: [
+            _str(row, 'description', 'No description'),
+            'Can do ${howMany(allowed, 'thing', 'things')}',
+          ],
+          states: [
+            if (row['isSystem'] == true) ('Built in', AppTheme.infoColor),
+          ],
+        );
       },
-      trailingOf: (context, row) => row['isSystem'] == true
-          ? const ConsoleBadge(label: 'SYSTEM', color: AppTheme.infoColor)
-          : null,
     );
   }
 }
@@ -701,17 +780,26 @@ class _ProductsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionList(
       section: SuperAdminSection.products,
-      hintText: 'Search products by name, barcode, or category',
-      emptyIcon: Icons.inventory_2_outlined,
-      emptyTitle: 'No products',
-      searchFields: const ['name', 'barcode', 'categoryName', 'id'],
+      one: 'product',
+      many: 'products',
       icon: Icons.inventory_2_rounded,
-      iconColor: AppTheme.primaryColor,
-      titleOf: (row) => _str(row, 'name', 'Unnamed product'),
-      subtitleOf: (row) =>
-          '${_str(row, 'categoryName', 'Uncategorised')}  ·  '
-          '${_str(row, 'quantity', '0')} ${_str(row, 'unit', '')}\n'
-          'Updated ${_when(row, 'updatedAt')}',
+      searchFields: const ['name', 'barcode', 'categoryName', 'id'],
+      entryOf: (_, row) {
+        final name = _str(row, 'name', 'No name');
+        final category = _str(row, 'categoryName');
+        final changed = _when(row, 'updatedAt');
+        return _Entry(
+          leading: ProductAvatar(
+            look: ProductLook.named(name, category: category),
+          ),
+          title: name,
+          facts: [
+            category.isEmpty ? 'No category' : category,
+            if (changed.isNotEmpty) 'Changed $changed',
+          ],
+          amount: '${_str(row, 'quantity', '0')} ${_str(row, 'unit')}'.trim(),
+        );
+      },
     );
   }
 }
@@ -723,17 +811,28 @@ class _TransactionsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionList(
       section: SuperAdminSection.transactions,
-      hintText: 'Search the stock ledger',
-      emptyIcon: Icons.swap_vert_rounded,
-      emptyTitle: 'No stock movements',
-      searchFields: const ['productName', 'type', 'location', 'userName'],
+      one: 'stock change',
+      many: 'stock changes',
       icon: Icons.swap_vert_rounded,
-      iconColor: AppTheme.cyanColor,
-      titleOf: (row) =>
-          '${_str(row, 'type', 'movement')}  ·  ${_str(row, 'productName', '')}',
-      subtitleOf: (row) =>
-          'Qty ${_str(row, 'quantity', '0')} at ${_str(row, 'location', '—')}\n'
-          '${_str(row, 'userName', 'unknown user')}  ·  ${_when(row, 'date')}',
+      searchFields: const ['productName', 'type', 'location', 'userName'],
+      entryOf: (_, row) {
+        final product = _str(row, 'productName');
+        final what = plainWords(_str(row, 'type', 'stock change'));
+        final place = _str(row, 'location');
+        return _Entry(
+          leading: ProductAvatar(look: ProductLook.named(product)),
+          title: product.isEmpty ? what : product,
+          facts: [
+            _line([
+              if (product.isNotEmpty) what,
+              if (place.isNotEmpty) 'at $place',
+              'by ${_str(row, 'userName', 'someone not known')}',
+            ]),
+            _when(row, 'date'),
+          ],
+          amount: _str(row, 'quantity', '0'),
+        );
+      },
     );
   }
 }
@@ -745,27 +844,22 @@ class _InvoicesTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionList(
       section: SuperAdminSection.invoices,
-      hintText: 'Search invoices by number or party',
-      emptyIcon: Icons.receipt_long_outlined,
-      emptyTitle: 'No invoices',
-      searchFields: const [
-        'invoiceNumber',
-        'customerName',
-        'vendorName',
-        'id',
-      ],
+      one: 'invoice',
+      many: 'invoices',
       icon: Icons.receipt_long_rounded,
-      iconColor: AppTheme.warningColor,
-      titleOf: (row) => _str(row, 'invoiceNumber', 'Invoice'),
-      subtitleOf: (row) =>
-          '${_str(row, 'customerName', _str(row, 'vendorName', 'No party'))}\n'
-          'Total ${_str(row, 'total', _str(row, 'grandTotal', '—'))}  ·  '
-          '${_when(row, 'createdAt')}',
-      trailingOf: (context, row) {
-        final status = _str(row, 'status', '').toUpperCase();
-        return status == '—' || status.isEmpty
-            ? null
-            : ConsoleBadge(label: status, color: AppTheme.infoColor);
+      searchFields: const ['invoiceNumber', 'customerName', 'vendorName', 'id'],
+      entryOf: (provider, row) {
+        final party = _str(row, 'customerName', _str(row, 'vendorName'));
+        return _Entry(
+          leading: LetterBlock(party),
+          title: party.isEmpty ? 'No customer name' : party,
+          facts: [
+            _str(row, 'invoiceNumber', 'No number'),
+            _when(row, 'createdAt'),
+          ],
+          amount: _money(provider, row['total'] ?? row['grandTotal']),
+          states: _stateOf(row),
+        );
       },
     );
   }
@@ -778,22 +872,17 @@ class _SalesOrdersTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionList(
       section: SuperAdminSection.salesOrders,
-      hintText: 'Search sales orders',
-      emptyIcon: Icons.local_shipping_outlined,
-      emptyTitle: 'No sales orders',
-      searchFields: const ['orderNumber', 'customerName', 'status', 'id'],
+      one: 'sales order',
+      many: 'sales orders',
       icon: Icons.local_shipping_rounded,
-      iconColor: AppTheme.successColor,
-      titleOf: (row) => _str(row, 'orderNumber', 'Sales order'),
-      subtitleOf: (row) =>
-          '${_str(row, 'customerName', 'No customer')}\n'
-          'Total ${_str(row, 'totalAmount', '—')}  ·  ${_when(row, 'createdAt')}',
-      trailingOf: (context, row) {
-        final status = _str(row, 'status', '').toUpperCase();
-        return status == '—' || status.isEmpty
-            ? null
-            : ConsoleBadge(label: status, color: AppTheme.successColor);
-      },
+      searchFields: const ['orderNumber', 'customerName', 'status', 'id'],
+      entryOf: (provider, row) => _orderEntry(
+        provider,
+        row,
+        kind: 'SO',
+        party: _str(row, 'customerName'),
+        nobody: 'No customer name',
+      ),
     );
   }
 }
@@ -805,25 +894,39 @@ class _PurchaseOrdersTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionList(
       section: SuperAdminSection.purchaseOrders,
-      hintText: 'Search purchase orders',
-      emptyIcon: Icons.shopping_cart_outlined,
-      emptyTitle: 'No purchase orders',
-      searchFields: const ['orderNumber', 'vendorName', 'status', 'id'],
+      one: 'purchase order',
+      many: 'purchase orders',
       icon: Icons.shopping_cart_rounded,
-      iconColor: AppTheme.indigoColor,
-      titleOf: (row) => _str(row, 'orderNumber', 'Purchase order'),
-      subtitleOf: (row) =>
-          '${_str(row, 'vendorName', 'No vendor')}\n'
-          'Total ${_str(row, 'totalAmount', '—')}  ·  ${_when(row, 'createdAt')}',
-      trailingOf: (context, row) {
-        final status = _str(row, 'status', '').toUpperCase();
-        return status == '—' || status.isEmpty
-            ? null
-            : ConsoleBadge(label: status, color: AppTheme.indigoColor);
-      },
+      searchFields: const ['orderNumber', 'vendorName', 'status', 'id'],
+      entryOf: (provider, row) => _orderEntry(
+        provider,
+        row,
+        kind: 'PO',
+        party: _str(row, 'vendorName'),
+        nobody: 'No supplier name',
+      ),
     );
   }
 }
+
+_Entry _orderEntry(
+  SuperAdminProvider provider,
+  Map<String, dynamic> row, {
+  required String kind,
+  required String party,
+  required String nobody,
+}) => _Entry(
+  leading: LetterBlock(party),
+  title: party.isEmpty ? nobody : party,
+  facts: [
+    // The number the company knows it by. It is made from the id and is not
+    // stored, so every order here was only called "Sales order".
+    _str(row, 'orderNumber', orderNumber(kind, _str(row, 'id'))),
+    _when(row, 'createdAt'),
+  ],
+  amount: _money(provider, row['totalAmount']),
+  states: _stateOf(row),
+);
 
 class _AuditTab extends StatelessWidget {
   const _AuditTab();
@@ -832,187 +935,149 @@ class _AuditTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionList(
       section: SuperAdminSection.auditLogs,
-      hintText: 'Search this workspace\'s activity',
-      emptyIcon: Icons.history_rounded,
-      emptyTitle: 'No activity recorded',
+      one: 'change',
+      many: 'changes',
+      icon: Icons.history_rounded,
       searchFields: const ['action', 'entityType', 'entityName', 'userName'],
-      icon: Icons.bolt_rounded,
-      iconColor: AppTheme.accentColor,
-      titleOf: (row) =>
-          '${_str(row, 'action', 'action')}  ·  ${_str(row, 'entityName', _str(row, 'entityType', ''))}',
-      subtitleOf: (row) =>
-          '${_str(row, 'userName', 'unknown user')}\n${_when(row, 'timestamp')}',
+      entryOf: (_, row) {
+        final done = plainWords(_str(row, 'action', 'something'));
+        final kind = plainWords(_str(row, 'entityType'));
+        final about = _str(row, 'entityName', kind);
+        return _Entry(
+          leading: const ToyBlock(
+            icon: Icons.history_rounded,
+            color: AppTheme.accentColor,
+            size: 44,
+          ),
+          title: about.isEmpty ? done : about,
+          facts: [
+            _line([
+              if (about.isNotEmpty) done,
+              'by ${_str(row, 'userName', 'someone not known')}',
+            ]),
+            _when(row, 'timestamp'),
+          ],
+          states: [
+            if (kind.isNotEmpty && kind != about) (kind, AppTheme.accentColor),
+          ],
+        );
+      },
     );
   }
 }
 
 // -----------------------------------------------------------------------------
-// Settings
+// Features
 // -----------------------------------------------------------------------------
 
-/// Every feature module this workspace has data in, and a read-only browser
-/// over any of them.
+/// Every feature this company has data in, and a read-only browser over any of
+/// them.
 ///
-/// Driven by [SuperAdminService.moduleCollections], so a module added later
+/// Driven by [SuperAdminService.moduleCollections], so a feature added later
 /// appears here the moment it is listed — the console cannot fall behind the
 /// schema the way the purge list once did.
-class _ModulesTab extends StatelessWidget {
-  const _ModulesTab();
+class _FeaturesTab extends StatefulWidget {
+  const _FeaturesTab();
 
-  static const Map<String, IconData> _icons = {
-    'boms': Icons.account_tree_rounded,
-    'serials': Icons.qr_code_2_rounded,
-    'transferOrders': Icons.local_shipping_rounded,
-    'requisitions': Icons.assignment_rounded,
-    'recurringInvoices': Icons.event_repeat_rounded,
-    'priceLists': Icons.sell_rounded,
-    'landedCosts': Icons.anchor_rounded,
-    'quotations': Icons.request_quote_rounded,
-    'shipments': Icons.inventory_rounded,
-    'expenses': Icons.account_balance_wallet_rounded,
-    'registerSessions': Icons.savings_rounded,
-    'commissionPlans': Icons.workspace_premium_rounded,
-    'budgets': Icons.donut_small_rounded,
-    'serviceJobs': Icons.build_circle_rounded,
-    'jobWorkOrders': Icons.handyman_rounded,
-  };
+  /// The feature behind a collection, so that it has the name and the picture
+  /// it has everywhere else. Most are stored under the id of their feature.
+  static FeatureEntry? _featureOf(String collection) => FeatureMap.getById(
+    const {
+          'commissionPlans': 'commissions',
+          'jobWorkOrders': 'jobWork',
+        }[collection] ??
+        collection,
+  );
+
+  static String nameOf(String collection) =>
+      _featureOf(collection)?.label ??
+      SuperAdminService.collectionNamed(collection)?.label ??
+      collection;
+
+  static IconData iconOf(String collection) =>
+      _featureOf(collection)?.icon ?? Icons.dataset_rounded;
+
+  @override
+  State<_FeaturesTab> createState() => _FeaturesTabState();
+}
+
+class _FeaturesTabState extends State<_FeaturesTab> {
+  /// Back to the list. The provider forgets the open feature without telling
+  /// anybody, so this page has to draw itself again.
+  void _close(SuperAdminProvider provider) =>
+      setState(provider.closeModuleCollection);
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<SuperAdminProvider>();
     final open = provider.browsingCollection;
     if (open != null) {
-      return _CollectionBrowser(
-        name: open,
-        icon: _icons[open] ?? Icons.dataset_rounded,
-      );
+      return _CollectionBrowser(name: open, onBack: () => _close(provider));
     }
 
     final counts = provider.moduleCounts;
-    final modules = SuperAdminService.moduleCollections;
-    final used = provider.modulesInUse.length;
+    final features = SuperAdminService.moduleCollections;
+    final used = provider.modulesInUse;
+    final unused = [
+      for (final feature in features)
+        if ((counts[feature.name] ?? 0) == 0) _FeaturesTab.nameOf(feature.name),
+    ];
 
     return ConsoleListState(
       isLoading: provider.moduleCountsLoading && counts.isEmpty,
       error: counts.isEmpty ? provider.moduleCountsError : null,
       isEmpty: false,
       emptyIcon: Icons.extension_rounded,
-      emptyTitle: 'No modules',
+      emptyTitle: 'No features',
       onRetry: provider.refreshModuleCounts,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          Responsive.horizontalPadding(context),
-          12,
-          Responsive.horizontalPadding(context),
-          32,
-        ),
+      child: ConsolePageList(
+        maxWidth: 760,
         children: [
-          GlassPanel(
-            padding: const EdgeInsets.all(16),
-            child: Row(
+          ConsoleCard(
+            title: '${used.length} of ${features.length} other features in use',
+            trailing: IconButton(
+              tooltip: 'Count again',
+              onPressed: provider.moduleCountsLoading
+                  ? null
+                  : provider.refreshModuleCounts,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            child: Text(
+              '${howMany(provider.moduleDocumentTotal, 'record', 'records')} '
+              'in them. Which features a plan has is set on the Plans page.',
+              style: consoleQuiet(context),
+            ),
+          ),
+          if (used.isNotEmpty) ...[
+            const ConsoleSectionTitle(title: 'In use'),
+            RowPanel(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$used of ${modules.length} modules in use',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${provider.moduleDocumentTotal} documents across them. '
-                        'Which modules a plan may use at all is set per tier '
-                        'under Plans.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    ],
+                for (final feature in used)
+                  ConsoleRow(
+                    leading: ToyBlock(
+                      icon: _FeaturesTab.iconOf(feature.name),
+                      color: AppTheme.violetColor,
+                    ),
+                    title: _FeaturesTab.nameOf(feature.name),
+                    detail: howMany(
+                      counts[feature.name] ?? 0,
+                      'record',
+                      'records',
+                    ),
+                    onTap: () => provider.openModuleCollection(feature.name),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Recount',
-                  onPressed: provider.moduleCountsLoading
-                      ? null
-                      : provider.refreshModuleCounts,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
               ],
             ),
-          ),
-          const ConsoleSectionTitle(
-            title: 'Modules',
-            icon: Icons.extension_rounded,
-            color: AppTheme.violetColor,
-          ),
-          for (var i = 0; i < modules.length; i++)
-            _ModuleRow(
-              collection: modules[i],
-              count: counts[modules[i].name] ?? 0,
-              icon: _icons[modules[i].name] ?? Icons.dataset_rounded,
-              index: i,
-              onOpen: (counts[modules[i].name] ?? 0) == 0
-                  ? null
-                  : () => provider.openModuleCollection(modules[i].name),
+          ],
+          if (unused.isNotEmpty) ...[
+            const ConsoleSectionTitle(title: 'Never used here'),
+            GlassPanel(
+              useContentVariant: true,
+              padding: const EdgeInsets.all(16),
+              child: ConsoleNames(unused),
             ),
+          ],
         ],
-      ),
-    );
-  }
-}
-
-class _ModuleRow extends StatelessWidget {
-  const _ModuleRow({
-    required this.collection,
-    required this.count,
-    required this.icon,
-    required this.index,
-    required this.onOpen,
-  });
-
-  final CompanyCollection collection;
-  final int count;
-  final IconData icon;
-  final int index;
-  final VoidCallback? onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final unused = count == 0;
-    return FadeSlideIn(
-      index: index,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: GlassPanel(
-          padding: EdgeInsets.zero,
-          child: ListTile(
-            onTap: onOpen,
-            leading: Icon(
-              icon,
-              color: unused ? AppTheme.textSec(context) : AppTheme.violetColor,
-            ),
-            title: Text(
-              collection.label,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: unused ? AppTheme.textSec(context) : null,
-              ),
-            ),
-            subtitle: Text(
-              unused
-                  ? 'Never used in this workspace'
-                  : '$count document${count == 1 ? '' : 's'}  ·  '
-                        'companies/…/${collection.name}',
-              style: const TextStyle(fontSize: 11.5),
-            ),
-            trailing: unused
-                ? null
-                : const Icon(Icons.chevron_right_rounded, size: 20),
-          ),
-        ),
       ),
     );
   }
@@ -1020,10 +1085,10 @@ class _ModuleRow extends StatelessWidget {
 
 /// A read-only page over one company subcollection.
 class _CollectionBrowser extends StatefulWidget {
-  const _CollectionBrowser({required this.name, required this.icon});
+  const _CollectionBrowser({required this.name, required this.onBack});
 
   final String name;
-  final IconData icon;
+  final VoidCallback onBack;
 
   @override
   State<_CollectionBrowser> createState() => _CollectionBrowserState();
@@ -1036,6 +1101,8 @@ class _CollectionBrowserState extends State<_CollectionBrowser> {
   Widget build(BuildContext context) {
     final provider = context.watch<SuperAdminProvider>();
     final spec = SuperAdminService.collectionNamed(widget.name);
+    final label = _FeaturesTab.nameOf(widget.name);
+    final icon = _FeaturesTab.iconOf(widget.name);
     final rows = provider.moduleRows;
     final q = _query.toLowerCase();
     // Searched across whatever the document happens to carry: the browser is
@@ -1051,24 +1118,25 @@ class _CollectionBrowserState extends State<_CollectionBrowser> {
               .toList();
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
+            Responsive.horizontalPadding(context) - 8,
+            8,
             Responsive.horizontalPadding(context),
-            12,
-            Responsive.horizontalPadding(context),
-            4,
+            0,
           ),
           child: Row(
             children: [
               IconButton(
-                tooltip: 'Back to modules',
-                onPressed: provider.closeModuleCollection,
+                tooltip: 'Back to the features',
+                onPressed: widget.onBack,
                 icon: const Icon(Icons.arrow_back_rounded),
               ),
               Expanded(
-                child: AdminSearchBar(
-                  hintText: 'Search ${spec?.label ?? widget.name}',
+                child: AdminSearchBar<void, void>(
+                  hintText: 'Search ${label.toLowerCase()}',
                   onChanged: (value) => setState(() => _query = value),
                 ),
               ),
@@ -1080,28 +1148,44 @@ class _CollectionBrowserState extends State<_CollectionBrowser> {
             isLoading: false,
             error: provider.moduleRowsError,
             isEmpty: visible.isEmpty,
-            emptyIcon: widget.icon,
-            emptyTitle: rows.isEmpty ? 'Nothing here' : 'Nothing matches',
+            emptyIcon: icon,
+            emptyTitle: rows.isEmpty ? 'Nothing here' : 'Nothing found',
             emptySubtitle: rows.isEmpty
-                ? 'The newest 200 documents would show here.'
-                : 'Try a different search.',
-            onRetry: () => provider.openModuleCollection(widget.name),
-            child: ListView.builder(
-              padding: EdgeInsets.fromLTRB(
-                Responsive.horizontalPadding(context),
-                4,
-                Responsive.horizontalPadding(context),
-                32,
-              ),
-              itemCount: visible.length,
-              itemBuilder: (context, i) => ConsoleDocTile(
-                index: i,
+                ? 'The newest 200 records show here.'
+                : 'Try other words.',
+            // Let go of first: the provider does nothing when it is asked for
+            // the one that is open already.
+            onRetry: () => provider
+              ..closeModuleCollection()
+              ..openModuleCollection(widget.name),
+            child: ConsoleRecords(
+              said:
+                  '${rows.length < 200 ? '' : 'From the newest 200: '}'
+                  '${howMany(visible.length, 'record', 'records')}, saved in '
+                  'companies/…/${widget.name}',
+              count: visible.length,
+              card: (context, i) => ConsoleDocTile(
                 data: visible[i],
-                icon: widget.icon,
-                iconColor: AppTheme.violetColor,
-                sheetTitle: spec?.label ?? widget.name,
-                title: _browserTitle(visible[i]),
-                subtitle: _browserSubtitle(visible[i], spec),
+                leading: ToyBlock(
+                  icon: icon,
+                  color: AppTheme.violetColor,
+                  size: 44,
+                ),
+                sheetTitle: label,
+                title: _titleOf(visible[i]),
+                subtitle: _factsOf(visible[i], spec),
+                amount: _amountsOf(provider, visible[i]).firstOrNull?.$2,
+                below: [
+                  for (final (key, amount) in _amountsOf(
+                    provider,
+                    visible[i],
+                  ).skip(1))
+                    '${plainWords(key)}: $amount',
+                ].join('\n'),
+                badges: [
+                  for (final (word, color) in _stateOf(visible[i]))
+                    StatusBadge(word, color: color),
+                ],
               ),
             ),
           ),
@@ -1114,7 +1198,7 @@ class _CollectionBrowserState extends State<_CollectionBrowser> {
   ///
   /// Generic by necessity: fifteen collections with fifteen shapes, and a
   /// browser that hard-coded one of them would be wrong for the other fourteen.
-  String _browserTitle(Map<String, dynamic> row) {
+  String _titleOf(Map<String, dynamic> row) {
     for (final key in const [
       'name',
       'quoteNumber',
@@ -1129,28 +1213,35 @@ class _CollectionBrowserState extends State<_CollectionBrowser> {
       'vendorName',
       'reference',
     ]) {
-      final value = row[key]?.toString() ?? '';
+      final value = _str(row, key);
       if (value.isNotEmpty) return value;
     }
-    return row['id']?.toString() ?? 'Document';
+    return _str(row, 'id', 'Record');
   }
 
-  String _browserSubtitle(Map<String, dynamic> row, CompanyCollection? spec) {
-    final parts = <String>[];
-    for (final key in const ['status', 'grandTotal', 'total', 'amount']) {
-      final value = row[key]?.toString() ?? '';
-      if (value.isNotEmpty) parts.add('$key $value');
-    }
+  String _factsOf(Map<String, dynamic> row, CompanyCollection? spec) {
     final stamp = spec == null || spec.orderBy.isEmpty
         ? null
         : row[spec.orderBy];
-    if (stamp is Timestamp) {
-      parts.add(AppDates.day.format(stamp.toDate()));
-    }
-    parts.add(row['id']?.toString() ?? '');
-    return parts.where((p) => p.trim().isNotEmpty).join('  ·  ');
+    return _line([
+      if (stamp is Timestamp) AppDates.day.format(stamp.toDate()),
+      _str(row, 'id'),
+    ]);
   }
+
+  /// The biggest first. Most records only have one.
+  List<(String key, String amount)> _amountsOf(
+    SuperAdminProvider provider,
+    Map<String, dynamic> row,
+  ) => [
+    for (final key in const ['grandTotal', 'total', 'amount'])
+      if (_money(provider, row[key]) case final amount?) (key, amount),
+  ];
 }
+
+// -----------------------------------------------------------------------------
+// Settings
+// -----------------------------------------------------------------------------
 
 class _SettingsTab extends StatelessWidget {
   const _SettingsTab({required this.company});
@@ -1166,84 +1257,84 @@ class _SettingsTab extends StatelessWidget {
     // absent — so every visit flashed "No settings stored" before the read
     // landed, and a denied read said it permanently.
     if (provider.companySettingsLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const ShimmerLoading(layout: ShimmerLayout.detail);
     }
-    if (provider.companySettingsError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            provider.companySettingsError!,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
+    if (provider.companySettingsError case final error?) {
+      return EmptyStateWidget(
+        icon: Icons.cloud_off_rounded,
+        title: 'This did not load',
+        subtitle: error,
       );
     }
     if (settings == null) {
       return const EmptyStateWidget(
         icon: Icons.tune_rounded,
-        title: 'No settings stored',
+        title: 'No settings saved',
         subtitle:
-            'This workspace has never saved a settings map, so it is running '
-            'on defaults.',
+            'This company never changed a setting, so it uses the ones '
+            'everybody starts with.',
       );
     }
 
     // Rendered from the raw map rather than a hand-picked handful of keys: the
     // billing model alone carries ~25 fields and grows, and a curated list goes
     // stale silently.
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        Responsive.horizontalPadding(context),
-        16,
-        Responsive.horizontalPadding(context),
-        32,
-      ),
+    final keys = settings.keys.toList()..sort();
+    return ConsolePageList(
+      maxWidth: 760,
       children: [
-        GlassPanel(
-          padding: const EdgeInsets.all(16),
+        ConsoleCard(
+          title: howMany(settings.length, 'saved setting', 'saved settings'),
+          trailing: TextButton(
+            onPressed: () => showDocumentSheet(
+              context,
+              title: 'Settings',
+              subtitle: company.displayName,
+              data: settings,
+            ),
+            child: const Text('See all'),
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Workspace settings',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${settings.length} keys stored on the company document.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => showDocumentSheet(
-                  context,
-                  title: 'Settings',
-                  subtitle: company.displayName,
-                  data: settings,
-                ),
-                icon: const Icon(Icons.open_in_full_rounded, size: 18),
-                label: const Text('View all settings'),
-              ),
+              for (final (i, key) in keys.indexed) ...[
+                if (i > 0) const Divider(),
+                _Setting(key, settings[key]),
+              ],
             ],
           ),
         ),
-        const ConsoleSectionTitle(title: 'Values', icon: Icons.tune_rounded),
-        for (final key in settings.keys.toList()..sort())
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: GlassPanel(
-              padding: const EdgeInsets.all(12),
-              child: _Row(
-                label: key,
-                value: formatDocumentValue(settings[key]),
-              ),
-            ),
-          ),
       ],
+    );
+  }
+}
+
+/// One saved setting by the name it is stored under. Some hold a whole group,
+/// the ones of billing for example, and open.
+class _Setting extends StatelessWidget {
+  const _Setting(this.name, this.value);
+
+  final String name;
+  final dynamic value;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = this.value;
+    if (value is! Map || value.isEmpty) {
+      return ConsoleFact(name, formatDocumentValue(value), stacked: true);
+    }
+    final names = [for (final key in value.keys) '$key']..sort();
+    return ConsoleRow(
+      side: 0,
+      title: name,
+      detail: howMany(value.length, 'setting', 'settings'),
+      more: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final key in names)
+            ConsoleFact(key, formatDocumentValue(value[key]), stacked: true),
+        ],
+      ),
     );
   }
 }
@@ -1257,6 +1348,7 @@ class _DangerZone extends StatelessWidget {
 
   final CompanyModel company;
 
+  /// [note] is stored, and the people of the company read it.
   Future<void> _setStatus(
     BuildContext context,
     CompanyStatus status,
@@ -1270,125 +1362,151 @@ class _DangerZone extends StatelessWidget {
     );
     if (!context.mounted) return;
     if (ok) {
-      showSuccessSnackBar(context, 'Workspace ${status.name}');
+      showSuccessSnackBar(context, switch (status) {
+        CompanyStatus.active => 'The company is active again',
+        CompanyStatus.suspended => 'The company is stopped',
+        CompanyStatus.deleted => 'The company is deleted',
+      });
     } else {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Update failed');
+      showErrorSnackBar(
+        context,
+        provider.errorMessage ?? 'Could not change the company.',
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return GlassPanel(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Suspending stops this workspace writing new data. Its members '
-              'keep read access and see the reason.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
+    final quiet = consoleQuiet(context);
+    final (title, words) = switch (company.status) {
+      CompanyStatus.active => (
+        'Stop or delete',
+        'If you stop it, nobody there can save anything new. The app tells its '
+            'people that the business is stopped, and why. No data is lost, '
+            'and you can start it again.',
+      ),
+      CompanyStatus.suspended => (
+        'Start again or delete',
+        'This company is stopped. Nobody there can save anything new, and the '
+            'app tells its people why. No data is lost.',
+      ),
+      CompanyStatus.deleted => (
+        'Bring back or delete forever',
+        'This company is deleted. Its people are locked out, but the data is '
+            'still here, so you can bring it back.',
+      ),
+    };
+    return ConsoleCard(
+      title: title,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(words, style: quiet),
+          const SizedBox(height: 14),
 
-            if (company.isActive)
-              _ActionButton(
-                icon: Icons.pause_circle_rounded,
-                label: 'Suspend workspace',
-                color: AppTheme.warningColor,
-                onPressed: () async {
-                  final confirmed = await showConfirmDialog(
-                    context,
-                    title: 'Suspend workspace?',
-                    message:
-                        '${company.displayName} will stop being able to add '
-                        'or change data. This is reversible.',
-                    confirmLabel: 'Suspend',
-                  );
-                  if (!confirmed || !context.mounted) return;
-                  await _setStatus(
-                    context,
-                    CompanyStatus.suspended,
-                    'Suspended by platform admin',
-                  );
-                },
-              ),
-
-            if (company.isSuspended)
-              _ActionButton(
-                icon: Icons.play_circle_rounded,
-                label: 'Reactivate workspace',
-                color: AppTheme.successColor,
-                onPressed: () => _setStatus(context, CompanyStatus.active, ''),
-              ),
-
-            if (!company.isDeleted) ...[
-              const SizedBox(height: 8),
-              _ActionButton(
-                icon: Icons.delete_outline_rounded,
-                label: 'Delete workspace',
-                color: AppTheme.dangerColor,
-                onPressed: () async {
-                  final ok = await _confirmByName(
-                    context,
-                    title: 'Delete workspace?',
-                    message:
-                        'This marks ${company.displayName} deleted and revokes '
-                        'access immediately. Data is kept and this can be '
-                        'undone.',
-                    company: company,
-                    confirmLabel: 'Delete',
-                  );
-                  if (!ok || !context.mounted) return;
-                  await _setStatus(
-                    context,
-                    CompanyStatus.deleted,
-                    'Deleted by platform admin',
-                  );
-                },
-              ),
-            ],
-
-            if (company.isDeleted) ...[
-              const SizedBox(height: 8),
-              _ActionButton(
-                icon: Icons.restore_from_trash_rounded,
-                label: 'Restore workspace',
-                color: AppTheme.successColor,
-                onPressed: () => _setStatus(context, CompanyStatus.active, ''),
-              ),
-              const Divider(height: 24),
-              Text(
-                'Permanently erase everything in this workspace. There are no '
-                'backups on this project — this cannot be undone.',
-                style: Theme.of(
+          if (company.isActive)
+            _DangerButton(
+              icon: Icons.pause_rounded,
+              label: 'Stop this company',
+              onPressed: () async {
+                final confirmed = await showConfirmDialog(
                   context,
-                ).textTheme.bodySmall?.copyWith(color: AppTheme.dangerColor),
-              ),
-              const SizedBox(height: 8),
-              _ActionButton(
-                icon: Icons.local_fire_department_rounded,
-                label: 'Purge permanently',
-                color: AppTheme.dangerColor,
-                onPressed: () => _purge(context),
-              ),
-            ],
+                  title: 'Stop this company?',
+                  message:
+                      '${company.displayName} will not be able to add or '
+                      'change anything until you start it again.',
+                  confirmLabel: 'Stop',
+                  icon: Icons.pause_rounded,
+                );
+                if (!confirmed || !context.mounted) return;
+                await _setStatus(
+                  context,
+                  CompanyStatus.suspended,
+                  'Suspended by platform admin',
+                );
+              },
+            ),
+
+          if (company.isSuspended)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Start it again'),
+              onPressed: () => _setStatus(context, CompanyStatus.active, ''),
+            ),
+
+          if (!company.isDeleted) ...[
+            const SizedBox(height: 10),
+            _DangerButton(
+              icon: Icons.delete_rounded,
+              label: 'Delete this company',
+              onPressed: () async {
+                final ok = await _confirmByName(
+                  context,
+                  title: 'Delete this company?',
+                  message:
+                      '${company.displayName} is marked as deleted, and its '
+                      'people are locked out at once. The data stays, and you '
+                      'can bring the company back.',
+                  confirmLabel: 'Delete',
+                );
+                if (!ok || !context.mounted) return;
+                await _setStatus(
+                  context,
+                  CompanyStatus.deleted,
+                  'Deleted by platform admin',
+                );
+              },
+            ),
           ],
-        ),
+
+          if (company.isDeleted) ...[
+            OutlinedButton.icon(
+              icon: const Icon(Icons.restore_from_trash_rounded),
+              label: const Text('Bring it back'),
+              onPressed: () => _setStatus(context, CompanyStatus.active, ''),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Divider(),
+            ),
+            Text(
+              'Or erase everything in this company forever. There are no '
+              'backups, so this cannot be undone.',
+              style: quiet.copyWith(
+                fontWeight: FontWeight.w600,
+                color: AppTheme.danger(context),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _DangerButton(
+              icon: Icons.delete_forever_rounded,
+              label: 'Delete forever',
+              onPressed: () => _purge(context),
+            ),
+          ],
+        ],
       ),
     );
+  }
+
+  /// What the purge is at. The service names the collection.
+  static String _purging(String part, int done) {
+    if (part == 'users detached') {
+      return 'Taking the users out: ${consoleNumber(done)}';
+    }
+    final label = SuperAdminService.collectionNamed(part)?.label ?? part;
+    return 'Deleting ${label.toLowerCase()}: ${consoleNumber(done)}';
   }
 
   Future<void> _purge(BuildContext context) async {
     final ok = await _confirmByName(
       context,
-      title: 'Purge permanently?',
+      title: 'Delete forever?',
       message:
-          'Every product, invoice, order and ledger entry in '
-          '${company.displayName} will be erased. There are no backups. This '
-          'cannot be undone.',
-      company: company,
-      confirmLabel: 'Purge forever',
+          'Every product, invoice, order and stock change of '
+          '${company.displayName} is erased. There are no backups. This cannot '
+          'be undone.',
+      confirmLabel: 'Delete forever',
     );
     if (!ok || !context.mounted) return;
 
@@ -1437,8 +1555,7 @@ class _DangerZone extends StatelessWidget {
     // hang.
     final purged = await provider.purgeCompany(
       companyId: company.id,
-      onProgress: (collection, deleted) =>
-          progress.value = 'Purging $collection… $deleted deleted',
+      onProgress: (part, done) => progress.value = _purging(part, done),
     );
 
     final ctx = dialogContext;
@@ -1450,11 +1567,14 @@ class _DangerZone extends StatelessWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          purged ? 'Workspace purged' : provider.errorMessage ?? 'Purge failed',
+          purged
+              ? 'The company is deleted forever'
+              : provider.errorMessage ??
+                    'Could not delete the company forever.',
         ),
       ),
     );
-    // Leave the (now deleted) workspace screen behind on success.
+    // Leave the (now deleted) company screen behind on success.
     if (purged && navigator.canPop()) navigator.pop();
   }
 
@@ -1462,125 +1582,134 @@ class _DangerZone extends StatelessWidget {
     BuildContext context, {
     required String title,
     required String message,
-    required CompanyModel company,
     required String confirmLabel,
   }) async {
-    final controller = TextEditingController();
-    final expected = company.displayName.trim();
-
-    final result = await showDialog<bool>(
+    final sure = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) {
-          final matches = controller.text.trim() == expected;
-          return AlertDialog(
-            // Scrollable because the field autofocuses: the keyboard always
-            // opens over this dialog, and a fixed Column overflowed on every
-            // standard phone — on the delete and purge confirmations of all
-            // places.
-            scrollable: true,
-            title: Text(title),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(message),
-                const SizedBox(height: 16),
-                Text(
-                  'Type "$expected" to confirm:',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.dangerColor,
-                ),
-                onPressed: matches ? () => Navigator.pop(ctx, true) : null,
-                child: Text(confirmLabel),
-              ),
-            ],
-          );
-        },
+      builder: (_) => _TypeTheNameDialog(
+        title: title,
+        message: message,
+        name: company.displayName.trim(),
+        confirmLabel: confirmLabel,
       ),
     );
-    controller.dispose();
-    return result == true;
+    return sure == true;
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
+/// Asks for the name of the company before something is taken away for good. The
+/// button stays shut until every letter of it is there.
+class _TypeTheNameDialog extends StatefulWidget {
+  const _TypeTheNameDialog({
+    required this.title,
+    required this.message,
+    required this.name,
+    required this.confirmLabel,
+  });
+
+  final String title;
+  final String message;
+  final String name;
+  final String confirmLabel;
+
+  @override
+  State<_TypeTheNameDialog> createState() => _TypeTheNameDialogState();
+}
+
+class _TypeTheNameDialogState extends State<_TypeTheNameDialog> {
+  // Kept here and not beside the call: the dialog is still drawn while it
+  // closes, and a controller thrown away too early broke it then.
+  final _typed = TextEditingController();
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = _typed.text.trim() == widget.name;
+    return AlertDialog(
+      // Scrollable because the field autofocuses: the keyboard always opens
+      // over this dialog, and a fixed Column overflowed on every standard phone
+      // — on the delete and purge confirmations of all places.
+      scrollable: true,
+      constraints: const BoxConstraints(maxWidth: 440),
+      title: Row(
+        children: [
+          const ToyBlock(
+            icon: Icons.delete_forever_rounded,
+            color: AppTheme.dangerColor,
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(widget.title)),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.message),
+          const SizedBox(height: 16),
+          const Text('To go on, type the name of the company:'),
+          Text(
+            widget.name,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _typed,
+            autofocus: true,
+            autocorrect: false,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'Name of the company'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.dangerColor,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: matches ? () => Navigator.pop(context, true) : null,
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
+}
+
+/// A button for what takes something away from a business. Always red.
+class _DangerButton extends StatelessWidget {
+  const _DangerButton({
     required this.icon,
     required this.label,
-    required this.color,
     required this.onPressed,
   });
 
   final IconData icon;
   final String label;
-  final Color color;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, color: color),
-        label: Text(label, style: TextStyle(color: color)),
-        style: OutlinedButton.styleFrom(
-          side: BorderSide(color: color.withValues(alpha: 0.5)),
-        ),
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 2,
-            child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ),
-          Expanded(
-            flex: 3,
-            child: SelectableText(
-              value,
-              textAlign: TextAlign.end,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-            ),
-          ),
-        ],
+    final red = AppTheme.danger(context);
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: red,
+        side: BorderSide(color: red.withValues(alpha: 0.5), width: 1.2),
       ),
     );
   }

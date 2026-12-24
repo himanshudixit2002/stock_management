@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -11,13 +10,17 @@ import '../../providers/auth_provider.dart';
 import '../../providers/quotation_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
+import '../orders/widgets/order_kit.dart';
 
 /// The sales pipeline: everything offered, and what came of it.
 class QuotationListScreen extends StatefulWidget {
@@ -65,14 +68,16 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
         : provider.quotations
               .where((q) => q.effectiveStatus == _filter)
               .toList();
+    final side = Responsive.horizontalPadding(context);
+    final soon = provider.expiringSoon.length;
+    final late = provider.lapsed.length;
 
     return AppScreenScaffold(
       icon: Icons.request_quote_rounded,
       title: 'Quotations',
       subtitle: '${provider.open.length} waiting for an answer',
-      iconColor: AppTheme.indigoColor,
       isLoading: provider.isLoading && provider.quotations.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.quotations.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.quotationEditor),
               icon: const Icon(Icons.add_rounded),
@@ -86,7 +91,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
         subtitle:
             'A quotation is your price offer to a customer. When they say yes, '
             'turn it into an order.',
-        buttonText: canManage ? 'Raise a quote' : null,
+        buttonText: canManage ? 'Make a quote' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.quotationEditor)
             : null,
@@ -99,19 +104,18 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
               onDismiss: provider.clearError,
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 4),
             child: Row(
               children: [
                 Expanded(
                   child: MetricCard(
-                    label: 'In play',
+                    label: 'Open quotes',
                     value: Money.compactWithSymbol(
                       symbol,
                       provider.pipelineValue,
                     ),
-                    icon: Icons.trending_up_rounded,
+                    icon: Icons.request_quote_rounded,
                     color: AppTheme.indigoColor,
-                    caption: '${provider.open.length} open',
                     dense: true,
                     index: 0,
                   ),
@@ -119,11 +123,10 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: MetricCard(
-                    label: 'Win rate',
+                    label: 'Said yes',
                     value: '${(provider.winRate * 100).round()}%',
-                    icon: Icons.emoji_events_rounded,
+                    icon: Icons.thumb_up_rounded,
                     color: AppTheme.successColor,
-                    caption: 'Of quotes answered',
                     dense: true,
                     index: 1,
                   ),
@@ -131,30 +134,37 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
               ],
             ),
           ),
-          if (provider.expiringSoon.isNotEmpty || provider.lapsed.isNotEmpty)
+          if (soon + late > 0)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              padding: EdgeInsets.fromLTRB(side, 6, side, 2),
               child: GlassPanel(
-                padding: const EdgeInsets.all(12),
+                useContentVariant: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.schedule_rounded,
-                      size: 18,
-                      color: AppTheme.warningColor,
+                      size: 20,
+                      color: AppTheme.warning(context),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         [
-                          if (provider.expiringSoon.isNotEmpty)
-                            '${provider.expiringSoon.length} quote(s) lapse within a week',
-                          if (provider.lapsed.isNotEmpty)
-                            '${provider.lapsed.length} are past their last date',
-                        ].join(' · '),
-                        style: const TextStyle(
-                          fontSize: 12.5,
+                          if (soon > 0)
+                            '${howMany(soon, 'quote')} '
+                                '${soon == 1 ? 'ends' : 'end'} within a week.',
+                          if (late > 0)
+                            '${howMany(late, 'quote')} ended without an answer.',
+                        ].join(' '),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
                           fontWeight: FontWeight.w600,
+                          color: AppTheme.textPri(context),
                         ),
                       ),
                     ),
@@ -162,50 +172,42 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
                 ),
               ),
             ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('All'),
-                    selected: _filter == null,
-                    onSelected: (_) => setState(() => _filter = null),
+          OrderChips(
+            children: [
+              FilterChip(
+                label: const Text('All'),
+                selected: _filter == null,
+                onSelected: (_) => setState(() => _filter = null),
+              ),
+              for (final status in QuotationStatus.values)
+                FilterChip(
+                  label: Text(QuotationModel.statusLabelOf(status)),
+                  selected: _filter == status,
+                  onSelected: (_) => setState(
+                    () => _filter = _filter == status ? null : status,
                   ),
                 ),
-                for (final status in QuotationStatus.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(QuotationModel.statusLabelOf(status)),
-                      selected: _filter == status,
-                      onSelected: (_) => setState(
-                        () => _filter = _filter == status ? null : status,
+            ],
+          ),
+          Expanded(
+            child: quotations.isEmpty
+                ? const EmptyStateWidget(
+                    icon: Icons.request_quote_rounded,
+                    title: 'Nothing here',
+                    subtitle: 'No quote is in this state now. Tap All.',
+                  )
+                : RecordList(
+                    count: quotations.length,
+                    top: 4,
+                    card: (_, i) => QuotationCard(
+                      quotation: quotations[i],
+                      symbol: symbol,
+                      onTap: () => context.pushAppRoute(
+                        AppRoutes.quotationDetail,
+                        extra: quotations[i].id,
                       ),
                     ),
                   ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-              itemCount: quotations.length,
-              itemBuilder: (context, i) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: QuotationCard(
-                  quotation: quotations[i],
-                  index: i,
-                  symbol: symbol,
-                  onTap: () => context.pushAppRoute(
-                    AppRoutes.quotationDetail,
-                    extra: quotations[i].id,
-                  ),
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -218,126 +220,58 @@ class QuotationCard extends StatelessWidget {
   const QuotationCard({
     super.key,
     required this.quotation,
-    required this.index,
     required this.symbol,
     this.onTap,
   });
 
   final QuotationModel quotation;
-  final int index;
   final String symbol;
   final VoidCallback? onTap;
 
-  static final DateFormat _dateFormat = DateFormat('dd MMM');
+  static Color statusColor(BuildContext context, QuotationStatus status) =>
+      switch (status) {
+        QuotationStatus.draft => AppTheme.textTer(context),
+        QuotationStatus.sent => AppTheme.info(context),
+        QuotationStatus.accepted => AppTheme.success(context),
+        QuotationStatus.declined => AppTheme.danger(context),
+        QuotationStatus.expired => AppTheme.warning(context),
+        QuotationStatus.converted => AppTheme.violet(context),
+      };
 
-  static Color statusColor(QuotationStatus status) => switch (status) {
-    QuotationStatus.draft => AppTheme.textMuted,
-    QuotationStatus.sent => AppTheme.infoColor,
-    QuotationStatus.accepted => AppTheme.successColor,
-    QuotationStatus.declined => AppTheme.dangerColor,
-    QuotationStatus.expired => AppTheme.warningColor,
-    QuotationStatus.converted => AppTheme.violetColor,
-  };
+  static String nameOf(QuotationModel quotation) =>
+      quotation.customerName.isEmpty ? 'No customer' : quotation.customerName;
+
+  /// How long the offer still stands. Only while the customer may answer it.
+  String? get _timeLeft {
+    final until = quotation.validUntil;
+    if (until == null || quotation.status != QuotationStatus.sent) return null;
+    if (quotation.hasLapsed) return 'Ended ${shortDate(until)}';
+    final days = quotation.daysToExpiry ?? 0;
+    return switch (days) {
+      0 => 'Last day',
+      <= 7 => '${howMany(days, 'day')} left',
+      _ => 'Until ${shortDate(until)}',
+    };
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final status = quotation.effectiveStatus;
-    final color = statusColor(status);
-    final days = quotation.daysToExpiry;
-
-    return AnimatedListItem(
-      index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      quotation.customerName.isEmpty
-                          ? 'No customer'
-                          : quotation.customerName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      quotation.statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      [
-                        if (quotation.quoteNumber.isNotEmpty)
-                          quotation.quoteNumber,
-                        '${quotation.lines.length} line${quotation.lines.length == 1 ? '' : 's'}',
-                        '${quotation.totalUnits} units',
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  ),
-                  Text(
-                    Money.withSymbol(symbol, quotation.grandTotal),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-              if (quotation.validUntil != null &&
-                  quotation.status == QuotationStatus.sent) ...[
-                const SizedBox(height: 8),
-                Text(
-                  quotation.hasLapsed
-                      ? 'Ended ${_dateFormat.format(quotation.validUntil!)}'
-                      : 'Valid until ${_dateFormat.format(quotation.validUntil!)}'
-                            '${days != null && days <= 7 ? ' · $days day${days == 1 ? '' : 's'} left' : ''}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: quotation.hasLapsed
-                        ? AppTheme.warningColor
-                        : AppTheme.textSec(context),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => RecordCard(
+    leading: LetterBlock(nameOf(quotation)),
+    title: nameOf(quotation),
+    subtitle: [
+      if (quotation.quoteNumber.isNotEmpty) quotation.quoteNumber,
+      shortDate(quotation.createdAt),
+      howMany(quotation.lines.length, 'item'),
+    ].join(', '),
+    badges: [
+      StatusBadge(
+        quotation.statusLabel,
+        color: statusColor(context, quotation.effectiveStatus),
       ),
-    );
-  }
+    ],
+    amount: Money.short(symbol, quotation.grandTotal),
+    note: _timeLeft,
+    noteColor: quotation.hasLapsed ? AppTheme.warning(context) : null,
+    onTap: onTap,
+  );
 }

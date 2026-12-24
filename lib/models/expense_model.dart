@@ -91,26 +91,26 @@ class ExpenseModel {
   bool get isPaid => status == ExpenseStatus.paid;
 
   /// The head as a user reads it.
-  String get categoryLabel => category == ExpenseCategory.other &&
-          customCategory.trim().isNotEmpty
+  String get categoryLabel =>
+      category == ExpenseCategory.other && customCategory.trim().isNotEmpty
       ? customCategory.trim()
       : categoryLabelOf(category);
 
   /// Stable key for grouping: the enum name, or the custom label lower-cased so
   /// "Cleaning" and "cleaning" land in one bucket.
-  String get categoryKey => category == ExpenseCategory.other &&
-          customCategory.trim().isNotEmpty
+  String get categoryKey =>
+      category == ExpenseCategory.other && customCategory.trim().isNotEmpty
       ? 'other:${customCategory.trim().toLowerCase()}'
       : categoryToString(category);
 
   static String categoryLabelOf(ExpenseCategory c) => switch (c) {
     ExpenseCategory.rent => 'Rent & premises',
     ExpenseCategory.salaries => 'Salaries & wages',
-    ExpenseCategory.utilities => 'Utilities',
-    ExpenseCategory.freightOut => 'Freight out',
+    ExpenseCategory.utilities => 'Light, water, phone',
+    ExpenseCategory.freightOut => 'Sending goods',
     ExpenseCategory.marketing => 'Marketing',
     ExpenseCategory.repairs => 'Repairs & maintenance',
-    ExpenseCategory.professionalFees => 'Professional fees',
+    ExpenseCategory.professionalFees => 'Accountant and other fees',
     ExpenseCategory.travel => 'Travel',
     ExpenseCategory.insurance => 'Insurance',
     ExpenseCategory.bankCharges => 'Bank charges',
@@ -118,11 +118,18 @@ class ExpenseModel {
     ExpenseCategory.other => 'Other',
   };
 
-  static ExpenseCategory categoryFromString(String s) =>
-      ExpenseCategory.values.firstWhere(
-        (c) => c.name == s,
-        orElse: () => ExpenseCategory.other,
-      );
+  /// The name a budget keeps beside the kind. Nobody reads it here, where
+  /// [categoryLabelOf] is shown, but an older app on another phone does. So it
+  /// stays as it always was.
+  static String savedLabelOf(ExpenseCategory c) => switch (c) {
+    ExpenseCategory.utilities => 'Utilities',
+    ExpenseCategory.freightOut => 'Freight out',
+    ExpenseCategory.professionalFees => 'Professional fees',
+    _ => categoryLabelOf(c),
+  };
+
+  static ExpenseCategory categoryFromString(String s) => ExpenseCategory.values
+      .firstWhere((c) => c.name == s, orElse: () => ExpenseCategory.other);
 
   static String categoryToString(ExpenseCategory c) => c.name;
 

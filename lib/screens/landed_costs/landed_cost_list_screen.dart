@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -11,13 +10,16 @@ import '../../providers/auth_provider.dart';
 import '../../providers/landed_cost_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
+import '../orders/widgets/order_kit.dart';
 
 /// Freight, duty and handling sheets, and the cost prices they set.
 class LandedCostListScreen extends StatefulWidget {
@@ -28,8 +30,6 @@ class LandedCostListScreen extends StatefulWidget {
 }
 
 class _LandedCostListScreenState extends State<LandedCostListScreen> {
-  static final DateFormat _dateFormat = DateFormat('dd MMM yyyy');
-
   @override
   void initState() {
     super.initState();
@@ -59,14 +59,14 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
           false,
     );
     final symbol = Money.symbolOf(context);
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
-      icon: Icons.local_shipping_outlined,
+      icon: Icons.local_shipping_rounded,
       title: 'Landed Costs',
-      subtitle: '${provider.drafts.length} drafts',
-      iconColor: AppTheme.warningColor,
+      subtitle: 'Transport and duty on your goods',
       isLoading: provider.isLoading && provider.sheets.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.sheets.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.landedCostEditor),
               icon: const Icon(Icons.add_rounded),
@@ -75,7 +75,7 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
           : null,
       isEmpty: provider.sheets.isEmpty && !provider.isLoading,
       emptyState: EmptyStateWidget(
-        icon: Icons.local_shipping_outlined,
+        icon: Icons.local_shipping_rounded,
         title: 'No landed cost sheets yet',
         subtitle:
             'Your cost price has only the supplier price now. Here you can add '
@@ -93,36 +93,44 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
               onDismiss: provider.clearError,
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: MetricCard(
-              label: 'Charges added',
-              value: Money.withSymbol(symbol, provider.appliedCharges),
-              icon: Icons.calculate_rounded,
-              color: AppTheme.warningColor,
-              caption: 'Across applied sheets — cost that used to disappear',
-              index: 0,
+            padding: EdgeInsets.fromLTRB(side, 8, side, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: MetricCard(
+                    label: 'Charges added',
+                    value: Money.short(symbol, provider.appliedCharges),
+                    icon: Icons.calculate_rounded,
+                    color: AppTheme.warningColor,
+                    dense: true,
+                    index: 0,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: MetricCard(
+                    label: 'Still a draft',
+                    value: '${provider.drafts.length}',
+                    icon: Icons.edit_note_rounded,
+                    dense: true,
+                    index: 1,
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              itemCount: provider.sheets.length,
-              itemBuilder: (context, i) {
-                final sheet = provider.sheets[i];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _SheetCard(
-                    sheet: sheet,
-                    index: i,
-                    symbol: symbol,
-                    dateFormat: _dateFormat,
-                    onTap: () => context.pushAppRoute(
-                      AppRoutes.landedCostEditor,
-                      extra: sheet,
-                    ),
-                  ),
-                );
-              },
+            child: RecordList(
+              count: provider.sheets.length,
+              top: 4,
+              card: (_, i) => LandedCostCard(
+                sheet: provider.sheets[i],
+                symbol: symbol,
+                onTap: () => context.pushAppRoute(
+                  AppRoutes.landedCostEditor,
+                  extra: provider.sheets[i],
+                ),
+              ),
             ),
           ),
         ],
@@ -131,155 +139,58 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
   }
 }
 
-class _SheetCard extends StatelessWidget {
-  const _SheetCard({
+/// One landed cost sheet, summarised.
+class LandedCostCard extends StatelessWidget {
+  const LandedCostCard({
+    super.key,
     required this.sheet,
-    required this.index,
     required this.symbol,
-    required this.dateFormat,
     this.onTap,
   });
 
   final LandedCostModel sheet;
-  final int index;
   final String symbol;
-  final DateFormat dateFormat;
   final VoidCallback? onTap;
 
-  static Color statusColor(LandedCostStatus status) => switch (status) {
-    LandedCostStatus.draft => AppTheme.warningColor,
-    LandedCostStatus.applied => AppTheme.successColor,
-    LandedCostStatus.reversed => AppTheme.textMuted,
-  };
+  static Color statusColor(BuildContext context, LandedCostStatus status) =>
+      switch (status) {
+        LandedCostStatus.draft => AppTheme.textTer(context),
+        LandedCostStatus.applied => AppTheme.success(context),
+        LandedCostStatus.reversed => AppTheme.danger(context),
+      };
+
+  static String titleOf(LandedCostModel sheet) => sheet.vendorName.isNotEmpty
+      ? sheet.vendorName
+      : 'Goods of ${shortDate(sheet.shipmentDate)}';
+
+  static Widget pictureOf(LandedCostModel sheet, {double size = 44}) =>
+      sheet.vendorName.isEmpty
+      ? ToyBlock(
+          icon: Icons.local_shipping_rounded,
+          color: AppTheme.warningColor,
+          size: size,
+        )
+      : LetterBlock(sheet.vendorName, size: size);
 
   @override
-  Widget build(BuildContext context) {
-    final color = statusColor(sheet.status);
-    return AnimatedListItem(
-      index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      sheet.referenceNumber.isEmpty
-                          ? (sheet.vendorName.isEmpty
-                                ? 'Shipment ${dateFormat.format(sheet.shipmentDate)}'
-                                : sheet.vendorName)
-                          : sheet.referenceNumber,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      sheet.statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  dateFormat.format(sheet.shipmentDate),
-                  '${sheet.lines.length} line'
-                      '${sheet.lines.length == 1 ? '' : 's'}',
-                  if (sheet.purchaseOrderNumber.isNotEmpty)
-                    'PO ${sheet.purchaseOrderNumber}',
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _Stat(
-                      label: 'Goods',
-                      value: Money.withSymbol(symbol, sheet.baseValue),
-                    ),
-                  ),
-                  Expanded(
-                    child: _Stat(
-                      label: 'Charges',
-                      value: Money.withSymbol(symbol, sheet.totalCharges),
-                      accent: AppTheme.warningColor,
-                    ),
-                  ),
-                  Expanded(
-                    child: _Stat(
-                      label: 'Increase',
-                      value: '${sheet.upliftPercent.toStringAsFixed(1)}%',
-                      accent: sheet.upliftPercent > 15
-                          ? AppTheme.dangerColor
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value, this.accent});
-
-  final String label;
-  final String value;
-  final Color? accent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 11, color: AppTheme.textSec(context)),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            color: accent,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => RecordCard(
+    leading: pictureOf(sheet),
+    title: titleOf(sheet),
+    subtitle: [
+      if (sheet.referenceNumber.isNotEmpty)
+        sheet.referenceNumber
+      else if (sheet.purchaseOrderId.isNotEmpty)
+        orderNumber('PO', sheet.purchaseOrderId),
+      shortDate(sheet.shipmentDate),
+      '${howMany(sheet.lines.length, 'item')} for '
+          '${Money.short(symbol, sheet.baseValue)}',
+    ].join(', '),
+    badges: [
+      StatusBadge(sheet.statusLabel, color: statusColor(context, sheet.status)),
+    ],
+    amount: '+${Money.short(symbol, sheet.totalCharges)}',
+    note: '${sheet.upliftPercent.toStringAsFixed(1)}% more',
+    noteColor: sheet.upliftPercent > 15 ? AppTheme.danger(context) : null,
+    onTap: onTap,
+  );
 }

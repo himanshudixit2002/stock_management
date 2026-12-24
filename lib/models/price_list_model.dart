@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/date_formats.dart';
 import '../utils/parse_helpers.dart';
 
 /// How a price list decides what a customer pays for one product.
@@ -148,8 +149,8 @@ class PriceListModel {
     required this.updatedAt,
   });
 
-  bool get isExpired =>
-      validUntil != null && validUntil!.isBefore(DateTime.now());
+  /// Good up to the end of its last day.
+  bool get isExpired => validUntil != null && AppDates.isOver(validUntil!);
 
   /// True when this list should be applied at all.
   bool get isApplicable => isActive && !isExpired;
@@ -183,7 +184,9 @@ class PriceListModel {
       entries: rawEntries is List
           ? rawEntries
                 .whereType<Map>()
-                .map((e) => PriceListEntry.fromMap(Map<String, dynamic>.from(e)))
+                .map(
+                  (e) => PriceListEntry.fromMap(Map<String, dynamic>.from(e)),
+                )
                 .toList()
           : const [],
       customerIds: rawCustomers is List

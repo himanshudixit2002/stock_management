@@ -27,17 +27,28 @@ void main() {
   ];
 
   test('matches a SKU by barcode, including compacted punctuation', () {
-    expect(findProductByBarcodeScan(catalog, '890123456')?.id, 'p1');
-    expect(findProductByBarcodeScan(catalog, '890-123-456')?.id, 'p1');
+    expect(productsWithBarcode(catalog, '890123456').single.id, 'p1');
+    expect(productsWithBarcode(catalog, '890-123-456').single.id, 'p1');
   });
 
   test('does not treat a product name as a barcode match', () {
-    expect(findProductByBarcodeScan(catalog, 'Tea'), isNull);
+    expect(productsWithBarcode(catalog, 'Tea'), isEmpty);
   });
 
-  test('returns null when no SKU matches', () {
-    expect(findProductByBarcodeScan(catalog, '000'), isNull);
-    expect(findProductByBarcodeScan(catalog, '  '), isNull);
+  test('finds nothing when no SKU matches', () {
+    expect(productsWithBarcode(catalog, '000'), isEmpty);
+    expect(productsWithBarcode(catalog, '  '), isEmpty);
+  });
+
+  test('two products with one code are both found, so one can be chosen', () {
+    final twice = [
+      ...catalog,
+      _product(id: 'p4', name: 'Tea, big pack', barcode: '890123456'),
+    ];
+    expect(productsWithBarcode(twice, '890123456').map((p) => p.id), [
+      'p1',
+      'p4',
+    ]);
   });
 
   test('finds an already-added invoice line for auto-increment', () {

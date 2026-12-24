@@ -81,8 +81,16 @@ class PosController extends ChangeNotifier {
   bool _restored = false;
   bool _saveQueued = false;
   bool _disposed = false;
+  DateTime? _startedAt;
 
   PosCart get cart => _cart;
+
+  /// How long ago the first item went on the open bill. Null when that is not
+  /// known, or says nothing: the bill was on hold, or is from before a restart.
+  Duration? get timeOnBill => switch (_startedAt) {
+    null => null,
+    final since => DateTime.now().difference(since),
+  };
   List<PosCart> get held => List.unmodifiable(_held);
   bool get restored => _restored;
   bool get canUndo => _undo != null;
@@ -219,6 +227,7 @@ class PosController extends ChangeNotifier {
                 '${product.name} at $place.';
     }
 
+    if (_cart.isEmpty) _startedAt = DateTime.now();
     final existing = _cart.lines
         .where((l) => l.productId == product.id && l.location == place)
         .firstOrNull;
@@ -252,6 +261,7 @@ class PosController extends ChangeNotifier {
     int quantity = 1,
     double? taxRate,
   }) {
+    if (_cart.isEmpty) _startedAt = DateTime.now();
     final line = PosLine(
       id: _nextLineId(),
       name: name.trim().isEmpty ? 'Other item' : name.trim(),
@@ -421,6 +431,7 @@ class PosController extends ChangeNotifier {
         if (b.id != billId) b,
     ];
     _cart = bill;
+    _startedAt = null;
     final notes = _catchUp();
     _changed();
     return notes;
@@ -434,6 +445,7 @@ class PosController extends ChangeNotifier {
   /// Starts the next customer after a sale is saved or queued.
   void startNext() {
     _cart = _emptyBill();
+    _startedAt = null;
     _lastTouched = '';
     _changed();
   }

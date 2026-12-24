@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/billing_settings_model.dart';
 import '../models/product_model.dart';
 import '../models/workspace_setup_plan.dart';
@@ -6,14 +8,19 @@ import '../providers/billing_settings_provider.dart';
 import '../providers/category_provider.dart';
 import '../providers/product_provider.dart';
 import '../providers/settings_provider.dart';
+import '../utils/gst_helpers.dart';
 import '../utils/signup_defaults.dart';
+import '../utils/upi_payment_helper.dart';
+import 'setup_talk.dart';
+import 'shop_settings.dart';
 
 /// One part of carrying out a setup, as the building screen shows it.
 enum SetupStep {
   screens('Choosing your screens'),
   details('Adding your business details'),
   categories('Creating your categories'),
-  products('Adding the products you named');
+  products('Adding the products you named'),
+  settings('Setting the rest you told me');
 
   const SetupStep(this.label);
   final String label;
@@ -31,7 +38,11 @@ class WorkspaceSetupApplier {
     required this.categories,
     required this.products,
     required this.isNewWorkspace,
+    this.shop,
   });
+
+  /// Reaches every other setting; see [WorkspaceSetupPlan.settings].
+  final ShopSettings Function()? shop;
 
   final AuthProvider auth;
   final SettingsProvider settings;
@@ -52,6 +63,7 @@ class WorkspaceSetupApplier {
     SetupStep.details,
     if (_categoryNames(plan).isNotEmpty) SetupStep.categories,
     if (plan.items.isNotEmpty) SetupStep.products,
+    if (plan.settings.isNotEmpty) SetupStep.settings,
   ];
 
   /// A write made offline waits for a connection rather than failing, so
@@ -66,6 +78,7 @@ class WorkspaceSetupApplier {
         SetupStep.details => _details(plan),
         SetupStep.categories => _categories(plan),
         SetupStep.products => _products(plan),
+        SetupStep.settings => _settings(plan),
       }.timeout(stepTimeout);
     } catch (_) {
       return false;
@@ -119,14 +132,35 @@ class WorkspaceSetupApplier {
       businessEmail: keep(d.email, current.businessEmail),
       businessAddress: keep(d.address, current.businessAddress),
       businessState: keep(d.state, current.businessState),
-      taxId: keep(d.gstin, current.taxId),
-      upiId: keep(d.upiId, current.upiId),
+      // Looked at once more in the one place that saves them: a wrong one here
+      // is printed on every bill, and sends a customer's money elsewhere.
+      taxId: keep(
+        GstHelpers.gstinProblem(d.gstin) == null ? d.gstin : '',
+        current.taxId,
+      ),
+      upiId: keep(
+        UpiPaymentHelper.isValidVpa(d.upiId) ? d.upiId : '',
+        current.upiId,
+      ),
     );
     final before = current.toMap();
     final changed = next.toMap().entries.any(
       (e) => e.value is! Map && e.value != before[e.key],
     );
     return changed ? next : null;
+  }
+
+  Future<bool> _settings(WorkspaceSetupPlan plan) async {
+    final shop = this.shop;
+    if (shop == null) return true;
+    for (final MapEntry(:key, :value) in plan.settings.entries) {
+      // Null when it is so already, or when what it belongs to is off.
+      final change = SetupTalk.changeOf(key, value, shop());
+      if (change == null || !change.option.applies(shop())) continue;
+      if (!await change.option.save(shop(), change.value)) return false;
+      unawaited(shop().settings.markGuideAnswered([key]));
+    }
+    return true;
   }
 
   static List<String> _categoryNames(WorkspaceSetupPlan plan) {
@@ -202,6 +236,7 @@ class WorkspaceSetupApplier {
           locationQuantities: quantity > 0 ? {location: quantity} : const {},
           costPrice: item.cost ?? 0,
           sellingPrice: item.price ?? 0,
+          lowStockThreshold: settings.lowStockDefault,
           createdAt: now,
           updatedAt: now,
           createdBy: user?.uid ?? '',

@@ -10,13 +10,15 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/transfer_order_provider.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/form_section.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/pack_quantity_field.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
+import '../orders/widgets/order_kit.dart';
 
 /// Raises a draft transfer between two locations.
 class CreateTransferOrderScreen extends StatefulWidget {
@@ -100,11 +102,11 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
 
   Future<void> _pickExpected() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _expectedAt ?? now.add(const Duration(days: 3)),
-      firstDate: now.subtract(const Duration(days: 1)),
-      lastDate: DateTime(now.year + 2),
+    final picked = await pickOrderDay(
+      context,
+      at: _expectedAt ?? now.add(const Duration(days: 3)),
+      first: now.subtract(const Duration(days: 1)),
+      last: DateTime(now.year + 2),
     );
     if (picked != null && mounted) setState(() => _expectedAt = picked);
   }
@@ -116,10 +118,7 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
       return;
     }
     if (_from == _to) {
-      showErrorSnackBar(
-        context,
-        'Source and destination must be different locations.',
-      );
+      showErrorSnackBar(context, 'The two places must be different.');
       return;
     }
     final lines = _lines.where((l) => l.quantity > 0).toList();
@@ -179,127 +178,80 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
     final locations = context.watch<SettingsProvider>().locations;
     final busy = context.watch<TransferOrderProvider>().isBusy;
     final products = context.watch<ProductProvider>().analyticsProducts;
+    final side = Responsive.horizontalPadding(context);
+    final from = _placeField(
+      'From',
+      _from,
+      locations,
+      (value) => setState(() => _from = value),
+    );
+    final to = _placeField(
+      'To',
+      _to,
+      locations,
+      (value) => setState(() => _to = value),
+    );
 
     return AppScreenScaffold(
       icon: Icons.local_shipping_rounded,
-      title: _isEditing ? 'Edit Transfer' : 'New Transfer',
-      iconColor: AppTheme.infoColor,
+      title: _isEditing ? 'Edit transfer' : 'New transfer',
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'Route',
-              icon: Icons.route_rounded,
-              index: 0,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: locations.contains(_from) ? _from : null,
-                        decoration: const InputDecoration(labelText: 'From'),
-                        items: [
-                          for (final location in locations)
-                            DropdownMenuItem(
-                              value: location,
-                              child: Text(location),
-                            ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) setState(() => _from = value);
-                        },
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8),
-                      child: Icon(Icons.arrow_forward_rounded, size: 18),
-                    ),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: locations.contains(_to) ? _to : null,
-                        decoration: const InputDecoration(labelText: 'To'),
-                        items: [
-                          for (final location in locations)
-                            DropdownMenuItem(
-                              value: location,
-                              child: Text(location),
-                            ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) setState(() => _to = value);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _reference,
-                  label: 'Reference (optional)',
-                  hint: 'Your own docket or challan number',
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickExpected,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
+        child: ResponsiveBody(
+          useFormWidth: true,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+            children: [
+              FormSection(
+                title: 'From and to',
+                icon: Icons.route_rounded,
+                index: 0,
+                children: [
+                  // Side by side on a small phone, of "Main Store" an "M" is left.
+                  if (orderTight(context)) ...[
+                    from,
+                    to,
+                  ] else
+                    Row(
                       children: [
-                        Icon(
-                          Icons.event_rounded,
-                          size: 18,
-                          color: AppTheme.textSec(context),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _expectedAt == null
-                                ? 'Expected arrival (optional)'
-                                : 'Expected '
-                                      '${_expectedAt!.day}/${_expectedAt!.month}/${_expectedAt!.year}',
-                            style: const TextStyle(fontSize: 14),
+                        Expanded(child: from),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 18,
+                            color: AppTheme.iconMute(context),
                           ),
                         ),
-                        if (_expectedAt != null)
-                          IconButton(
-                            onPressed: () => setState(() => _expectedAt = null),
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
+                        Expanded(child: to),
                       ],
                     ),
+                  OrderDateField(
+                    label: _expectedAt == null
+                        ? 'Expected on (optional)'
+                        : 'Expected on',
+                    date: _expectedAt,
+                    onTap: _pickExpected,
+                    onClear: () => setState(() => _expectedAt = null),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'What is moving',
-              icon: Icons.inventory_2_rounded,
-              index: 1,
-              trailing: TextButton.icon(
-                onPressed: _addLine,
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Add'),
+                  CustomTextField(
+                    controller: _reference,
+                    label: 'Reference (optional)',
+                    hint: 'Your own docket or challan number',
+                  ),
+                ],
               ),
-              children: [
-                if (_lines.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'Nothing added yet.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < _lines.length; i++)
+              FormSection(
+                title: 'What is moving',
+                icon: Icons.inventory_2_rounded,
+                index: 1,
+                children: [
+                  for (var i = 0; i < _lines.length; i++) ...[
+                    if (i > 0) const Divider(height: 9),
                     _LineEditor(
+                      key: ValueKey('${_lines[i].productId}-$i'),
                       line: _lines[i],
+                      from: _from,
                       // What the source location can actually spare right now,
                       // so an over-quantity is caught here rather than at
                       // dispatch.
@@ -317,75 +269,99 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
                         _lines = next;
                       }),
                     ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Shipping',
-              icon: Icons.local_shipping_outlined,
-              index: 2,
-              children: [
-                CustomTextField(
-                  controller: _carrier,
-                  label: 'Carrier (optional)',
-                  hint: 'Who is moving it',
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _tracking,
-                  label: 'Tracking reference (optional)',
-                  hint: 'Vehicle number, LR number, tracking id',
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _notes,
-                  label: 'Notes',
-                  maxLines: 3,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: _addLine,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(
+                      _lines.isEmpty ? 'Add a product' : 'Add another product',
+                    ),
+                  ),
+                ],
+              ),
+              FormSection(
+                title: 'Carrier and notes',
+                icon: Icons.local_shipping_rounded,
+                index: 2,
+                children: [
+                  CustomTextField(
+                    controller: _carrier,
+                    label: 'Carrier (optional)',
+                    hint: 'Who is moving it',
+                  ),
+                  CustomTextField(
+                    controller: _tracking,
+                    label: 'Tracking number (optional)',
+                    hint: 'Vehicle number, LR number, tracking id',
+                  ),
+                  CustomTextField(
+                    controller: _notes,
+                    label: 'Notes',
+                    maxLines: 3,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ShimmerButton(
                 onPressed: busy ? null : _save,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(
-                  _isEditing ? 'Save changes' : 'Create draft transfer',
+                icon: Icons.save_rounded,
+                label: busy
+                    ? 'Saving…'
+                    : _isEditing
+                    ? 'Save changes'
+                    : 'Save draft',
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Making a draft does not change stock. Stock goes out only when '
+                'you send it.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: AppTheme.textSec(context),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Making a draft does not change stock. Stock goes out only when '
-              'you send it.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _placeField(
+    String label,
+    String value,
+    List<String> locations,
+    ValueChanged<String> onChanged,
+  ) => DropdownButtonFormField<String>(
+    initialValue: locations.contains(value) ? value : null,
+    isExpanded: true,
+    decoration: InputDecoration(labelText: label),
+    items: [
+      for (final location in locations)
+        DropdownMenuItem(
+          value: location,
+          child: Text(location, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: (value) {
+      if (value != null) onChanged(value);
+    },
+  );
 }
 
 class _LineEditor extends StatefulWidget {
   const _LineEditor({
+    super.key,
     required this.line,
+    required this.from,
     required this.available,
     required this.onChanged,
     required this.onRemove,
   });
 
   final TransferOrderLine line;
+  final String from;
   final int? available;
   final ValueChanged<TransferOrderLine> onChanged;
   final VoidCallback onRemove;
@@ -416,86 +392,46 @@ class _LineEditorState extends State<_LineEditor> {
         .where((p) => p.id == widget.line.productId)
         .firstOrNull;
     final packed = product != null && product.hasPackUnit;
+    final there = available == null
+        ? 'Stock not known'
+        : '${product?.formatQuantity(available) ?? available} in ${widget.from}';
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.line.productName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        available == null
-                            ? 'Availability unknown'
-                            : '${product?.formatQuantity(available) ?? available} '
-                                  'available at source',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: over
-                              ? AppTheme.dangerColor
-                              : AppTheme.textSec(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!packed)
-                  SizedBox(
-                    width: 88,
-                    child: TextField(
-                      controller: _quantity,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      textAlign: TextAlign.center,
-                      decoration: const InputDecoration(
-                        labelText: 'Qty',
-                        isDense: true,
-                      ),
-                      onChanged: (value) => widget.onChanged(
-                        widget.line.copyWith(
-                          quantity: int.tryParse(value) ?? 0,
-                        ),
-                      ),
-                    ),
-                  ),
-                IconButton(
-                  onPressed: widget.onRemove,
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  tooltip: 'Remove',
-                ),
-              ],
-            ),
-            if (packed)
-              Padding(
-                padding: const EdgeInsets.only(right: 8, top: 6),
-                child: PackQuantityField(
-                  controller: _quantity,
-                  unitsPerPack: product.unitsPerPack,
-                  packUnit: product.packUnit,
-                  baseUnit: product.baseUnit,
-                  label: 'Qty',
-                  dense: true,
-                  onChanged: (total) =>
-                      widget.onChanged(widget.line.copyWith(quantity: total)),
-                ),
-              ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        OrderLine(
+          name: widget.line.productName,
+          words: over ? 'Only $there' : there,
+          wordsColor: over ? AppTheme.danger(context) : null,
+          trailing: IconButton(
+            onPressed: widget.onRemove,
+            icon: const Icon(Icons.close_rounded, size: 18),
+            tooltip: 'Remove',
+          ),
         ),
-      ),
+        if (packed)
+          PackQuantityField(
+            controller: _quantity,
+            unitsPerPack: product.unitsPerPack,
+            packUnit: product.packUnit,
+            baseUnit: product.baseUnit,
+            label: 'How many',
+            dense: true,
+            onChanged: (total) =>
+                widget.onChanged(widget.line.copyWith(quantity: total)),
+          )
+        else
+          TextField(
+            controller: _quantity,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: slimField('How many', after: widget.line.unit),
+            onChanged: (value) => widget.onChanged(
+              widget.line.copyWith(quantity: int.tryParse(value) ?? 0),
+            ),
+          ),
+      ],
     );
   }
 }

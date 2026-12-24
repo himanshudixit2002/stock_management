@@ -122,6 +122,26 @@ void main() {
     expect(shop.settings.now.invoicePrefix, 'NEW');
   });
 
+  testWidgets('the letters of a bill number are those GST allows', (
+    tester,
+  ) async {
+    final shop = ReportShop();
+    await shop.pump(
+      tester,
+      const BillingSettingsScreen(),
+      size: tall,
+      billing: const BillingSettings(nextInvoiceNumber: 685),
+    );
+    await open(tester, 'Bills');
+    await type(tester, 'SK 26');
+    await save(tester);
+    expect(find.textContaining('No spaces.'), findsOneWidget);
+    expect(shop.settings.now.invoicePrefix, isNot('SK 26'));
+    await type(tester, 'SK/26-27/');
+    await save(tester);
+    expect(shop.settings.now.invoicePrefix, 'SK/26-27/');
+  });
+
   testWidgets('only changing the letters keeps up with the counter', (
     tester,
   ) async {

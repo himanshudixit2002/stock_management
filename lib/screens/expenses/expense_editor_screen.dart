@@ -9,12 +9,15 @@ import '../../providers/expense_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/custom_text_field.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/searchable_picker.dart';
+import '../../utils/date_formats.dart';
 
 /// Records or edits one operating expense.
 class ExpenseEditorScreen extends StatefulWidget {
@@ -89,7 +92,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
             value: v.id,
             label: v.name,
             subtitle: v.phone,
-            icon: Icons.store_rounded,
+            leading: LetterBlock(v.name, size: 36),
           ),
       ],
     );
@@ -104,10 +107,11 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
   }
 
   Future<void> _pickDate() async {
+    final earliest = DateTime(DateTime.now().year - 3);
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
-      firstDate: DateTime(DateTime.now().year - 3),
+      firstDate: _date.isBefore(earliest) ? _date : earliest,
       lastDate: DateTime(DateTime.now().year + 1),
     );
     if (picked != null && mounted) setState(() => _date = picked);
@@ -202,8 +206,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
 
     return AppScreenScaffold(
       icon: Icons.account_balance_wallet_rounded,
-      title: _isEditing ? 'Edit Expense' : 'Record Expense',
-      iconColor: AppTheme.warningColor,
+      title: _isEditing ? 'Edit Expense' : 'New Expense',
       actions: [
         if (_isEditing)
           IconButton(
@@ -212,198 +215,196 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
             tooltip: 'Delete',
           ),
       ],
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'What it was for',
-              icon: Icons.category_rounded,
-              index: 0,
-              children: [
-                DropdownButtonFormField<ExpenseCategory>(
-                  initialValue: _category,
-                  decoration: const InputDecoration(labelText: 'Head'),
-                  items: [
-                    for (final category in ExpenseCategory.values)
-                      DropdownMenuItem(
-                        value: category,
-                        child: Text(ExpenseModel.categoryLabelOf(category)),
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              FormSection(
+                title: 'What it was for',
+                icon: Icons.category_rounded,
+                index: 0,
+                gap: 14,
+                children: [
+                  DropdownButtonFormField<ExpenseCategory>(
+                    initialValue: _category,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Kind of expense',
+                    ),
+                    items: [
+                      for (final category in ExpenseCategory.values)
+                        DropdownMenuItem(
+                          value: category,
+                          child: Text(
+                            ExpenseModel.categoryLabelOf(category),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _category = value);
+                    },
+                  ),
+                  if (_category == ExpenseCategory.other)
+                    TextFormField(
+                      controller: _customCategory,
+                      decoration: const InputDecoration(
+                        labelText: 'Give it a name',
+                        hintText: 'Cleaning, subscriptions, licence fees…',
+                        helperText:
+                            'Use the same name next month. Then they are added '
+                            'together.',
                       ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _category = value);
-                  },
-                ),
-                if (_category == ExpenseCategory.other) ...[
-                  const SizedBox(height: 12),
-                  CustomTextField(
-                    controller: _customCategory,
-                    label: 'Name this head',
-                    hint: 'Cleaning, subscriptions, licence fees…',
-                    helperText:
-                        'Saved as its own type, so next month goes to the same place.',
+                    ),
+                  EntityPickerField(
+                    label: 'Paid to (optional)',
+                    icon: Icons.store_rounded,
+                    placeholder: 'Choose a supplier',
+                    value: _vendorName.isEmpty ? null : _vendorName,
+                    leading: LetterBlock(_vendorName, size: 36),
+                    onTap: _pickVendor,
+                    onClear: _vendorId.isEmpty
+                        ? null
+                        : () => setState(() {
+                            _vendorId = '';
+                            _vendorName = '';
+                          }),
+                  ),
+                  TextFormField(
+                    controller: _reference,
+                    decoration: const InputDecoration(
+                      labelText: 'Bill or voucher number (optional)',
+                    ),
                   ),
                 ],
-                const SizedBox(height: 12),
-                EntityPickerField(
-                  label: 'Paid to (optional)',
-                  icon: Icons.store_rounded,
-                  value: _vendorName.isEmpty ? null : _vendorName,
-                  onTap: _pickVendor,
-                  onClear: _vendorId.isEmpty
-                      ? null
-                      : () => setState(() {
-                          _vendorId = '';
-                          _vendorName = '';
-                        }),
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _reference,
-                  label: 'Bill or voucher number (optional)',
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'How much',
-              icon: Icons.payments_rounded,
-              index: 1,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: CustomTextField(
-                        controller: _amount,
-                        label: 'Amount',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        prefixIcon: Icons.currency_rupee_rounded,
-                        validator: (value) {
-                          final parsed = double.tryParse(value?.trim() ?? '');
-                          if (parsed == null || parsed <= 0) {
-                            return 'Enter an amount';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: CustomTextField(
-                        controller: _tax,
-                        label: 'Tax (optional)',
-                        helperText: 'Held apart from the cost',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+              ),
+              FormSection(
+                title: 'How much',
+                icon: Icons.payments_rounded,
+                index: 1,
+                gap: 14,
+                children: [
+                  Row(
+                    // The amount stays level with the tax, which has a line of
+                    // help below.
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _amount,
+                          decoration: InputDecoration(
+                            labelText: 'Amount',
+                            prefixText: '$symbol ',
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          validator: (value) {
+                            final parsed = double.tryParse(value?.trim() ?? '');
+                            if (parsed == null || parsed <= 0) {
+                              return 'Enter an amount';
+                            }
+                            return null;
+                          },
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickDate,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.event_rounded,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _tax,
+                          decoration: InputDecoration(
+                            labelText: 'Tax (optional)',
+                            helperText: 'Not part of the amount',
+                            prefixText: '$symbol ',
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  InkWell(
+                    onTap: _pickDate,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Date',
+                        suffixIcon: Icon(
+                          Icons.calendar_today_rounded,
                           size: 18,
-                          color: AppTheme.textSec(context),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Dated ${_date.day}/${_date.month}/${_date.year}',
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ),
-                        Text(
-                          'Change',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ],
+                      ),
+                      child: Text(
+                        AppDates.day.format(_date),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                SegmentedButton<ExpenseStatus>(
-                  segments: const [
-                    ButtonSegment(
-                      value: ExpenseStatus.paid,
-                      label: Text('Paid'),
-                      icon: Icon(Icons.check_circle_rounded),
-                    ),
-                    ButtonSegment(
-                      value: ExpenseStatus.unpaid,
-                      label: Text('Unpaid'),
-                      icon: Icon(Icons.schedule_rounded),
-                    ),
-                  ],
-                  selected: {_status},
-                  onSelectionChanged: (values) =>
-                      setState(() => _status = values.first),
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _paymentMethod,
-                  label: 'Payment method (optional)',
-                  hint: 'Bank transfer, cash, card…',
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _isRecurring,
-                  onChanged: (value) => setState(() => _isRecurring = value),
-                  title: const Text('This one repeats every period'),
-                  subtitle: Text(
-                    'Only a name. Nothing is made by itself.',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.textSec(context),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (label, status) in const [
+                        ('Paid', ExpenseStatus.paid),
+                        ('Not paid yet', ExpenseStatus.unpaid),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: _status == status,
+                          onSelected: (_) => setState(() => _status = status),
+                        ),
+                    ],
+                  ),
+                  TextFormField(
+                    controller: _paymentMethod,
+                    decoration: const InputDecoration(
+                      labelText: 'Payment method (optional)',
+                      hintText: 'Cash, UPI, card, bank…',
                     ),
                   ),
-                ),
-                CustomTextField(
-                  controller: _notes,
-                  label: 'Notes',
-                  maxLines: 2,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _isRecurring,
+                    onChanged: (value) => setState(() => _isRecurring = value),
+                    title: const Text('This comes again and again'),
+                    subtitle: const Text(
+                      'Only a note for you. The app does not add it by itself.',
+                    ),
+                  ),
+                  TextFormField(
+                    controller: _notes,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes (optional)',
+                      alignLabelWithHint: true,
+                    ),
+                    maxLines: 2,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ShimmerButton(
+                label: busy
+                    ? 'Saving…'
+                    : _isEditing
+                    ? 'Save changes'
+                    : 'Save expense',
                 onPressed: busy ? null : _save,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(_isEditing ? 'Save changes' : 'Record expense'),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'These expenses also show in the Profit & Loss report. Amounts are '
-              'in $symbol.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSec(context),
+              const SizedBox(height: 10),
+              Text(
+                'It is also counted in the Profit & Loss report.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSec(context),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

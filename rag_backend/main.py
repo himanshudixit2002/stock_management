@@ -24,7 +24,7 @@ import threading
 import time
 import voice
 import voice_cloud
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Union
 
 import uvicorn
 from dotenv import load_dotenv
@@ -1764,6 +1764,13 @@ class SetupItemModel(BaseModel):
     quantity: Optional[int] = None
 
 
+class SetupChangeModel(BaseModel):
+    """One setting and what it should be: a switch, a number, words or names."""
+
+    id: str
+    value: Union[bool, int, float, str, List[str]]
+
+
 class SetupPlanResponse(BaseModel):
     business_type: str
     business_label: str = ""
@@ -1778,6 +1785,7 @@ class SetupPlanResponse(BaseModel):
     locations: List[str]
     brands: List[str]
     items: List[SetupItemModel]
+    settings: List[SetupChangeModel] = Field(default_factory=list)
 
 
 @app.post("/api/setup/plan", response_model=SetupPlanResponse)
@@ -1791,6 +1799,50 @@ async def plan_workspace_setup(
     auth.rate_limit(company_id)
     try:
         return await workspace_setup.plan(request.description, request.business_name)
+    except workspace_setup.SetupError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"error": exc.code, "message": exc.message},
+        ) from exc
+
+
+class SetupChatTurn(BaseModel):
+    mine: bool = False
+    text: str = Field(default="", max_length=1000)
+
+
+class SetupChatRequest(BaseModel):
+    message: str = Field(max_length=workspace_setup.MAX_MESSAGE_CHARS)
+    asking: Optional[str] = Field(default=None, max_length=60)
+    on: List[str] = Field(default_factory=list, max_length=60)
+    settings: Dict[str, str] = Field(default_factory=dict)
+    history: List[SetupChatTurn] = Field(default_factory=list, max_length=12)
+
+
+class SetupChatResponse(BaseModel):
+    reply: str = ""
+    answer: Optional[Union[bool, int, float, str, List[str]]] = None
+    changes: List[SetupChangeModel]
+    # With a number that was not found in their words. The app asks before it saves.
+    maybe: List[SetupChangeModel] = Field(default_factory=list)
+    show: List[str]
+
+
+@app.post("/api/setup/chat", response_model=SetupChatResponse)
+async def setup_chat(
+    request: SetupChatRequest,
+    company_id: str = Depends(auth.require_permission("canManageCompanySettings")),
+):
+    """What an owner meant by a line in the setup talk. Writes nothing."""
+    auth.rate_limit(company_id)
+    try:
+        return await workspace_setup.chat(
+            request.message,
+            asking=request.asking or "",
+            on=request.on,
+            settings=request.settings,
+            history=[turn.model_dump() for turn in request.history],
+        )
     except workspace_setup.SetupError as exc:
         raise HTTPException(
             status_code=exc.status_code,

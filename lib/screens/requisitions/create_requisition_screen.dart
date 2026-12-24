@@ -12,15 +12,17 @@ import '../../providers/requisition_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
-import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/pack_quantity_field.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/searchable_picker.dart';
+import '../orders/widgets/order_kit.dart';
 
 /// Raises or edits a request to buy.
 class CreateRequisitionScreen extends StatefulWidget {
@@ -86,7 +88,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
             value: vendor.id,
             label: vendor.name,
             subtitle: vendor.phone,
-            icon: Icons.store_rounded,
+            leading: LetterBlock(vendor.name, size: 36),
           ),
       ],
     );
@@ -128,11 +130,11 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
 
   Future<void> _pickNeededBy() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _neededBy ?? now.add(const Duration(days: 7)),
-      firstDate: now,
-      lastDate: DateTime(now.year + 2),
+    final picked = await pickOrderDay(
+      context,
+      at: _neededBy ?? now.add(const Duration(days: 7)),
+      first: now,
+      last: DateTime(now.year + 2),
     );
     if (picked != null && mounted) setState(() => _neededBy = picked);
   }
@@ -171,7 +173,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final requisition = _compose();
     if (requisition.lines.isEmpty) {
-      showErrorSnackBar(context, 'Add at least one line.');
+      showErrorSnackBar(context, 'Add at least one item.');
       return;
     }
 
@@ -213,138 +215,96 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
     final busy = context.watch<RequisitionProvider>().isBusy;
     final symbol = Money.symbolOf(context);
     final estimate = _lines.fold(0.0, (acc, l) => acc + l.estimatedTotal);
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.assignment_rounded,
-      title: _isEditing ? 'Edit Request' : 'New Request',
+      title: _isEditing ? 'Edit request' : 'New request',
       subtitle: estimate > 0
-          ? 'Estimated ${Money.withSymbol(symbol, estimate)}'
+          ? 'About ${Money.withSymbol(symbol, estimate)}'
           : null,
-      iconColor: AppTheme.indigoColor,
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'Request',
-              icon: Icons.description_rounded,
-              index: 0,
-              children: [
-                CustomTextField(
-                  controller: _title,
-                  label: 'Title',
-                  hint: 'e.g. Packaging for the festive run',
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Give the request a title'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: CustomTextField(
+        child: ResponsiveBody(
+          useFormWidth: true,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+            children: [
+              FormSection(
+                title: 'What is it about?',
+                icon: Icons.assignment_rounded,
+                index: 0,
+                children: [
+                  CustomTextField(
+                    controller: _title,
+                    label: 'Title',
+                    hint: 'e.g. Packaging for the festive run',
+                    validator: (value) => (value ?? '').trim().isEmpty
+                        ? 'Give the request a title'
+                        : null,
+                  ),
+                  DropdownButtonFormField<RequisitionUrgency>(
+                    initialValue: _urgency,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'How urgent is it?',
+                    ),
+                    items: [
+                      for (final urgency in RequisitionUrgency.values)
+                        DropdownMenuItem(
+                          value: urgency,
+                          child: Text(RequisitionModel.urgencyLabelOf(urgency)),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _urgency = value);
+                    },
+                  ),
+                  OrderDateField(
+                    label: _neededBy == null
+                        ? 'Needed by (optional)'
+                        : 'Needed by',
+                    date: _neededBy,
+                    onTap: _pickNeededBy,
+                    onClear: () => setState(() => _neededBy = null),
+                  ),
+                  OrderPickField(
+                    label: 'Supplier (optional)',
+                    icon: Icons.local_shipping_rounded,
+                    name: _vendorName,
+                    hint: 'Where to buy it from',
+                    onTap: _pickVendor,
+                    onClear: () => setState(() {
+                      _vendorId = '';
+                      _vendorName = '';
+                    }),
+                  ),
+                  ResponsiveFormRow(
+                    // As between the other fields of the section.
+                    stackedSpacing: AppTheme.spacingMD,
+                    children: [
+                      CustomTextField(
                         controller: _reference,
                         label: 'Reference (optional)',
+                        hint: 'Your own number for it',
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: CustomTextField(
+                      CustomTextField(
                         controller: _department,
                         label: 'Department (optional)',
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<RequisitionUrgency>(
-                  initialValue: _urgency,
-                  decoration: const InputDecoration(labelText: 'Urgency'),
-                  items: [
-                    for (final urgency in RequisitionUrgency.values)
-                      DropdownMenuItem(
-                        value: urgency,
-                        child: Text(RequisitionModel.urgencyLabelOf(urgency)),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _urgency = value);
-                  },
-                ),
-                const SizedBox(height: 12),
-                EntityPickerField(
-                  label: 'Suggested supplier',
-                  icon: Icons.store_rounded,
-                  value: _vendorName.isEmpty ? null : _vendorName,
-                  placeholder: 'Optional — carried to the purchase order',
-                  onTap: _pickVendor,
-                  onClear: _vendorId.isEmpty
-                      ? null
-                      : () => setState(() {
-                          _vendorId = '';
-                          _vendorName = '';
-                        }),
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickNeededBy,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.event_rounded,
-                          size: 18,
-                          color: AppTheme.textSec(context),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _neededBy == null
-                                ? 'Needed by (optional)'
-                                : 'Needed by '
-                                      '${_neededBy!.day}/${_neededBy!.month}/${_neededBy!.year}',
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ),
-                        if (_neededBy != null)
-                          IconButton(
-                            onPressed: () => setState(() => _neededBy = null),
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Lines',
-              icon: Icons.inventory_2_rounded,
-              index: 1,
-              trailing: TextButton.icon(
-                onPressed: _addLine,
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Add'),
+                ],
               ),
-              children: [
-                if (_lines.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'Nothing requested yet.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < _lines.length; i++)
+              FormSection(
+                title: 'Items',
+                icon: Icons.inventory_2_rounded,
+                index: 1,
+                children: [
+                  for (var i = 0; i < _lines.length; i++) ...[
+                    if (i > 0) const Divider(height: 9),
                     _RequisitionLineEditor(
+                      key: ValueKey('${_lines[i].productId}-$i'),
                       line: _lines[i],
                       symbol: symbol,
                       onChanged: (line) => setState(() {
@@ -357,49 +317,43 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                         _lines = next;
                       }),
                     ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Why you need it',
-              subtitle: 'What should the approver know?',
-              icon: Icons.help_outline_rounded,
-              index: 2,
-              children: [
-                CustomTextField(
-                  controller: _justification,
-                  label: 'Why this is needed',
-                  maxLines: 3,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: busy ? null : () => _save(submit: false),
-                    icon: const Icon(Icons.save_outlined),
-                    label: const Text('Save draft'),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: _addLine,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(
+                      _lines.isEmpty ? 'Add a product' : 'Add another product',
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: busy ? null : () => _save(submit: true),
-                    icon: busy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_rounded),
-                    label: const Text('Send'),
+                ],
+              ),
+              FormSection(
+                title: 'Why you need it',
+                subtitle: 'What should the approver know?',
+                icon: Icons.chat_rounded,
+                index: 2,
+                children: [
+                  CustomTextField(
+                    controller: _justification,
+                    label: 'Why this is needed',
+                    maxLines: 3,
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+              const SizedBox(height: 4),
+              ShimmerButton(
+                onPressed: busy ? null : () => _save(submit: true),
+                icon: Icons.send_rounded,
+                label: busy ? 'Saving…' : 'Send for approval',
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => _save(submit: false),
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Save draft'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -408,6 +362,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
 
 class _RequisitionLineEditor extends StatefulWidget {
   const _RequisitionLineEditor({
+    super.key,
     required this.line,
     required this.symbol,
     required this.onChanged,
@@ -450,105 +405,67 @@ class _RequisitionLineEditorState extends State<_RequisitionLineEditor> {
         .where((p) => p.id == widget.line.productId)
         .firstOrNull;
     final packed = product != null && product.hasPackUnit;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final total = widget.line.estimatedTotal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        OrderLine(
+          name: widget.line.productName,
+          words: total > 0
+              ? 'About ${Money.withSymbol(widget.symbol, total)}'
+              : '',
+          trailing: IconButton(
+            onPressed: widget.onRemove,
+            icon: const Icon(Icons.close_rounded, size: 18),
+            tooltip: 'Remove',
+          ),
+        ),
+        if (packed)
+          PackQuantityField(
+            controller: _quantity,
+            unitsPerPack: product.unitsPerPack,
+            packUnit: product.packUnit,
+            baseUnit: product.baseUnit,
+            label: 'How many',
+            dense: true,
+            onChanged: (total) =>
+                widget.onChanged(widget.line.copyWith(quantity: total)),
+          ),
+        OrderFieldRow(
+          under: 340,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.line.productName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: widget.onRemove,
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  tooltip: 'Remove',
-                ),
-              ],
-            ),
-            if (packed)
-              Padding(
-                padding: const EdgeInsets.only(right: 8, bottom: 8),
-                child: PackQuantityField(
-                  controller: _quantity,
-                  unitsPerPack: product.unitsPerPack,
-                  packUnit: product.packUnit,
-                  baseUnit: product.baseUnit,
-                  label: 'Qty',
-                  dense: true,
-                  onChanged: (total) =>
-                      widget.onChanged(widget.line.copyWith(quantity: total)),
+            if (!packed)
+              TextField(
+                controller: _quantity,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: slimField('How many', after: widget.line.unit),
+                onChanged: (value) => widget.onChanged(
+                  widget.line.copyWith(quantity: int.tryParse(value) ?? 0),
                 ),
               ),
-            Row(
-              children: [
-                if (!packed) ...[
-                  Expanded(
-                    child: TextField(
-                      controller: _quantity,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: 'Qty (${widget.line.unit})',
-                        isDense: true,
-                      ),
-                      onChanged: (value) => widget.onChanged(
-                        widget.line.copyWith(
-                          quantity: int.tryParse(value) ?? 0,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: TextField(
-                    controller: _cost,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                    ],
-                    decoration: InputDecoration(
-                      labelText: 'Est. ${widget.symbol}/unit',
-                      isDense: true,
-                    ),
-                    onChanged: (value) => widget.onChanged(
-                      widget.line.copyWith(
-                        estimatedUnitCost: double.tryParse(value) ?? 0,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
+            TextField(
+              controller: _cost,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
               ],
-            ),
-            if (widget.line.estimatedTotal > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'This line: about ${Money.withSymbol(widget.symbol, widget.line.estimatedTotal)}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppTheme.textSec(context),
-                  ),
+              decoration: slimField(
+                'Cost of one, about',
+                before: widget.symbol,
+              ),
+              onChanged: (value) => widget.onChanged(
+                widget.line.copyWith(
+                  estimatedUnitCost: double.tryParse(value) ?? 0,
                 ),
               ),
+            ),
           ],
         ),
-      ),
+      ],
     );
   }
 }

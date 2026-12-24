@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
@@ -10,14 +9,17 @@ import '../../providers/product_provider.dart';
 import '../../providers/serial_provider.dart';
 import '../../providers/service_job_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
 import 'register_serials_sheet.dart';
 import 'serial_detail_sheet.dart';
 
@@ -30,8 +32,6 @@ class SerialRegisterScreen extends StatefulWidget {
 }
 
 class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
-  static final DateFormat _dateFormat = DateFormat('dd MMM yyyy');
-
   final TextEditingController _search = TextEditingController();
   SerialStatus? _statusFilter;
 
@@ -39,15 +39,20 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final companyId = context.read<SettingsProvider>().companyId;
-      if (companyId.isNotEmpty) {
-        context.read<SerialProvider>().initialize(companyId: companyId);
-        // The detail sheet shows each unit's repair history, which is the
-        // point of identifying a unit after it has been sold.
-        context.read<ServiceJobProvider>().initialize(companyId: companyId);
-      }
+      if (mounted) _load();
     });
+  }
+
+  void _load() {
+    final companyId = context.read<SettingsProvider>().companyId;
+    if (companyId.isEmpty) return;
+    // An old problem would outlive the list that arrives now.
+    context.read<SerialProvider>()
+      ..clearError()
+      ..initialize(companyId: companyId);
+    // The detail sheet shows each unit's repair history, which is the
+    // point of identifying a unit after it has been sold.
+    context.read<ServiceJobProvider>().initialize(companyId: companyId);
   }
 
   @override
@@ -72,11 +77,14 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
   Future<void> _searchRemote() async {
     final raw = _search.text.trim();
     if (raw.isEmpty) return;
-    final provider = context.read<SerialProvider>();
+    final provider = context.read<SerialProvider>()..clearError();
     final found = await provider.lookup(raw);
     if (!mounted) return;
     if (found == null) {
-      showInfoSnackBar(context, 'No unit carries "$raw".');
+      // When nobody could look, the strip above the list says so.
+      if (provider.errorMessage == null) {
+        showInfoSnackBar(context, 'No unit has the number "$raw".');
+      }
       return;
     }
     _open(found);
@@ -94,6 +102,7 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
         userName: user.name,
       ),
     );
+    _sheetClosed();
   }
 
   Future<void> _register() async {
@@ -108,6 +117,13 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
         userName: user.name,
       ),
     );
+    _sheetClosed();
+  }
+
+  /// A sheet tells itself what went wrong in it. The page would take that for a
+  /// list that did not load.
+  void _sheetClosed() {
+    if (mounted) context.read<SerialProvider>().clearError();
   }
 
   @override
@@ -127,30 +143,51 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
     );
     final serials = _filtered(provider.serials);
     final counts = provider.statusCounts;
+    final loaded = provider.serials.length;
+    final side = Responsive.sideInPage(context, 860);
 
     return AppScreenScaffold(
       icon: Icons.qr_code_2_rounded,
       title: 'Serial Numbers',
-      subtitle: '${provider.serials.length} units loaded',
+      // Only the newest 500 are loaded; the rest are found by their number.
+      subtitle: switch (loaded) {
+        0 => null,
+        1 => '1 unit',
+        >= 500 => '$loaded+ units',
+        _ => '$loaded units',
+      },
       iconColor: AppTheme.indigoColor,
       isLoading: provider.isLoading && provider.serials.isEmpty,
-      floatingActionButton: canManage
+      // Left out where the page itself has a button.
+      floatingActionButton:
+          canManage &&
+              loaded > 0 &&
+              (serials.isNotEmpty || _search.text.trim().isEmpty)
           ? FloatingActionButton.extended(
               onPressed: _register,
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Register'),
+              label: const Text('Add units'),
             )
           : null,
       isEmpty: provider.serials.isEmpty && !provider.isLoading,
-      emptyState: EmptyStateWidget(
-        icon: Icons.qr_code_2_rounded,
-        title: 'No units with serial numbers yet',
-        subtitle:
-            'Save each unit with its own number, for warranty, returns and recalls.',
-        buttonText: canManage ? 'Register units' : null,
-        onButtonPressed: canManage ? _register : null,
-      ),
+      emptyState: provider.errorMessage != null
+          ? EmptyStateWidget(
+              icon: Icons.cloud_off_rounded,
+              title: 'The units did not load',
+              subtitle: provider.errorMessage,
+              buttonText: 'Try again',
+              onButtonPressed: _load,
+            )
+          : EmptyStateWidget(
+              icon: Icons.qr_code_2_rounded,
+              title: 'No units with serial numbers yet',
+              subtitle:
+                  'Save each unit with its own number, for warranty, returns and recalls.',
+              buttonText: canManage ? 'Add units' : null,
+              onButtonPressed: canManage ? _register : null,
+            ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (provider.errorMessage != null)
             ProviderErrorBanner(
@@ -158,7 +195,7 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
               onDismiss: provider.clearError,
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 4),
             child: TextField(
               controller: _search,
               textInputAction: TextInputAction.search,
@@ -170,6 +207,7 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
+                        tooltip: 'Clear search',
                         icon: const Icon(Icons.clear_rounded),
                         onPressed: () => setState(_search.clear),
                       ),
@@ -178,32 +216,27 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
           ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: EdgeInsets.symmetric(horizontal: side, vertical: 6),
             child: Row(
+              spacing: 8,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('All'),
-                    selected: _statusFilter == null,
-                    onSelected: (_) => setState(() => _statusFilter = null),
-                  ),
+                FilterChip(
+                  label: const Text('All'),
+                  selected: _statusFilter == null,
+                  onSelected: (_) => setState(() => _statusFilter = null),
                 ),
                 for (final status in SerialStatus.values)
                   if ((counts[status] ?? 0) > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: Text(
-                          '${SerialModel.statusLabelOf(status)} '
-                          '(${counts[status]})',
-                        ),
-                        selected: _statusFilter == status,
-                        onSelected: (_) => setState(
-                          () => _statusFilter = _statusFilter == status
-                              ? null
-                              : status,
-                        ),
+                    FilterChip(
+                      label: Text(
+                        '${SerialModel.statusLabelOf(status)} '
+                        '(${counts[status]})',
+                      ),
+                      selected: _statusFilter == status,
+                      onSelected: (_) => setState(
+                        () => _statusFilter = _statusFilter == status
+                            ? null
+                            : status,
                       ),
                     ),
               ],
@@ -216,14 +249,13 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
                     onSearchRemote: _searchRemote,
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                    padding: EdgeInsets.fromLTRB(side, 4, side, 96),
                     itemCount: serials.length,
                     itemBuilder: (context, i) => Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: _SerialRow(
+                      child: _SerialCard(
                         serial: serials[i],
                         index: i,
-                        dateFormat: _dateFormat,
                         onTap: () => _open(serials[i]),
                       ),
                     ),
@@ -242,142 +274,73 @@ class _NoMatches extends StatelessWidget {
   final VoidCallback onSearchRemote;
 
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.search_off_rounded,
-              size: 40,
-              color: AppTheme.emptyIcon(context),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              query.isEmpty
-                  ? 'Nothing in this filter.'
-                  : 'Nothing loaded matches "$query".',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.textSec(context)),
-            ),
-            if (query.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              // The register shows a capped page, so a miss here is not proof
-              // the unit does not exist.
-              OutlinedButton.icon(
-                onPressed: onSearchRemote,
-                icon: const Icon(Icons.cloud_download_rounded, size: 16),
-                label: const Text('Search all units'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => query.isEmpty
+      ? const EmptyStateWidget(
+          icon: Icons.qr_code_2_rounded,
+          title: 'Nothing here',
+          subtitle: 'Tap "All" to see every unit.',
+        )
+      // The register shows a capped page, so a miss here is not proof the unit
+      // does not exist.
+      : EmptyStateWidget(
+          icon: Icons.search_off_rounded,
+          title: 'Not in this list',
+          subtitle: 'Older units are not shown here. Look for the full number.',
+          buttonText: 'Look in all units',
+          onButtonPressed: onSearchRemote,
+        );
 }
 
-class _SerialRow extends StatelessWidget {
-  const _SerialRow({
+class _SerialCard extends StatelessWidget {
+  const _SerialCard({
     required this.serial,
     required this.index,
-    required this.dateFormat,
     required this.onTap,
   });
 
   final SerialModel serial;
   final int index;
-  final DateFormat dateFormat;
   final VoidCallback onTap;
-
-  static Color statusColor(SerialStatus status) => switch (status) {
-    SerialStatus.inStock => AppTheme.successColor,
-    SerialStatus.allocated => AppTheme.infoColor,
-    SerialStatus.sold => AppTheme.indigoColor,
-    SerialStatus.returned => AppTheme.warningColor,
-    SerialStatus.scrapped => AppTheme.dangerColor,
-  };
 
   @override
   Widget build(BuildContext context) {
-    final color = statusColor(serial.status);
+    final warranty = serial.isUnderWarranty
+        ? 'Warranty until ${AppDates.day.format(serial.warrantyUntil!)}'
+        : null;
+    // On a phone it stands under the words. At the side the date was broken in
+    // two, or lost its year, and the name of the product its end.
+    final under =
+        MediaQuery.sizeOf(context).width /
+            MediaQuery.textScalerOf(context).scale(1) <
+        600;
     return AnimatedListItem(
       index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.qr_code_2_rounded, size: 20, color: color),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      serial.serialNumber,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        serial.productName,
-                        if (serial.location.isNotEmpty) serial.location,
-                        if (serial.batchNumber.isNotEmpty)
-                          'Batch ${serial.batchNumber}',
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    serial.statusLabel,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
-                  ),
-                  if (serial.isUnderWarranty)
-                    Text(
-                      'Warranty to ${dateFormat.format(serial.warrantyUntil!)}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+      child: RecordCard(
+        leading: ProductAvatar(look: ProductLook.named(serial.productName)),
+        title: serial.serialNumber,
+        subtitle: [
+          if (serial.productName.isNotEmpty) serial.productName,
+          if (serial.location.isNotEmpty) serial.location,
+          if (serial.batchNumber.isNotEmpty) 'batch ${serial.batchNumber}',
+        ].join(', '),
+        badges: [
+          StatusBadge(
+            serial.statusLabel,
+            color: serialStatusColor(serial.status),
           ),
-        ),
+          if (under && warranty != null)
+            Text(
+              warranty,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textSec(context),
+              ),
+            ),
+        ],
+        note: under ? null : warranty,
+        onTap: onTap,
       ),
     );
   }

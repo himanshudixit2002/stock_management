@@ -13,7 +13,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/stock_calculations.dart';
 import '../../utils/date_formats.dart';
-import '../../utils/product_look.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../reports/widgets/report_kit.dart';
@@ -109,7 +109,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
   @override
   Widget build(BuildContext context) => PermissionGate(
     permission: AppPermissions.viewStockForecast,
-    featureName: 'How long stock will last',
+    featureName: 'How long stock lasts',
     child: Builder(builder: _page),
   );
 
@@ -143,7 +143,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
     ];
     final vis = FeatureVisibility.watch(context);
     return ReportPage(
-      title: 'How long stock will last',
+      title: 'How long stock lasts',
       showDays: false,
       onlyLoadedStock: true,
       children: [
@@ -174,13 +174,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                             ? '${week.length == 1 ? '1 item' : '${week.length} items'} will finish this week'
                             : '${gone.length == 1 ? '1 item that sells is' : '${gone.length} items that sell are'} finished'
                                   '${week.isEmpty ? '' : ', and ${week.length} will be this week'}',
-                        style: TextStyle(
-                          fontSize: 18,
-                          height: 1.3,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          color: AppTheme.textPri(context),
-                        ),
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -194,16 +188,14 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                   ),
                 ),
                 if (vis.allowsId('reorder') && gone.length + week.length > 0)
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 46),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                    ),
+                  ShimmerButton(
+                    label: 'Buy again',
+                    fullWidth: false,
+                    height: 50,
                     onPressed: () => Navigator.pushNamed(
                       context,
                       AppRoutes.reorderSuggestions,
                     ),
-                    child: const Text('Buy again'),
                   ),
               ],
             ),
@@ -298,7 +290,7 @@ class _Row extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
-            ProductAvatar(look: ProductLook.of(p), size: 38),
+            ProductAvatar.of(p, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -306,10 +298,11 @@ class _Row extends StatelessWidget {
                 children: [
                   Text(
                     p.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 14,
+                      height: 1.3,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
@@ -341,9 +334,10 @@ class _Row extends StatelessWidget {
                       : days > 365
                       ? 'Over a year'
                       : '$days days',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                  style: AppTheme.display(
+                    15,
+                    weight: FontWeight.w700,
+                    height: 1.3,
                     color: days == null ? AppTheme.textTer(context) : color,
                   ),
                 ),

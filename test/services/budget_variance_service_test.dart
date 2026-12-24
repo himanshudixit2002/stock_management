@@ -233,9 +233,7 @@ void main() {
     test('over budget is over budget whatever the pace', () {
       final report = BudgetVarianceService.analyse(
         budget: budget(
-          lines: const [
-            BudgetLine(type: BudgetLineType.expense, amount: 1000),
-          ],
+          lines: const [BudgetLine(type: BudgetLineType.expense, amount: 1000)],
         ),
         invoices: const [],
         purchaseOrders: const [],
@@ -249,9 +247,7 @@ void main() {
 
     test('a line with no budget has no usage percentage', () {
       final report = BudgetVarianceService.analyse(
-        budget: budget(
-          lines: const [BudgetLine(type: BudgetLineType.expense)],
-        ),
+        budget: budget(lines: const [BudgetLine(type: BudgetLineType.expense)]),
         invoices: const [],
         purchaseOrders: const [],
         expenses: [expense(amount: 500)],
@@ -285,7 +281,7 @@ void main() {
           start: DateTime(2026, 7, 1),
           lines: const [],
         ).periodLabel,
-        'Q3 2026',
+        'Jul to Sep 2026',
       );
       expect(budget(lines: const []).periodLabel, 'Mar 2026');
     });

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -10,13 +9,17 @@ import '../../models/job_work_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/job_work_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
 
 /// Work sent out to subcontractors.
 class JobWorkListScreen extends StatefulWidget {
@@ -32,13 +35,16 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final companyId = context.read<SettingsProvider>().companyId;
-      if (companyId.isNotEmpty) {
-        context.read<JobWorkProvider>().initialize(companyId: companyId);
-      }
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  void _load() {
+    if (!mounted) return;
+    final companyId = context.read<SettingsProvider>().companyId;
+    if (companyId.isEmpty) return;
+    context.read<JobWorkProvider>()
+      ..clearError()
+      ..initialize(companyId: companyId);
   }
 
   @override
@@ -61,13 +67,20 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
         ? provider.orders
         : provider.orders.where((o) => o.status == _filter).toList();
 
+    final out = provider.atVendor.length;
+    final late = provider.overdue.length;
+    final error = provider.errorMessage;
+
     return AppScreenScaffold(
       icon: Icons.handyman_rounded,
       title: 'Job Work',
-      subtitle: '${provider.atVendor.length} out with suppliers',
+      subtitle: [
+        out == 1 ? '1 job is out' : '$out jobs are out',
+        if (late > 0) '$late late',
+      ].join(', '),
       iconColor: AppTheme.violetColor,
       isLoading: provider.isLoading && provider.orders.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.orders.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.createJobWork),
               icon: const Icon(Icons.add_rounded),
@@ -75,107 +88,132 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
             )
           : null,
       isEmpty: provider.orders.isEmpty && !provider.isLoading,
-      emptyState: EmptyStateWidget(
-        icon: Icons.handyman_rounded,
-        title: 'Nothing out for job work',
-        subtitle:
-            'Send material to someone outside, like a tailor or a polish shop. '
-            'It still shows as yours, "At vendor", until it comes back.',
-        buttonText: canManage ? 'Raise a job' : null,
-        onButtonPressed: canManage
-            ? () => context.pushAppRoute(AppRoutes.createJobWork)
-            : null,
-      ),
-      body: Column(
-        children: [
-          if (provider.errorMessage != null)
-            ProviderErrorBanner(
-              message: provider.errorMessage!,
-              onDismiss: provider.clearError,
+      // A list that did not load is not an empty one.
+      emptyState: error != null
+          ? EmptyStateWidget(
+              icon: Icons.cloud_off_rounded,
+              title: 'Something went wrong',
+              subtitle: error,
+              buttonText: 'Try again',
+              onButtonPressed: _load,
+            )
+          : EmptyStateWidget(
+              icon: Icons.handyman_rounded,
+              title: 'Nothing out for job work',
+              subtitle:
+                  'Send material to someone outside, like a tailor or a polish '
+                  'shop. It still shows as yours, "At vendor", until it comes '
+                  'back.',
+              buttonText: canManage ? 'New job' : null,
+              onButtonPressed: canManage
+                  ? () => context.pushAppRoute(AppRoutes.createJobWork)
+                  : null,
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: MetricCard(
-                    label: 'Units at suppliers',
-                    value: '${provider.unitsAtVendor}',
-                    icon: Icons.outbox_rounded,
-                    color: AppTheme.violetColor,
-                    caption: 'Parts, still yours',
-                    dense: true,
-                    index: 0,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: MetricCard(
-                    label: 'Awaited back',
-                    value: '${provider.outputAwaited}',
-                    icon: Icons.move_to_inbox_rounded,
-                    color: provider.overdue.isEmpty
-                        ? AppTheme.successColor
-                        : AppTheme.dangerColor,
-                    caption: '${provider.overdue.length} overdue',
-                    dense: true,
-                    index: 1,
-                  ),
-                ),
-              ],
-            ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('All'),
-                    selected: _filter == null,
-                    onSelected: (_) => setState(() => _filter = null),
-                  ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (error != null)
+                ProviderErrorBanner(
+                  message: error,
+                  onDismiss: provider.clearError,
                 ),
-                for (final status in JobWorkStatus.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(JobWorkOrderModel.statusLabelOf(status)),
-                      selected: _filter == status,
-                      onSelected: (_) => setState(
-                        () => _filter = _filter == status ? null : status,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                // As high as each other, also when one name takes two lines.
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: MetricCard(
+                          label: 'Parts sent out',
+                          value: '${provider.unitsAtVendor}',
+                          icon: Icons.outbox_rounded,
+                          color: AppTheme.violetColor,
+                          dense: true,
+                          index: 0,
+                        ),
                       ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-              itemCount: orders.length,
-              itemBuilder: (context, i) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: JobWorkCard(
-                  order: orders[i],
-                  index: i,
-                  onTap: () => context.pushAppRoute(
-                    AppRoutes.jobWorkDetail,
-                    extra: orders[i].id,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: MetricCard(
+                          label: 'To come back',
+                          value: '${provider.outputAwaited}',
+                          icon: Icons.move_to_inbox_rounded,
+                          color: provider.overdue.isEmpty
+                              ? AppTheme.successColor
+                              : AppTheme.dangerColor,
+                          dense: true,
+                          index: 1,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    FilterChip(
+                      label: const Text('All'),
+                      selected: _filter == null,
+                      onSelected: (_) => setState(() => _filter = null),
+                    ),
+                    for (final status in JobWorkStatus.values)
+                      FilterChip(
+                        label: Text(JobWorkOrderModel.statusLabelOf(status)),
+                        selected: _filter == status,
+                        onSelected: (_) => setState(
+                          () => _filter = _filter == status ? null : status,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: orders.isEmpty
+                    ? const EmptyStateWidget(
+                        icon: Icons.handyman_rounded,
+                        title: 'No job here',
+                        subtitle: 'Tap "All" to see every job.',
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                        itemCount: orders.length,
+                        itemBuilder: (context, i) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: JobWorkCard(
+                            order: orders[i],
+                            index: i,
+                            onTap: () => context.pushAppRoute(
+                              AppRoutes.jobWorkDetail,
+                              extra: orders[i].id,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// One job work order, summarised.
+/// One job in the list: what is being made, who makes it, how much is back.
 class JobWorkCard extends StatelessWidget {
   const JobWorkCard({
     super.key,
@@ -188,120 +226,89 @@ class JobWorkCard extends StatelessWidget {
   final int index;
   final VoidCallback? onTap;
 
-  static final DateFormat _dateFormat = DateFormat('dd MMM');
+  static Color statusColor(BuildContext context, JobWorkStatus status) =>
+      switch (status) {
+        JobWorkStatus.draft => AppTheme.textSec(context),
+        JobWorkStatus.issued => AppTheme.violet(context),
+        JobWorkStatus.partiallyReceived => AppTheme.info(context),
+        JobWorkStatus.completed => AppTheme.success(context),
+        JobWorkStatus.closed => AppTheme.warning(context),
+        JobWorkStatus.cancelled => AppTheme.danger(context),
+      };
 
-  static Color statusColor(JobWorkStatus status) => switch (status) {
-    JobWorkStatus.draft => AppTheme.textMuted,
-    JobWorkStatus.issued => AppTheme.violetColor,
-    JobWorkStatus.partiallyReceived => AppTheme.infoColor,
-    JobWorkStatus.completed => AppTheme.successColor,
-    JobWorkStatus.closed => AppTheme.warningColor,
-    JobWorkStatus.cancelled => AppTheme.dangerColor,
-  };
+  /// "50 parts with them for 11 days": what is out, and since when.
+  String get _withThem {
+    final parts = order.componentUnitsAtVendor;
+    final days = order.daysOut ?? 0;
+    return [
+      if (parts == 0)
+        'Out'
+      else if (parts == 1)
+        '1 part with them'
+      else
+        '$parts parts with them',
+      if (days == 1) 'for 1 day' else if (days > 1) 'for $days days',
+    ].join(' ');
+  }
 
   @override
   Widget build(BuildContext context) {
-    final color = statusColor(order.status);
-    final days = order.daysOut;
+    final product = order.outputProductName.trim();
+    final due = order.expectedAt;
+    // Before it goes out, and once it is cancelled, nothing can be back.
+    final went =
+        order.status != JobWorkStatus.draft &&
+        order.status != JobWorkStatus.cancelled;
+    final badges = [
+      StatusBadge(order.statusLabel, color: statusColor(context, order.status)),
+      if (order.isOverdue) StatusBadge('Late', color: AppTheme.danger(context)),
+    ];
+    // On a small phone, or with big letters, two words are cut off beside the
+    // count. Then they get the whole width below.
+    final below =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(340);
 
     return AnimatedListItem(
       index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+      child: RecordCard(
+        leading: ProductAvatar(
+          look: ProductLook.named(product.isEmpty ? 'Job work' : product),
+        ),
+        title: product.isEmpty ? 'Job work' : product,
+        subtitle: [
+          if (order.referenceNumber.isNotEmpty) order.referenceNumber,
+          if (order.vendorName.isNotEmpty) order.vendorName,
+          if (order.isOut && due != null)
+            'due ${AppDates.shortDay.format(due)}',
+        ].join(', '),
+        badges: below ? const [] : badges,
+        amount: went
+            ? '${order.receivedQuantity} of ${order.outputQuantity}'
+            : '${order.outputQuantity}',
+        note: went
+            ? 'came back'
+            : order.status == JobWorkStatus.draft
+            ? 'to make'
+            : 'not made',
+        footer: !below && !order.isOut
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
                 children: [
-                  Expanded(
-                    child: Text(
-                      order.outputProductName.isEmpty
-                          ? 'Job work'
-                          : order.outputProductName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      order.statusLabel,
+                  if (below) Wrap(spacing: 6, runSpacing: 5, children: badges),
+                  if (order.isOut)
+                    Text(
+                      _withThem,
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color,
+                        fontSize: 13,
+                        color: AppTheme.textSec(context),
                       ),
                     ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (order.referenceNumber.isNotEmpty) order.referenceNumber,
-                  if (order.vendorName.isNotEmpty) order.vendorName,
-                  '${order.receivedQuantity}/${order.outputQuantity} back',
-                  '${order.components.length} components',
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-              if (order.isOut) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      order.isOverdue
-                          ? Icons.warning_amber_rounded
-                          : Icons.schedule_rounded,
-                      size: 14,
-                      color: order.isOverdue
-                          ? AppTheme.dangerColor
-                          : AppTheme.textSec(context),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        [
-                          '${order.componentUnitsAtVendor} part units out',
-                          if (days != null) '$days day${days == 1 ? '' : 's'}',
-                          if (order.expectedAt != null)
-                            'due ${_dateFormat.format(order.expectedAt!)}',
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: order.isOverdue
-                              ? AppTheme.dangerColor
-                              : AppTheme.textSec(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
+        onTap: onTap,
       ),
     );
   }

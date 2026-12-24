@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/date_formats.dart';
 import '../utils/parse_helpers.dart';
 
 /// Lifecycle of a priced offer to a customer.
@@ -131,7 +132,8 @@ class QuotationModel {
 
   double get subtotal => lines.fold(0.0, (acc, l) => acc + l.gross);
 
-  double get totalDiscount => lines.fold(0.0, (acc, l) => acc + l.discountAmount);
+  double get totalDiscount =>
+      lines.fold(0.0, (acc, l) => acc + l.discountAmount);
 
   double get totalTax => lines.fold(0.0, (acc, l) => acc + l.taxAmount);
 
@@ -148,7 +150,7 @@ class QuotationModel {
   bool get hasLapsed =>
       status == QuotationStatus.sent &&
       validUntil != null &&
-      validUntil!.isBefore(DateTime.now());
+      AppDates.isOver(validUntil!);
 
   /// How the quote should read to a user, lapse included.
   QuotationStatus get effectiveStatus =>
@@ -158,7 +160,7 @@ class QuotationModel {
   int? get daysToExpiry {
     final until = validUntil;
     if (until == null) return null;
-    return until.difference(DateTime.now()).inDays;
+    return AppDates.daysUntil(until);
   }
 
   bool get isOpen =>
@@ -186,7 +188,7 @@ class QuotationModel {
     QuotationStatus.accepted => 'Accepted',
     QuotationStatus.declined => 'Declined',
     QuotationStatus.expired => 'Expired',
-    QuotationStatus.converted => 'Converted',
+    QuotationStatus.converted => 'Ordered',
   };
 
   static QuotationStatus statusFromString(String s) => switch (s) {
@@ -297,8 +299,7 @@ class QuotationModel {
     sentAt: sentAt ?? this.sentAt,
     decidedAt: decidedAt ?? this.decidedAt,
     decisionNote: decisionNote ?? this.decisionNote,
-    convertedSalesOrderId:
-        convertedSalesOrderId ?? this.convertedSalesOrderId,
+    convertedSalesOrderId: convertedSalesOrderId ?? this.convertedSalesOrderId,
     createdBy: createdBy ?? this.createdBy,
     createdByName: createdByName ?? this.createdByName,
     createdAt: createdAt ?? this.createdAt,

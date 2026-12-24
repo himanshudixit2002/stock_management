@@ -301,7 +301,7 @@ class _BalanceCard extends StatelessWidget {
                     '$value $unit',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: emphasise ? AppTheme.primaryColor : null,
+                      color: emphasise ? AppTheme.primary(context) : null,
                     ),
                   ),
                 ],
@@ -311,9 +311,9 @@ class _BalanceCard extends StatelessWidget {
                 Text(
                   'Some old corrections do not say in or out, so the opening number '
                   'may not be exact.',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: AppTheme.warningColor),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppTheme.warning(context),
+                  ),
                 ),
               ],
             ],
@@ -333,11 +333,11 @@ class _LedgerRowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final effect = row.effect;
     final color = effect == null
-        ? AppTheme.warningColor
+        ? AppTheme.warning(context)
         : (effect > 0
-              ? AppTheme.successColor
+              ? AppTheme.success(context)
               : (effect < 0
-                    ? AppTheme.dangerColor
+                    ? AppTheme.danger(context)
                     : AppTheme.textSec(context)));
     final conversion = row.transaction.conversionSummary;
     final effectLabel = conversion.isNotEmpty

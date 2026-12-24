@@ -30,6 +30,7 @@ import '../widgets/animations.dart';
 import '../widgets/floating_bottom_nav.dart';
 import '../widgets/new_version_bar.dart';
 import '../widgets/offline_banner.dart';
+import '../widgets/brand/toy_block.dart';
 import '../widgets/branded_splash.dart';
 import '../widgets/floating_nav_padding.dart';
 import '../widgets/neumorphic.dart';
@@ -355,10 +356,9 @@ class HomeScreenState extends State<HomeScreen>
                   ),
                 ),
               ),
-              // Both overlays sit at a fixed offset from the bottom of the
-              // Scaffold body, and the body shrinks away from the keyboard —
-              // so with a field focused they were carried up and left floating
-              // on top of the keyboard.
+              // It sits at a fixed offset from the bottom of the Scaffold body,
+              // and the body shrinks away from the keyboard — so with a field
+              // focused it was carried up and left floating on top of it.
               if (!floatingNavHidden(context))
                 Positioned(
                   left: 0,
@@ -368,17 +368,10 @@ class HomeScreenState extends State<HomeScreen>
                     currentIndex: safeIndex,
                     tabs: tabs.map((t) => t.toNavTab()).toList(),
                     onTap: switchToTab,
+                    center: aiAvailable
+                        ? _buildAskAIFab(context, isWide: false)
+                        : null,
                   ),
-                ),
-              if (aiAvailable && !floatingNavHidden(context))
-                Positioned(
-                  right: 16,
-                  // Sits just above the pill using the same shared geometry the
-                  // pill positions itself with. The old hardcoded 100 overlapped
-                  // it by 14-28px once the device's gesture/navigation inset was
-                  // taken into account.
-                  bottom: floatingNavTopOffset(context) + kAskAiButtonGap,
-                  child: _buildAskAIFab(context, isWide: false),
                 ),
             ],
           ),
@@ -416,11 +409,7 @@ class HomeScreenState extends State<HomeScreen>
                         builder: (context, finished, _) => finished
                             ? const SizedBox.shrink()
                             : FeatureTour(
-                                navigation: _tourNavigation(
-                                  context,
-                                  tabs,
-                                  isWide,
-                                ),
+                                navigation: _tourNavigation(context, isWide),
                                 onComplete: () =>
                                     setState(() => _showTour = false),
                               ),
@@ -435,14 +424,9 @@ class HomeScreenState extends State<HomeScreen>
     );
   }
 
-  FeatureTourNavigation _tourNavigation(
-    BuildContext context,
-    List<_ShellTab> tabs,
-    bool isWide,
-  ) {
+  FeatureTourNavigation _tourNavigation(BuildContext context, bool isWide) {
     final layout = context.read<HomeCustomizationProvider>();
     return FeatureTourNavigation(
-      tabLabels: [for (final t in tabs) t.label],
       isWide: isWide,
       hasQuickActions:
           layout.isSectionVisible(HomeSection.quickActions) &&
@@ -768,14 +752,7 @@ class _QuickActionTile extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTheme.radiusMD),
       ),
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: AppTheme.tint(context, color),
-          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-        ),
-        child: Icon(feature.icon, color: color, size: 22),
-      ),
+      leading: ToyBlock(icon: feature.icon, color: color),
       title: Text(
         feature.label,
         style: TextStyle(

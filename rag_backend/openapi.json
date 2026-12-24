@@ -1335,6 +1335,172 @@
         "title": "ScannedProductModel",
         "type": "object"
       },
+      "SetupChangeModel": {
+        "description": "One setting and what it should be: a switch, a number, words or names.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "value"
+        ],
+        "title": "SetupChangeModel",
+        "type": "object"
+      },
+      "SetupChatRequest": {
+        "properties": {
+          "asking": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asking"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/SetupChatTurn"
+            },
+            "maxItems": 12,
+            "title": "History",
+            "type": "array"
+          },
+          "message": {
+            "maxLength": 600,
+            "title": "Message",
+            "type": "string"
+          },
+          "on": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "On",
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Settings",
+            "type": "object"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "SetupChatRequest",
+        "type": "object"
+      },
+      "SetupChatResponse": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/SetupChangeModel"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "maybe": {
+            "items": {
+              "$ref": "#/components/schemas/SetupChangeModel"
+            },
+            "title": "Maybe",
+            "type": "array"
+          },
+          "reply": {
+            "default": "",
+            "title": "Reply",
+            "type": "string"
+          },
+          "show": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Show",
+            "type": "array"
+          }
+        },
+        "required": [
+          "changes",
+          "show"
+        ],
+        "title": "SetupChatResponse",
+        "type": "object"
+      },
+      "SetupChatTurn": {
+        "properties": {
+          "mine": {
+            "default": false,
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "title": "SetupChatTurn",
+        "type": "object"
+      },
       "SetupDetailsModel": {
         "properties": {
           "address": {
@@ -1504,6 +1670,13 @@
               "type": "string"
             },
             "title": "Needs",
+            "type": "array"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SetupChangeModel"
+            },
+            "title": "Settings",
             "type": "array"
           },
           "sizes": {
@@ -3240,6 +3413,79 @@
           }
         },
         "summary": "Shop Scan Allowance"
+      }
+    },
+    "/api/setup/chat": {
+      "post": {
+        "description": "What an owner meant by a line in the setup talk. Writes nothing.",
+        "operationId": "setup_chat_api_setup_chat_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-company-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Company-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupChatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setup Chat"
       }
     },
     "/api/setup/plan": {

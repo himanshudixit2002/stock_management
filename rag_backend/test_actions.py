@@ -294,7 +294,7 @@ def test_answers_offer_what_to_do_next():
     assert owed["Remind Sharma Traders"]["prompt"] == "remind Sharma Traders to pay"
     assert "Record payment" in owed
     low = {a["label"] for a in say("what is low on stock")["actions"]}
-    assert "Order what's needed" in low and "Reorder list" in low
+    assert "Order what's needed" in low and "Buy again" in low
 
 
 def test_the_button_is_about_who_the_answer_named(facts):

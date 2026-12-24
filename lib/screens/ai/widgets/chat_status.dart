@@ -115,7 +115,7 @@ class _ChatThoughtTraceState extends State<ChatThoughtTrace> {
     'cache' => ('Cached', Icons.bolt_rounded),
     'deterministic' => ('Instant', Icons.bolt_rounded),
     'pending' => ('Checked', Icons.verified_outlined),
-    'llm' => ('Thought about it', Icons.auto_awesome_rounded),
+    'llm' => ('Thought about it', Icons.lightbulb_rounded),
     _ => ('Steps', Icons.timeline_rounded),
   };
 
@@ -234,7 +234,7 @@ IconData _iconFor(String? kind) => switch (kind) {
   'filter' => Icons.filter_alt_outlined,
   'compute' => Icons.calculate_outlined,
   'lookup' || 'instant' || 'tool' => Icons.manage_search_rounded,
-  'think' => Icons.auto_awesome_outlined,
+  'think' => Icons.lightbulb_outline_rounded,
   'verify' => Icons.fact_check_outlined,
   'visual' => Icons.bar_chart_rounded,
   'cache' => Icons.bolt_rounded,

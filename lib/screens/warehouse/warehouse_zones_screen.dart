@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -10,13 +12,21 @@ import '../../providers/settings_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/on_open.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/record_card.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
+
+String _placeOf(WarehouseZoneModel zone) =>
+    zone.locationName.isNotEmpty ? zone.locationName : 'No location';
+
+String _zoneCount(int n) => n == 1 ? '1 zone' : '$n zones';
 
 class WarehouseZonesScreen extends StatelessWidget {
   const WarehouseZonesScreen({super.key});
@@ -26,19 +36,37 @@ class WarehouseZonesScreen extends StatelessWidget {
     return PermissionGate(
       permission: AppPermissions.manageWarehouseZones,
       featureName: 'Warehouse Zones',
-      child: Builder(builder: _buildContent),
+      child: OnOpen(
+        action: _load,
+        child: Builder(builder: _buildContent),
+      ),
     );
   }
 
+  static void _load(BuildContext context) => context
+      .read<WarehouseZoneProvider>()
+      .open(context.read<AuthProvider>().currentUser?.companyId ?? '');
+
   Widget _buildContent(BuildContext context) {
-    final zones = context.watch<WarehouseZoneProvider>().zones;
-    final isLoading = context.watch<WarehouseZoneProvider>().isLoading;
+    final provider = context.watch<WarehouseZoneProvider>();
+    final zones = provider.zones;
+    final error = zones.isEmpty ? provider.loadError : null;
+    // Only while there is nothing to show: saving a zone took the whole list
+    // away for a moment, and put it back at the top.
+    final isLoading =
+        zones.isEmpty &&
+        error == null &&
+        (provider.isLoading || !provider.hasLoaded);
     final locations = context.watch<SettingsProvider>().locations;
+
+    final side = math.max(
+      Responsive.horizontalPadding(context),
+      (MediaQuery.sizeOf(context).width - 860) / 2,
+    );
 
     final grouped = <String, List<WarehouseZoneModel>>{};
     for (final z in zones) {
-      final loc = z.locationName.isNotEmpty ? z.locationName : 'Nobody';
-      grouped.putIfAbsent(loc, () => []).add(z);
+      grouped.putIfAbsent(_placeOf(z), () => []).add(z);
     }
 
     return Scaffold(
@@ -50,66 +78,64 @@ class WarehouseZonesScreen extends StatelessWidget {
           title: 'Warehouse Zones',
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showZoneForm(context, locations: locations),
-        child: const Icon(Icons.add_rounded),
-      ),
+      floatingActionButton: zones.isEmpty
+          ? null
+          : FloatingActionButton(
+              onPressed: () => _showZoneForm(context, locations: locations),
+              tooltip: 'Add zone',
+              child: const Icon(Icons.add_rounded),
+            ),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: isLoading
-            ? const ShimmerLoading(layout: ShimmerLayout.card)
+            ? Padding(
+                padding: EdgeInsets.symmetric(horizontal: side - 16),
+                child: const ShimmerLoading(layout: ShimmerLayout.card),
+              )
+            : error != null
+            ? EmptyStateWidget(
+                icon: Icons.cloud_off_rounded,
+                title: 'The zones did not load',
+                subtitle: error,
+                buttonText: 'Try again',
+                onButtonPressed: () => _load(context),
+              )
             : zones.isEmpty
             ? EmptyStateWidget(
                 icon: Icons.warehouse_rounded,
-                title: 'No Zones Yet',
+                title: 'No zones yet',
                 subtitle:
                     'Divide your warehouse into areas so things are easy to find.',
-                buttonText: 'Add Zone',
+                buttonText: 'Add zone',
                 onButtonPressed: () =>
                     _showZoneForm(context, locations: locations),
               )
-            : Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: Responsive.contentMaxWidth(context),
-                  ),
-                  child: RefreshIndicator(
-                    color: AppTheme.primaryColor,
-                    onRefresh: () async {
-                      context.read<WarehouseZoneProvider>().initialize(
-                        companyId:
-                            context
-                                .read<AuthProvider>()
-                                .currentUser
-                                ?.companyId ??
-                            '',
-                      );
-                      await Future<void>.delayed(
-                        const Duration(milliseconds: 400),
-                      );
-                    },
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.all(
-                        Responsive.horizontalPadding(context),
+            : RefreshIndicator(
+                color: AppTheme.primary(context),
+                onRefresh: () async {
+                  context.read<WarehouseZoneProvider>().initialize(
+                    companyId:
+                        context.read<AuthProvider>().currentUser?.companyId ??
+                        '',
+                  );
+                  await Future<void>.delayed(const Duration(milliseconds: 400));
+                },
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(side, 12, side, 88),
+                  children: [
+                    _WarehouseSummary(zones: zones),
+                    for (final (i, entry) in grouped.entries.indexed)
+                      FadeSlideIn(
+                        index: i,
+                        child: _buildLocationSection(
+                          context,
+                          entry.key,
+                          entry.value,
+                          locations,
+                        ),
                       ),
-                      children: [
-                        _WarehouseSummary(zones: zones),
-                        ...grouped.entries.toList().asMap().entries.map((e) {
-                          final entry = e.value;
-                          return FadeSlideIn(
-                            index: e.key,
-                            child: _buildLocationSection(
-                              context,
-                              entry.key,
-                              entry.value,
-                              locations,
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
+                  ],
                 ),
               ),
       ),
@@ -122,82 +148,58 @@ class WarehouseZonesScreen extends StatelessWidget {
     List<WarehouseZoneModel> zones,
     List<String> locations,
   ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    // How full this location is, so the one that needs attention is visible
+    // without opening every zone.
+    final use = warehouseCapacityOf(zones);
+    // On a small phone, or with big letters, "Main Store" became "Main S...".
+    // Then the figures stand under the name.
+    final under =
+        MediaQuery.sizeOf(context).width /
+            MediaQuery.textScalerOf(context).scale(1) <
+        330;
+    final name = Text(
+      locationName,
+      maxLines: under ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.titleLarge,
+    );
+    final figures = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            children: [
-              Icon(
-                Icons.location_on_rounded,
-                size: 18,
-                color: AppTheme.primaryColor,
-              ),
-              const SizedBox(width: 8),
-              // Unbounded before: a long location name pushed the badge off
-              // the row on a phone.
-              Expanded(
-                child: Text(
-                  locationName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPri(context),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${zones.length} zone${zones.length != 1 ? 's' : ''}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryColor,
-                  ),
-                ),
-              ),
-              // How full this location is, so the one that needs attention is
-              // visible without opening every zone.
-              if (warehouseCapacityOf(zones).capacity > 0) ...[
-                const SizedBox(width: 6),
-                Builder(
-                  builder: (context) {
-                    final use = warehouseCapacityOf(zones);
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: use.color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${use.percent}% full',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: use.color,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ],
+        Text(
+          _zoneCount(zones.length),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSec(context),
           ),
         ),
-        ...zones.map((z) => _ZoneCard(zone: z, locations: locations)),
-        const SizedBox(height: 8),
+        if (use.capacity > 0 && use.used > 0)
+          StatusBadge('${use.percent}% full', color: use.color),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+          child: under
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [name, figures],
+                )
+              : Row(
+                  spacing: 8,
+                  children: [
+                    // A long name must not push the rest off the row.
+                    Expanded(child: name),
+                    figures,
+                  ],
+                ),
+        ),
+        for (final z in zones) _ZoneCard(zone: z, locations: locations),
       ],
     );
   }
@@ -225,163 +227,69 @@ class _ZoneCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final capacityRatio = zone.capacity > 0
-        ? (zone.currentStock / zone.capacity).clamp(0.0, 1.0)
-        : 0.0;
-    final capacityColor = capacityRatio > 0.9
-        ? AppTheme.dangerColor
-        : capacityRatio > 0.7
-        ? AppTheme.warningColor
-        : AppTheme.successColor;
-    final statusColor = zone.isActive
-        ? AppTheme.successColor
-        : AppTheme.textSec(context);
+    final use = warehouseCapacityOf([zone]);
+    final filled = use.capacity > 0 && use.used > 0;
+    final color = AppTheme.adaptiveAccent(context, use.color);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: GlassPanel(
-        useContentVariant: true,
-        borderRadius: 14,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppTheme.indigoColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.grid_view_rounded,
-                    color: AppTheme.indigoColor,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        zone.zoneName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-                      if (zone.binCode.isNotEmpty)
-                        Text(
-                          'Bin: ${zone.binCode}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    zone.isActive ? 'Active' : 'Inactive',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: statusColor,
-                    ),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  onSelected: (action) => _handleAction(context, action),
-                  itemBuilder: (ctx) => [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          Icon(Icons.edit_rounded, size: 18),
-                          SizedBox(width: 8),
-                          Text('Edit'),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete_rounded,
-                            size: 18,
-                            color: AppTheme.dangerColor,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Delete',
-                            style: TextStyle(color: AppTheme.dangerColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            if (zone.description.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                zone.description,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textSec(context),
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            if (zone.capacity > 0) ...[
-              const SizedBox(height: 12),
-              Row(
+      child: RecordCard(
+        leading: ToyBlock(
+          icon: Icons.shelves,
+          color: AppTheme.indigo(context),
+          size: 44,
+        ),
+        title: zone.zoneName,
+        subtitle: [
+          if (zone.binCode.isNotEmpty) 'Bin ${zone.binCode}',
+          if (zone.description.isNotEmpty) zone.description,
+        ].join(', '),
+        badges: [
+          if (!zone.isActive)
+            StatusBadge('Not in use', color: AppTheme.textSec(context)),
+        ],
+        amount: filled ? '${zone.currentStock}' : null,
+        amountColor: color,
+        note: filled
+            ? 'of ${zone.capacity}'
+            : zone.capacity > 0
+            ? 'Room for ${zone.capacity}'
+            : null,
+        trailing: PopupMenuButton<String>(
+          onSelected: (action) => _handleAction(context, action),
+          itemBuilder: (ctx) => [
+            const PopupMenuItem(
+              value: 'edit',
+              child: Row(
                 children: [
-                  Text(
-                    'Space: ',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                  Text(
-                    '${zone.currentStock} / ${zone.capacity}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: capacityColor,
-                    ),
-                  ),
+                  Icon(Icons.edit_rounded, size: 18),
+                  SizedBox(width: 8),
+                  Text('Edit'),
                 ],
               ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: capacityRatio,
-                  minHeight: 6,
-                  backgroundColor: AppTheme.dividerC(context),
-                  valueColor: AlwaysStoppedAnimation<Color>(capacityColor),
-                ),
+            ),
+            PopupMenuItem(
+              value: 'delete',
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.delete_rounded,
+                    size: 18,
+                    color: AppTheme.danger(ctx),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('Delete', style: TextStyle(color: AppTheme.danger(ctx))),
+                ],
               ),
-            ],
+            ),
           ],
         ),
+        footer: filled
+            ? Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: _FullBar(ratio: use.ratio, color: color),
+              )
+            : null,
       ),
     );
   }
@@ -406,11 +314,17 @@ class _ZoneCard extends StatelessWidget {
   Future<void> _confirmDelete(BuildContext context) async {
     final confirm = await showConfirmDialog(
       context,
-      title: 'Delete Zone',
-      message: 'Delete "${zone.zoneName}"?',
+      title: 'Delete "${zone.zoneName}"?',
+      message: 'Only the zone is deleted. Your stock stays as it is.',
     );
     if (!confirm || !context.mounted) return;
-    context.read<WarehouseZoneProvider>().deleteZone(zone.id);
+    final provider = context.read<WarehouseZoneProvider>();
+    final gone = await provider.deleteZone(zone.id);
+    if (gone || !context.mounted) return;
+    showErrorSnackBar(
+      context,
+      provider.errorMessage ?? 'Could not delete the zone.',
+    );
   }
 }
 
@@ -433,7 +347,12 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
   late final TextEditingController _capacityController;
   bool _isSubmitting = false;
 
+  /// Why it was not saved. Told in the sheet: a message at the bottom of the
+  /// page stands behind it, and the button seemed to do nothing.
+  String? _problem;
+
   bool get _isEditing => widget.zone != null;
+  bool get _hasLocation => _selectedLocation?.isNotEmpty ?? false;
 
   @override
   void initState() {
@@ -465,12 +384,12 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
   }
 
   Future<void> _save() async {
+    // Also asks for the location, so there is one below.
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedLocation == null) {
-      showErrorSnackBar(context, 'Please select a location');
-      return;
-    }
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _problem = null;
+    });
 
     final now = DateTime.now();
     final zone = WarehouseZoneModel(
@@ -495,60 +414,45 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
     }
 
     if (!mounted) return;
-    setState(() => _isSubmitting = false);
+    setState(() {
+      _isSubmitting = false;
+      if (!success) {
+        _problem = provider.errorMessage ?? 'Could not save. Try again.';
+      }
+    });
 
     if (success) {
       showSuccessOverlay(
         context,
         message: _isEditing ? 'Zone updated' : 'Zone added',
       );
-    } else {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Operation failed');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    return SlideUpSheet(
+      title: _isEditing ? 'Edit zone' : 'Add zone',
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
         child: Form(
           key: _formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.emptyIcon(context),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                _isEditing ? 'Edit Zone' : 'Add Zone',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
-                ),
-              ),
-              const SizedBox(height: 20),
               FormField<String>(
                 validator: (_) =>
                     _selectedLocation == null || _selectedLocation!.isEmpty
                     ? 'Select a location'
                     : null,
-                builder: (field) => GestureDetector(
+                builder: (field) => InkWell(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
                   onTap: () async {
                     final result = await showSearchablePicker(
                       context: context,
@@ -560,12 +464,12 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
                               value: l,
                               label: l,
                               icon: Icons.location_on_rounded,
-                              iconColor: AppTheme.primaryColor,
+                              iconColor: AppTheme.primary(context),
                             ),
                           )
                           .toList(),
                     );
-                    if (result != null) {
+                    if (result != null && mounted) {
                       setState(() => _selectedLocation = result);
                       field.didChange(result);
                     }
@@ -574,40 +478,39 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
                     decoration: InputDecoration(
                       labelText: 'Location *',
                       prefixIcon: const Icon(Icons.location_on_rounded),
+                      suffixIcon: const Icon(Icons.expand_more_rounded),
                       errorText: field.errorText,
                     ),
                     child: Text(
-                      _selectedLocation ?? 'Tap to select',
-                      style: TextStyle(
-                        color: _selectedLocation != null
-                            ? null
-                            : AppTheme.textSec(context),
+                      _hasLocation ? _selectedLocation! : 'Tap to choose',
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: _hasLocation ? null : AppTheme.textSec(context),
                       ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _zoneNameController,
                 decoration: const InputDecoration(
-                  labelText: 'Zone Name *',
-                  prefixIcon: Icon(Icons.grid_view_rounded),
-                  hintText: 'e.g., Zone A',
+                  labelText: 'Zone name *',
+                  prefixIcon: Icon(Icons.shelves),
+                  hintText: 'Like: Rack A',
                 ),
                 validator: (v) =>
                     v == null || v.trim().isEmpty ? 'Enter zone name' : null,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _binCodeController,
                 decoration: const InputDecoration(
-                  labelText: 'Bin Code',
-                  prefixIcon: Icon(Icons.qr_code_rounded),
-                  hintText: 'e.g., A-01-01',
+                  labelText: 'Bin code',
+                  prefixIcon: Icon(Icons.tag_rounded),
+                  hintText: 'Like: A-01-01',
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _descriptionController,
                 decoration: const InputDecoration(
@@ -616,38 +519,50 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
                 ),
                 maxLines: 2,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _capacityController,
                 decoration: const InputDecoration(
-                  labelText: 'Space (units)',
+                  labelText: 'Pieces that fit',
                   prefixIcon: Icon(Icons.all_inbox_rounded),
-                  hintText: '0 = unlimited',
+                  helperText: 'Leave it empty if you do not know.',
                 ),
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               ),
-              const SizedBox(height: 24),
+              if (_problem case final problem?) ...[
+                const SizedBox(height: 14),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    problem,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.danger(context),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
               _isSubmitting
                   ? SizedBox(
-                      height: 52,
+                      height: 54,
                       child: Center(
                         child: SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: AppTheme.primaryColor,
+                            color: AppTheme.primary(context),
                           ),
                         ),
                       ),
                     )
                   : ShimmerButton(
-                      label: _isEditing ? 'Update Zone' : 'Add Zone',
-                      icon: Icons.check_rounded,
+                      label: _isEditing ? 'Save' : 'Add zone',
                       onPressed: _save,
                     ),
-              const SizedBox(height: 8),
             ],
           ),
         ),
@@ -696,8 +611,8 @@ WarehouseCapacity warehouseCapacityOf(List<WarehouseZoneModel> zones) {
   return WarehouseCapacity(capacity: capacity, used: used, overCapacity: over);
 }
 
-/// Overview of the whole warehouse: how many zones, how full, and whether
-/// anything is over its rated capacity.
+/// The whole warehouse in a sentence: how full it is, how many zones there are,
+/// and whether anything holds more than it is rated for.
 class _WarehouseSummary extends StatelessWidget {
   const _WarehouseSummary({required this.zones});
 
@@ -706,143 +621,82 @@ class _WarehouseSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final use = warehouseCapacityOf(zones);
-    final active = zones.where((z) => z.isActive).length;
-    final locations = zones
-        .map((z) => z.locationName.isNotEmpty ? z.locationName : 'Nobody')
-        .toSet()
-        .length;
+    final idle = zones.where((z) => !z.isActive).length;
+    final places = zones.map(_placeOf).toSet().length;
+    final count =
+        '${_zoneCount(zones.length)} in '
+        '${places == 1 ? '1 location' : '$places locations'}'
+        '${idle == 0 ? '' : ', $idle not in use'}';
+    // Rated, but nothing written down as stored: "0% full" would say that the
+    // warehouse is empty, which nobody told us.
+    final filled = use.capacity > 0 && use.used > 0;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: GlassPanel(
-        useContentVariant: true,
-        borderRadius: 14,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Warehouse overview',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (use.overCapacity > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.dangerColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '${use.overCapacity} too many',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.dangerColor,
-                      ),
-                    ),
-                  ),
-              ],
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            filled
+                ? '${use.percent}% full, room for ${use.free} more'
+                : use.capacity > 0
+                ? 'Room for ${use.capacity} pieces'
+                : count,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            filled
+                ? '${use.used} of ${use.capacity} pieces. $count.'
+                : use.capacity > 0
+                ? '$count.'
+                : 'Write how many pieces fit in a zone, and you see here how '
+                      'much room there is.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: AppTheme.textSec(context),
             ),
+          ),
+          if (filled) ...[
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 18,
-              runSpacing: 10,
-              children: [
-                _SummaryStat(label: 'Zones', value: '${zones.length}'),
-                _SummaryStat(label: 'Active', value: '$active'),
-                _SummaryStat(label: 'Locations', value: '$locations'),
-                if (use.capacity > 0)
-                  _SummaryStat(
-                    label: 'Space free',
-                    value: '${use.free}',
-                    color: use.color,
-                  ),
-              ],
+            _FullBar(
+              ratio: use.ratio,
+              color: AppTheme.adaptiveAccent(context, use.color),
             ),
-            // Only meaningful once at least one zone is rated, so it is hidden
-            // rather than shown as a misleading 0%.
-            if (use.capacity > 0) ...[
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: use.ratio,
-                        minHeight: 8,
-                        backgroundColor: AppTheme.textSec(
-                          context,
-                        ).withValues(alpha: 0.15),
-                        valueColor: AlwaysStoppedAnimation(use.color),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    '${use.percent}%',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: use.color,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${use.used} of ${use.capacity} units of rated space in use',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
           ],
-        ),
+          if (use.overCapacity > 0) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: StatusBadge(
+                use.overCapacity == 1
+                    ? '1 zone is too full'
+                    : '${use.overCapacity} zones are too full',
+                color: AppTheme.danger(context),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _SummaryStat extends StatelessWidget {
-  const _SummaryStat({required this.label, required this.value, this.color});
+/// How full a zone or the warehouse is.
+class _FullBar extends StatelessWidget {
+  const _FullBar({required this.ratio, required this.color});
 
-  final String label;
-  final String value;
-  final Color? color;
+  final double ratio;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 84,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LinearProgressIndicator(
+    value: ratio,
+    minHeight: 8,
+    borderRadius: BorderRadius.circular(8),
+    backgroundColor: AppTheme.well(context),
+    color: color,
+  );
 }

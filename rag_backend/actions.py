@@ -362,11 +362,11 @@ class RecordPayment(Action):
 _EXPENSE_HEADS: Tuple[Tuple[str, str, str], ...] = (
     ("rent", "Rent & premises", r"rent|kiraya|lease"),
     ("salaries", "Salaries & wages", r"salar(?:y|ies)|wages?|staff pay\w*|pagaa?r|tankhwa\w*"),
-    ("utilities", "Utilities", r"electric(?:ity)?|bijli|water bill|internet|wifi|broadband|phone bill|power|recharge"),
-    ("freightOut", "Freight out", r"freight|transport(?:ation)?|delivery charges?|courier|bhada|tempo|cartage"),
+    ("utilities", "Light, water, phone", r"electric(?:ity)?|bijli|water bill|internet|wifi|broadband|phone bill|power|recharge"),
+    ("freightOut", "Sending goods", r"freight|transport(?:ation)?|delivery charges?|courier|bhada|tempo|cartage"),
     ("marketing", "Marketing", r"ads?|advert\w*|marketing|banners?|pamphlets?|promotion"),
     ("repairs", "Repairs & maintenance", r"repairs?|repairing|maintenance|servicing|mistri|plumber|electrician"),
-    ("professionalFees", "Professional fees", r"accountant|ca fees?|lawyer|legal|consultant|audit fees?"),
+    ("professionalFees", "Accountant and other fees", r"accountant|ca fees?|lawyer|legal|consultant|audit fees?"),
     ("travel", "Travel", r"travel|petrol|diesel|fuel|taxi|cab|auto fare|bus|train|parking|toll"),
     ("insurance", "Insurance", r"insurance|premium"),
     ("bankCharges", "Bank charges", r"bank charges?|bank fees?"),
@@ -1080,16 +1080,16 @@ def next_steps(plan: Any, facts: InventoryFacts, permissions: Any) -> List[Dict[
         elif statuses & {"low", "out", "reorder"}:
             if not q.scopes and not q.excluded and not q.ranges and facts.needs_reorder:
                 say("Order what's needed", "order what each low stock item needs", "canCreatePurchaseOrders", "order")
-            go("Reorder list", "reorder")
+            go("Buy again", "reorder")
         elif statuses & {"expiring", "expired"} or q.kind == "expiry_loss":
             go("Expiry alerts", "expiryAlerts")
         elif statuses & {"dead", "overstocked"}:
-            go("Dead stock", "deadStock")
+            go("Stock not selling", "deadStock")
         elif statuses & {"low_margin", "loss"}:
             weak = facts.low_margin_products()
             if weak:
                 say(f"Reprice {weak[0].name}", f"change price of {weak[0].name}", "canEditProducts", "price")
         elif q.kind == "group" and set(q.measures) & {"value", "cost_value"}:
-            go("Valuation report", "valuationTrends")
+            go("Stock value", "valuationTrends")
     unique = {(a["label"]): a for a in out}
     return list(unique.values())[:MAX_NEXT]

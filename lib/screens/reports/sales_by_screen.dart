@@ -283,8 +283,9 @@ class _SalesByScreenState extends State<SalesByScreen> {
 
   ProductLook _lookOf(ReportRow r, ProductModel? product) => switch (_by) {
     _By.products when product != null => ProductLook.of(product),
+    _By.products => ProductLook.named(r.name),
     _By.kinds => ProductLook.named(r.name, category: r.name),
-    _ => ProductLook.named(r.name),
+    _ => ProductLook.letterOf(r.name),
   };
 
   String _nameOf(ReportRow r) {

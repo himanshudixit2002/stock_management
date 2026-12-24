@@ -145,7 +145,7 @@ class StockTransactionModel {
     final f = factor ?? 0;
     if (type != TransactionType.unitConversion || f < 2) return '';
     final before = (quantityDelta ?? 0) ~/ (f - 1);
-    return '$before $fromUnit → ${before * f} $toUnit';
+    return '$before $fromUnit = ${before * f} $toUnit';
   }
 
   String get typeLabel {
@@ -155,9 +155,9 @@ class StockTransactionModel {
       TransactionType.damage => 'Damage',
       TransactionType.transfer => 'Transfer',
       TransactionType.adjustment => 'Correction',
-      TransactionType.hold => 'Hold',
-      TransactionType.holdRelease => 'Hold Release',
-      TransactionType.unitConversion => 'Unit Conversion',
+      TransactionType.hold => 'Kept aside',
+      TransactionType.holdRelease => 'Put back',
+      TransactionType.unitConversion => 'New unit',
     };
   }
 

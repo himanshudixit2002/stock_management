@@ -113,6 +113,7 @@ class _Tile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
+                        fontFamily: AppTheme.displayFamily,
                         fontSize: 20,
                         height: 1.15,
                         fontWeight: FontWeight.w700,

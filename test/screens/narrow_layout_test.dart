@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/feature_map.dart';
+import 'package:stock_management/config/home_actions.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/screens/home/home_sections.dart';
 import 'package:stock_management/widgets/empty_state_widget.dart';
 import 'package:stock_management/widgets/feature_tour.dart';
 import 'package:stock_management/widgets/tab_context_header.dart';
+
+import '../helpers/screen_shots.dart';
 
 /// Pumps [child] at [width] with the text scaled by [textScale], and fails on
 /// any layout exception (a RenderFlex overflow is reported as one in tests).
@@ -30,68 +35,58 @@ Future<void> _pumpAt(
   await tester.pump(const Duration(milliseconds: 800));
 }
 
-/// The quick action grid as Home lays it out: three columns on a phone.
-Widget _actionGrid() => LayoutBuilder(
-  builder: (context, constraints) {
-    const spacing = 10.0;
-    final cardWidth = (constraints.maxWidth - spacing * 2) / 3;
-    return Wrap(
-      spacing: spacing,
-      runSpacing: spacing,
+/// Every block Home can show, as it lays them out: three beside each other on a
+/// phone. The names come from the menu, so a new name is measured here too.
+Widget _actionGrid() => SingleChildScrollView(
+  child: LayoutBuilder(
+    builder: (context, constraints) => Wrap(
+      runSpacing: 12,
       children: [
-        for (final label in const [
-          'Fast POS',
-          'Hold Dashboard',
-          'Billing Reports',
-          'Purchase Orders',
-          'Release Hold',
-          'Customers',
-        ])
+        for (final action in HomeActionsRegistry.allActions)
           SizedBox(
-            width: cardWidth,
+            width: constraints.maxWidth / 3,
             child: HomeActionCard(
-              icon: Icons.bolt_rounded,
-              label: label,
-              gradient: const LinearGradient(
-                colors: [AppTheme.primaryColor, AppTheme.primaryDark],
-              ),
-              onTap: () {},
+              icon: action.icon,
+              label: action.label,
+              gradient: action.gradient,
+              onTap: _noop,
             ),
           ),
       ],
-    );
-  },
+    ),
+  ),
 );
 
-/// The two-column feature tiles a phone shows under each Home category.
-Widget _tileGrid() => LayoutBuilder(
-  builder: (context, constraints) {
-    const spacing = 10.0;
-    final cardWidth = (constraints.maxWidth - spacing) / 2;
-    return Wrap(
-      spacing: spacing,
-      runSpacing: spacing,
+/// Every tool Home can show under them, two beside each other on a phone.
+Widget _tileGrid() => SingleChildScrollView(
+  child: LayoutBuilder(
+    builder: (context, constraints) => Wrap(
       children: [
-        for (final label in const [
-          'Inventory Valuation',
-          'Bills of Materials',
-          'Purchase Orders',
-          'Pick, Pack & Ship',
-        ])
+        for (final feature in FeatureMap.all)
           SizedBox(
-            width: cardWidth,
+            width: constraints.maxWidth / 2,
             child: HomeNavTile(
-              icon: Icons.layers_rounded,
-              label: label,
-              onTap: () {},
+              icon: feature.icon,
+              label: feature.label,
+              onTap: _noop,
             ),
           ),
       ],
-    );
-  },
+    ),
+  ),
 );
+
+/// The words on screen that did not get the room they need.
+List<String> _cut(WidgetTester tester) => [
+  for (final text in tester.renderObjectList<RenderParagraph>(
+    find.byType(RichText),
+  ))
+    if (text.didExceedMaxLines) text.text.toPlainText(),
+];
 
 void main() {
+  setUpAll(loadAppFonts);
+
   for (final width in const [320.0, 360.0, 390.0]) {
     for (final scale in const [1.0, 1.4]) {
       testWidgets('Home quick actions fit $width px at ${scale}x', (
@@ -104,6 +99,9 @@ void main() {
           textScale: scale,
         );
         expect(tester.takeException(), isNull);
+        // Only the smallest phone with big letters has no room for four of the
+        // names. "Keep stock…" still says what it is.
+        if (width > 320 || scale == 1) expect(_cut(tester), isEmpty);
       });
 
       testWidgets('Home feature tiles fit $width px at ${scale}x', (
@@ -111,11 +109,13 @@ void main() {
       ) async {
         await _pumpAt(
           tester,
-          Padding(padding: const EdgeInsets.all(16), child: _tileGrid()),
+          Padding(padding: const EdgeInsets.all(24), child: _tileGrid()),
           width: width,
           textScale: scale,
         );
         expect(tester.takeException(), isNull);
+        // A tile has its picture beside the name, so there is less room.
+        if (width > 320 && scale == 1) expect(_cut(tester), isEmpty);
       });
     }
   }
@@ -160,56 +160,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('the first-run tour', () {
-    testWidgets('describes only what this user has', (tester) async {
-      await _pumpAt(
+  group('the first hints', () {
+    Future<void> show(
+      WidgetTester tester,
+      FeatureTourNavigation navigation, {
+      VoidCallback onComplete = _noop,
+    }) => _pumpAt(
+      tester,
+      FeatureTour(onComplete: onComplete, navigation: navigation),
+      width: 360,
+      height: 700,
+      textScale: 1.4,
+    );
+
+    testWidgets('speak only of what this user has', (tester) async {
+      await show(
         tester,
-        FeatureTour(
-          onComplete: () {},
-          navigation: const FeatureTourNavigation(
-            tabLabels: ['Home', 'Products', 'Settings'],
-            isWide: false,
-            hasQuickActions: false,
-          ),
-        ),
-        width: 360,
-        height: 700,
-        textScale: 1.4,
+        const FeatureTourNavigation(isWide: false, hasQuickActions: false),
       );
       expect(tester.takeException(), isNull);
-      // No quick actions: the tour starts with the feature tiles.
-      expect(find.text('Find Everything'), findsOneWidget);
-      expect(find.textContaining('+ button'), findsNothing);
-      expect(find.bySemanticsLabel('Next, step 1 of 4'), findsOneWidget);
+      // No quick actions: nothing about the blocks.
+      expect(find.textContaining('shortcuts'), findsNothing);
+      expect(find.textContaining('All features'), findsOneWidget);
+      expect(find.bySemanticsLabel('Next, hint 1 of 2'), findsOneWidget);
     });
 
-    testWidgets('names the tabs the user actually has', (tester) async {
+    testWidgets('leave the app under them usable', (tester) async {
+      var tapped = 0;
       await _pumpAt(
         tester,
-        FeatureTour(
-          onComplete: () {},
-          navigation: const FeatureTourNavigation(
-            tabLabels: ['Home', 'Products', 'Settings'],
-            isWide: false,
+        SizedBox(
+          height: 600,
+          child: Stack(
+            children: [
+              Align(
+                alignment: Alignment.topLeft,
+                child: TextButton(
+                  onPressed: () => tapped++,
+                  child: const Text('Sell'),
+                ),
+              ),
+              const FeatureTour(
+                onComplete: _noop,
+                navigation: FeatureTourNavigation(isWide: false),
+              ),
+            ],
           ),
         ),
         width: 360,
         height: 700,
       );
-      // Each step fades out, then the next one is built and fades in.
-      for (var i = 0; i < 2; i++) {
-        await tester.tap(find.text('Next'));
-        await tester.pump(const Duration(milliseconds: 800));
-        await tester.pump(const Duration(milliseconds: 800));
-      }
-      expect(
-        find.text(
-          'Switch between Home, Products and Settings from the bar at the '
-          'bottom.',
-        ),
-        findsOneWidget,
+      await tester.tap(find.text('Sell'));
+      expect(tapped, 1);
+    });
+
+    testWidgets('are over after the last one', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var done = false;
+      await show(
+        tester,
+        const FeatureTourNavigation(isWide: false),
+        onComplete: () => done = true,
       );
-      expect(find.textContaining('Reports'), findsNothing);
+      for (final button in ['Next', 'Next', 'Got it']) {
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+      }
+      expect(done, isTrue);
+      expect(await FeatureTour.isCompleted(), isTrue);
     });
   });
 }

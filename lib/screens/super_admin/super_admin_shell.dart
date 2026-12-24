@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
@@ -17,17 +18,24 @@ import 'sections/workspaces_section.dart';
 
 /// One destination in the console.
 enum ConsolePage {
-  overview('Overview', Icons.insights_rounded),
-  workspaces('Workspaces', Icons.business_rounded),
-  users('Users', Icons.people_alt_rounded),
-  plans('Plans', Icons.workspace_premium_rounded),
-  audit('Audit', Icons.history_rounded),
-  health('Health', Icons.health_and_safety_rounded);
+  overview('Overview', Icons.dashboard_outlined, Icons.dashboard_rounded),
+  companies('Companies', Icons.storefront_outlined, Icons.storefront_rounded),
+  users('Users', Icons.people_alt_outlined, Icons.people_alt_rounded),
+  plans('Plans', Icons.sell_outlined, Icons.sell_rounded),
+  audit('Audit', Icons.history_rounded, Icons.history_rounded),
+  health(
+    'Health',
+    Icons.health_and_safety_outlined,
+    Icons.health_and_safety_rounded,
+  );
 
-  const ConsolePage(this.label, this.icon);
+  const ConsolePage(this.label, this.icon, this.openIcon);
 
   final String label;
   final IconData icon;
+
+  /// The filled one, for the page that is open.
+  final IconData openIcon;
 }
 
 /// The platform console.
@@ -76,9 +84,9 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
 
   /// Counts for the whole estate, once the company list has arrived.
   ///
-  /// The hero totals sum whatever has loaded, so leaving this to lazy per-tile
-  /// loading meant the headline numbers only counted the workspaces someone had
-  /// scrolled past.
+  /// The totals on the overview sum whatever has loaded, so leaving this to lazy
+  /// per-tile loading meant the headline numbers only counted the companies
+  /// someone had scrolled past.
   void _loadAllStatsOnce() {
     if (_requestedAllStats || !mounted) return;
     final provider = context.read<SuperAdminProvider>();
@@ -93,7 +101,7 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
     super.dispose();
   }
 
-  /// Re-reads every workspace's counts.
+  /// Re-reads every company's counts.
   ///
   /// [SuperAdminProvider.loadAllStats] skips anything already cached, so the
   /// refresh button on top of it did nothing at all after the first load.
@@ -114,22 +122,22 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
     final provider = context.read<SuperAdminProvider>();
     // Cross-tenant streams are opened only when their page is first entered.
     switch (page) {
-      case ConsolePage.users:
+      // The companies need them for the names of the owners: a company only
+      // knows an id.
+      case ConsolePage.companies || ConsolePage.users || ConsolePage.health:
         provider.startWatchingGlobalUsers();
       case ConsolePage.audit:
         provider.startWatchingPlatformAudit();
-      case ConsolePage.health:
-        provider.startWatchingGlobalUsers();
-      case _:
+      case ConsolePage.overview || ConsolePage.plans:
         break;
     }
   }
 
   Widget _body() => switch (_page) {
     ConsolePage.overview => OverviewSection(
-      onOpenWorkspaces: () => _select(ConsolePage.workspaces),
+      onOpenWorkspaces: () => _select(ConsolePage.companies),
     ),
-    ConsolePage.workspaces => const WorkspacesSection(),
+    ConsolePage.companies => const WorkspacesSection(),
     ConsolePage.users => const GlobalUsersSection(),
     ConsolePage.plans => const PlansSection(),
     ConsolePage.audit => const PlatformAuditSection(),
@@ -142,11 +150,11 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
 
     if (!provider.isSuperAdmin) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Super Admin')),
+        appBar: AppBar(title: const Text('Platform console')),
         body: const EmptyStateWidget(
           icon: Icons.lock_rounded,
           title: 'Not available',
-          subtitle: 'This area is restricted to platform administrators.',
+          subtitle: 'Only the people who run the platform can open this.',
         ),
       );
     }
@@ -157,14 +165,14 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: AppBarTitleRow(
-          icon: Icons.admin_panel_settings_rounded,
-          color: AppTheme.infoColor,
-          title: 'Platform Console',
-          subtitle: _page.label,
+          icon: _page.icon,
+          color: AppTheme.primaryColor,
+          title: _page.label,
+          subtitle: 'Platform console',
         ),
         actions: [
           IconButton(
-            tooltip: 'Refresh counts',
+            tooltip: 'Count everything again',
             icon: _refreshingStats
                 ? const SizedBox(
                     width: 18,
@@ -181,7 +189,7 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
               final confirmed = await confirmSignOut(
                 context,
                 title: 'Sign out?',
-                message: 'You will be returned to the login screen.',
+                message: 'You go back to the sign-in page.',
                 confirmLabel: 'Sign out',
               );
               if (!confirmed || !context.mounted) return;
@@ -201,27 +209,119 @@ class _SuperAdminShellState extends State<SuperAdminShell> {
           : _body(),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              selectedIndex: _page.index,
-              onDestinationSelected: (i) => _select(ConsolePage.values[i]),
-              // Six destinations is one past what Material 3 sizes for, and at
-              // 360dp each label gets ~60px where "Workspaces" needs ~68. Only
-              // labelling the selected one keeps the rest legible instead of
-              // clipping every label.
-              labelBehavior: MediaQuery.sizeOf(context).width < 420
-                  ? NavigationDestinationLabelBehavior.onlyShowSelected
-                  : NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: [
-                for (final page in ConsolePage.values)
-                  NavigationDestination(
-                    icon: Icon(page.icon),
-                    label: page.label,
-                    tooltip: page.label,
-                  ),
-              ],
-            ),
+          : _ConsoleBar(selected: _page, onSelect: _select),
     );
   }
+}
+
+/// The six pages at the bottom of a phone, each with its name.
+///
+/// Material's own bar gives every page a sixth of the width. On a phone that is
+/// too little for the longest name and more than enough for the others, so it
+/// broke that one in two. Here a name takes the room it needs from the short
+/// ones.
+class _ConsoleBar extends StatelessWidget {
+  const _ConsoleBar({required this.selected, required this.onSelect});
+
+  final ConsolePage selected;
+  final ValueChanged<ConsolePage> onSelect;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppTheme.surface(context),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AppTheme.dividerC(context))),
+      ),
+      child: SafeArea(
+        top: false,
+        child: MediaQuery.withClampedTextScaling(
+          // Six names side by side. Much larger than the screen has room for,
+          // and they would be cut again.
+          maxScaleFactor: (MediaQuery.sizeOf(context).width / 340).clamp(
+            1,
+            1.3,
+          ),
+          child: Table(
+            defaultColumnWidth: const IntrinsicColumnWidth(flex: 1),
+            children: [
+              TableRow(
+                children: [
+                  for (final page in ConsolePage.values)
+                    _ConsoleBarItem(
+                      page: page,
+                      open: page == selected,
+                      onTap: () => onSelect(page),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ConsoleBarItem extends StatelessWidget {
+  const _ConsoleBarItem({
+    required this.page,
+    required this.open,
+    required this.onTap,
+  });
+
+  final ConsolePage page;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    selected: open,
+    label: page.label,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: InkWell(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: SizedBox(
+        height: 64,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                open ? page.openIcon : page.icon,
+                size: 24,
+                color: open
+                    ? AppTheme.primary(context)
+                    : AppTheme.textTer(context),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                page.label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.2,
+                  fontWeight: open ? FontWeight.w700 : FontWeight.w500,
+                  color: open
+                      ? AppTheme.primaryText(context)
+                      : AppTheme.textTer(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _ConsoleRail extends StatelessWidget {
@@ -250,27 +350,13 @@ class _ConsoleRail extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: IntrinsicHeight(
+              // Its colours come from the theme, which knows about the night.
               child: NavigationRail(
                 selectedIndex: selected.index,
                 onDestinationSelected: (i) => onSelect(ConsolePage.values[i]),
                 labelType: fitsLabelled
                     ? NavigationRailLabelType.all
                     : NavigationRailLabelType.selected,
-                backgroundColor: AppTheme.surface(context),
-                selectedIconTheme: const IconThemeData(
-                  color: AppTheme.infoColor,
-                ),
-                selectedLabelTextStyle: const TextStyle(
-                  fontFamily: AppTheme.fontFamily,
-                  color: AppTheme.infoColor,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-                unselectedLabelTextStyle: TextStyle(
-                  fontFamily: AppTheme.fontFamily,
-                  color: AppTheme.textSec(context),
-                  fontSize: 12,
-                ),
                 destinations: [
                   for (final page in ConsolePage.values)
                     NavigationRailDestination(
@@ -278,6 +364,7 @@ class _ConsoleRail extends StatelessWidget {
                         message: page.label,
                         child: Icon(page.icon),
                       ),
+                      selectedIcon: Icon(page.openIcon),
                       label: Text(page.label),
                     ),
                 ],

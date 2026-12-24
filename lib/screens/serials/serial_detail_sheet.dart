@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -10,8 +9,22 @@ import '../../models/serial_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/serial_provider.dart';
 import '../../providers/service_job_provider.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
+
+/// The colour that goes with where a unit is now.
+Color serialStatusColor(SerialStatus status) => switch (status) {
+  SerialStatus.inStock => AppTheme.successColor,
+  SerialStatus.allocated => AppTheme.infoColor,
+  SerialStatus.sold => AppTheme.indigoColor,
+  SerialStatus.returned => AppTheme.warningColor,
+  SerialStatus.scrapped => AppTheme.dangerColor,
+};
 
 /// One unit: where it is, what has happened to it, and what to do next.
 class SerialDetailSheet extends StatefulWidget {
@@ -31,49 +44,17 @@ class SerialDetailSheet extends StatefulWidget {
 }
 
 class _SerialDetailSheetState extends State<SerialDetailSheet> {
-  static final DateFormat _dateFormat = DateFormat('dd MMM yyyy, HH:mm');
-
   late SerialModel _serial = widget.serial;
 
-  /// Asks for an optional note. Returns null when dismissed, so an empty
-  /// string can mean a deliberate "no note" rather than a cancel.
-  Future<String?> _askForNote(SerialStatus status) {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        constraints: const BoxConstraints(maxWidth: 440),
-        title: Text(
-          'Mark as ${SerialModel.statusLabelOf(status).toLowerCase()}',
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          scrollPadding: const EdgeInsets.only(bottom: 100),
-          onSubmitted: (_) => Navigator.pop(ctx, controller.text.trim()),
-          decoration: const InputDecoration(
-            labelText: 'Note',
-            hintText: 'Reason or reference (optional)',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
-    );
-  }
+  /// Why the last change was not saved. Told in the sheet: a message at the
+  /// bottom of the page stands behind it, where nobody sees it.
+  String? _problem;
 
   Future<void> _move(SerialStatus status) async {
-    final note = await _askForNote(status);
+    final note = await showDialog<String>(
+      context: context,
+      builder: (_) => _NoteDialog(status),
+    );
     if (note == null || !mounted) return;
 
     final provider = context.read<SerialProvider>();
@@ -86,10 +67,13 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
     );
     if (!mounted) return;
     if (!ok) {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Update failed.');
+      setState(
+        () => _problem = provider.errorMessage ?? 'Could not save. Try again.',
+      );
       return;
     }
     setState(() {
+      _problem = null;
       _serial = _serial.withEvent(
         SerialEvent(
           action: SerialModel.statusLabelOf(status),
@@ -123,7 +107,9 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
       Navigator.of(context).pop();
       showSuccessSnackBar(context, 'Deleted ${_serial.serialNumber}.');
     } else {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Delete failed.');
+      setState(
+        () => _problem = provider.errorMessage ?? 'Could not delete it.',
+      );
     }
   }
 
@@ -136,23 +122,43 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
     final busy = context.watch<SerialProvider>().isBusy;
     final history = _serial.history.reversed.toList();
 
-    return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+    return SlideUpSheet(
       child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                ProductAvatar(
+                  look: ProductLook.named(_serial.productName),
+                  size: 56,
+                ),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: Text(
-                    _serial.serialNumber,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.4,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _serial.serialNumber,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _serial.productName,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      StatusBadge(
+                        _serial.statusLabel,
+                        color: serialStatusColor(_serial.status),
+                      ),
+                    ],
                   ),
                 ),
                 if (canManage)
@@ -163,43 +169,37 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
                   ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              _serial.productName,
-              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                _Fact(label: 'Status', value: _serial.statusLabel),
-                if (_serial.location.isNotEmpty)
-                  _Fact(label: 'Location', value: _serial.location),
-                if (_serial.batchNumber.isNotEmpty)
-                  _Fact(label: 'Batch', value: _serial.batchNumber),
-                if (_serial.warrantyUntil != null)
-                  _Fact(
-                    label: 'Warranty',
-                    value: _serial.isUnderWarranty
-                        ? 'Until ${DateFormat('dd MMM yyyy').format(_serial.warrantyUntil!)}'
-                        : 'Expired',
+            _Facts([
+              if (_serial.location.isNotEmpty) ('Location', _serial.location),
+              if (_serial.batchNumber.isNotEmpty)
+                ('Batch', _serial.batchNumber),
+              if (_serial.warrantyUntil case final until?)
+                (
+                  'Warranty',
+                  _serial.isUnderWarranty
+                      ? 'Until ${AppDates.day.format(until)}'
+                      : 'Ended on ${AppDates.day.format(until)}',
+                ),
+              if (_serial.referenceLabel.isNotEmpty)
+                ('Last document', _serial.referenceLabel),
+            ]),
+            if (_problem case final problem?)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    problem,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.danger(context),
+                    ),
                   ),
-                if (_serial.referenceLabel.isNotEmpty)
-                  _Fact(label: 'Last document', value: _serial.referenceLabel),
-              ],
-            ),
-            if (canManage) ...[
-              const SizedBox(height: 16),
-              Text(
-                'Move to',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textSec(context),
                 ),
               ),
-              const SizedBox(height: 8),
+            if (canManage) ...[
+              const _Heading('Mark it as'),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -207,66 +207,67 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
                   for (final status in SerialStatus.values)
                     if (status != _serial.status)
                       OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                        ),
                         onPressed: busy ? null : () => _move(status),
                         child: Text(SerialModel.statusLabelOf(status)),
                       ),
                 ],
               ),
             ],
-            const Divider(height: 28),
             _serviceSection(context),
-            Text(
-              'History',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-            const SizedBox(height: 8),
+            const _Heading('What happened to it'),
             if (history.isEmpty)
               Text(
-                'Nothing recorded yet.',
+                'Nothing written down yet.',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 13.5,
                   color: AppTheme.textSec(context),
                 ),
               )
             else
               for (final event in history)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.only(top: 5),
                         child: Icon(
                           Icons.circle,
-                          size: 8,
+                          size: 9,
                           color: AppTheme.primary(context),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               event.action,
-                              style: const TextStyle(
-                                fontSize: 13.5,
+                              style: TextStyle(
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
+                                color: AppTheme.textPri(context),
                               ),
                             ),
                             Text(
                               [
-                                _dateFormat.format(event.at),
-                                if (event.userName.isNotEmpty) event.userName,
+                                AppDates.dayTime.format(event.at),
+                                if (event.userName.isNotEmpty)
+                                  'by ${event.userName}',
                                 if (event.note.isNotEmpty) event.note,
-                              ].join(' · '),
+                              ].join(', '),
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12.5,
+                                height: 1.4,
                                 color: AppTheme.textSec(context),
                               ),
                             ),
@@ -299,47 +300,50 @@ extension _SerialServiceSection on _SerialDetailSheetState {
     final canRaise = user.hasPermission(AppPermissions.manageServiceJobs);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Service history',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-            ),
-            if (canRaise)
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  context.pushAppRoute(
-                    AppRoutes.createServiceJob,
-                    extra: _serial,
-                  );
-                },
-                icon: const Icon(Icons.build_circle_rounded, size: 16),
-                label: const Text('Raise a job'),
-              ),
-          ],
+        _Heading(
+          'Repairs',
+          trailing: canRaise
+              ? TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    context.pushAppRoute(
+                      AppRoutes.createServiceJob,
+                      extra: _serial,
+                    );
+                  },
+                  child: const Text('New repair'),
+                )
+              : null,
         ),
         if (jobs.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              'This unit has never been back.',
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
+          Text(
+            'This unit has never been back.',
+            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
           )
         else
           for (final job in jobs)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: InkWell(
+              child: RecordCard(
+                title: job.faultDescription.isNotEmpty
+                    ? job.faultDescription
+                    : job.jobNumber.isNotEmpty
+                    ? job.jobNumber
+                    : 'Repair',
+                subtitle:
+                    job.faultDescription.isNotEmpty && job.jobNumber.isNotEmpty
+                    ? '${job.jobNumber}, came in ${AppDates.day.format(job.receivedAt)}'
+                    : 'Came in ${AppDates.day.format(job.receivedAt)}',
+                badges: [
+                  StatusBadge(
+                    job.statusLabel,
+                    color: job.isOpen
+                        ? AppTheme.warning(context)
+                        : AppTheme.success(context),
+                  ),
+                ],
                 onTap: () {
                   Navigator.of(context).pop();
                   context.pushAppRoute(
@@ -347,63 +351,143 @@ extension _SerialServiceSection on _SerialDetailSheetState {
                     extra: job.id,
                   );
                 },
-                borderRadius: BorderRadius.circular(8),
-                child: Row(
-                  children: [
-                    Icon(
-                      job.isOpen
-                          ? Icons.pending_actions_rounded
-                          : Icons.check_circle_rounded,
-                      size: 16,
-                      color: job.isOpen
-                          ? AppTheme.warningColor
-                          : AppTheme.successColor,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        [
-                          if (job.jobNumber.isNotEmpty) job.jobNumber,
-                          job.statusLabel,
-                          if (job.faultDescription.isNotEmpty)
-                            job.faultDescription,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
-        const Divider(height: 28),
       ],
     );
   }
 }
 
-class _Fact extends StatelessWidget {
-  const _Fact({required this.label, required this.value});
+/// Asks for a note, which may stay empty. Gives nothing back when it is closed,
+/// so an empty text means "no note" and not "do not do it".
+class _NoteDialog extends StatefulWidget {
+  const _NoteDialog(this.status);
 
-  final String label;
-  final String value;
+  final SerialStatus status;
+
+  @override
+  State<_NoteDialog> createState() => _NoteDialogState();
+}
+
+class _NoteDialogState extends State<_NoteDialog> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.pop(context, _note.text.trim());
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    constraints: const BoxConstraints(maxWidth: 440),
+    title: Text(
+      'Mark as ${SerialModel.statusLabelOf(widget.status).toLowerCase()}',
+    ),
+    content: TextField(
+      controller: _note,
+      autofocus: true,
+      textInputAction: TextInputAction.done,
+      scrollPadding: const EdgeInsets.only(bottom: 100),
+      onSubmitted: (_) => _save(),
+      decoration: const InputDecoration(
+        labelText: 'Note',
+        hintText: 'Why, or a bill number (optional)',
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      ElevatedButton(
+        style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+        onPressed: _save,
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text, {this.trailing});
+
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+          ),
+          ?trailing,
+        ],
+      ),
+    ),
+  );
+}
+
+/// What is known about the unit: names on the left, answers on the right.
+class _Facts extends StatelessWidget {
+  const _Facts(this.facts);
+
+  final List<(String, String)> facts;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 11, color: AppTheme.textSec(context)),
+    if (facts.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: GlassPanel(
+        useContentVariant: true,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        child: Column(
+          children: [
+            for (final (i, (label, value)) in facts.indexed) ...[
+              if (i > 0) Divider(height: 1, color: AppTheme.dividerC(context)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        value,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-        ),
-      ],
+      ),
     );
   }
 }

@@ -11,9 +11,11 @@ import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/validators.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/form_section.dart';
 import '../../widgets/success_overlay.dart';
+import 'form_check.dart';
 
 class AddEditCustomerScreen extends StatefulWidget {
   final CustomerModel? customer;
@@ -96,7 +98,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!checkForm(_formKey)) return;
     setState(() => _isLoading = true);
 
     final user = context.read<AuthProvider>().currentUser;
@@ -181,6 +183,12 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
+    final side = Responsive.horizontalPadding(context);
+    final canSetCredit =
+        context.watch<AuthProvider>().currentUser?.hasPermission(
+          AppPermissions.manageCreditLimits,
+        ) ==
+        true;
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
@@ -190,243 +198,34 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
           title: _isEditing ? 'Edit Customer' : 'Add Customer',
         ),
       ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
-              child: GlassPanel(
-                borderRadius: 20,
-                padding: const EdgeInsets.all(20),
-                useContentVariant: true,
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ResponsiveFormRow(
-                        children: [
-                          TextFormField(
-                            controller: _nameController,
-                            decoration: const InputDecoration(
-                              labelText: 'Name *',
-                              prefixIcon: Icon(Icons.person_rounded),
-                            ),
-                            textCapitalization: TextCapitalization.words,
-                            validator: (v) {
-                              if (v == null || v.trim().isEmpty) {
-                                return 'Name is required';
-                              }
-                              return null;
-                            },
-                          ),
-                          TextFormField(
-                            controller: _companyController,
-                            decoration: const InputDecoration(
-                              labelText: 'Company',
-                              prefixIcon: Icon(Icons.business_rounded),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      ResponsiveFormRow(
-                        children: [
-                          TextFormField(
-                            controller: _emailController,
-                            decoration: const InputDecoration(
-                              labelText: 'Email',
-                              prefixIcon: Icon(Icons.email_rounded),
-                            ),
-                            keyboardType: TextInputType.emailAddress,
-                            validator: (v) {
-                              if (v != null &&
-                                  v.isNotEmpty &&
-                                  !v.contains('@')) {
-                                return 'Enter a valid email';
-                              }
-                              return null;
-                            },
-                          ),
-                          TextFormField(
-                            controller: _phoneController,
-                            decoration: const InputDecoration(
-                              labelText: 'Phone *',
-                              prefixIcon: Icon(Icons.phone_rounded),
-                            ),
-                            keyboardType: TextInputType.phone,
-                            validator: validateRequiredPhone,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _addressController,
-                        decoration: const InputDecoration(
-                          labelText: 'Address',
-                          prefixIcon: Icon(Icons.location_on_rounded),
-                        ),
-                        maxLines: 2,
-                      ),
-                      const SizedBox(height: 16),
-                      ResponsiveFormRow(
-                        children: [
-                          TextFormField(
-                            controller: _gstinController,
-                            decoration: const InputDecoration(
-                              labelText: 'GSTIN (optional)',
-                              prefixIcon: Icon(Icons.badge_rounded),
-                            ),
-                            textCapitalization: TextCapitalization.characters,
-                            onChanged: (v) {
-                              final code = GstHelpers.stateCodeOf(v);
-                              if (code.isNotEmpty && _stateCode.isEmpty) {
-                                setState(() => _stateCode = code);
-                              }
-                            },
-                            validator: (v) {
-                              final trimmed = v?.trim().toUpperCase() ?? '';
-                              if (trimmed.isEmpty) return null;
-                              return GstHelpers.isValidGstin(trimmed)
-                                  ? null
-                                  : 'Enter a valid 15-character GSTIN';
-                            },
-                          ),
-                          DropdownButtonFormField<String>(
-                            initialValue:
-                                GstHelpers.stateCodes.containsKey(_stateCode)
-                                ? _stateCode
-                                : '',
-                            decoration: const InputDecoration(
-                              labelText: 'State (Place of Supply)',
-                              prefixIcon: Icon(Icons.map_rounded),
-                            ),
-                            items: [
-                              const DropdownMenuItem(
-                                value: '',
-                                child: Text('Not set'),
-                              ),
-                              for (final entry in GstHelpers.stateCodes.entries)
-                                DropdownMenuItem(
-                                  value: entry.key,
-                                  child: Text('${entry.key} - ${entry.value}'),
-                                ),
-                            ],
-                            onChanged: (v) =>
-                                setState(() => _stateCode = v ?? ''),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _notesController,
-                        decoration: const InputDecoration(
-                          labelText: 'Notes',
-                          prefixIcon: Icon(Icons.note_rounded),
-                        ),
-                        maxLines: 2,
-                      ),
-                      if (context
-                              .watch<AuthProvider>()
-                              .currentUser
-                              ?.hasPermission(
-                                AppPermissions.manageCreditLimits,
-                              ) ==
-                          true) ...[
-                        const SizedBox(height: 20),
-                        Text(
-                          'Credit terms',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        ResponsiveFormRow(
-                          children: [
-                            TextFormField(
-                              controller: _creditLimitController,
-                              decoration: const InputDecoration(
-                                labelText: 'Credit limit',
-                                helperText: 'Blank means no limit',
-                                prefixIcon: Icon(Icons.credit_score_rounded),
-                              ),
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                            ),
-                            TextFormField(
-                              controller: _paymentTermsController,
-                              decoration: const InputDecoration(
-                                labelText: 'Payment terms (days)',
-                                helperText:
-                                    'If empty, the business setting is used',
-                                prefixIcon: Icon(Icons.event_rounded),
-                              ),
-                              keyboardType: TextInputType.number,
-                            ),
-                          ],
-                        ),
-                        SwitchListTile(
-                          title: const Text(
-                            'Credit hold',
-                            style: TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                          subtitle: const Text(
-                            'No more credit sales for this customer, whatever the limit is',
-                          ),
-                          value: _creditHold,
-                          onChanged: (v) => setState(() => _creditHold = v),
-                          activeThumbColor: AppTheme.dangerColor,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ],
-                      if (_isEditing) ...[
-                        const SizedBox(height: 16),
-                        SwitchListTile(
-                          title: const Text(
-                            'Active',
-                            style: TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                          value: _isActive,
-                          onChanged: (v) => setState(() => _isActive = v),
-                          activeThumbColor: AppTheme.primaryColor,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ],
-                      const SizedBox(height: 28),
-                      ElevatedButton.icon(
-                        onPressed: _isLoading ? null : _save,
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 52),
-                        ),
-                        icon: _isLoading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Icon(
-                                _isEditing
-                                    ? Icons.check_rounded
-                                    : Icons.person_add_rounded,
-                              ),
-                        label: Text(
-                          _isEditing ? 'Save Changes' : 'Add Customer',
-                        ),
-                      ),
-                    ],
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
+          ),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _whoSection(),
+                  _addressSection(),
+                  if (canSetCredit) _creditSection(),
+                  _moreSection(),
+                  const SizedBox(height: 8),
+                  ShimmerButton(
+                    label: _isLoading
+                        ? 'Saving…'
+                        : _isEditing
+                        ? 'Save Changes'
+                        : 'Add Customer',
+                    icon: _isLoading ? null : Icons.check_rounded,
+                    onPressed: _isLoading ? null : _save,
                   ),
-                ),
+                ],
               ),
             ),
           ),
@@ -434,4 +233,167 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       ),
     );
   }
+
+  Widget _whoSection() => FormSection(
+    title: 'Who',
+    icon: Icons.person_rounded,
+    children: [
+      _row([
+        TextFormField(
+          controller: _nameController,
+          decoration: const InputDecoration(labelText: 'Name *'),
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) {
+              return 'Name is required';
+            }
+            return null;
+          },
+        ),
+        TextFormField(
+          controller: _phoneController,
+          decoration: const InputDecoration(labelText: 'Phone *'),
+          keyboardType: TextInputType.phone,
+          textInputAction: TextInputAction.next,
+          validator: validateRequiredPhone,
+        ),
+      ]),
+      _row([
+        TextFormField(
+          controller: _companyController,
+          decoration: const InputDecoration(labelText: 'Shop or company'),
+          textInputAction: TextInputAction.next,
+        ),
+        TextFormField(
+          controller: _emailController,
+          decoration: const InputDecoration(labelText: 'Email'),
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          validator: (v) {
+            if (v != null && v.isNotEmpty && !v.contains('@')) {
+              return 'Enter a valid email';
+            }
+            return null;
+          },
+        ),
+      ]),
+    ],
+  );
+
+  Widget _addressSection() => FormSection(
+    title: 'Address and GST',
+    icon: Icons.location_on_rounded,
+    accent: AppTheme.infoColor,
+    index: 1,
+    children: [
+      TextFormField(
+        controller: _addressController,
+        decoration: const InputDecoration(labelText: 'Address'),
+        maxLines: 2,
+      ),
+      _row([
+        TextFormField(
+          controller: _gstinController,
+          decoration: const InputDecoration(labelText: 'GST number'),
+          textCapitalization: TextCapitalization.characters,
+          onChanged: (v) {
+            final code = GstHelpers.stateCodeOf(v);
+            if (code.isNotEmpty && _stateCode.isEmpty) {
+              setState(() => _stateCode = code);
+            }
+          },
+          validator: (v) {
+            final trimmed = v?.trim().toUpperCase() ?? '';
+            if (trimmed.isEmpty) return null;
+            return GstHelpers.isValidGstin(trimmed)
+                ? null
+                : 'Enter a valid 15-character GSTIN';
+          },
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: GstHelpers.stateCodes.containsKey(_stateCode)
+              ? _stateCode
+              : '',
+          // Some state names are wider than a phone.
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'State (for GST)'),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('Not set')),
+            for (final entry in GstHelpers.stateCodes.entries)
+              DropdownMenuItem(
+                value: entry.key,
+                child: Text(
+                  '${entry.key} - ${entry.value}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (v) => setState(() => _stateCode = v ?? ''),
+        ),
+      ]),
+    ],
+  );
+
+  Widget _creditSection() => FormSection(
+    title: 'Selling on credit',
+    icon: Icons.credit_score_rounded,
+    accent: AppTheme.successColor,
+    index: 2,
+    children: [
+      _row([
+        TextFormField(
+          controller: _creditLimitController,
+          decoration: const InputDecoration(
+            labelText: 'Credit limit',
+            helperText: 'Leave empty for no limit',
+          ),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+        TextFormField(
+          controller: _paymentTermsController,
+          decoration: const InputDecoration(
+            labelText: 'Days to pay',
+            helperText: 'Leave empty to use your usual days',
+          ),
+          keyboardType: TextInputType.number,
+        ),
+      ]),
+      SwitchListTile(
+        title: const Text('Stop credit'),
+        subtitle: const Text('No more sales on credit, whatever the limit is'),
+        value: _creditHold,
+        onChanged: (v) => setState(() => _creditHold = v),
+        activeTrackColor: AppTheme.danger(context),
+        contentPadding: EdgeInsets.zero,
+      ),
+    ],
+  );
+
+  Widget _moreSection() => FormSection(
+    title: 'Notes',
+    icon: Icons.sticky_note_2_rounded,
+    accent: AppTheme.warningColor,
+    index: 3,
+    children: [
+      TextFormField(
+        controller: _notesController,
+        decoration: const InputDecoration(
+          labelText: 'Anything to remember about them',
+        ),
+        maxLines: 2,
+      ),
+      if (_isEditing)
+        SwitchListTile(
+          title: const Text('Active'),
+          subtitle: const Text('You can choose this customer on a bill'),
+          value: _isActive,
+          onChanged: (v) => setState(() => _isActive = v),
+          contentPadding: EdgeInsets.zero,
+        ),
+    ],
+  );
+
+  Widget _row(List<Widget> fields) =>
+      ResponsiveFormRow(stackedSpacing: AppTheme.spacingMD, children: fields);
 }

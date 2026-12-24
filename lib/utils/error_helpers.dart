@@ -19,7 +19,7 @@ abstract class UserFacingException implements Exception {
 /// "Usage limit reached. Please try again later."
 String friendlyError(
   Object error, {
-  String fallback = 'Something went wrong. Please try again.',
+  String fallback = 'Something went wrong. Try again.',
 }) {
   if (error is PlanLimitException) return error.message;
   if (error is UserFacingException) return error.message;
@@ -33,18 +33,18 @@ String friendlyError(
     return 'You are not allowed to do this.';
   }
   if (msg.contains('not-found') || msg.contains('not found')) {
-    return 'The requested item was not found.';
+    return 'This was not found. It may have been deleted.';
   }
   if (msg.contains('already-exists') || msg.contains('duplicate')) {
-    return 'This item already exists.';
+    return 'You already have this one.';
   }
   if (msg.contains('network') ||
       msg.contains('unavailable') ||
       msg.contains('timeout')) {
-    return 'Network error. Please check your connection and try again.';
+    return 'Could not reach the server. Check your internet and try again.';
   }
   if (msg.contains('quota') || msg.contains('resource-exhausted')) {
-    return 'Usage limit reached. Please try again later.';
+    return 'The app is very busy now. Try again later.';
   }
   return fallback;
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 import 'animations.dart';
+import 'brand/toy_block.dart';
 import 'glass_panel.dart';
 
 /// A titled group of form fields.
@@ -39,6 +40,15 @@ class FormSection extends StatelessWidget {
   /// Vertical space inserted between [children].
   final double gap;
 
+  /// Without the spacers that callers put between their fields: the [gap] is
+  /// here already, and with both there were three gaps for one.
+  Iterable<Widget> get _fields =>
+      children.where((child) => !(child is SizedBox && child.child == null));
+
+  /// Whether [context] stands in a section, which spaces its fields itself.
+  static bool spaces(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InSection>() != null;
+
   @override
   Widget build(BuildContext context) {
     final color = accent ?? AppTheme.primary(context);
@@ -56,16 +66,7 @@ class FormSection extends StatelessWidget {
               Row(
                 children: [
                   if (icon != null) ...[
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: AppTheme.tint(context, color),
-                        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(icon, size: 17, color: color),
-                    ),
+                    ToyBlock(icon: icon!, color: color, size: 36),
                     const SizedBox(width: AppTheme.spacingMD),
                   ],
                   Expanded(
@@ -74,9 +75,9 @@ class FormSection extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
                         if (subtitle != null)
                           Text(
@@ -88,18 +89,39 @@ class FormSection extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (trailing != null) Flexible(child: trailing!),
+                  // Only the room it needs, at the right edge.
+                  if (trailing != null) ...[
+                    const SizedBox(width: AppTheme.spacingSM),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 180),
+                      child: trailing!,
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: AppTheme.spacingLG),
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) SizedBox(height: gap),
-                children[i],
-              ],
+              _InSection(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (i, child) in _fields.indexed) ...[
+                      if (i > 0) SizedBox(height: gap),
+                      child,
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _InSection extends InheritedWidget {
+  const _InSection({required super.child});
+
+  @override
+  bool updateShouldNotify(_InSection oldWidget) => false;
 }

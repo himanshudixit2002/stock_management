@@ -3,6 +3,7 @@ import 'package:csv/csv.dart';
 import 'package:excel/excel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
+import '../config/constants.dart';
 import '../models/product_model.dart';
 import '../models/category_model.dart';
 import '../models/vendor_model.dart';
@@ -578,7 +579,7 @@ class ExcelService {
               productName: name,
               status: id.isEmpty ? UpdateStatus.newProduct : UpdateStatus.error,
               errorMessage: id.isNotEmpty && !productMap.containsKey(id)
-                  ? 'Product ID not found in database'
+                  ? 'No product has this ID. Leave it empty to add a new one.'
                   : null,
               fieldChanges: [],
               parsedData: row,
@@ -839,6 +840,7 @@ class ExcelService {
     Map<String, VendorModel> vendorMap, {
     List<String>? fallbackLocations,
     List<String>? warnings,
+    int lowStockDefault = kDefaultLowStockThreshold,
   }) {
     final now = DateTime.now();
     final defaultLoc =
@@ -863,9 +865,8 @@ class ExcelService {
       var quantity = _parseInt(item['quantity']);
 
       int threshold = _parseInt(item['lowStockThreshold']);
-      if (threshold <= 0) {
-        threshold = 10; // Fallback to default 10 if not provided or invalid
-      }
+      // Not in the file, or not a number: the shop's own starting point.
+      if (threshold <= 0) threshold = lowStockDefault;
 
       if (locQuantities.isNotEmpty) {
         final locSum = locQuantities.values.fold(0, (sum, v) => sum + v);

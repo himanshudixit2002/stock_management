@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/entity_picker_field.dart';
+import '../../widgets/form_section.dart';
 import '../../config/routes.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
@@ -13,16 +15,19 @@ import '../../utils/dialogs.dart';
 import '../../utils/unit_conversion.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/quantity_stepper.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../utils/validators.dart';
+import '../pos/widgets/pos_ui.dart';
+import 'stock_words.dart';
 
 class DamageReportScreen extends StatefulWidget {
   final ProductModel? product;
@@ -67,23 +72,25 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
   /// Was reading `locationQuantities` directly, so it showed on-hand under an
   /// "available" label and let the inline validator accept a quantity the
   /// server then refused: 100 at Main with 90 held displayed "Available: 100"
-  /// and happily took 50. `availableAtLocation` subtracts the holds, which is
-  /// what stock_out_screen has always used.
+  /// and happily took 50.
   int get _availableAtLocation {
     if (_selectedProduct == null || _selectedLocation.isEmpty) return 0;
-    return _selectedProduct!.availableAtLocation(_selectedLocation);
+    return _selectedProduct!.freeAt(_selectedLocation);
   }
+
+  /// The place of [product], when there is no choice to make.
+  static String _onlyPlaceOf(ProductModel? product) =>
+      product?.locationQuantities.entries
+          .where((e) => e.value > 0)
+          .singleOrNull
+          ?.key ??
+      '';
 
   @override
   void initState() {
     super.initState();
     _selectedProduct = widget.product;
-    if (_selectedProduct != null) {
-      final locs = _selectedProduct!.locationQuantities.entries
-          .where((e) => e.value > 0)
-          .toList();
-      if (locs.length == 1) _selectedLocation = locs.first.key;
-    }
+    _selectedLocation = _onlyPlaceOf(_selectedProduct);
   }
 
   @override
@@ -112,7 +119,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     return showConfirmDialog(
       context,
       title: 'Large Quantity',
-      message: 'Mark $qty items as damaged? Please check that this is right.',
+      message: 'Mark $qty items as damaged? Check that this is right.',
       confirmLabel: 'Confirm',
     );
   }
@@ -122,19 +129,18 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     setState(() => _submitted = true);
     if (!_formKey.currentState!.validate()) return;
     if (_selectedProduct == null) {
-      showErrorSnackBar(context, 'Please select a product');
+      showErrorSnackBar(context, 'Choose the product first.');
       return;
     }
     if (_selectedLocation.isEmpty) {
-      showErrorSnackBar(context, 'Please select a location');
+      showErrorSnackBar(context, 'Choose the place first.');
       return;
     }
 
     final qty = int.tryParse(_quantityController.text);
     if (qty == null || qty <= 0) return;
-    if (!await _confirmDamage(qty)) return;
-    if (!await _confirmLargeQuantity(qty)) return;
-    if (!mounted) return;
+    if (!await _confirmDamage(qty) || !mounted) return;
+    if (!await _confirmLargeQuantity(qty) || !mounted) return;
 
     setState(() => _isLoading = true);
 
@@ -142,7 +148,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     if (user == null) {
       setState(() => _isLoading = false);
       if (mounted) {
-        showErrorSnackBar(context, 'Session expired. Please log in again.');
+        showErrorSnackBar(context, 'You are signed out. Sign in again.');
       }
       return;
     }
@@ -163,21 +169,23 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     if (success) {
       context.read<ProductProvider>().refreshProducts();
       HapticFeedback.mediumImpact();
-      final productName = _selectedProduct!.name;
-      final newQuantity = _selectedProduct!.quantity - qty;
-      final threshold = _selectedProduct!.lowStockThreshold;
+      final product = _selectedProduct!;
+      // Left to sell, which is what "low" means in the lists too.
+      final left = product.availableQuantity - qty;
       _quantityController.clear();
       _reasonController.clear();
       _locationController.clear();
       setState(() {
         if (widget.product == null) _selectedProduct = null;
         _selectedLocation = '';
+        // The words it stood for are cleared above.
+        _selectedReason = null;
         _submitted = false;
         _formKey = GlobalKey<FormState>();
       });
       showSuccessOverlay(context, message: 'Damage reported');
-      if (mounted && newQuantity < threshold) {
-        _showLowStockBanner(context, productName);
+      if (left <= product.lowStockThreshold) {
+        _showLowStockBanner(context, product, left);
       }
     } else {
       showErrorSnackBar(
@@ -187,40 +195,33 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     }
   }
 
-  void _showLowStockBanner(BuildContext context, String productName) {
-    ScaffoldMessenger.of(context).showMaterialBanner(
+  void _showLowStockBanner(
+    BuildContext context,
+    ProductModel product,
+    int left,
+  ) {
+    // It can outlive this page, so it must not go through its context.
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    messenger.showMaterialBanner(
       MaterialBanner(
+        backgroundColor: AppTheme.card(context),
+        leading: ProductAvatar.of(product, size: 40),
         content: Text(
-          '$productName is now low stock. Create PO?',
-          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
-        ),
-        backgroundColor: AppTheme.warningColor,
-        leading: Icon(
-          Icons.warning_amber_rounded,
-          color: AppTheme.surface(context),
+          '${product.name} is ${left <= 0 ? 'finished' : 'running low'}. '
+          'Order more?',
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).hideCurrentMaterialBanner();
-              Navigator.pushNamed(context, AppRoutes.createPurchaseOrder);
-            },
-            child: Text(
-              'Create PO',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: AppTheme.surface(context),
-              ),
-            ),
+            onPressed: messenger.hideCurrentMaterialBanner,
+            child: const Text('Not now'),
           ),
           TextButton(
             onPressed: () {
-              ScaffoldMessenger.of(context).hideCurrentMaterialBanner();
+              messenger.hideCurrentMaterialBanner();
+              navigator.pushNamed(AppRoutes.createPurchaseOrder);
             },
-            child: Text(
-              'Dismiss',
-              style: TextStyle(color: AppTheme.surface(context)),
-            ),
+            child: const Text('Order more'),
           ),
         ],
       ),
@@ -236,6 +237,8 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     if (p == null || !mounted) return;
     setState(() {
       _selectedProduct = p;
+      // The place of the one chosen before may not even have this one.
+      _selectedLocation = _onlyPlaceOf(p);
     });
   }
 
@@ -258,13 +261,14 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.damage,
-      featureName: 'Damage Report',
+      featureName: 'Damage',
       child: Builder(builder: _buildContent),
     );
   }
 
   Widget _buildContent(BuildContext context) {
-    final allProducts = context.watch<ProductProvider>().allProducts;
+    final productProvider = context.watch<ProductProvider>();
+    final allProducts = productProvider.allProducts;
 
     // Keep _selectedProduct in sync with provider data
     if (_selectedProduct != null) {
@@ -294,13 +298,16 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
             .toList() ??
         [];
 
-    if (allProducts.isEmpty) {
+    // After each change they are loaded again, and for a moment there are none.
+    final loading = allProducts.isEmpty && productProvider.isLoading;
+
+    if (allProducts.isEmpty && !loading) {
       return Scaffold(
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.broken_image_rounded,
             color: AppTheme.dangerColor,
-            title: 'Report Damage',
+            title: 'Damage',
           ),
         ),
         body: EmptyStateWidget(
@@ -315,13 +322,13 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
       );
     }
 
-    if (products.isEmpty) {
+    if (products.isEmpty && !loading) {
       return Scaffold(
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.broken_image_rounded,
             color: AppTheme.dangerColor,
-            title: 'Report Damage',
+            title: 'Damage',
           ),
         ),
         body: EmptyStateWidget(
@@ -335,6 +342,159 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
         ),
       );
     }
+
+    final product = _selectedProduct;
+    final what = FormSection(
+      title: 'What is damaged',
+      icon: Icons.inventory_2_rounded,
+      children: [
+        if (product == null)
+          EntityPickerField(
+            label: 'Product *',
+            icon: Icons.inventory_2_rounded,
+            placeholder: 'Tap to select a product',
+            errorText: _submitted ? 'Choose the product that is damaged' : null,
+            onTap: () => _pickProduct(products),
+          )
+        else
+          RecordCard(
+            leading: ProductAvatar.of(product),
+            title: product.name,
+            subtitle: product.placesLine,
+            trailing: Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Icon(
+                Icons.unfold_more_rounded,
+                size: 18,
+                color: AppTheme.iconMute(context),
+              ),
+            ),
+            footer: Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: StockMeter.of(product),
+            ),
+            onTap: () => _pickProduct(products),
+          ),
+      ],
+    );
+    final where = FormSection(
+      title: 'Where it is',
+      icon: Icons.location_on_rounded,
+      accent: AppTheme.infoColor,
+      index: 1,
+      children: [
+        if (product == null)
+          Text(
+            'Choose the product first.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+        else if (productLocations.isEmpty)
+          Text(
+            product.noPlaceLine,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: AppTheme.danger(context)),
+          )
+        else
+          _buildLocationField(context, product, productLocations),
+      ],
+    );
+    final howMany = FormSection(
+      title: 'How many',
+      icon: Icons.indeterminate_check_box_rounded,
+      accent: AppTheme.dangerColor,
+      index: 2,
+      children: [
+        QuantityStepper(
+          controller: _quantityController,
+          unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
+          packUnit: _selectedProduct?.packUnit ?? 'box',
+          baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
+          validator: (value) {
+            if (value == null || value.isEmpty) {
+              return 'Enter quantity';
+            }
+            final qty = int.tryParse(value);
+            if (qty == null || qty <= 0) {
+              return 'Enter a valid quantity';
+            }
+            return qty > _availableAtLocation ? _tooMany(product) : null;
+          },
+        ),
+      ],
+    );
+    final why = FormSection(
+      title: 'What happened',
+      icon: Icons.broken_image_rounded,
+      accent: AppTheme.warningColor,
+      index: 3,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: _damageReasons.map((r) {
+            final selected = _selectedReason == r;
+            return ChoiceChip(
+              label: Text(r),
+              selected: selected,
+              onSelected: (_) {
+                setState(() {
+                  _selectedReason = selected ? null : r;
+                  if (r == 'Other') {
+                    _reasonController.clear();
+                    _reasonFocusNode.requestFocus();
+                  } else if (!selected) {
+                    _reasonController.text = r;
+                  } else {
+                    _reasonController.clear();
+                  }
+                });
+              },
+            );
+          }).toList(),
+        ),
+        TextFormField(
+          controller: _reasonController,
+          focusNode: _reasonFocusNode,
+          decoration: const InputDecoration(
+            hintText: 'Tap one above, or write it here',
+          ),
+          maxLines: 2,
+          textCapitalization: TextCapitalization.sentences,
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Write what happened';
+            }
+            return null;
+          },
+        ),
+      ],
+    );
+    final save = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _quantityController,
+      builder: (context, value, _) {
+        final qty = int.tryParse(value.text) ?? 0;
+        final exceedsStock = qty > _availableAtLocation;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // A grey button alone does not say what is wrong.
+            if (exceedsStock) ...[
+              PosNotice(_tooMany(product), tone: PosTone.warning),
+              const SizedBox(height: 12),
+            ],
+            ShimmerButton(
+              label: _isLoading ? 'Saving…' : 'Report Damage',
+              icon: Icons.report_rounded,
+              onPressed: _isLoading || exceedsStock ? null : _reportDamage,
+            ),
+          ],
+        );
+      },
+    );
+    final side = Responsive.horizontalPadding(context);
+    // The page goes on behind the phone's own buttons. The last one of the form
+    // must stand clear of them.
+    final phoneBar = MediaQuery.paddingOf(context).bottom;
 
     return PopScope(
       canPop: false,
@@ -352,10 +512,8 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
         onTap: () {
           FocusScope.of(context).unfocus();
           if (_submitted) {
-            setState(() {
-              _submitted = false;
-              _formKey = GlobalKey<FormState>();
-            });
+            _formKey.currentState?.clearError();
+            setState(() => _submitted = false);
           }
         },
         child: Scaffold(
@@ -364,390 +522,124 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
             title: AppBarTitleRow(
               icon: Icons.broken_image_rounded,
               color: AppTheme.dangerColor,
-              title: 'Report Damage',
+              title: 'Damage',
             ),
           ),
-          body: AnimatedGradientBackground(
-            colors: AppTheme.scaffoldGrad(context).colors,
+          body: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
             child: Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: Responsive.formMaxWidth(context),
                 ),
-                child: SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.all(
-                    Responsive.horizontalPadding(context),
-                  ),
-                  child: FadeSlideIn(
-                    child: GlassPanel(
-                      borderRadius: 20,
-                      padding: const EdgeInsets.all(20),
-                      useContentVariant: true,
-                      child: Form(
-                        key: _formKey,
-                        autovalidateMode: _submitted
-                            ? AutovalidateMode.onUserInteraction
-                            : AutovalidateMode.disabled,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: _submitted
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
+                  // Side by side the whole job is in view on a laptop.
+                  child: Responsive.isDesktop(context)
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 16,
                           children: [
-                            // Was a hand-built pseudo-field duplicated across the
-                            // stock screens; EntityPickerField also gives it a
-                            // validation error state, which it never had.
-                            EntityPickerField(
-                              label: 'Product *',
-                              icon: Icons.inventory_2_rounded,
-                              value: _selectedProduct?.name,
-                              placeholder: 'Tap to select a product',
-                              detail: _selectedProduct == null
-                                  ? null
-                                  : '${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)} '
-                                        'on hand',
-                              errorText: _submitted && _selectedProduct == null
-                                  ? 'Choose the product being reported'
-                                  : null,
-                              onTap: () => _pickProduct(products),
+                            Expanded(
+                              child: Column(children: [what, where, howMany]),
                             ),
-
-                            // Stock by location breakdown
-                            if (_selectedProduct != null &&
-                                _selectedProduct!
-                                    .locationQuantities
-                                    .isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primaryColor.withValues(
-                                    alpha: 0.06,
-                                  ),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: AppTheme.primaryColor.withValues(
-                                      alpha: 0.15,
-                                    ),
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.warehouse_rounded,
-                                          size: 16,
-                                          color: AppTheme.primaryColor,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Stock by Location',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppTheme.primaryColor,
-                                          ),
-                                        ),
-                                        const Spacer(),
-                                        Text(
-                                          'Total: ${_selectedProduct!.formatQuantity(_selectedProduct!.quantity)}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppTheme.textSec(context),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    ..._selectedProduct!
-                                        .locationQuantities
-                                        .entries
-                                        .map(
-                                          (e) => Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: 4,
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.location_on_rounded,
-                                                  size: 14,
-                                                  color: e.value > 0
-                                                      ? AppTheme.textSec(
-                                                          context,
-                                                        )
-                                                      : AppTheme.textTer(
-                                                          context,
-                                                        ),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Expanded(
-                                                  child: Text(
-                                                    e.key,
-                                                    style: TextStyle(
-                                                      fontSize: 13,
-                                                      color: AppTheme.textPri(
-                                                        context,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                Text(
-                                                  _selectedProduct!
-                                                      .formatQuantity(e.value),
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: e.value > 0
-                                                        ? AppTheme.textPri(
-                                                            context,
-                                                          )
-                                                        : AppTheme.textTer(
-                                                            context,
-                                                          ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                  ],
-                                ),
-                              ),
-                            ],
-
-                            const SizedBox(height: 16),
-
-                            // Location selector
-                            if (_selectedProduct != null &&
-                                productLocations.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: GestureDetector(
-                                  onTap: () async {
-                                    final settingsProvider = context
-                                        .read<SettingsProvider>();
-                                    final result = await showSearchablePicker(
-                                      context: context,
-                                      title: 'Location',
-                                      selectedValue: _selectedLocation.isEmpty
-                                          ? null
-                                          : _selectedLocation,
-                                      addNewLabel: 'Add new location',
-                                      addNewValue: '__create_new__',
-                                      items: productLocations.map((loc) {
-                                        final qty =
-                                            _selectedProduct!
-                                                .locationQuantities[loc] ??
-                                            0;
-                                        return PickerItem(
-                                          value: loc,
-                                          label: loc,
-                                          subtitle: _selectedProduct!
-                                              .formatQuantity(qty),
-                                          icon: Icons.location_on_rounded,
-                                          iconColor: AppTheme.primaryColor,
-                                        );
-                                      }).toList(),
-                                    );
-                                    if (result == null || !context.mounted)
-                                      return;
-                                    if (result == '__create_new__') {
-                                      final newName = await showAddNameDialog(
-                                        context,
-                                        title: 'Add new location',
-                                        labelText: 'Location name',
-                                        hint: 'e.g. Main Warehouse',
-                                        validator: validateLocationName,
-                                        onAdd: (name) =>
-                                            settingsProvider.addLocation(name),
-                                      );
-                                      if (newName != null && mounted) {
-                                        setState(
-                                          () => _selectedLocation = newName,
-                                        );
-                                      }
-                                    } else {
-                                      setState(
-                                        () => _selectedLocation = result,
-                                      );
-                                    }
-                                  },
-                                  child: InputDecorator(
-                                    decoration: InputDecoration(
-                                      labelText: 'Location *',
-                                      prefixIcon: const Icon(
-                                        Icons.location_on_rounded,
-                                      ),
-                                      suffixIcon: _selectedLocation.isNotEmpty
-                                          ? IconButton(
-                                              icon: const Icon(
-                                                Icons.close_rounded,
-                                                size: 18,
-                                              ),
-                                              onPressed: () => setState(
-                                                () => _selectedLocation = '',
-                                              ),
-                                            )
-                                          : const Icon(Icons.arrow_drop_down),
-                                      errorText:
-                                          _submitted &&
-                                              _selectedLocation.isEmpty
-                                          ? 'Please select a location'
-                                          : null,
-                                    ),
-                                    child: Text(
-                                      _selectedLocation.isEmpty
-                                          ? 'Select location'
-                                          : _selectedLocation,
-                                      style: TextStyle(
-                                        color: _selectedLocation.isNotEmpty
-                                            ? AppTheme.textPri(context)
-                                            : AppTheme.textSec(context),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                            if (_selectedProduct != null &&
-                                productLocations.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                child: Text(
-                                  'No stock at any location for this product.',
-                                  style: TextStyle(
-                                    color: AppTheme.dangerColor,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-
-                            QuantityStepper(
-                              controller: _quantityController,
-                              label: 'Damaged Quantity *',
-                              unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
-                              packUnit: _selectedProduct?.packUnit ?? 'box',
-                              baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Enter quantity';
-                                }
-                                final qty = int.tryParse(value);
-                                if (qty == null || qty <= 0) {
-                                  return 'Enter a valid quantity';
-                                }
-                                if (qty > _availableAtLocation) {
-                                  return 'More than the stock at $_selectedLocation ($_availableAtLocation)';
-                                }
-                                return null;
-                              },
-                            ),
-
-                            const SizedBox(height: 16),
-
-                            Text(
-                              'Reason for Damage *',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textSec(context),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: _damageReasons.map((r) {
-                                final selected = _selectedReason == r;
-                                return ChoiceChip(
-                                  label: Text(r),
-                                  selected: selected,
-                                  onSelected: (_) {
-                                    setState(() {
-                                      _selectedReason = selected ? null : r;
-                                      if (r == 'Other') {
-                                        _reasonController.clear();
-                                        _reasonFocusNode.requestFocus();
-                                      } else if (!selected) {
-                                        _reasonController.text = r;
-                                      } else {
-                                        _reasonController.clear();
-                                      }
-                                    });
-                                  },
-                                  selectedColor: AppTheme.dangerColor
-                                      .withValues(alpha: 0.15),
-                                  labelStyle: TextStyle(
-                                    fontSize: 13,
-                                    color: selected
-                                        ? AppTheme.dangerColor
-                                        : AppTheme.textPri(context),
-                                    fontWeight: selected
-                                        ? FontWeight.w600
-                                        : FontWeight.normal,
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 10),
-                            TextFormField(
-                              controller: _reasonController,
-                              focusNode: _reasonFocusNode,
-                              decoration: InputDecoration(
-                                hintText: _selectedReason == 'Other'
-                                    ? 'Describe the reason...'
-                                    : 'Add details (optional)',
-                                prefixIcon: const Icon(Icons.note_rounded),
-                                isDense: true,
-                              ),
-                              maxLines: 2,
-                              textCapitalization: TextCapitalization.sentences,
-                              validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
-                                  return 'Please write what happened';
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 24),
-
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _quantityController,
-                              builder: (context, value, _) {
-                                final qty = int.tryParse(value.text) ?? 0;
-                                final exceedsStock = qty > _availableAtLocation;
-                                return ElevatedButton.icon(
-                                  onPressed: _isLoading || exceedsStock
-                                      ? null
-                                      : _reportDamage,
-                                  icon: _isLoading
-                                      ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Icon(Icons.report_rounded),
-                                  label: const Text('Report Damage'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.dangerColor,
-                                  ),
-                                );
-                              },
-                            ),
+                            Expanded(child: Column(children: [why, save])),
                           ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [what, where, howMany, why, save],
                         ),
-                      ),
-                    ),
-                  ),
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// What is wrong when more is asked for than there is.
+  String _tooMany(ProductModel? product) => product == null
+      ? 'Choose the product first.'
+      : _selectedLocation.isNotEmpty
+      ? product.onlyFrom(_selectedLocation)
+      : product.quantity > 0
+      ? 'Choose the place first.'
+      : product.noPlaceLine;
+
+  Widget _buildLocationField(
+    BuildContext context,
+    ProductModel product,
+    List<String> places,
+  ) {
+    return GestureDetector(
+      onTap: () async {
+        final settingsProvider = context.read<SettingsProvider>();
+        final result = await showSearchablePicker(
+          context: context,
+          title: 'Location',
+          selectedValue: _selectedLocation.isEmpty ? null : _selectedLocation,
+          addNewLabel: 'Add new location',
+          addNewValue: '__create_new__',
+          items: places.map((loc) {
+            return PickerItem(
+              value: loc,
+              label: loc,
+              subtitle: product.thereNow(loc),
+              leading: const ToyBlock(
+                icon: Icons.location_on_rounded,
+                color: AppTheme.infoColor,
+                size: 36,
+              ),
+            );
+          }).toList(),
+        );
+        if (result == null || !context.mounted) return;
+        if (result == '__create_new__') {
+          final newName = await showAddNameDialog(
+            context,
+            title: 'Add new location',
+            labelText: 'Location name',
+            hint: 'e.g. Main Warehouse',
+            validator: validateLocationName,
+            onAdd: (name) => settingsProvider.addLocation(name),
+          );
+          if (newName != null && mounted) {
+            setState(() => _selectedLocation = newName);
+          }
+        } else {
+          setState(() => _selectedLocation = result);
+        }
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'Location *',
+          prefixIcon: const Icon(Icons.location_on_rounded),
+          suffixIcon: _selectedLocation.isNotEmpty
+              ? IconButton(
+                  tooltip: 'Clear location',
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  onPressed: () => setState(() => _selectedLocation = ''),
+                )
+              : const Icon(Icons.arrow_drop_down),
+          helperText: _selectedLocation.isEmpty
+              ? null
+              : '${product.formatQuantity(_availableAtLocation)} can leave here',
+          errorText: _submitted && _selectedLocation.isEmpty
+              ? 'Choose the place'
+              : null,
+        ),
+        child: Text(
+          _selectedLocation.isEmpty ? 'Select location' : _selectedLocation,
+          style: TextStyle(
+            color: _selectedLocation.isNotEmpty
+                ? AppTheme.textPri(context)
+                : AppTheme.textSec(context),
           ),
         ),
       ),

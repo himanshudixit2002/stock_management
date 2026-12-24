@@ -197,13 +197,13 @@ void main() {
       await tester.pump();
       expect(find.text('Personalized Watch'), findsOneWidget);
       expect(find.text('At Risk'), findsOneWidget);
-      expect(find.text('+25 reorder'), findsOneWidget);
+      expect(find.text('buy 25'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
 
   group('Chat payload cards upgrades', () {
-    testWidgets('ChatStatsCard uses Reorder label when reorder key exists', (
+    testWidgets('ChatStatsCard says Buy again when the reorder key exists', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -214,7 +214,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Reorder'), findsOneWidget);
+      expect(find.text('Buy again'), findsOneWidget);
       expect(find.text('Waiting'), findsNothing);
       expect(find.text('4'), findsOneWidget);
     });

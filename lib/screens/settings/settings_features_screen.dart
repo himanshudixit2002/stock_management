@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../config/business_needs.dart';
 import '../../config/feature_access.dart';
 import '../../config/feature_map.dart';
+import '../../config/routes.dart';
 import '../../config/settings_catalog.dart';
 import '../../config/theme.dart';
 import '../../models/company_plan_model.dart';
@@ -15,7 +16,6 @@ import '../../widgets/app_screen_scaffold.dart';
 import 'settings_context.dart';
 import 'settings_focus.dart';
 import 'settings_page_shell.dart';
-import 'settings_search_field.dart';
 
 /// What this business does, one plain switch per answer.
 ///
@@ -82,9 +82,10 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
               child: AppListRow(
                 icon: setup.icon,
                 accent: setup.accent,
-                title: 'Choose for me',
-                subtitle: setup.subtitle,
-                onTap: () => openSetting(context, setup),
+                title: 'See each one, with pictures',
+                subtitle: 'What it is, how it works and where to find it',
+                onTap: () =>
+                    Navigator.pushNamed(context, AppRoutes.setupEverything),
               ),
             ),
           const SettingsNote(

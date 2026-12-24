@@ -10,27 +10,64 @@ import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/database_service.dart';
 import '../../utils/dialogs.dart';
-import '../../utils/responsive.dart';
-import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/not_found_state.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/animations.dart';
-import '../../widgets/searchable_picker.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../orders/widgets/order_kit.dart';
+import 'returns_list_screen.dart' show ReturnCard;
 
 class ReturnDetailScreen extends StatelessWidget {
   final String returnId;
 
   const ReturnDetailScreen({super.key, required this.returnId});
 
-  Color _statusColor(ReturnStatus status) => switch (status) {
-    ReturnStatus.pending => AppTheme.warningColor,
-    ReturnStatus.approved => AppTheme.primaryColor,
-    ReturnStatus.processed => AppTheme.successColor,
-    ReturnStatus.rejected => AppTheme.dangerColor,
-  };
+  /// The order it came from, in plain words.
+  ///
+  /// What is saved with a return names the state twice, says "2 line(s)" and
+  /// ends with the id of a document. An old return may have other lines: those
+  /// are shown as they are.
+  static List<(String, String)> _orderFacts(ReturnModel ret, String symbol) {
+    if (ret.relatedOrderId.isEmpty) return const [];
+    final lines = ret.relatedOrderSummary
+        .split('\n')
+        .where((l) => l.isNotEmpty && !l.startsWith('Document ID:'))
+        .toList();
+    final kind = lines.isEmpty ? '' : lines.first.split(' · ').first;
+    final parts = lines.length < 2 ? const <String>[] : lines[1].split(' · ');
+    final total = parts.length < 4
+        ? null
+        : double.tryParse(parts.last.replaceFirst('Total ', ''));
+    return [
+      if (total == null)
+        ('Order', lines.join('\n'))
+      else ...[
+        ('Order', '$kind, ${parts[1]}'),
+        ('Order total', Money.withSymbol(symbol, total)),
+        if (lines.length > 2)
+          (
+            'On that order',
+            lines[2]
+                .replaceFirst('Lines: ', '')
+                .replaceAll(RegExp(r' \(rcvd \d+\)'), ''),
+          ),
+      ],
+      ('Order number', ReturnCard.orderOf(ret)),
+    ];
+  }
+
+  /// Goods in one of these states do not go back on the shelf.
+  static String? _stateOf(ReturnItem item) =>
+      switch (item.condition.trim().toLowerCase()) {
+        'damaged' => 'Damaged',
+        'defective' => 'Not working',
+        'expired' => 'Expired',
+        'broken' => 'Broken',
+        _ => null,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -47,275 +84,104 @@ class ReturnDetailScreen extends StatelessWidget {
       );
     }
 
-    final dateFormat = AppDates.day;
-    final statusColor = _statusColor(ret.status);
-    final partyName = ret.type == ReturnType.customerReturn
-        ? (ret.customerName.isNotEmpty ? ret.customerName : 'Unknown Customer')
-        : (ret.vendorName.isNotEmpty ? ret.vendorName : 'Unknown Supplier');
+    final symbol = Money.symbolOf(context);
+    final kind = ret.type == ReturnType.customerReturn
+        ? 'Customer return'
+        : 'Supplier return';
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(
-        title: AppBarTitleRow(
-          icon: Icons.assignment_return_rounded,
-          color: AppTheme.warningColor,
-          title: 'RET-${ret.id.substring(0, 6).toUpperCase()}',
-        ),
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: ListView(
-              padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
-              children: [
-                ScaleFadeIn(
-                  child: GlassPanel(
-                    borderRadius: 20,
-                    padding: const EdgeInsets.all(20),
-                    useContentVariant: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    partyName,
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.textPri(context),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    ret.typeLabel,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: AppTheme.textSec(context),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: statusColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                ret.statusLabel,
-                                style: TextStyle(
-                                  color: statusColor,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        _detailRow(
-                          context,
-                          'Created',
-                          dateFormat.format(ret.createdAt),
-                        ),
-                        _detailRow(context, 'Created By', ret.createdByName),
-                        if (ret.relatedOrderId.isNotEmpty) ...[
-                          if (ret.relatedOrderSummary.isNotEmpty)
-                            _detailRow(
-                              context,
-                              'Related order',
-                              ret.relatedOrderSummary,
-                            ),
-                          _detailRow(
-                            context,
-                            'Order document ID',
-                            ret.relatedOrderId,
-                          ),
-                        ],
-                        if (ret.notes.isNotEmpty)
-                          _detailRow(context, 'Notes', ret.notes),
-                        if (ret.refundAmount > 0)
-                          _detailRow(
-                            context,
-                            'Refund Amount',
-                            Money.of(context, ret.refundAmount),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                GlassPanel(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.all(20),
-                  useContentVariant: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Items',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      ...ret.items.map(
-                        (item) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppTheme.inputFill(context),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.warningColor.withValues(
-                                      alpha: 0.1,
-                                    ),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Icon(
-                                    Icons.inventory_2_rounded,
-                                    color: AppTheme.warningColor,
-                                    size: 18,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.productName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Qty: ${item.quantity}'
-                                        '${item.reason.isNotEmpty ? ' \u2022 ${item.reason}' : ''}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AppTheme.textSec(context),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                _buildActions(context, ret),
-                const SizedBox(height: 32),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _detailRow(BuildContext context, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.textPri(context),
-              ),
-            ),
+    return OrderPage(
+      icon: Icons.assignment_return_rounded,
+      title: 'Return',
+      number: orderNumber('RET', ret.id),
+      head: OrderHead(
+        picture: LetterBlock(ReturnCard.nameOf(ret), size: 52),
+        title: ReturnCard.nameOf(ret),
+        line: '$kind, ${shortDate(ret.createdAt)}',
+        amount: ret.refundAmount > 0
+            ? 'Refund ${Money.withSymbol(symbol, ret.refundAmount)}'
+            : null,
+        badges: [
+          StatusBadge(
+            ret.statusLabel,
+            color: ReturnCard.statusColor(context, ret.status),
           ),
         ],
       ),
+      goods: OrderGoods(
+        lines: [
+          for (final item in ret.items)
+            OrderLine(
+              name: item.productName,
+              words: item.reason,
+              note: _stateOf(item),
+              noteColor: AppTheme.warning(context),
+              amount: howMany(item.quantity, 'unit'),
+            ),
+        ],
+      ),
+      facts: [
+        ('Made on', AppDates.day.format(ret.createdAt)),
+        ('Made by', ret.createdByName),
+        ('Note', ret.notes),
+        ..._orderFacts(ret, symbol),
+      ],
+      next: _nextStep(context, ret),
     );
   }
 
-  Widget _buildActions(BuildContext context, ReturnModel ret) {
+  Widget? _nextStep(BuildContext context, ReturnModel ret) {
     final user = context.watch<AuthProvider>().currentUser;
+    final canReject =
+        user?.hasPermission(AppPermissions.rejectReturns) ?? false;
+    final canApprove =
+        user?.hasPermission(AppPermissions.approveReturns) ?? false;
     switch (ret.status) {
       case ReturnStatus.pending:
+        if (!canReject && !canApprove) return null;
         return Row(
+          spacing: 12,
           children: [
-            if (user?.hasPermission(AppPermissions.rejectReturns) ?? false)
+            if (canReject)
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => _rejectReturn(context, ret),
                   icon: const Icon(Icons.close_rounded),
                   label: const Text('Reject'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.dangerColor,
-                    side: const BorderSide(color: AppTheme.dangerColor),
+                    foregroundColor: AppTheme.danger(context),
                   ),
                 ),
               ),
-            if (user?.hasPermission(AppPermissions.rejectReturns) ?? false)
-              const SizedBox(width: 12),
-            if (user?.hasPermission(AppPermissions.approveReturns) ?? false)
+            if (canApprove)
               Expanded(
-                child: ElevatedButton.icon(
+                child: ShimmerButton(
                   onPressed: () => _approveReturn(context, ret),
-                  icon: const Icon(Icons.check_rounded),
-                  label: const Text('Approve'),
+                  icon: Icons.check_rounded,
+                  label: 'Approve',
                 ),
               ),
           ],
         );
       case ReturnStatus.approved:
-        return (user?.hasPermission(AppPermissions.processReturns) ?? false)
-            ? ElevatedButton.icon(
-                onPressed: () => _showProcessDialog(context, ret),
-                icon: const Icon(Icons.sync_rounded),
-                label: const Text('Process Return'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.successColor,
-                ),
-              )
-            : const SizedBox.shrink();
+        if (!(user?.hasPermission(AppPermissions.processReturns) ?? false)) {
+          return null;
+        }
+        return ShimmerButton(
+          onPressed: () => _showProcessDialog(context, ret),
+          icon: Icons.inventory_2_rounded,
+          label: 'Finish return',
+        );
       case ReturnStatus.processed:
       case ReturnStatus.rejected:
-        return const SizedBox.shrink();
+        return null;
     }
+  }
+
+  /// Why a step did not work. Without a reason it was only a second tap, while
+  /// the first is being saved.
+  static void _sayWhy(BuildContext context) {
+    final reason = context.read<ReturnProvider>().errorMessage;
+    if (reason != null) showErrorSnackBar(context, reason);
   }
 
   Future<void> _approveReturn(BuildContext context, ReturnModel ret) async {
@@ -327,14 +193,16 @@ class ReturnDetailScreen extends StatelessWidget {
     if (context.mounted && success) {
       HapticFeedback.mediumImpact();
       showSuccessOverlay(context, message: 'Return approved');
+    } else if (context.mounted) {
+      _sayWhy(context);
     }
   }
 
   Future<void> _rejectReturn(BuildContext context, ReturnModel ret) async {
     final confirm = await showConfirmDialog(
       context,
-      title: 'Reject Return?',
-      message: 'Reject this return?',
+      title: 'Reject this return?',
+      message: 'It stays in the list, marked rejected. No stock moves.',
       confirmLabel: 'Reject',
     );
     if (!confirm || !context.mounted) return;
@@ -346,6 +214,8 @@ class ReturnDetailScreen extends StatelessWidget {
     if (context.mounted && success) {
       HapticFeedback.mediumImpact();
       showSuccessOverlay(context, message: 'Return rejected');
+    } else if (context.mounted) {
+      _sayWhy(context);
     }
   }
 
@@ -361,63 +231,32 @@ class ReturnDetailScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Process Return'),
+          // With large letters the words and the field are taller than a phone.
+          scrollable: true,
+          title: const Text('Finish this return'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 ret.type == ReturnType.customerReturn
-                    ? 'Items will be added back to stock at:'
-                    : 'Items will be removed from stock at:',
+                    ? 'The items go back into stock at the place you choose.'
+                    : 'The items leave your stock from the place you choose.',
               ),
               if (ret.relatedOrderId.isNotEmpty) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Text(
                   ret.type == ReturnType.customerReturn
                       ? 'The sales order will also change to show what came back.'
                       : 'The purchase order will also change to show what you sent back.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textSec(context),
-                  ),
                 ),
               ],
               const SizedBox(height: 16),
-              GestureDetector(
-                onTap: () async {
-                  final result = await showSearchablePicker(
-                    context: context,
-                    title: 'Location',
-                    selectedValue: selectedLocation,
-                    items: locations
-                        .map(
-                          (l) => PickerItem(
-                            value: l,
-                            label: l,
-                            icon: Icons.location_on_rounded,
-                            iconColor: AppTheme.primaryColor,
-                          ),
-                        )
-                        .toList(),
-                  );
-                  if (result != null) {
-                    setDialogState(() => selectedLocation = result);
-                  }
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Location',
-                    prefixIcon: Icon(Icons.location_on_rounded),
-                  ),
-                  child: Text(
-                    selectedLocation ?? 'Tap to select',
-                    style: TextStyle(
-                      color: selectedLocation != null
-                          ? null
-                          : AppTheme.textSec(context),
-                    ),
-                  ),
-                ),
+              OrderPlaceField(
+                places: locations,
+                place: selectedLocation,
+                onPicked: (place) =>
+                    setDialogState(() => selectedLocation = place),
               ),
             ],
           ),
@@ -431,7 +270,7 @@ class ReturnDetailScreen extends StatelessWidget {
               onPressed: selectedLocation != null
                   ? () => Navigator.pop(ctx, selectedLocation)
                   : null,
-              child: const Text('Process'),
+              child: const Text('Finish'),
             ),
           ],
         ),

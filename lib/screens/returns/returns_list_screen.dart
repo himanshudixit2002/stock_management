@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
@@ -8,15 +7,17 @@ import '../../config/theme.dart';
 import '../../models/return_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/return_provider.dart';
+import '../../utils/currency.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_list.dart';
 import '../../config/app_navigation.dart';
-import '../../utils/date_formats.dart';
+import '../orders/widgets/order_kit.dart';
 
 class ReturnsListScreen extends StatefulWidget {
   const ReturnsListScreen({super.key});
@@ -45,13 +46,6 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
     super.dispose();
   }
 
-  Color _statusColor(ReturnStatus status) => switch (status) {
-    ReturnStatus.pending => AppTheme.warningColor,
-    ReturnStatus.approved => AppTheme.primaryColor,
-    ReturnStatus.processed => AppTheme.successColor,
-    ReturnStatus.rejected => AppTheme.dangerColor,
-  };
-
   List<ReturnModel> _filteredReturns(
     List<ReturnModel> returns,
     ReturnType type,
@@ -69,7 +63,10 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
                 r.vendorName.toLowerCase().contains(q) ||
                 r.relatedOrderId.toLowerCase().contains(q) ||
                 r.relatedOrderSummary.toLowerCase().contains(q) ||
-                r.id.toLowerCase().contains(q),
+                (r.relatedOrderId.isNotEmpty &&
+                    ReturnCard.orderOf(r).toLowerCase().contains(q)) ||
+                r.id.toLowerCase().contains(q) ||
+                orderNumber('RET', r.id).toLowerCase().contains(q),
           )
           .toList();
     }
@@ -87,11 +84,13 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
 
   Widget _buildContent(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
+    final canCreate =
+        user?.hasPermission(AppPermissions.createReturns) ?? false;
 
     final allReturns = context.watch<ReturnProvider>().returns;
     final isLoading = context.watch<ReturnProvider>().isLoading;
     final errorMessage = context.watch<ReturnProvider>().errorMessage;
-    final dateFormat = AppDates.day;
+    final side = Responsive.horizontalPadding(context);
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
@@ -103,117 +102,92 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
         ),
         bottom: TabBar(
           controller: _tabController,
-          labelColor: AppTheme.primaryColor,
+          // "From customers" is wide for half a small phone.
+          labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+          labelColor: AppTheme.primary(context),
           unselectedLabelColor: AppTheme.textSec(context),
-          indicatorColor: AppTheme.primaryColor,
+          indicatorColor: AppTheme.primary(context),
           tabs: const [
-            Tab(text: 'Customer Returns'),
-            Tab(text: 'Supplier Returns'),
+            Tab(text: 'From customers'),
+            Tab(text: 'To suppliers'),
           ],
         ),
       ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.contentMaxWidth(context),
-            ),
-            child: Column(
-              children: [
-                if (errorMessage != null)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      Responsive.horizontalPadding(context),
-                      8,
-                      Responsive.horizontalPadding(context),
-                      0,
-                    ),
-                    child: ProviderErrorBanner(
-                      message: errorMessage,
-                      onDismiss: () =>
-                          context.read<ReturnProvider>().clearError(),
-                      onRetry: () => context.read<ReturnProvider>().initialize(
-                        companyId: context
-                            .read<AuthProvider>()
-                            .currentUser!
-                            .companyId,
-                      ),
-                    ),
-                  ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.contentMaxWidth(context),
+          ),
+          child: Column(
+            children: [
+              if (errorMessage != null)
                 Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    Responsive.horizontalPadding(context),
-                    12,
-                    Responsive.horizontalPadding(context),
-                    0,
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search returns...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
+                  padding: EdgeInsets.fromLTRB(side, 8, side, 0),
+                  child: ProviderErrorBanner(
+                    message: errorMessage,
+                    onDismiss: () =>
+                        context.read<ReturnProvider>().clearError(),
+                    onRetry: () => context.read<ReturnProvider>().initialize(
+                      companyId: context
+                          .read<AuthProvider>()
+                          .currentUser!
+                          .companyId,
                     ),
-                    onChanged: (v) => setState(() => _searchQuery = v),
                   ),
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 42,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: Responsive.horizontalPadding(context),
-                    ),
-                    children: [
-                      _buildFilterChip('All', null),
-                      _buildFilterChip('Waiting', ReturnStatus.pending),
-                      _buildFilterChip('Approved', ReturnStatus.approved),
-                      _buildFilterChip('Done', ReturnStatus.processed),
-                      _buildFilterChip('Rejected', ReturnStatus.rejected),
-                    ],
+              Padding(
+                padding: EdgeInsets.fromLTRB(side, 12, side, 4),
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Search returns...',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
                   ),
+                  onChanged: (v) => setState(() => _searchQuery = v),
                 ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
+              ),
+              OrderChips(
+                children: [
+                  _buildFilterChip('All', null),
+                  _buildFilterChip('Waiting', ReturnStatus.pending),
+                  _buildFilterChip('Approved', ReturnStatus.approved),
+                  _buildFilterChip('Done', ReturnStatus.processed),
+                  _buildFilterChip('Rejected', ReturnStatus.rejected),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    for (final type in ReturnType.values)
                       _buildReturnList(
                         allReturns,
-                        ReturnType.customerReturn,
-                        isLoading,
-                        dateFormat,
+                        type,
+                        isLoading: isLoading,
+                        canCreate: canCreate,
                       ),
-                      _buildReturnList(
-                        allReturns,
-                        ReturnType.vendorReturn,
-                        isLoading,
-                        dateFormat,
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
-      floatingActionButton:
-          (user?.hasPermission(AppPermissions.createReturns) ?? false)
+      floatingActionButton: canCreate && allReturns.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.createReturn),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('New Return'),
+              label: const Text('New return'),
             )
           : null,
     );
@@ -221,350 +195,120 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
 
   Widget _buildReturnList(
     List<ReturnModel> allReturns,
-    ReturnType type,
-    bool isLoading,
-    DateFormat dateFormat,
-  ) {
+    ReturnType type, {
+    required bool isLoading,
+    required bool canCreate,
+  }) {
     final filtered = _filteredReturns(allReturns, type);
     if (isLoading && allReturns.isEmpty) {
       return const ShimmerLoading(layout: ShimmerLayout.listTile);
     }
     if (filtered.isEmpty) {
       final hasFilters = _statusFilter != null || _searchQuery.isNotEmpty;
+      final none = allReturns.isEmpty && canCreate;
       return EmptyStateWidget(
-        icon: Icons.assignment_return_outlined,
-        title:
-            'No ${type == ReturnType.customerReturn ? 'Customer' : 'Supplier'} Returns',
+        icon: Icons.assignment_return_rounded,
+        title: hasFilters
+            ? 'Nothing found'
+            : type == ReturnType.customerReturn
+            ? 'No customer returns'
+            : 'No supplier returns',
         subtitle: hasFilters
-            ? 'Try changing filters or search query.'
-            : 'Returns will appear here when created.',
-        buttonText:
-            hasFilters ||
-                !(context.read<AuthProvider>().currentUser?.hasPermission(
-                      AppPermissions.createReturns,
-                    ) ??
-                    false)
-            ? null
-            : 'Create Return',
-        onButtonPressed: hasFilters
-            ? null
-            : (context.read<AuthProvider>().currentUser?.hasPermission(
-                    AppPermissions.createReturns,
-                  ) ??
-                  false)
+            ? 'Try other words, or tap All.'
+            : type == ReturnType.customerReturn
+            ? 'What customers bring back shows here.'
+            : 'What you send back to suppliers shows here.',
+        buttonText: none ? 'Create return' : null,
+        onButtonPressed: none
             ? () => context.pushAppRoute(AppRoutes.createReturn)
             : null,
       );
     }
+    final symbol = Money.symbolOf(context);
     return RefreshIndicator(
-      color: AppTheme.primaryColor,
+      color: AppTheme.primary(context),
       onRefresh: () async {
         final companyId = context.read<AuthProvider>().currentUser!.companyId;
         context.read<ReturnProvider>().initialize(companyId: companyId);
       },
-      child: Responsive.listGridColumns(context) > 1
-          ? GridView.builder(
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-                vertical: 4,
-              ),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: Responsive.listGridColumns(context),
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 0,
-                mainAxisExtent: Responsive.listGridColumns(context) >= 3
-                    ? 120
-                    : 110,
-              ),
-              itemCount: filtered.length,
-              itemBuilder: (context, index) {
-                final ret = filtered[index];
-                final statusColor = _statusColor(ret.status);
-                final partyName = type == ReturnType.customerReturn
-                    ? (ret.customerName.isNotEmpty
-                          ? ret.customerName
-                          : 'Unknown')
-                    : (ret.vendorName.isNotEmpty ? ret.vendorName : 'Unknown');
-                return AnimatedListItem(
-                  index: index,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: GlassCard(
-                      onTap: () => context.pushAppRoute(
-                        AppRoutes.returnDetail,
-                        extra: ret.id,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: statusColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(
-                                    Icons.assignment_return_rounded,
-                                    color: statusColor,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        partyName,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 15,
-                                          color: AppTheme.textPri(context),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'RET-${ret.id.substring(0, 6).toUpperCase()}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AppTheme.textSec(context),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: statusColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    ret.statusLabel,
-                                    style: TextStyle(
-                                      color: statusColor,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                _infoChip(
-                                  Icons.inventory_2_outlined,
-                                  '${ret.items.length} items',
-                                ),
-                                const SizedBox(width: 16),
-                                _infoChip(
-                                  Icons.calendar_today_rounded,
-                                  dateFormat.format(ret.createdAt),
-                                ),
-                                if (ret.relatedOrderId.isNotEmpty) ...[
-                                  const SizedBox(width: 16),
-                                  _infoChip(
-                                    Icons.link_rounded,
-                                    ret.relatedOrderSummary.isNotEmpty
-                                        ? (ret.relatedOrderSummary
-                                                      .split('\n')
-                                                      .first
-                                                      .length >
-                                                  28
-                                              ? '${ret.relatedOrderSummary.split('\n').first.substring(0, 28)}…'
-                                              : ret.relatedOrderSummary
-                                                    .split('\n')
-                                                    .first)
-                                        : ret.relatedOrderId
-                                              .substring(0, 6)
-                                              .toUpperCase(),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            )
-          : ListView.builder(
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-                vertical: 4,
-              ),
-              itemCount: filtered.length,
-              itemBuilder: (context, index) {
-                final ret = filtered[index];
-                final statusColor = _statusColor(ret.status);
-                final partyName = type == ReturnType.customerReturn
-                    ? (ret.customerName.isNotEmpty
-                          ? ret.customerName
-                          : 'Unknown')
-                    : (ret.vendorName.isNotEmpty ? ret.vendorName : 'Unknown');
-                return AnimatedListItem(
-                  index: index,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: GlassCard(
-                      onTap: () => context.pushAppRoute(
-                        AppRoutes.returnDetail,
-                        extra: ret.id,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: statusColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(
-                                    Icons.assignment_return_rounded,
-                                    color: statusColor,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        partyName,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 15,
-                                          color: AppTheme.textPri(context),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'RET-${ret.id.substring(0, 6).toUpperCase()}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AppTheme.textSec(context),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: statusColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    ret.statusLabel,
-                                    style: TextStyle(
-                                      color: statusColor,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                _infoChip(
-                                  Icons.inventory_2_outlined,
-                                  '${ret.items.length} items',
-                                ),
-                                const SizedBox(width: 16),
-                                _infoChip(
-                                  Icons.calendar_today_rounded,
-                                  dateFormat.format(ret.createdAt),
-                                ),
-                                if (ret.relatedOrderId.isNotEmpty) ...[
-                                  const SizedBox(width: 16),
-                                  _infoChip(
-                                    Icons.link_rounded,
-                                    ret.relatedOrderSummary.isNotEmpty
-                                        ? (ret.relatedOrderSummary
-                                                      .split('\n')
-                                                      .first
-                                                      .length >
-                                                  28
-                                              ? '${ret.relatedOrderSummary.split('\n').first.substring(0, 28)}…'
-                                              : ret.relatedOrderSummary
-                                                    .split('\n')
-                                                    .first)
-                                        : ret.relatedOrderId
-                                              .substring(0, 6)
-                                              .toUpperCase(),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-    );
-  }
-
-  Widget _buildFilterChip(String label, ReturnStatus? status) {
-    final isSelected = _statusFilter == status;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: FilterChip(
-        label: Text(label),
-        selected: isSelected,
-        onSelected: (_) => setState(() => _statusFilter = status),
-        selectedColor: AppTheme.primaryColor,
-        backgroundColor: AppTheme.card(context),
-        side: BorderSide(
-          color: isSelected ? Colors.transparent : AppTheme.dividerC(context),
+      child: RecordList(
+        count: filtered.length,
+        top: 4,
+        card: (_, index) => ReturnCard(
+          ret: filtered[index],
+          symbol: symbol,
+          onTap: () => context.pushAppRoute(
+            AppRoutes.returnDetail,
+            extra: filtered[index].id,
+          ),
         ),
-        labelStyle: TextStyle(
-          color: isSelected ? Colors.white : AppTheme.textPri(context),
-          fontWeight: FontWeight.w500,
-        ),
-        checkmarkColor: Colors.white,
       ),
     );
   }
 
-  Widget _infoChip(IconData icon, String text) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: AppTheme.textTer(context)),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-        ),
+  Widget _buildFilterChip(String label, ReturnStatus? status) => FilterChip(
+    label: Text(label),
+    selected: _statusFilter == status,
+    onSelected: (_) => setState(() => _statusFilter = status),
+  );
+}
+
+/// One return, summarised.
+class ReturnCard extends StatelessWidget {
+  const ReturnCard({
+    super.key,
+    required this.ret,
+    required this.symbol,
+    this.onTap,
+  });
+
+  final ReturnModel ret;
+  final String symbol;
+  final VoidCallback? onTap;
+
+  static Color statusColor(BuildContext context, ReturnStatus status) =>
+      switch (status) {
+        ReturnStatus.pending => AppTheme.warning(context),
+        ReturnStatus.approved => AppTheme.primary(context),
+        ReturnStatus.processed => AppTheme.success(context),
+        ReturnStatus.rejected => AppTheme.danger(context),
+      };
+
+  static String nameOf(ReturnModel ret) => switch (ret.type) {
+    ReturnType.customerReturn =>
+      ret.customerName.isNotEmpty ? ret.customerName : 'Unknown customer',
+    ReturnType.vendorReturn =>
+      ret.vendorName.isNotEmpty ? ret.vendorName : 'Unknown supplier',
+  };
+
+  /// The number of the order it came from.
+  static String orderOf(ReturnModel ret) => orderNumber(
+    ret.type == ReturnType.customerReturn ? 'SO' : 'PO',
+    ret.relatedOrderId,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final only = ret.items.length == 1 ? ret.items.first.productName : '';
+    final what = only.isNotEmpty ? only : howMany(ret.items.length, 'item');
+    return RecordCard(
+      leading: LetterBlock(nameOf(ret)),
+      title: nameOf(ret),
+      // The name of a product may be long, so what must not be cut comes first.
+      subtitle: [
+        orderNumber('RET', ret.id),
+        shortDate(ret.createdAt),
+        what,
+        if (ret.relatedOrderId.isNotEmpty) 'from ${orderOf(ret)}',
+      ].join(', '),
+      badges: [
+        StatusBadge(ret.statusLabel, color: statusColor(context, ret.status)),
       ],
+      amount: ret.refundAmount > 0
+          ? Money.short(symbol, ret.refundAmount)
+          : null,
+      note: ret.refundAmount > 0 ? 'Refund' : null,
+      onTap: onTap,
     );
   }
 }

@@ -40,6 +40,7 @@ Future<void> _pump(
   ValueChanged<int>? onTap,
   Brightness brightness = Brightness.light,
   Size size = const Size(360, 720),
+  Widget? center,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -60,6 +61,7 @@ Future<void> _pump(
             outOfStockCount: 3,
             lowStockCount: 7,
             todayTransactionCount: 0,
+            center: center,
           ),
         ),
       ),
@@ -158,6 +160,38 @@ void main() {
       // growing into the icons.
       expect(tester.takeException(), isNull);
     });
+
+    for (final size in const [Size(320, 640), Size(390, 844)]) {
+      testWidgets('has Nova in the middle, and all of her can be tapped, on '
+          '${size.width.round()}', (tester) async {
+        var asked = 0;
+        var tapped = -1;
+        await _pump(
+          tester,
+          size: size,
+          onTap: (i) => tapped = i,
+          center: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => asked++,
+            child: const SizedBox.square(key: Key('nova'), dimension: 62),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final nova = tester.getRect(find.byKey(const Key('nova')));
+        expect(nova.center.dx, closeTo(size.width / 2, .5));
+        // The top of her stands out above the bar, where taps were once lost.
+        await tester.tapAt(nova.topCenter + const Offset(0, 4));
+        expect(asked, 1);
+        // She covers no tab, on either side.
+        for (final (i, tab) in _tabs.indexed) {
+          final label = tester.getRect(find.text(tab.label));
+          expect(label.overlaps(nova), isFalse, reason: tab.label);
+          await tester.tap(find.text(tab.label));
+          await tester.pump();
+          expect(tapped, i);
+        }
+      });
+    }
 
     testWidgets('exposes each tab to assistive tech as a selectable button', (
       tester,

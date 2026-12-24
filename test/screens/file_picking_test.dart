@@ -105,7 +105,7 @@ void main() {
   }
 
   Future<void> pick(WidgetTester tester) async {
-    await tester.tap(find.text('Select File (.xlsx / .csv)'));
+    await tester.tap(find.text('Choose a file'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
   }
@@ -122,7 +122,7 @@ void main() {
     await pick(tester);
 
     expect(find.textContaining('Could not read the file'), findsNothing);
-    expect(find.text('1 products found'), findsOneWidget);
+    expect(find.text('1 product found'), findsOneWidget);
   });
 
   testWidgets('import stays put when the picker is dismissed', (tester) async {
@@ -131,7 +131,7 @@ void main() {
     await pumpImport(tester);
     await pick(tester);
 
-    expect(find.text('Select File (.xlsx / .csv)'), findsOneWidget);
+    expect(find.text('Choose a file'), findsOneWidget);
     expect(find.textContaining('Could not'), findsNothing);
   });
 

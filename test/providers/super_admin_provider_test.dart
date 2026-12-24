@@ -60,6 +60,18 @@ class _SilentStreamService extends SuperAdminService {
       null;
 }
 
+/// The list of companies fails once, as without internet, and then loads.
+class _LateCompaniesService extends SuperAdminService {
+  int asked = 0;
+
+  @override
+  Future<bool> isSuperAdmin(String uid) async => true;
+
+  @override
+  Stream<List<CompanyModel>> watchCompanies() =>
+      ++asked == 1 ? Stream.error(Exception('unavailable')) : Stream.value([]);
+}
+
 /// Always throws, to check an unresolvable check still settles.
 class _BrokenService extends SuperAdminService {
   @override
@@ -67,6 +79,21 @@ class _BrokenService extends SuperAdminService {
 }
 
 void main() {
+  test('a list of companies that failed can be asked for again', () async {
+    final service = _LateCompaniesService();
+    final provider = SuperAdminProvider(service: service);
+    await provider.resolveSuperAdmin('root');
+    provider.startWatching();
+    await pumpEventQueue();
+    expect(provider.errorMessage, isNotNull);
+
+    provider.startWatching();
+    await pumpEventQueue();
+    expect(service.asked, 2);
+    expect(provider.errorMessage, isNull);
+    expect(provider.isLoading, isFalse);
+  });
+
   group('SuperAdminProvider.resolveSuperAdmin', () {
     test('resolves true for a super admin', () async {
       final provider = SuperAdminProvider(service: _FakeService({'root'}));
@@ -91,8 +118,11 @@ void main() {
       expect(provider.isSuperAdmin, isTrue);
 
       await provider.resolveSuperAdmin('normal');
-      expect(provider.isSuperAdmin, isFalse,
-          reason: 'a normal user must never be routed to the dashboard');
+      expect(
+        provider.isSuperAdmin,
+        isFalse,
+        reason: 'a normal user must never be routed to the dashboard',
+      );
       expect(provider.isResolvedFor('normal'), isTrue);
     });
 
@@ -144,14 +174,16 @@ void main() {
       expect(provider.isResolvedFor('root'), isFalse);
     });
 
-    test('switching users clears companies loaded for the previous one',
-        () async {
-      final provider = SuperAdminProvider(service: _FakeService({'root'}));
-      await provider.resolveSuperAdmin('root');
-      await provider.resolveSuperAdmin('normal');
-      expect(provider.companies, isEmpty);
-      expect(provider.statsFor('anything'), isNull);
-    });
+    test(
+      'switching users clears companies loaded for the previous one',
+      () async {
+        final provider = SuperAdminProvider(service: _FakeService({'root'}));
+        await provider.resolveSuperAdmin('root');
+        await provider.resolveSuperAdmin('normal');
+        expect(provider.companies, isEmpty);
+        expect(provider.statsFor('anything'), isNull);
+      },
+    );
   });
 
   group('totalsAcrossCompanies', () {
@@ -165,12 +197,18 @@ void main() {
       final service = _FakeService({})
         ..stats = {
           'a': const CompanyStats(
-            users: 2, products: 10, invoices: 3,
-            salesOrders: 1, purchaseOrders: 4,
+            users: 2,
+            products: 10,
+            invoices: 3,
+            salesOrders: 1,
+            purchaseOrders: 4,
           ),
           'b': const CompanyStats(
-            users: 5, products: 7, invoices: 2,
-            salesOrders: 6, purchaseOrders: 0,
+            users: 5,
+            products: 7,
+            invoices: 2,
+            salesOrders: 6,
+            purchaseOrders: 0,
           ),
         };
       final provider = SuperAdminProvider(service: service);
@@ -211,45 +249,51 @@ void main() {
   });
 
   group('SuperAdminProvider cross-tenant stream failures', () {
-    test('a denied global users stream reports an error, not an empty list',
-        () async {
-      // Before this, startWatchingGlobalUsers had no onError: the denial was
-      // swallowed, the list stayed empty, and the UI spun forever — which is
-      // why a missing security rule looked like a hang for weeks.
-      final provider = SuperAdminProvider(service: _DeniedStreamService());
-      await provider.resolveSuperAdmin('root');
-      provider.startWatchingGlobalUsers();
-      await Future<void>.delayed(Duration.zero);
+    test(
+      'a denied global users stream reports an error, not an empty list',
+      () async {
+        // Before this, startWatchingGlobalUsers had no onError: the denial was
+        // swallowed, the list stayed empty, and the UI spun forever — which is
+        // why a missing security rule looked like a hang for weeks.
+        final provider = SuperAdminProvider(service: _DeniedStreamService());
+        await provider.resolveSuperAdmin('root');
+        provider.startWatchingGlobalUsers();
+        await Future<void>.delayed(Duration.zero);
 
-      expect(provider.globalUsers, isEmpty);
-      expect(provider.globalUsersLoading, isFalse);
-      expect(provider.globalUsersError, isNotNull);
-    });
+        expect(provider.globalUsers, isEmpty);
+        expect(provider.globalUsersLoading, isFalse);
+        expect(provider.globalUsersError, isNotNull);
+      },
+    );
 
-    test('a denied section stream reports an error and stops loading',
-        () async {
-      final provider = SuperAdminProvider(service: _DeniedStreamService());
-      await provider.resolveSuperAdmin('root');
-      provider.startWatchingCompanyDetail('c1');
-      provider.watchSection(SuperAdminSection.users);
-      await Future<void>.delayed(Duration.zero);
+    test(
+      'a denied section stream reports an error and stops loading',
+      () async {
+        final provider = SuperAdminProvider(service: _DeniedStreamService());
+        await provider.resolveSuperAdmin('root');
+        provider.startWatchingCompanyDetail('c1');
+        provider.watchSection(SuperAdminSection.users);
+        await Future<void>.delayed(Duration.zero);
 
-      expect(provider.sectionError(SuperAdminSection.users), isNotNull);
-      expect(provider.sectionLoading(SuperAdminSection.users), isFalse);
-    });
+        expect(provider.sectionError(SuperAdminSection.users), isNotNull);
+        expect(provider.sectionLoading(SuperAdminSection.users), isFalse);
+      },
+    );
   });
 
   group('SuperAdminProvider company detail sections', () {
-    test('a subscribed section with no snapshot yet reads as loading, not empty',
-        () async {
-      final provider = SuperAdminProvider(service: _SilentStreamService());
-      await provider.resolveSuperAdmin('root');
-      provider.startWatchingCompanyDetail('c1');
+    test(
+      'a subscribed section with no snapshot yet reads as loading, not empty',
+      () async {
+        final provider = SuperAdminProvider(service: _SilentStreamService());
+        await provider.resolveSuperAdmin('root');
+        provider.startWatchingCompanyDetail('c1');
 
-      expect(provider.sectionLoading(SuperAdminSection.users), isFalse);
-      provider.watchSection(SuperAdminSection.users);
-      expect(provider.sectionLoading(SuperAdminSection.users), isTrue);
-    });
+        expect(provider.sectionLoading(SuperAdminSection.users), isFalse);
+        provider.watchSection(SuperAdminSection.users);
+        expect(provider.sectionLoading(SuperAdminSection.users), isTrue);
+      },
+    );
 
     test('only the sections actually asked for are subscribed', () async {
       // Opening a workspace used to start all eight streams at once; each tab
@@ -280,21 +324,23 @@ void main() {
   group('SuperAdminProvider workspace inspection', () {
     final company = CompanyModel.fromMap({'companyName': 'Acme'}, 'c1');
 
-    test('entering and leaving a workspace flips the inspection state',
-        () async {
-      final provider = SuperAdminProvider(service: _SilentStreamService());
-      await provider.resolveSuperAdmin('root');
+    test(
+      'entering and leaving a workspace flips the inspection state',
+      () async {
+        final provider = SuperAdminProvider(service: _SilentStreamService());
+        await provider.resolveSuperAdmin('root');
 
-      expect(provider.isInspecting, isFalse);
-      provider.enterWorkspace(company);
-      expect(provider.isInspecting, isTrue);
-      expect(provider.inspectCompanyId, 'c1');
-      expect(provider.inspectCompanyName, 'Acme');
+        expect(provider.isInspecting, isFalse);
+        provider.enterWorkspace(company);
+        expect(provider.isInspecting, isTrue);
+        expect(provider.inspectCompanyId, 'c1');
+        expect(provider.inspectCompanyName, 'Acme');
 
-      provider.exitWorkspace();
-      expect(provider.isInspecting, isFalse);
-      expect(provider.inspectCompanyId, isNull);
-    });
+        provider.exitWorkspace();
+        expect(provider.isInspecting, isFalse);
+        expect(provider.inspectCompanyId, isNull);
+      },
+    );
 
     test('a normal user cannot enter a workspace', () async {
       // app.dart routes on this flag, so a non-admin must never be able to set
@@ -356,23 +402,25 @@ void main() {
   });
 
   group('SuperAdminProvider scoped detail teardown', () {
-    test('stopWatchingCompanyDetail ignores a company it is not watching',
-        () async {
-      // The detail screen tears down from a post-frame callback, by which point
-      // another workspace may already be bound. An unconditional clear left the
-      // new screen with no streams and every tab claiming the workspace was
-      // empty.
-      final provider = SuperAdminProvider(service: _SilentStreamService());
-      await provider.resolveSuperAdmin('root');
-      provider.startWatchingCompanyDetail('current');
-      provider.watchSection(SuperAdminSection.users);
+    test(
+      'stopWatchingCompanyDetail ignores a company it is not watching',
+      () async {
+        // The detail screen tears down from a post-frame callback, by which point
+        // another workspace may already be bound. An unconditional clear left the
+        // new screen with no streams and every tab claiming the workspace was
+        // empty.
+        final provider = SuperAdminProvider(service: _SilentStreamService());
+        await provider.resolveSuperAdmin('root');
+        provider.startWatchingCompanyDetail('current');
+        provider.watchSection(SuperAdminSection.users);
 
-      provider.stopWatchingCompanyDetail('previous');
-      expect(provider.sectionLoading(SuperAdminSection.users), isTrue);
+        provider.stopWatchingCompanyDetail('previous');
+        expect(provider.sectionLoading(SuperAdminSection.users), isTrue);
 
-      provider.stopWatchingCompanyDetail('current');
-      expect(provider.sectionLoading(SuperAdminSection.users), isFalse);
-    });
+        provider.stopWatchingCompanyDetail('current');
+        expect(provider.sectionLoading(SuperAdminSection.users), isFalse);
+      },
+    );
 
     test('an unscoped stop still clears everything', () async {
       final provider = SuperAdminProvider(service: _SilentStreamService());

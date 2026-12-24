@@ -1,24 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../models/register_session_model.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/billing_provider.dart';
 import '../../providers/register_session_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/sheet_fields.dart';
 
 /// Till shifts: what is open now, and what every past shift counted.
 class RegisterSessionListScreen extends StatefulWidget {
@@ -30,8 +34,6 @@ class RegisterSessionListScreen extends StatefulWidget {
 }
 
 class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
-  static final DateFormat _dateFormat = DateFormat('dd MMM, HH:mm');
-
   @override
   void initState() {
     super.initState();
@@ -56,60 +58,51 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetCtx) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Open a shift',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+      builder: (sheetCtx) => SheetFields(
+        controllers: [nameController, floatController],
+        child: SlideUpSheet(
+          title: 'Open a shift',
+          subtitle: 'Count the cash in the drawer before the first sale.',
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              MediaQuery.viewInsetsOf(sheetCtx).bottom + 20,
             ),
-            const SizedBox(height: 4),
-            Text(
-              'This is the cash in the drawer before the first sale. We check it '
-              'when you close.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textSec(sheetCtx),
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'Counter'),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: floatController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Cash in the drawer now',
+                    prefixText: '${Money.symbolOf(context, listen: false)} ',
+                    helperText: 'We check it when you close.',
+                  ),
+                ),
+                const SizedBox(height: 18),
+                ShimmerButton(
+                  label: 'Open shift',
+                  onPressed: () => Navigator.pop(sheetCtx, true),
+                ),
+              ],
             ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'Register'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: floatController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: 'Opening float'),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(sheetCtx, true),
-                child: const Text('Open shift'),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
 
     final registerName = nameController.text.trim();
     final float = double.tryParse(floatController.text.trim()) ?? 0;
-    nameController.dispose();
-    floatController.dispose();
     if (confirmed != true || !mounted) return;
 
     final user = context.read<AuthProvider>().currentUser;
@@ -142,7 +135,6 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
 
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<RegisterSessionProvider>();
-    final invoices = context.watch<BillingProvider>().invoices;
     final symbol = Money.symbolOf(context);
     final canManage = context.select<AuthProvider, bool>(
       (a) =>
@@ -158,211 +150,163 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
       icon: Icons.savings_rounded,
       title: 'Register Shifts',
       subtitle: open.isEmpty ? 'No shift open' : '${open.length} open',
-      iconColor: AppTheme.infoColor,
       isLoading: provider.isLoading && provider.sessions.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.sessions.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: _openShift,
               icon: const Icon(Icons.lock_open_rounded),
               label: const Text('Open shift'),
             )
           : null,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        children: [
-          if (provider.errorMessage != null)
-            ProviderErrorBanner(
-              message: provider.errorMessage!,
-              onDismiss: provider.clearError,
-            ),
-          Row(
-            children: [
-              Expanded(
-                child: MetricCard(
-                  label: 'Open shifts',
-                  value: '${open.length}',
-                  icon: Icons.lock_open_rounded,
-                  color: AppTheme.infoColor,
-                  dense: true,
-                  index: 0,
-                ),
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          children: [
+            if (provider.errorMessage != null)
+              ProviderErrorBanner(
+                message: provider.errorMessage!,
+                onDismiss: provider.clearError,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: MetricCard(
-                  label: 'Short closes',
-                  value: '$shortfalls',
-                  icon: Icons.report_gmailerrorred_rounded,
-                  color: shortfalls == 0
-                      ? AppTheme.successColor
-                      : AppTheme.dangerColor,
-                  caption: 'Of ${closed.length} counted',
-                  dense: true,
-                  index: 1,
-                ),
+            if (closed.isEmpty && open.isEmpty)
+              EmptyStateWidget(
+                icon: Icons.point_of_sale_rounded,
+                title: 'No shifts yet',
+                subtitle:
+                    'Open a shift with the cash that is in the drawer now. When '
+                    'you close, the app tells you how much there should be.',
+                buttonText: canManage ? 'Open shift' : null,
+                onButtonPressed: canManage ? _openShift : null,
               ),
+            if (closed.isNotEmpty) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: MetricCard(
+                      label: 'Closed shifts',
+                      value: '${closed.length}',
+                      icon: Icons.lock_rounded,
+                      dense: true,
+                      index: 0,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: MetricCard(
+                      label: 'Cash was short',
+                      value: '$shortfalls',
+                      icon: Icons.report_gmailerrorred_rounded,
+                      color: shortfalls == 0
+                          ? AppTheme.successColor
+                          : AppTheme.dangerColor,
+                      dense: true,
+                      index: 1,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
             ],
-          ),
-          const SizedBox(height: 12),
-          if (open.isNotEmpty) ...[
-            Text(
-              'Open now',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-            const SizedBox(height: 8),
-            for (final session in open)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: GlassCard(
-                  onTap: () => context.pushAppRoute(
-                    AppRoutes.registerSessionDetail,
-                    extra: session.id,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                session.registerName,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              Money.withSymbol(
-                                symbol,
-                                provider
-                                    .tallyFor(session, invoices)
-                                    .expectedCash,
-                              ),
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Opened ${_dateFormat.format(session.openedAt)} by '
-                          '${session.openedByName.isEmpty ? 'someone' : session.openedByName}'
-                          ' · float ${Money.withSymbol(symbol, session.openingFloat)}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ],
-                    ),
+            if (open.isNotEmpty) ...[
+              const SectionHeader(title: 'Open now', animate: false),
+              for (final session in open)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _OpenShiftCard(session: session, symbol: symbol),
+                ),
+            ],
+            if (closed.isNotEmpty) ...[
+              const SectionHeader(title: 'Earlier shifts', animate: false),
+              for (final (i, session) in closed.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AnimatedListItem(
+                    index: i,
+                    child: _ClosedShiftCard(session: session, symbol: symbol),
                   ),
                 ),
-              ),
-            const SizedBox(height: 8),
+            ],
           ],
-          if (closed.isEmpty && open.isEmpty)
-            EmptyStateWidget(
-              icon: Icons.savings_rounded,
-              title: 'No shifts yet',
-              subtitle:
-                  'Open a shift with the cash that is in the drawer now. When you '
-                  'close, the app tells you how much there should be.',
-              buttonText: canManage ? 'Open shift' : null,
-              onButtonPressed: canManage ? _openShift : null,
-            )
-          else if (closed.isNotEmpty) ...[
-            Text(
-              'History',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-            const SizedBox(height: 8),
-            for (var i = 0; i < closed.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: AnimatedListItem(
-                  index: i,
-                  child: GlassCard(
-                    onTap: () => context.pushAppRoute(
-                      AppRoutes.registerSessionDetail,
-                      extra: closed[i].id,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  closed[i].registerName,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${_dateFormat.format(closed[i].openedAt)}'
-                                  '${closed[i].closedAt == null ? '' : ' → ${_dateFormat.format(closed[i].closedAt!)}'}'
-                                  ' · ${closed[i].invoiceCount} sales',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSec(context),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                Money.withSymbol(symbol, closed[i].countedCash),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                closed[i].isBalanced
-                                    ? 'Balanced'
-                                    : '${closed[i].variance > 0 ? 'Over' : 'Short'} '
-                                          '${Money.withSymbol(symbol, closed[i].variance.abs())}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: closed[i].isBalanced
-                                      ? AppTheme.successColor
-                                      : AppTheme.dangerColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ],
+        ),
       ),
+    );
+  }
+}
+
+String _dayTime(DateTime at) => AppDates.of('dd MMM, h:mm a').format(at);
+
+/// A shift that is running. It never says how much cash there should be: who
+/// has read that here does not count the drawer any more, and a difference stays
+/// hidden. The shift's own page tells it after the count.
+class _OpenShiftCard extends StatelessWidget {
+  const _OpenShiftCard({required this.session, required this.symbol});
+
+  final RegisterSessionModel session;
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final who = session.openedByName;
+    return RecordCard(
+      onTap: () => context.pushAppRoute(
+        AppRoutes.registerSessionDetail,
+        extra: session.id,
+      ),
+      leading: const ToyBlock(
+        icon: Icons.point_of_sale_rounded,
+        color: AppTheme.peacock,
+        size: 44,
+      ),
+      title: session.registerName,
+      subtitle:
+          '${who.isEmpty ? 'Since' : '$who, since'} '
+          '${_dayTime(session.openedAt)}',
+      badges: [StatusBadge('Open', color: AppTheme.success(context))],
+      amount: Money.withSymbol(symbol, session.openingFloat),
+      note: 'at the start',
+    );
+  }
+}
+
+class _ClosedShiftCard extends StatelessWidget {
+  const _ClosedShiftCard({required this.session, required this.symbol});
+
+  final RegisterSessionModel session;
+  final String symbol;
+
+  String get _when {
+    final from = session.openedAt;
+    final to = session.closedAt;
+    if (to == null) return _dayTime(from);
+    return DateUtils.isSameDay(from, to)
+        ? '${_dayTime(from)} to ${AppDates.time.format(to)}'
+        : '${_dayTime(from)} to ${_dayTime(to)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sales = session.invoiceCount;
+    final right = session.isBalanced;
+    final off = Money.short(symbol, session.variance.abs());
+    return RecordCard(
+      onTap: () => context.pushAppRoute(
+        AppRoutes.registerSessionDetail,
+        extra: session.id,
+      ),
+      leading: ToyBlock(
+        icon: right ? Icons.check_rounded : Icons.priority_high_rounded,
+        color: right ? AppTheme.leaf : AppTheme.rani,
+        size: 44,
+      ),
+      title: session.registerName,
+      subtitle: '$_when, ${sales == 1 ? '1 sale' : '$sales sales'}',
+      amount: Money.withSymbol(symbol, session.countedCash),
+      note: right
+          ? 'Cash is right'
+          : session.variance > 0
+          ? '$off too much'
+          : '$off short',
+      noteColor: right ? AppTheme.success(context) : AppTheme.danger(context),
     );
   }
 }

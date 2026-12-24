@@ -210,7 +210,7 @@ void main() {
         const Duration(milliseconds: 300),
         () => voice.words = 'mango drink kitna hai',
       );
-    final face = find.byWidgetPredicate((w) => w is NovaOrb && w.size > 40);
+    final face = find.byWidgetPredicate((w) => w is NovaOrb && w.size > 50);
     final before = tester.getRect(face);
     await finger.up();
     // While the last words come in, through the hand-over, and after it.

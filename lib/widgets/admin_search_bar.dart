@@ -180,8 +180,6 @@ class _AdminSearchBarState<F, S> extends State<AdminSearchBar<F, S>> {
                             : '${filter.label} (${filter.count})',
                       ),
                       onSelected: (_) => widget.onFilterChanged!(filter.value),
-                      showCheckmark: false,
-                      selectedColor: AppTheme.primaryTint(context),
                     ),
                   ),
               ],

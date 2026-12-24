@@ -82,7 +82,7 @@ class BillScanService {
     } on BillScanException {
       rethrow;
     } on TimeoutException {
-      throw BillScanException('Scanning timed out. Please try again.');
+      throw BillScanException('Reading the bill took too long. Try again.');
     } catch (e) {
       debugPrint('Bill scan failed: $e');
       throw BillScanException('Could not reach the bill scanner.');

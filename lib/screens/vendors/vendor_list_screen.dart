@@ -7,11 +7,12 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/vendor_model.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/animated_list_item.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
@@ -21,15 +22,28 @@ import '../../widgets/scroll_to_top_button.dart';
 // Vendor routes registered in app.dart onGenerateRoute
 
 enum _VendorSort {
-  nameAsc,
-  nameDesc,
-  ratingHigh,
-  ratingLow,
-  leadShort,
-  leadLong,
+  nameAsc('Name, A to Z'),
+  nameDesc('Name, Z to A'),
+  ratingHigh('Most stars first'),
+  ratingLow('Fewest stars first'),
+  leadShort('Quickest first'),
+  leadLong('Slowest first');
+
+  const _VendorSort(this.label);
+  final String label;
 }
 
-enum _StatusFilter { all, activeOnly, inactiveOnly }
+enum _StatusFilter {
+  all('All'),
+  activeOnly('Active'),
+  inactiveOnly('Not active');
+
+  const _StatusFilter(this.label);
+  final String label;
+}
+
+String _starsOrMore(int stars) =>
+    stars == 1 ? '1 star or more' : '$stars stars or more';
 
 class VendorListScreen extends StatefulWidget {
   const VendorListScreen({super.key});
@@ -116,7 +130,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
           builder: (ctx, setSheetState) {
             return SafeArea(
               top: false,
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -135,15 +149,12 @@ class _VendorListScreenState extends State<VendorListScreen> {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        Text(
-                          'Filter Suppliers',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPri(context),
+                        Expanded(
+                          child: Text(
+                            'Show only',
+                            style: Theme.of(ctx).textTheme.titleLarge,
                           ),
                         ),
-                        const Spacer(),
                         if (tempStatus != _StatusFilter.all || tempRating > 0)
                           TextButton(
                             onPressed: () {
@@ -156,91 +167,56 @@ class _VendorListScreenState extends State<VendorListScreen> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Status',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
                       children: [
-                        _FilterToggle(
-                          label: 'All',
-                          selected: tempStatus == _StatusFilter.all,
-                          onTap: () => setSheetState(
-                            () => tempStatus = _StatusFilter.all,
+                        for (final status in _StatusFilter.values)
+                          ChoiceChip(
+                            label: Text(status.label),
+                            selected: tempStatus == status,
+                            onSelected: (_) {
+                              HapticFeedback.selectionClick();
+                              setSheetState(() => tempStatus = status);
+                            },
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        _FilterToggle(
-                          label: 'Active',
-                          selected: tempStatus == _StatusFilter.activeOnly,
-                          onTap: () => setSheetState(
-                            () => tempStatus = _StatusFilter.activeOnly,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _FilterToggle(
-                          label: 'Inactive',
-                          selected: tempStatus == _StatusFilter.inactiveOnly,
-                          onTap: () => setSheetState(
-                            () => tempStatus = _StatusFilter.inactiveOnly,
-                          ),
-                        ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     Text(
-                      'Minimum Rating',
+                      tempRating == 0
+                          ? 'With any number of stars'
+                          : 'With ${_starsOrMore(tempRating)}',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.textSec(context),
+                        color: AppTheme.textPri(context),
                       ),
                     ),
-                    const SizedBox(height: 10),
                     Row(
-                      children: List.generate(5, (i) {
-                        final star = i + 1;
-                        final active = star <= tempRating;
-                        return GestureDetector(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setSheetState(() {
-                              tempRating = tempRating == star ? 0 : star;
-                            });
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: Icon(
-                              active
+                      children: [
+                        for (var star = 1; star <= 5; star++)
+                          IconButton(
+                            tooltip: _starsOrMore(star),
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              setSheetState(() {
+                                tempRating = tempRating == star ? 0 : star;
+                              });
+                            },
+                            icon: Icon(
+                              star <= tempRating
                                   ? Icons.star_rounded
                                   : Icons.star_outline_rounded,
-                              size: 32,
-                              color: active
-                                  ? AppTheme.warningColor
+                              size: 30,
+                              color: star <= tempRating
+                                  ? AppTheme.warning(ctx)
                                   : AppTheme.iconMute(context),
                             ),
                           ),
-                        );
-                      }),
+                      ],
                     ),
-                    if (tempRating > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          '$tempRating star${tempRating > 1 ? 's' : ''} & above',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton(
@@ -251,16 +227,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                           });
                           Navigator.pop(ctx);
                         },
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'Apply Filters',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
+                        child: const Text('Show suppliers'),
                       ),
                     ),
                   ],
@@ -288,51 +255,45 @@ class _VendorListScreenState extends State<VendorListScreen> {
     final vendorProvider = context.watch<VendorProvider>();
     final vendors = vendorProvider.vendors;
     final filtered = _applyFiltersAndSort(vendors);
+    final canAdd = user?.hasPermission(AppPermissions.addVendors) ?? false;
+    final nothingYet =
+        filtered.isEmpty && _searchQuery.isEmpty && !_hasActiveFilters;
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.store_rounded,
       title: 'Suppliers (${vendors.length})',
       actions: [
         PopupMenuButton<_VendorSort>(
-          icon: const Icon(Icons.sort_rounded),
+          icon: const Icon(Icons.swap_vert_rounded),
           tooltip: 'Sort',
           onSelected: (v) => setState(() => _sort = v),
           itemBuilder: (_) => [
-            _sortMenuItem(_VendorSort.nameAsc, 'Name A–Z'),
-            _sortMenuItem(_VendorSort.nameDesc, 'Name Z–A'),
+            _sortMenuItem(_VendorSort.nameAsc),
+            _sortMenuItem(_VendorSort.nameDesc),
             const PopupMenuDivider(),
-            _sortMenuItem(_VendorSort.ratingHigh, 'Rating: High to Low'),
-            _sortMenuItem(_VendorSort.ratingLow, 'Rating: Low to High'),
+            _sortMenuItem(_VendorSort.ratingHigh),
+            _sortMenuItem(_VendorSort.ratingLow),
             const PopupMenuDivider(),
-            _sortMenuItem(_VendorSort.leadShort, 'Lead Time: Shortest'),
-            _sortMenuItem(_VendorSort.leadLong, 'Lead Time: Longest'),
+            _sortMenuItem(_VendorSort.leadShort),
+            _sortMenuItem(_VendorSort.leadLong),
           ],
         ),
         IconButton(
           icon: Badge(
             isLabelVisible: _hasActiveFilters,
             smallSize: 8,
-            child: const Icon(Icons.filter_list_rounded),
+            child: const Icon(Icons.tune_rounded),
           ),
           tooltip: 'Filter',
           onPressed: _showFilterSheet,
         ),
-        if (user?.hasPermission(AppPermissions.addVendors) ?? false)
-          IconButton(
-            icon: const Icon(Icons.add_rounded),
-            onPressed: () => context.pushAppRoute(AppRoutes.addVendor),
-          ),
       ],
       body: Column(
         children: [
           if (vendorProvider.errorMessage != null)
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                Responsive.horizontalPadding(context),
-                8,
-                Responsive.horizontalPadding(context),
-                0,
-              ),
+              padding: EdgeInsets.fromLTRB(side, 8, side, 0),
               child: ProviderErrorBanner(
                 message: vendorProvider.errorMessage!,
                 onDismiss: () => context.read<VendorProvider>().clearError(),
@@ -345,23 +306,12 @@ class _VendorListScreenState extends State<VendorListScreen> {
               ),
             ),
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              8,
-            ),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 8),
             child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Search suppliers...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                filled: true,
-                fillColor: AppTheme.inputFill(context),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: const InputDecoration(
+                hintText: 'Search by name or phone',
+                prefixIcon: Icon(Icons.search_rounded),
+                contentPadding: EdgeInsets.symmetric(vertical: 12),
               ),
               onChanged: (v) => setState(() => _searchQuery = v),
             ),
@@ -386,30 +336,18 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 ? const ShimmerLoading(layout: ShimmerLayout.listTile)
                 : filtered.isEmpty
                 ? EmptyStateWidget(
-                    icon: Icons.local_shipping_outlined,
-                    title: _searchQuery.isEmpty && !_hasActiveFilters
-                        ? 'No suppliers added yet'
-                        : 'No matching suppliers',
-                    subtitle: _searchQuery.isEmpty && !_hasActiveFilters
-                        ? 'Add your first supplier to get started'
-                        : 'Try different search terms or filters',
-                    buttonText:
-                        _searchQuery.isEmpty &&
-                            !_hasActiveFilters &&
-                            (user?.hasPermission(AppPermissions.addVendors) ??
-                                false)
-                        ? 'Add Supplier'
-                        : null,
-                    onButtonPressed:
-                        _searchQuery.isEmpty &&
-                            !_hasActiveFilters &&
-                            (user?.hasPermission(AppPermissions.addVendors) ??
-                                false)
+                    icon: Icons.local_shipping_rounded,
+                    title: nothingYet ? 'No suppliers yet' : 'Nobody found',
+                    subtitle: nothingYet
+                        ? 'Add the people you buy from, and order from them here.'
+                        : 'Try other words, or take off the filters.',
+                    buttonText: nothingYet && canAdd ? 'Add Supplier' : null,
+                    onButtonPressed: nothingYet && canAdd
                         ? () => context.pushAppRoute(AppRoutes.addVendor)
                         : null,
                   )
                 : RefreshIndicator(
-                    color: AppTheme.primaryColor,
+                    color: AppTheme.primary(context),
                     onRefresh: () async {
                       context.read<VendorProvider>().initialize(
                         companyId: context
@@ -418,58 +356,21 @@ class _VendorListScreenState extends State<VendorListScreen> {
                             .companyId,
                       );
                     },
-                    child: Responsive.listGridColumns(context) > 1
-                        ? GridView.builder(
-                            controller: _scrollController,
-                            padding: EdgeInsets.all(
-                              Responsive.horizontalPadding(context),
-                            ),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: Responsive.listGridColumns(
-                                    context,
-                                  ),
-                                  crossAxisSpacing: 12,
-                                  mainAxisSpacing: 0,
-                                  mainAxisExtent:
-                                      Responsive.listGridColumns(context) >= 3
-                                      ? 110
-                                      : 100,
-                                ),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              final vendor = filtered[index];
-                              return AnimatedListItem(
-                                index: index,
-                                child: _VendorCard(vendor: vendor),
-                              );
-                            },
-                          )
-                        : ListView.separated(
-                            controller: _scrollController,
-                            padding: EdgeInsets.all(
-                              Responsive.horizontalPadding(context),
-                            ),
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, index) =>
-                                const SizedBox(height: 10),
-                            itemBuilder: (context, index) {
-                              final vendor = filtered[index];
-                              return AnimatedListItem(
-                                index: index,
-                                child: _VendorCard(vendor: vendor),
-                              );
-                            },
-                          ),
+                    child: RecordList(
+                      controller: _scrollController,
+                      count: filtered.length,
+                      card: (_, i) => _VendorCard(vendor: filtered[i]),
+                    ),
                   ),
           ),
         ],
       ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           ScrollToTopButton(controller: _scrollController),
-          if (user?.hasPermission(AppPermissions.addVendors) ?? false) ...[
+          if (canAdd && (vendorProvider.isLoading || !nothingYet)) ...[
             const SizedBox(height: 8),
             FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.addVendor),
@@ -483,25 +384,18 @@ class _VendorListScreenState extends State<VendorListScreen> {
     );
   }
 
-  PopupMenuEntry<_VendorSort> _sortMenuItem(_VendorSort value, String label) {
-    return PopupMenuItem(
-      value: value,
-      child: Row(
-        children: [
-          if (_sort == value)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Icon(
-                Icons.check_rounded,
-                size: 18,
-                color: AppTheme.primaryColor,
-              ),
-            ),
-          Text(label),
+  PopupMenuEntry<_VendorSort> _sortMenuItem(_VendorSort sort) => PopupMenuItem(
+    value: sort,
+    child: Row(
+      children: [
+        Expanded(child: Text(sort.label)),
+        if (_sort == sort) ...[
+          const SizedBox(width: 12),
+          Icon(Icons.check_rounded, size: 18, color: AppTheme.primary(context)),
         ],
-      ),
-    );
-  }
+      ],
+    ),
+  );
 }
 
 class _ActiveFilterChips extends StatelessWidget {
@@ -525,132 +419,33 @@ class _ActiveFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chips = <Widget>[];
-
-    if (statusFilter == _StatusFilter.activeOnly) {
-      chips.add(_chip(context, 'Active only', onClearStatus));
-    } else if (statusFilter == _StatusFilter.inactiveOnly) {
-      chips.add(_chip(context, 'Inactive only', onClearStatus));
-    }
-
-    if (minRating > 0) {
-      chips.add(
-        _chip(
-          context,
-          '≥ $minRating star${minRating > 1 ? 's' : ''}',
-          onClearRating,
-        ),
-      );
-    }
-
-    if (sort != _VendorSort.nameAsc) {
-      final label = switch (sort) {
-        _VendorSort.nameDesc => 'Name Z–A',
-        _VendorSort.ratingHigh => 'Rating ↑',
-        _VendorSort.ratingLow => 'Rating ↓',
-        _VendorSort.leadShort => 'Lead ↑',
-        _VendorSort.leadLong => 'Lead ↓',
-        _ => '',
-      };
-      chips.add(_chip(context, label, onClearSort));
-    }
+    final chips = [
+      if (statusFilter != _StatusFilter.all)
+        (statusFilter.label, onClearStatus),
+      if (minRating > 0) (_starsOrMore(minRating), onClearRating),
+      if (sort != _VendorSort.nameAsc) (sort.label, onClearSort),
+    ];
 
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: Responsive.horizontalPadding(context),
       ),
-      child: SizedBox(
-        height: 42,
-        child: Row(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: chips.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (_, i) => chips[i],
+            for (final (label, clear) in chips)
+              InputChip(
+                label: Text(label),
+                onPressed: clear,
+                onDeleted: clear,
+                deleteButtonTooltipMessage: 'Take off',
               ),
-            ),
             if (chips.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: GestureDetector(
-                  onTap: onClearAll,
-                  child: Text(
-                    'Clear all',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.primaryColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
+              TextButton(onPressed: onClearAll, child: const Text('Clear all')),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _chip(BuildContext context, String label, VoidCallback onRemove) {
-    return Chip(
-      label: Text(label, style: const TextStyle(fontSize: 12)),
-      deleteIcon: const Icon(Icons.close_rounded, size: 16),
-      onDeleted: onRemove,
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
-      side: BorderSide(color: AppTheme.primaryColor.withValues(alpha: 0.3)),
-      labelStyle: TextStyle(color: AppTheme.primaryColor),
-      deleteIconColor: AppTheme.primaryColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-    );
-  }
-}
-
-class _FilterToggle extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterToggle({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppTheme.primaryColor.withValues(alpha: 0.12)
-                : AppTheme.inputFill(context),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected ? AppTheme.primaryColor : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected
-                  ? AppTheme.primaryColor
-                  : AppTheme.textSec(context),
-            ),
-          ),
         ),
       ),
     );
@@ -663,119 +458,66 @@ class _VendorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassCard(
-      borderRadius: 14,
+    final days = vendor.leadTimeDays;
+    final stars = vendor.rating.round();
+    return RecordCard(
+      leading: LetterBlock(vendor.name),
+      title: vendor.name,
+      subtitle: vendor.contactName,
+      badges: [
+        if (stars > 0 || days > 0)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (stars > 0) ...[
+                SupplierStars(stars, size: 15),
+                const SizedBox(width: 8),
+              ],
+              if (days > 0)
+                Flexible(
+                  child: Text(
+                    days == 1 ? 'Comes in 1 day' : 'Comes in $days days',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        if (!vendor.isActive)
+          StatusBadge('Not active', color: AppTheme.textMute(context)),
+      ],
       onTap: () {
         HapticFeedback.lightImpact();
         context.pushAppRoute(AppRoutes.vendorDetail, extra: vendor);
       },
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: vendor.isActive
-                    ? AppTheme.indigoColor.withValues(alpha: 0.1)
-                    : AppTheme.textMute(context).withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                Icons.local_shipping_rounded,
-                color: vendor.isActive
-                    ? AppTheme.indigoColor
-                    : AppTheme.textMute(context),
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          vendor.name,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (!vendor.isActive)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.textMute(
-                              context,
-                            ).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'Inactive',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textTer(context),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (vendor.contactName.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      vendor.contactName,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textTer(context),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      if (vendor.rating > 0) ...[
-                        ...List.generate(5, (i) {
-                          return Icon(
-                            i < vendor.rating.round()
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            size: 14,
-                            color: i < vendor.rating.round()
-                                ? AppTheme.warningColor
-                                : AppTheme.emptyIcon(context),
-                          );
-                        }),
-                        const SizedBox(width: 8),
-                      ],
-                      if (vendor.leadTimeDays > 0)
-                        Text(
-                          '${vendor.leadTimeDays}d lead',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: AppTheme.iconMute(context),
-            ),
-          ],
-        ),
-      ),
     );
   }
+}
+
+/// How good a supplier is, from one star to five.
+class SupplierStars extends StatelessWidget {
+  const SupplierStars(this.stars, {super.key, required this.size});
+
+  final int stars;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '$stars of 5 stars',
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 1; i <= 5; i++)
+          Icon(
+            i <= stars ? Icons.star_rounded : Icons.star_outline_rounded,
+            size: size,
+            color: i <= stars
+                ? AppTheme.warning(context)
+                : AppTheme.iconMute(context),
+          ),
+      ],
+    ),
+  );
 }

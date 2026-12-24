@@ -124,12 +124,7 @@ class PosPanel extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
-                      color: AppTheme.textPri(context),
-                    ),
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ),
               ),
@@ -202,7 +197,7 @@ class PosNotice extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
-          color: AppTheme.tint(context, color),
+          color: AppTheme.noteFill(context, color),
           borderRadius: BorderRadius.circular(AppTheme.radiusSM),
         ),
         child: Row(
@@ -345,22 +340,18 @@ class PosChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = selected
-        ? AppTheme.primaryText(context)
-        : AppTheme.textSec(context);
+        ? Theme.of(context).colorScheme.onPrimary
+        : AppTheme.textPri(context);
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected
-            ? AppTheme.primaryTint(context)
-            : AppTheme.card(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+        color: selected ? AppTheme.primary(context) : AppTheme.card(context),
+        shape: StadiumBorder(
           side: BorderSide(
             color: selected
                 ? AppTheme.primary(context)
-                : AppTheme.dividerStrongC(context),
-            width: selected ? 1.5 : 1,
+                : AppTheme.dividerC(context),
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -369,7 +360,7 @@ class PosChoice extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

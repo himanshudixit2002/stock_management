@@ -5,16 +5,29 @@ import '../services/database_service.dart';
 import '../utils/error_helpers.dart';
 
 class WarehouseZoneProvider extends ChangeNotifier {
-  final DatabaseService _databaseService = DatabaseService();
+  WarehouseZoneProvider({DatabaseService? databaseService})
+    : _databaseService = databaseService ?? DatabaseService();
+
+  final DatabaseService _databaseService;
 
   List<WarehouseZoneModel> _zones = [];
+  String _companyId = '';
+  bool _hasLoaded = false;
   bool _isLoading = false;
   String? _errorMessage;
+  String? _loadError;
   StreamSubscription? _zonesSubscription;
 
   List<WarehouseZoneModel> get zones => _zones;
   bool get isLoading => _isLoading;
+
+  /// The zones have arrived at least once, also when there are none.
+  bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
+
+  /// Why the list did not arrive. Apart from [errorMessage], which also tells
+  /// that a zone could not be saved: then there is nothing to load again.
+  String? get loadError => _loadError;
 
   List<WarehouseZoneModel> getZonesByLocation(String locationName) {
     return _zones
@@ -28,28 +41,44 @@ class WarehouseZoneProvider extends ChangeNotifier {
     _zonesSubscription?.cancel();
     _zonesSubscription = null;
     _zones = [];
+    _hasLoaded = false;
     _isLoading = false;
     _errorMessage = null;
+    _loadError = null;
     notifyListeners();
   }
 
+  /// Starts listening the first time a page shows this list. Nothing did: the
+  /// page waited for a pull that an empty list does not take.
+  void open(String companyId) {
+    if (companyId.isEmpty) return;
+    if (_zonesSubscription != null && _companyId == companyId) return;
+    initialize(companyId: companyId);
+  }
+
   void initialize({required String companyId}) {
+    _companyId = companyId;
     _databaseService.setCompanyId(companyId);
     _zonesSubscription?.cancel();
     _isLoading = true;
+    _errorMessage = null;
+    _loadError = null;
     notifyListeners();
 
     _zonesSubscription = _databaseService.getWarehouseZones().listen(
       (zones) {
         _zones = zones;
+        _hasLoaded = true;
+        _loadError = null;
         _isLoading = false;
         notifyListeners();
       },
       onError: (error) {
-        _errorMessage = friendlyError(
+        _errorMessage = _loadError = friendlyError(
           error,
-          fallback: 'Could not load warehouse zones.',
+          fallback: 'Could not load the zones.',
         );
+        _zonesSubscription = null;
         _isLoading = false;
         notifyListeners();
       },
@@ -67,7 +96,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return zone.copyWith(id: newId);
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not add zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add the zone.');
       _isLoading = false;
       notifyListeners();
       return null;
@@ -85,7 +114,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not update zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not save the zone.');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -103,7 +132,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not delete zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not delete the zone.');
       _isLoading = false;
       notifyListeners();
       return false;

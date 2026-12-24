@@ -114,6 +114,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
             Text(
               w.details,
               style: TextStyle(
+                fontFamily: AppTheme.displayFamily,
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
                 color: AppTheme.textPri(context),

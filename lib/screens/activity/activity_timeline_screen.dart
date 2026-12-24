@@ -1,6 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
+import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
@@ -8,11 +10,14 @@ import '../../providers/stock_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../models/stock_transaction_model.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../utils/date_formats.dart';
+import '../stock/stock_words.dart';
 
 class ActivityTimelineScreen extends StatefulWidget {
   const ActivityTimelineScreen({super.key});
@@ -50,7 +55,9 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
   }
 
   void _loadMore() {
-    final total = context.read<StockProvider>().allTransactions.length;
+    // The rows shown here, with the ones that were taken back. Counted without
+    // them, the last ones never came and the wheel at the end kept turning.
+    final total = context.read<StockProvider>().history.length;
     if (_visibleCount >= total) return;
     setState(() => _loadingMore = true);
     Future.delayed(const Duration(milliseconds: 300), () {
@@ -63,79 +70,14 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
     });
   }
 
-  // --- Helpers ---
-
-  Map<String, List<StockTransactionModel>> _groupByDay(
+  Map<DateTime, List<StockTransactionModel>> _groupByDay(
     List<StockTransactionModel> transactions,
   ) {
-    final grouped = <String, List<StockTransactionModel>>{};
+    final grouped = <DateTime, List<StockTransactionModel>>{};
     for (final tx in transactions) {
-      final key = DateFormat('yyyy-MM-dd').format(tx.date);
-      grouped.putIfAbsent(key, () => []).add(tx);
+      grouped.putIfAbsent(DateUtils.dateOnly(tx.date), () => []).add(tx);
     }
     return grouped;
-  }
-
-  String _dayLabel(String dateKey) {
-    final date = DateFormat('yyyy-MM-dd').parse(dateKey);
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final target = DateTime(date.year, date.month, date.day);
-    final diff = today.difference(target).inDays;
-
-    if (diff == 0) return 'Today';
-    if (diff == 1) return 'Yesterday';
-    if (diff < 7) return DateFormat('EEEE').format(date);
-    return DateFormat('MMMM d, yyyy').format(date);
-  }
-
-  String _timeAgo(DateTime date) {
-    final now = DateTime.now();
-    final diff = now.difference(date);
-    if (diff.inSeconds < 60) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays < 7) return '${diff.inDays}d ago';
-    return DateFormat('MMM d').format(date);
-  }
-
-  IconData _iconForType(TransactionType type) {
-    return switch (type) {
-      TransactionType.stockIn => Icons.arrow_downward_rounded,
-      TransactionType.stockOut => Icons.arrow_upward_rounded,
-      TransactionType.damage => Icons.warning_amber_rounded,
-      TransactionType.transfer => Icons.swap_horiz_rounded,
-      TransactionType.adjustment => Icons.tune_rounded,
-      TransactionType.hold => Icons.pause_circle_rounded,
-      TransactionType.holdRelease => Icons.play_circle_rounded,
-      TransactionType.unitConversion => Icons.autorenew_rounded,
-    };
-  }
-
-  Color _colorForType(TransactionType type) {
-    return switch (type) {
-      TransactionType.stockIn => AppTheme.successColor,
-      TransactionType.stockOut => AppTheme.infoColor,
-      TransactionType.damage => AppTheme.dangerColor,
-      TransactionType.transfer => AppTheme.indigoColor,
-      TransactionType.adjustment => AppTheme.warningColor,
-      TransactionType.hold => AppTheme.warningColor,
-      TransactionType.holdRelease => AppTheme.successColor,
-      TransactionType.unitConversion => AppTheme.violetColor,
-    };
-  }
-
-  String _qtyPrefix(TransactionType type) {
-    return switch (type) {
-      TransactionType.stockIn => '+',
-      TransactionType.stockOut => '-',
-      TransactionType.damage => '-',
-      TransactionType.transfer => '',
-      TransactionType.adjustment => '',
-      TransactionType.hold => '',
-      TransactionType.holdRelease => '',
-      TransactionType.unitConversion => '',
-    };
   }
 
   @override
@@ -158,7 +100,6 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
     final stockProvider = context.watch<StockProvider>();
     final allTx = stockProvider.history;
     final isLoading = stockProvider.isLoading;
-    final hPad = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.timeline_rounded,
@@ -168,31 +109,41 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
       isEmpty: !isLoading && allTx.isEmpty,
       emptyState: const EmptyStateWidget(
         icon: Icons.timeline_rounded,
-        title: 'No Activity Yet',
-        subtitle: 'Stock transactions will appear here as a timeline.',
+        title: 'Nothing yet',
+        subtitle: 'Stock that comes in or goes out shows here.',
       ),
       body: RefreshIndicator(
-        color: AppTheme.primaryColor,
+        color: AppTheme.primary(context),
         onRefresh: _onRefresh,
-        child: _buildTimeline(allTx, hPad),
+        child: LayoutBuilder(
+          builder: (context, box) => _buildTimeline(
+            allTx,
+            // Across a whole laptop the name and its figure stand too far apart
+            // to be read together.
+            math.max(
+              Responsive.horizontalPadding(context),
+              (box.maxWidth - 760) / 2,
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildTimeline(List<StockTransactionModel> allTx, double hPad) {
+  Widget _buildTimeline(List<StockTransactionModel> allTx, double side) {
     final sorted = List<StockTransactionModel>.from(allTx)
       ..sort((a, b) => b.date.compareTo(a.date));
     final visible = sorted.take(_visibleCount).toList();
     final grouped = _groupByDay(visible);
-    final dayKeys = grouped.keys.toList();
+    final days = grouped.keys.toList();
 
     return ListView.builder(
       controller: _scrollController,
-      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 12),
+      padding: EdgeInsets.fromLTRB(side, 4, side, 24),
       physics: const AlwaysScrollableScrollPhysics(),
-      itemCount: dayKeys.length + (_visibleCount < allTx.length ? 1 : 0),
+      itemCount: days.length + (_visibleCount < allTx.length ? 1 : 0),
       itemBuilder: (context, index) {
-        if (index == dayKeys.length) {
+        if (index == days.length) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
             child: Center(
@@ -204,24 +155,27 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
             ),
           );
         }
-        final dayKey = dayKeys[index];
-        final transactions = grouped[dayKey]!;
+        final day = days[index];
         return AnimatedListItem(
           index: index,
-          child: _DaySection(
-            label: _dayLabel(dayKey),
-            isFirst: index == 0,
-            children: transactions
-                .map(
-                  (tx) => _TransactionTile(
-                    transaction: tx,
-                    icon: _iconForType(tx.type),
-                    color: _colorForType(tx.type),
-                    timeAgo: _timeAgo(tx.date),
-                    qtyPrefix: _qtyPrefix(tx.type),
-                  ),
-                )
-                .toList(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(2, index == 0 ? 4 : 14, 2, 8),
+                child: Text(
+                  dayHeading(day),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              for (final tx in grouped[day]!)
+                Padding(
+                  // An opened card stays open when a new change comes in above.
+                  key: ValueKey(tx.id),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _ChangeCard(change: tx),
+                ),
+            ],
           ),
         );
       },
@@ -229,288 +183,112 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
   }
 }
 
-class _DaySection extends StatelessWidget {
-  final String label;
-  final bool isFirst;
-  final List<Widget> children;
+/// One change. A tap shows the rest of what is known about it.
+class _ChangeCard extends StatefulWidget {
+  const _ChangeCard({required this.change});
 
-  const _DaySection({
-    required this.label,
-    required this.isFirst,
-    required this.children,
-  });
+  final StockTransactionModel change;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (!isFirst) const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryColor,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Divider(color: AppTheme.dividerC(context))),
-            ],
-          ),
-        ),
-        ...children,
-      ],
-    );
-  }
+  State<_ChangeCard> createState() => _ChangeCardState();
 }
 
-class _TransactionTile extends StatefulWidget {
-  final StockTransactionModel transaction;
-  final IconData icon;
-  final Color color;
-  final String timeAgo;
-  final String qtyPrefix;
-
-  const _TransactionTile({
-    required this.transaction,
-    required this.icon,
-    required this.color,
-    required this.timeAgo,
-    required this.qtyPrefix,
-  });
-
-  @override
-  State<_TransactionTile> createState() => _TransactionTileState();
-}
-
-class _TransactionTileState extends State<_TransactionTile> {
+class _ChangeCardState extends State<_ChangeCard> {
   bool _expanded = false;
 
+  /// How long ago, today. Under an earlier day the time on the clock says more.
+  static String _when(DateTime date) {
+    final now = DateTime.now();
+    final ago = now.difference(date);
+    if (!DateUtils.isSameDay(date, now)) return AppDates.time.format(date);
+    if (ago.inSeconds < 60) return 'just now';
+    if (ago.inMinutes < 60) return '${ago.inMinutes} min ago';
+    return ago.inHours == 1 ? '1 hour ago' : '${ago.inHours} hours ago';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tx = widget.transaction;
+    final change = widget.change;
+    final card = RecordCard(
+      leading: ProductAvatar(
+        look: lookOf(context, change.productId, change.productName),
+      ),
+      title: change.productTitle,
+      subtitle: [
+        if (change.userName.isNotEmpty) change.userName,
+        _when(change.date),
+      ].join(', '),
+      amount: change.figure,
+      amountColor: change.color(context),
+      note: change.happened,
+      trailing: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 6, 0),
+        child: AnimatedRotation(
+          turns: _expanded ? 0.5 : 0,
+          duration: const Duration(milliseconds: 200),
+          child: Icon(
+            Icons.expand_more_rounded,
+            size: 20,
+            color: AppTheme.iconMute(context),
+          ),
+        ),
+      ),
+      footer: _expanded ? _facts(context) : null,
+      onTap: () => setState(() => _expanded = !_expanded),
+    );
+    if (reduceMotion(context)) return card;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: card,
+    );
+  }
+
+  Widget _facts(BuildContext context) {
+    final change = widget.change;
+    final reason = change.plainReason;
+    final facts = [
+      if (change.location.isNotEmpty) ('Where', change.location),
+      if (reason.isNotEmpty) ('Why', reason),
+      if (change.vendorName.isNotEmpty) ('Supplier', change.vendorName),
+      ('When', AppDates.dayTime.format(change.date)),
+    ];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassCard(
-        onTap: () => setState(() => _expanded = !_expanded),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: widget.color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(widget.icon, color: widget.color, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tx.productName.isNotEmpty
-                              ? tx.productName
-                              : 'Unknown Product',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textPri(context),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            Text(
-                              tx.typeLabel,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textTer(context),
-                              ),
-                            ),
-                            if (tx.userName.isNotEmpty) ...[
-                              Text(
-                                ' · ',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.textTer(context),
-                                ),
-                              ),
-                              Flexible(
-                                child: Text(
-                                  tx.userName,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textTer(context),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: widget.color.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          tx.type == TransactionType.unitConversion
-                              ? tx.conversionSummary
-                              : '${widget.qtyPrefix}${tx.quantity}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: widget.color,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        widget.timeAgo,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textTer(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                  AnimatedRotation(
-                    turns: _expanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Icon(
-                      Icons.expand_more_rounded,
-                      size: 20,
+      // As far from the edge as the words above stand from the other one.
+      padding: const EdgeInsets.only(right: 10),
+      child: Column(
+        children: [
+          for (final (label, value) in facts) ...[
+            Divider(height: 17, color: AppTheme.dividerC(context)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 76,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13.5,
                       color: AppTheme.textTer(context),
                     ),
                   ),
-                ],
-              ),
-              AnimatedCrossFade(
-                firstChild: const SizedBox.shrink(),
-                secondChild: _buildDetails(context, tx),
-                crossFadeState: _expanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-                duration: const Duration(milliseconds: 200),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDetails(BuildContext context, StockTransactionModel tx) {
-    final details = <_DetailRow>[];
-
-    if (tx.location.isNotEmpty) {
-      details.add(
-        _DetailRow('Location', tx.location, Icons.location_on_outlined),
-      );
-    }
-    if (tx.reason.isNotEmpty) {
-      details.add(_DetailRow('Reason', tx.reason, Icons.info_outline_rounded));
-    }
-    if (tx.vendorName.isNotEmpty) {
-      details.add(_DetailRow('Supplier', tx.vendorName, Icons.store_outlined));
-    }
-    details.add(
-      _DetailRow(
-        'Date & Time',
-        DateFormat('MMM d, yyyy · h:mm a').format(tx.date),
-        Icons.schedule_rounded,
-      ),
-    );
-
-    if (details.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppTheme.inputFill(context),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          children: details
-              .map(
-                (d) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Icon(d.icon, size: 16, color: AppTheme.textTer(context)),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${d.label}:',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          d.value,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textPri(context),
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
+                ),
+                Expanded(
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.textPri(context),
+                    ),
                   ),
                 ),
-              )
-              .toList(),
-        ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
-}
-
-class _DetailRow {
-  final String label;
-  final String value;
-  final IconData icon;
-  const _DetailRow(this.label, this.value, this.icon);
 }

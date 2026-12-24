@@ -68,6 +68,64 @@ void main() {
     },
   );
 
+  Future<Map<String, dynamic>> counters() async =>
+      (await shop.collection('billingSequences').doc('default').get()).data()!;
+
+  test('delivery slips and the others are numbered from what is set', () async {
+    await billing.change((now) => now.copyWith(nextChallanNumber: 51));
+    final now = await counters();
+    expect(now['nextChallanNumber'], 51);
+    // The bill numbers have nothing to do with it.
+    expect(now['nextInvoiceNumber'], 685);
+    expect(now['nextPurchaseNumber'], 3);
+
+    // A slip is made: Settings and the talk follow the real counter.
+    await shop.collection('billingSequences').doc('default').update({
+      'nextChallanNumber': 52,
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(billing.settings.nextChallanNumber, 52);
+  });
+
+  test('a number nobody counts from is not shown', () async {
+    // Typed when it was only saved with the settings. Slips are numbered from
+    // the counters, and there is none for them: the next one is number 1.
+    await shop.update({'settings.billing.nextChallanNumber': 50});
+    final again = BillingSettingsProvider(firestore: db);
+    addTearDown(again.dispose);
+    await again.initialize('c1');
+    expect(again.settings.nextChallanNumber, 1);
+    expect(again.settings.nextInvoiceNumber, 685);
+    final data = (await shop.get()).data()!['settings'] as Map;
+    again.refresh(Map<String, dynamic>.from(data['billing'] as Map));
+    expect(again.settings.nextChallanNumber, 1);
+
+    // Typed once more, it is the number that is used.
+    await again.change((now) => now.copyWith(nextChallanNumber: 50));
+    expect((await counters())['nextChallanNumber'], 50);
+  });
+
+  test('the first number that is set does not start the bills again', () async {
+    // Nothing has been numbered here yet. The next bill is 685, and is found in
+    // the shop's settings for as long as there are no counters.
+    final other = db.collection('companies').doc('c2');
+    await other.set({
+      'settings': {
+        'billing': {'nextInvoiceNumber': 685},
+      },
+    });
+    final fresh = BillingSettingsProvider(firestore: db);
+    addTearDown(fresh.dispose);
+    await fresh.initialize('c2');
+    await fresh.change((now) => now.copyWith(nextProformaNumber: 9));
+    final made =
+        (await other.collection('billingSequences').doc('default').get())
+            .data()!;
+    expect(made['nextProformaNumber'], 9);
+    expect(made['nextInvoiceNumber'], 685);
+    expect(made['nextPurchaseNumber'], 1);
+  });
+
   test('leaves the shop\'s other settings alone', () async {
     await billing.change((now) => now.copyWith(costIncludesTax: true));
     final data = (await shop.get()).data()!['settings'] as Map;

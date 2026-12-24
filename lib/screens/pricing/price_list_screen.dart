@@ -9,12 +9,14 @@ import '../../models/price_list_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/price_list_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
 
 /// Customer price lists — what a given customer actually pays.
 class PriceListScreen extends StatefulWidget {
@@ -58,9 +60,8 @@ class _PriceListScreenState extends State<PriceListScreen> {
       icon: Icons.sell_rounded,
       title: 'Price Lists',
       subtitle: '${provider.active.length} active',
-      iconColor: AppTheme.successColor,
       isLoading: provider.isLoading && provider.lists.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.lists.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.priceListEditor),
               icon: const Icon(Icons.add_rounded),
@@ -79,153 +80,87 @@ class _PriceListScreenState extends State<PriceListScreen> {
             ? () => context.pushAppRoute(AppRoutes.priceListEditor)
             : null,
       ),
-      body: Column(
-        children: [
-          if (provider.errorMessage != null)
-            ProviderErrorBanner(
-              message: provider.errorMessage!,
-              onDismiss: provider.clearError,
-            ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              itemCount: provider.lists.length,
-              itemBuilder: (context, i) {
-                final list = provider.lists[i];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _PriceListCard(
-                    list: list,
-                    index: i,
-                    onTap: canManage
-                        ? () => context.pushAppRoute(
-                            AppRoutes.priceListEditor,
-                            extra: list,
-                          )
-                        : null,
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PriceListCard extends StatelessWidget {
-  const _PriceListCard({required this.list, required this.index, this.onTap});
-
-  final PriceListModel list;
-  final int index;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final applicable = list.isApplicable;
-    final color = applicable ? AppTheme.successColor : AppTheme.textMuted;
-
-    return AnimatedListItem(
-      index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      list.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: Column(
+          children: [
+            if (provider.errorMessage != null)
+              ProviderErrorBanner(
+                message: provider.errorMessage!,
+                onDismiss: provider.clearError,
+              ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                itemCount: provider.lists.length,
+                itemBuilder: (context, i) {
+                  final list = provider.lists[i];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: AnimatedListItem(
+                      index: i,
+                      child: _PriceListCard(
+                        list: list,
+                        onTap: canManage
+                            ? () => context.pushAppRoute(
+                                AppRoutes.priceListEditor,
+                                extra: list,
+                              )
+                            : null,
                       ),
                     ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      list.isExpired
-                          ? 'Expired'
-                          : (list.isActive ? 'Active' : 'Off'),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
-              if (list.description.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  list.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 16,
-                runSpacing: 4,
-                children: [
-                  _Chip(
-                    icon: Icons.percent_rounded,
-                    label: list.defaultDiscountPercent > 0
-                        ? '${list.defaultDiscountPercent.toStringAsFixed(1)}% off the normal price'
-                        : 'No blanket discount',
-                  ),
-                  _Chip(
-                    icon: Icons.inventory_2_rounded,
-                    label: '${list.entries.length} product prices',
-                  ),
-                  _Chip(
-                    icon: Icons.people_rounded,
-                    label: '${list.customerIds.length} customers',
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.icon, required this.label});
+class _PriceListCard extends StatelessWidget {
+  const _PriceListCard({required this.list, this.onTap});
 
-  final IconData icon;
-  final String label;
+  final PriceListModel list;
+  final VoidCallback? onTap;
+
+  static String _count(int count, String one, String many) =>
+      '$count ${count == 1 ? one : many}';
 
   @override
   Widget build(BuildContext context) {
-    final tint = AppTheme.textSec(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: tint),
-        const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 12, color: tint)),
+    final color = list.isApplicable
+        ? AppTheme.success(context)
+        : AppTheme.textMute(context);
+    final off = list.defaultDiscountPercent;
+
+    return RecordCard(
+      onTap: onTap,
+      leading: ToyBlock(icon: Icons.sell_rounded, color: color, size: 44),
+      title: list.name,
+      subtitle: list.description,
+      amount: off > 0
+          ? '${off == off.roundToDouble() ? off.round() : off}%'
+          : null,
+      note: off > 0 ? 'off' : null,
+      badges: [
+        StatusBadge(
+          list.isExpired ? 'Expired' : (list.isActive ? 'Active' : 'Off'),
+          color: color,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(
+            [
+              _count(list.customerIds.length, 'customer', 'customers'),
+              if (list.entries.isNotEmpty)
+                _count(list.entries.length, 'own price', 'own prices'),
+            ].join(', '),
+            style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+          ),
+        ),
       ],
     );
   }

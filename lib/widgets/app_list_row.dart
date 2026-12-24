@@ -6,6 +6,7 @@ import '../config/theme.dart';
 import '../utils/dialogs.dart';
 import '../utils/responsive.dart';
 import 'animations.dart';
+import 'brand/toy_block.dart';
 import 'glass_panel.dart';
 
 /// Minimum row height, comfortable and compact.
@@ -17,6 +18,86 @@ import 'glass_panel.dart';
 /// under the touch target the rest of the app holds itself to.
 const double kAppRowMinHeight = 56;
 const double kAppRowMinHeightDense = 48;
+
+/// Rows that belong together, on one panel with a thin line between them.
+///
+/// Each row used to be a card of its own. Nine cards in a column are nine things
+/// to look at; one panel with nine lines is a list.
+class RowPanel extends StatelessWidget {
+  const RowPanel({super.key, required this.children});
+
+  final List<Widget> children;
+
+  static bool _around(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OnRowPanel>() != null;
+
+  static bool _isRow(Widget child) => switch (child) {
+    AppListRow() || AppSwitchRow() => true,
+    // A row that search can scroll to.
+    KeyedSubtree(:final child) => _isRow(child),
+    _ => false,
+  };
+
+  /// Puts each run of rows among [children] on a panel, and leaves anything else
+  /// (a note, a text field) where it stands.
+  static List<Widget> group(List<Widget> children) {
+    final out = <Widget>[];
+    var run = <Widget>[];
+    void close() {
+      if (run.isEmpty) return;
+      out.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
+          child: RowPanel(children: run),
+        ),
+      );
+      run = [];
+    }
+
+    for (final child in children) {
+      if (_isRow(child)) {
+        run.add(child);
+      } else {
+        close();
+        out.add(child);
+      }
+    }
+    close();
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) => GlassPanel(
+    useContentVariant: true,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+      child: _OnRowPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, child) in children.indexed) ...[
+              if (i > 0)
+                // From where the words begin, past the block.
+                Divider(
+                  height: 1,
+                  indent: AppTheme.spacingLG + 40 + AppTheme.spacingMD,
+                  color: AppTheme.dividerC(context),
+                ),
+              child,
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _OnRowPanel extends InheritedWidget {
+  const _OnRowPanel({required super.child});
+
+  @override
+  bool updateShouldNotify(_OnRowPanel oldWidget) => false;
+}
 
 /// A tappable row inside a panel.
 ///
@@ -38,6 +119,7 @@ class AppListRow extends StatefulWidget {
     required this.title,
     this.subtitle,
     this.icon,
+    this.leading,
     this.accent,
     this.trailing,
     this.onTap,
@@ -47,6 +129,7 @@ class AppListRow extends StatefulWidget {
     this.highlighted = false,
     this.enabled = true,
     this.semanticLabel,
+    this.inPanel = false,
   });
 
   final String title;
@@ -57,6 +140,9 @@ class AppListRow extends StatefulWidget {
   final String? subtitle;
 
   final IconData? icon;
+
+  /// A picture instead of [icon]: the toy of a product, the letter of a person.
+  final Widget? leading;
   final Color? accent;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -70,6 +156,9 @@ class AppListRow extends StatefulWidget {
 
   final bool enabled;
   final String? semanticLabel;
+
+  /// The row already lies on a panel, so it does not bring one of its own.
+  final bool inPanel;
 
   @override
   State<AppListRow> createState() => _AppListRowState();
@@ -88,6 +177,16 @@ class _AppListRowState extends State<AppListRow> {
 
     final allowHover = kIsWeb && !Responsive.isMobile(context);
 
+    final shared = RowPanel._around(context);
+    final inPanel = widget.inPanel || shared;
+    final radius = BorderRadius.circular(
+      shared
+          ? 0
+          : inPanel
+          ? AppTheme.radiusMD
+          : AppTheme.radiusLG,
+    );
+
     Widget row = AnimatedContainer(
       duration: reduce ? Duration.zero : const Duration(milliseconds: 100),
       curve: Curves.easeOutCubic,
@@ -97,7 +196,7 @@ class _AppListRowState extends State<AppListRow> {
             : (allowHover && _hover
                   ? AppTheme.hoverTint(context)
                   : Colors.transparent),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+        borderRadius: radius,
         border: Border.all(
           color: widget.highlighted
               ? color.withValues(alpha: 0.45)
@@ -108,7 +207,7 @@ class _AppListRowState extends State<AppListRow> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: tappable ? widget.onTap : null,
-          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+          borderRadius: radius,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               minHeight: widget.dense
@@ -122,8 +221,12 @@ class _AppListRowState extends State<AppListRow> {
               ),
               child: Row(
                 children: [
-                  if (widget.icon != null) ...[
-                    _RowChip(icon: widget.icon!, color: color),
+                  if (widget.leading ??
+                          (widget.icon == null
+                              ? null
+                              : _RowChip(icon: widget.icon!, color: color))
+                      case final picture?) ...[
+                    picture,
                     const SizedBox(width: AppTheme.spacingMD),
                   ],
                   Expanded(
@@ -133,7 +236,7 @@ class _AppListRowState extends State<AppListRow> {
                       children: [
                         Text(
                           widget.title,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
@@ -181,18 +284,20 @@ class _AppListRowState extends State<AppListRow> {
       // half a second to finish arriving.
       index: widget.index.clamp(0, 5),
       child: Padding(
-        padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
+        padding: EdgeInsets.only(bottom: inPanel ? 0 : AppTheme.spacingSM),
         child: Semantics(
           label: widget.semanticLabel,
           child: Opacity(
             opacity: widget.enabled ? 1 : 0.5,
-            child: GlassPanel(
-              borderRadius: AppTheme.radiusLG,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-                child: row,
-              ),
-            ),
+            child: inPanel
+                ? row
+                : GlassPanel(
+                    borderRadius: AppTheme.radiusLG,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+                      child: row,
+                    ),
+                  ),
           ),
         ),
       ),
@@ -258,7 +363,7 @@ class _AppSwitchRowState extends State<AppSwitchRow> {
     if (!ok) {
       showErrorSnackBar(
         context,
-        widget.errorText?.call() ?? 'Could not save that. Please try again.',
+        widget.errorText?.call() ?? 'Could not save that. Try again.',
       );
     }
   }
@@ -271,124 +376,118 @@ class _AppSwitchRowState extends State<AppSwitchRow> {
     final interactive = widget.enabled && !_pending;
     final subtitle = widget.disabledReason ?? widget.subtitle;
 
-    return FadeSlideIn(
-      index: widget.index.clamp(0, 5),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
-        child: GlassPanel(
-          borderRadius: AppTheme.radiusLG,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-            child: AnimatedContainer(
-              duration: reduceMotion(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              decoration: BoxDecoration(
-                color: widget.highlighted
-                    ? AppTheme.tint(context, color)
-                    : Colors.transparent,
-                border: Border.all(
-                  color: widget.highlighted
-                      ? color.withValues(alpha: 0.45)
-                      : Colors.transparent,
-                ),
+    final row = AnimatedContainer(
+      duration: reduceMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: widget.highlighted
+            ? AppTheme.tint(context, color)
+            : Colors.transparent,
+        border: Border.all(
+          color: widget.highlighted
+              ? color.withValues(alpha: 0.45)
+              : Colors.transparent,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: interactive ? () => _toggle(!widget.value) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: kAppRowMinHeight),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spacingLG,
+                vertical: AppTheme.spacingSM,
               ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: interactive ? () => _toggle(!widget.value) : null,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minHeight: kAppRowMinHeight,
+              child: Row(
+                children: [
+                  if (widget.icon != null) ...[
+                    _RowChip(
+                      icon: widget.icon!,
+                      color: color,
+                      // The chip keeps its tint whether the switch is
+                      // on or off. Fading it with the value read as a
+                      // disabled row when the switch already says what
+                      // the state is.
+                      iconColor: widget.value
+                          ? color
+                          : AppTheme.iconMute(context),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppTheme.spacingLG,
-                        vertical: AppTheme.spacingSM,
-                      ),
-                      child: Row(
-                        children: [
-                          if (widget.icon != null) ...[
-                            _RowChip(
-                              icon: widget.icon!,
-                              color: color,
-                              // The chip keeps its tint whether the switch is
-                              // on or off. Fading it with the value read as a
-                              // disabled row when the switch already says what
-                              // the state is.
-                              iconColor: widget.value
-                                  ? color
-                                  : AppTheme.iconMute(context),
-                            ),
-                            const SizedBox(width: AppTheme.spacingMD),
-                          ],
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  widget.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
-                                ),
-                                if (subtitle != null) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    subtitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                          color: AppTheme.textSec(context),
-                                        ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: AppTheme.spacingSM),
-                          SizedBox(
-                            width: 52,
-                            height: 36,
-                            child: Center(
-                              child: _pending
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : Switch(
-                                      value: widget.value,
-                                      activeTrackColor: color,
-                                      onChanged: interactive ? _toggle : null,
-                                    ),
-                            ),
+                    const SizedBox(width: AppTheme.spacingMD),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: AppTheme.textSec(context)),
                           ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
-                ),
+                  const SizedBox(width: AppTheme.spacingSM),
+                  SizedBox(
+                    width: 52,
+                    height: 36,
+                    child: Center(
+                      child: _pending
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Switch(
+                              value: widget.value,
+                              activeTrackColor: color,
+                              onChanged: interactive ? _toggle : null,
+                            ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
     );
+
+    return FadeSlideIn(
+      index: widget.index.clamp(0, 5),
+      child: RowPanel._around(context)
+          ? row
+          : Padding(
+              padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
+              child: GlassPanel(
+                borderRadius: AppTheme.radiusLG,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+                  child: row,
+                ),
+              ),
+            ),
+    );
   }
 }
 
-/// The tinted square behind a row's icon — the thing that gives a column of
-/// rows a scannable left edge.
+/// The painted block in front of a row, which gives a column of rows a left
+/// edge the eye can run down.
 class _RowChip extends StatelessWidget {
   const _RowChip({required this.icon, required this.color, this.iconColor});
 
@@ -397,20 +496,6 @@ class _RowChip extends StatelessWidget {
   final Color? iconColor;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 38,
-      height: 38,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: AppTheme.well(context),
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: color.withValues(alpha: AppTheme.isDark(context) ? 0.25 : 0.14),
-          width: 1,
-        ),
-      ),
-      child: Icon(icon, size: 18, color: iconColor ?? color),
-    );
-  }
+  Widget build(BuildContext context) =>
+      ToyBlock(icon: icon, color: iconColor ?? color, size: 40);
 }

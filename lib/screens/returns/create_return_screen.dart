@@ -1,15 +1,15 @@
-// ignore_for_file: use_build_context_synchronously
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../models/customer_model.dart';
 import '../../models/purchase_order_model.dart';
 import '../../models/return_model.dart';
 import '../../models/sales_order_model.dart';
+import '../../models/vendor_model.dart';
 import '../../providers/return_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/vendor_provider.dart';
@@ -19,8 +19,10 @@ import '../../providers/purchase_order_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_section.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/success_overlay.dart';
@@ -28,6 +30,9 @@ import '../../config/app_navigation.dart';
 import '../../utils/unit_conversion.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/currency.dart';
+import '../orders/purchase_order_list_screen.dart' show PurchaseOrderCard;
+import '../orders/sales_order_list_screen.dart' show SalesOrderCard;
+import '../orders/widgets/order_kit.dart';
 
 class CreateReturnScreen extends StatefulWidget {
   const CreateReturnScreen({super.key});
@@ -60,7 +65,7 @@ class _ReturnItemRow {
 
   /// Matches the vocabulary `_isUnsellable` already recognises.
   static const List<({String value, String label})> conditions = [
-    (value: resaleable, label: 'Good — back to stock'),
+    (value: resaleable, label: 'Good, goes back to stock'),
     (value: 'damaged', label: 'Damaged'),
     (value: 'defective', label: 'Not working'),
     (value: 'expired', label: 'Expired'),
@@ -87,6 +92,13 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   String _selectedPartyName = '';
   String _relatedOrderId = '';
   String _relatedOrderSummary = '';
+
+  /// Whose order it is. Empty for a customer who was not written down.
+  String _relatedPartyId = '';
+
+  /// The chosen order as the form shows it, and what is on it.
+  String _relatedOrderWords = '';
+  String _relatedOrderGoods = '';
   final _notesController = TextEditingController();
   final _orderSearchController = TextEditingController();
   final List<_ReturnItemRow> _items = [_ReturnItemRow()];
@@ -113,13 +125,30 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   }
 
   void _switchReturnType(ReturnType type) {
+    // A second tap on the same one must not take away what is chosen.
+    if (type == _returnType) return;
     setState(() {
       _returnType = type;
       _selectedPartyId = null;
       _selectedPartyName = '';
-      _relatedOrderId = '';
-      _relatedOrderSummary = '';
+      _forgetOrder();
     });
+  }
+
+  /// Finishing the return changes its order, so it must not be the order of
+  /// somebody else.
+  void _choose({required String id, required String name}) => setState(() {
+    if (_relatedPartyId.isNotEmpty && _relatedPartyId != id) _forgetOrder();
+    _selectedPartyId = id;
+    _selectedPartyName = name;
+  });
+
+  void _forgetOrder() {
+    _relatedPartyId = '';
+    _relatedOrderId = '';
+    _relatedOrderSummary = '';
+    _relatedOrderWords = '';
+    _relatedOrderGoods = '';
   }
 
   Future<void> _saveReturn() async {
@@ -214,48 +243,138 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
 
   void _showOrderLookup() {
     final isCustomer = _returnType == ReturnType.customerReturn;
-    final dateFmt = AppDates.day;
-    showModalBottomSheet(
+    final party = _selectedPartyId;
+    final symbol = Money.symbolOf(context, listen: false);
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        if (isCustomer) {
-          var orders = context.read<SalesOrderProvider>().orders.toList();
-          if (_selectedPartyId != null) {
-            orders = orders
-                .where((o) => o.customerId == _selectedPartyId)
-                .toList();
-          }
-          return _buildOrderLookupSheet(
-            orders.map((o) => _orderRefFromSales(o, dateFmt)).toList(),
-            emptyMessage: _selectedPartyId == null
-                ? 'Choose a customer above to see their sales orders. All orders are below.'
-                : 'No sales orders for this customer.',
-            showAllHint: _selectedPartyId == null,
-          );
-        } else {
-          var orders = context.read<PurchaseOrderProvider>().orders.toList();
-          if (_selectedPartyId != null) {
-            orders = orders
-                .where((o) => o.vendorId == _selectedPartyId)
-                .toList();
-          }
-          return _buildOrderLookupSheet(
-            orders.map((o) => _orderRefFromPurchase(o, dateFmt)).toList(),
-            emptyMessage: _selectedPartyId == null
-                ? 'Choose a supplier above to see their purchase orders. All orders '
-                      'are below.'
-                : 'No purchase orders for this supplier.',
-            showAllHint: _selectedPartyId == null,
-          );
+      builder: (sheet) {
+        void choose(
+          String id,
+          String summary,
+          String words,
+          String goods, {
+          required String partyId,
+          required String partyName,
+        }) {
+          setState(() {
+            _relatedPartyId = partyId;
+            _relatedOrderId = id;
+            _relatedOrderSummary = summary;
+            _relatedOrderWords = words;
+            _relatedOrderGoods = goods;
+            if (party == null && partyId.isNotEmpty) {
+              _selectedPartyId = partyId;
+              _selectedPartyName = partyName;
+            }
+          });
+          Navigator.pop(sheet);
         }
+
+        final cards = <Widget>[
+          if (isCustomer)
+            for (final o in context.read<SalesOrderProvider>().orders)
+              if (party == null || o.customerId == party)
+                SalesOrderCard(
+                  order: o,
+                  symbol: symbol,
+                  goods: _goodsOfSale(o),
+                  onTap: () => choose(
+                    o.id,
+                    _summaryOfSale(o),
+                    _wordsOf('Sales order', o.createdAt, o.totalAmount, symbol),
+                    '${orderNumber('SO', o.id)}: ${_goodsOfSale(o)}',
+                    partyId: o.customerId,
+                    partyName: o.customerName,
+                  ),
+                ),
+          if (!isCustomer)
+            for (final o in context.read<PurchaseOrderProvider>().orders)
+              if (party == null || o.vendorId == party)
+                PurchaseOrderCard(
+                  order: o,
+                  symbol: symbol,
+                  goods: _goodsOfPurchase(o),
+                  onTap: () => choose(
+                    o.id,
+                    _summaryOfPurchase(o),
+                    _wordsOf(
+                      'Purchase order',
+                      o.createdAt,
+                      o.totalAmount,
+                      symbol,
+                    ),
+                    '${orderNumber('PO', o.id)}: ${_goodsOfPurchase(o)}',
+                    partyId: o.vendorId,
+                    partyName: o.vendorName,
+                  ),
+                ),
+        ];
+        final who = isCustomer ? 'customer' : 'supplier';
+        return SlideUpSheet(
+          title: 'Which order?',
+          subtitle: party == null
+              ? 'These are all orders. Choose the $who first to see only '
+                    'theirs.'
+              : null,
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheet).height * 0.66,
+            child: cards.isEmpty
+                ? Center(
+                    child: Text(
+                      party == null
+                          ? 'No orders yet.'
+                          : 'No orders of this $who yet.',
+                      style: Theme.of(sheet).textTheme.bodyMedium,
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: cards.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) => cards[i],
+                  ),
+          ),
+        );
       },
     );
   }
 
-  _OrderRef _orderRefFromSales(SalesOrderModel o, DateFormat dateFmt) {
+  static String _wordsOf(
+    String kind,
+    DateTime made,
+    double total,
+    String symbol,
+  ) => '$kind, ${AppDates.day.format(made)}, ${Money.short(symbol, total)}';
+
+  /// What is on an order. Two orders of one customer can differ in nothing else.
+  static String _goodsOf(List<(String, String)> goods) => goods.isEmpty
+      ? 'No items'
+      : [
+          for (final (name, many) in goods.take(4))
+            '${name.isEmpty ? 'Product without a name' : name} ×$many',
+          if (goods.length > 4) 'and ${goods.length - 4} more',
+        ].join(', ');
+
+  static String _goodsOfSale(SalesOrderModel o) =>
+      _goodsOf([for (final i in o.items) (i.productName, '${i.quantity}')]);
+
+  static String _goodsOfPurchase(PurchaseOrderModel o) => _goodsOf([
+    for (final i in o.items)
+      (
+        i.productName,
+        // Only what came can go back.
+        i.receivedQuantity < i.quantity
+            ? '${i.quantity} (${i.receivedQuantity} came)'
+            : '${i.quantity}',
+      ),
+  ]);
+
+  /// Saved with the return, so its words and the plain number of the total stay
+  /// as they are.
+  static String _summaryOfSale(SalesOrderModel o) {
     final preview = o.items
         .take(4)
         .map((i) {
@@ -265,26 +384,17 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
         .join(', ');
     final more = o.items.length > 4 ? '… +${o.items.length - 4} more' : '';
     final detail =
-        '${o.statusLabel} · ${dateFmt.format(o.createdAt)} · ${o.items.length} line(s)';
-    final total = Money.of(context, o.totalAmount, listen: false);
-    final summary = [
+        '${o.statusLabel} · ${AppDates.day.format(o.createdAt)} · ${o.items.length} line(s)';
+    return [
       'Sales order · ${o.customerName.isNotEmpty ? o.customerName : 'Customer'} · ${o.statusLabel}',
-      // Saved with the return, so it keeps the plain number.
       '$detail · Total ${o.totalAmount.toStringAsFixed(2)}',
       if (preview.isNotEmpty) 'Lines: $preview$more',
       'Document ID: ${o.id}',
     ].join('\n');
-    return _OrderRef(
-      id: o.id,
-      title: o.customerName.isNotEmpty ? o.customerName : 'Sales order',
-      badge: o.statusLabel,
-      detailLine: '$detail · Total $total',
-      productLine: preview.isEmpty ? 'No line items' : '$preview$more',
-      summaryForStorage: summary,
-    );
   }
 
-  _OrderRef _orderRefFromPurchase(PurchaseOrderModel o, DateFormat dateFmt) {
+  /// Saved with the return, as [_summaryOfSale] is.
+  static String _summaryOfPurchase(PurchaseOrderModel o) {
     final preview = o.items
         .take(4)
         .map((i) {
@@ -294,187 +404,68 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
         .join(', ');
     final more = o.items.length > 4 ? '… +${o.items.length - 4} more' : '';
     final detail =
-        '${o.statusLabel} · ${dateFmt.format(o.createdAt)} · ${o.items.length} line(s)';
-    final total = Money.of(context, o.totalAmount, listen: false);
-    final summary = [
+        '${o.statusLabel} · ${AppDates.day.format(o.createdAt)} · ${o.items.length} line(s)';
+    return [
       'Purchase order · ${o.vendorName.isNotEmpty ? o.vendorName : 'Supplier'} · ${o.statusLabel}',
-      // Saved with the return, so it keeps the plain number.
       '$detail · Total ${o.totalAmount.toStringAsFixed(2)}',
       if (preview.isNotEmpty) 'Lines: $preview$more',
       'Document ID: ${o.id}',
     ].join('\n');
-    return _OrderRef(
-      id: o.id,
-      title: o.vendorName.isNotEmpty ? o.vendorName : 'Purchase order',
-      badge: o.statusLabel,
-      detailLine: '$detail · Total $total',
-      productLine: preview.isEmpty ? 'No line items' : '$preview$more',
-      summaryForStorage: summary,
-    );
   }
 
-  Widget _buildOrderLookupSheet(
-    List<_OrderRef> orders, {
-    required String emptyMessage,
-    required bool showAllHint,
-  }) {
-    return Container(
-      height: MediaQuery.sizeOf(context).height * 0.72,
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 8),
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppTheme.emptyIcon(context),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+  Future<void> _pickCustomer(List<CustomerModel> customers) async {
+    final result = await showSearchablePicker(
+      context: context,
+      title: 'Customer',
+      selectedValue: _selectedPartyId,
+      addNewLabel: 'Create new customer',
+      addNewValue: '__create_new__',
+      items: [
+        for (final c in customers)
+          PickerItem(
+            value: c.id,
+            label: c.name,
+            subtitle: c.email.isNotEmpty ? c.email : null,
+            leading: LetterBlock(c.name, size: 36),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Select related order',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-                if (showAllHint) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    emptyMessage,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Expanded(
-            child: orders.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        emptyMessage,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppTheme.textSec(context)),
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    itemCount: orders.length,
-                    itemBuilder: (context, idx) {
-                      final o = orders[idx];
-                      return Card(
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        elevation: 0,
-                        color: AppTheme.inputFill(context),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(
-                            color: AppTheme.inputBorder(context),
-                          ),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () {
-                            setState(() {
-                              _relatedOrderId = o.id;
-                              _relatedOrderSummary = o.summaryForStorage;
-                            });
-                            Navigator.pop(context);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        o.title,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.primaryColor.withValues(
-                                          alpha: 0.12,
-                                        ),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        o.badge,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppTheme.primaryColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  o.detailLine,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSec(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  o.productLine,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSec(context),
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'ID: ${o.id}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.iconMute(context),
-                                    fontFamily: 'monospace',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
+      ],
     );
+    if (!mounted) return;
+    var id = result;
+    if (result == '__create_new__') {
+      final added = await context.pushAppRoute(AppRoutes.addCustomer);
+      id = added is String && added.isNotEmpty ? added : null;
+    }
+    if (id == null || !mounted) return;
+    final customer = context.read<CustomerProvider>().getCustomerById(id);
+    _choose(id: id, name: customer?.name ?? '');
+  }
+
+  Future<void> _pickVendor(List<VendorModel> vendors) async {
+    final result = await showSearchablePicker(
+      context: context,
+      title: 'Supplier',
+      selectedValue: _selectedPartyId,
+      addNewLabel: 'Add a new supplier',
+      addNewValue: '__create_new__',
+      items: [
+        for (final v in vendors)
+          PickerItem(
+            value: v.id,
+            label: v.name,
+            leading: LetterBlock(v.name, size: 36),
+          ),
+      ],
+    );
+    if (!mounted) return;
+    var id = result;
+    if (result == '__create_new__') {
+      final added = await context.pushAppRoute(AppRoutes.addVendor);
+      id = added is String && added.isNotEmpty ? added : null;
+    }
+    if (id == null || !mounted) return;
+    final vendor = context.read<VendorProvider>().getVendorById(id);
+    _choose(id: id, name: vendor?.name ?? '');
   }
 
   @override
@@ -489,524 +480,166 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   Widget _buildContent(BuildContext context) {
     final customers = context.watch<CustomerProvider>().activeCustomers;
     final vendors = context.watch<VendorProvider>().activeVendors;
+    final isCustomer = _returnType == ReturnType.customerReturn;
+    final side = Responsive.horizontalPadding(context);
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(
-        title: const AppBarTitleRow(
-          icon: Icons.assignment_return_rounded,
-          color: AppTheme.warningColor,
-          title: 'Create Return',
-        ),
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: Form(
-              key: _formKey,
-              child: ListView(
-                padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
+    return AppScreenScaffold(
+      icon: Icons.assignment_return_rounded,
+      title: 'New return',
+      body: Form(
+        key: _formKey,
+        child: ResponsiveBody(
+          useFormWidth: true,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+            children: [
+              FormSection(
+                title: 'Return details',
+                icon: Icons.assignment_return_rounded,
                 children: [
-                  GlassPanel(
-                    borderRadius: 20,
-                    padding: const EdgeInsets.all(20),
-                    useContentVariant: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Return Type',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPri(context),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _typeChip(
-                                'Customer Return',
-                                ReturnType.customerReturn,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _typeChip(
-                                'Supplier Return',
-                                ReturnType.vendorReturn,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        if (_returnType == ReturnType.customerReturn)
-                          GestureDetector(
-                            onTap: () async {
-                              final result = await showSearchablePicker(
-                                context: context,
-                                title: 'Customer',
-                                selectedValue: _selectedPartyId,
-                                addNewLabel: 'Create new customer',
-                                addNewValue: '__create_new__',
-                                items: customers
-                                    .map(
-                                      (c) => PickerItem(
-                                        value: c.id,
-                                        label: c.name,
-                                        subtitle: c.email.isNotEmpty
-                                            ? c.email
-                                            : null,
-                                        icon: Icons.person_rounded,
-                                        iconColor: AppTheme.primaryColor,
-                                      ),
-                                    )
-                                    .toList(),
-                              );
-                              if (result == '__create_new__') {
-                                final navResult = await context.pushAppRoute(
-                                  AppRoutes.addCustomer,
-                                );
-                                if (navResult is String &&
-                                    navResult.isNotEmpty &&
-                                    mounted) {
-                                  final c = context
-                                      .read<CustomerProvider>()
-                                      .getCustomerById(navResult);
-                                  setState(() {
-                                    _selectedPartyId = navResult;
-                                    _selectedPartyName = c?.name ?? '';
-                                  });
-                                }
-                                return;
-                              }
-                              if (result != null && mounted) {
-                                final c = context
-                                    .read<CustomerProvider>()
-                                    .getCustomerById(result);
-                                setState(() {
-                                  _selectedPartyId = result;
-                                  _selectedPartyName = c?.name ?? '';
-                                });
-                              }
-                            },
-                            child: InputDecorator(
-                              decoration: const InputDecoration(
-                                labelText: 'Customer',
-                                prefixIcon: Icon(Icons.person_rounded),
-                              ),
-                              child: Text(
-                                _selectedPartyName.isNotEmpty
-                                    ? _selectedPartyName
-                                    : 'Select customer',
-                                style: TextStyle(
-                                  color: _selectedPartyName.isNotEmpty
-                                      ? null
-                                      : AppTheme.textSec(context),
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          GestureDetector(
-                            onTap: () async {
-                              final result = await showSearchablePicker(
-                                context: context,
-                                title: 'Supplier',
-                                selectedValue: _selectedPartyId,
-                                addNewLabel: 'Add a new supplier',
-                                addNewValue: '__create_new__',
-                                items: vendors
-                                    .map(
-                                      (v) => PickerItem(
-                                        value: v.id,
-                                        label: v.name,
-                                        icon: Icons.local_shipping_rounded,
-                                        iconColor: AppTheme.primaryColor,
-                                      ),
-                                    )
-                                    .toList(),
-                              );
-                              if (result == '__create_new__') {
-                                final navResult = await context.pushAppRoute(
-                                  AppRoutes.addVendor,
-                                );
-                                if (navResult is String &&
-                                    navResult.isNotEmpty &&
-                                    mounted) {
-                                  final v = context
-                                      .read<VendorProvider>()
-                                      .getVendorById(navResult);
-                                  setState(() {
-                                    _selectedPartyId = navResult;
-                                    _selectedPartyName = v?.name ?? '';
-                                  });
-                                }
-                                return;
-                              }
-                              if (result != null && mounted) {
-                                final v = context
-                                    .read<VendorProvider>()
-                                    .getVendorById(result);
-                                setState(() {
-                                  _selectedPartyId = result;
-                                  _selectedPartyName = v?.name ?? '';
-                                });
-                              }
-                            },
-                            child: InputDecorator(
-                              decoration: const InputDecoration(
-                                labelText: 'Supplier',
-                                prefixIcon: Icon(Icons.local_shipping_rounded),
-                              ),
-                              child: Text(
-                                _selectedPartyName.isEmpty
-                                    ? 'Select supplier'
-                                    : _selectedPartyName,
-                                style: TextStyle(
-                                  color: _selectedPartyName.isNotEmpty
-                                      ? null
-                                      : AppTheme.textSec(context),
-                                ),
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 16),
-                        InkWell(
-                          onTap: _showOrderLookup,
-                          borderRadius: BorderRadius.circular(16),
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              labelText: 'Related order (optional)',
-                              prefixIcon: Icon(Icons.link_rounded),
-                              alignLabelWithHint: true,
-                            ),
-                            child: _relatedOrderId.isEmpty
-                                ? Text(
-                                    'Tap to choose — shows party, status, lines, total, full ID',
-                                    style: TextStyle(
-                                      color: AppTheme.textSec(context),
-                                      fontSize: 13,
-                                    ),
-                                  )
-                                : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _relatedOrderSummary.split('\n').first,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          color: AppTheme.textPri(context),
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      if (_relatedOrderSummary.contains(
-                                        '\n',
-                                      )) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          _relatedOrderSummary
-                                              .split('\n')
-                                              .skip(1)
-                                              .join('\n'),
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            height: 1.25,
-                                            color: AppTheme.textSec(context),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        TextFormField(
-                          controller: _notesController,
-                          decoration: const InputDecoration(
-                            labelText: 'Notes (optional)',
-                            prefixIcon: Icon(Icons.note_rounded),
-                          ),
-                          maxLines: 2,
-                        ),
-                      ],
-                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _typeChip('From a customer', ReturnType.customerReturn),
+                      _typeChip('To a supplier', ReturnType.vendorReturn),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  GlassPanel(
-                    borderRadius: 20,
-                    padding: const EdgeInsets.all(20),
-                    useContentVariant: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Items',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPri(context),
-                                ),
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: _addItem,
-                              icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('Add Item'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ...List.generate(_items.length, (index) {
-                          final item = _items[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AppTheme.inputFill(context),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: AppTheme.inputBorder(context),
-                                ),
-                              ),
-                              child: Column(
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: InkWell(
-                                          onTap: () =>
-                                              _showProductPicker(index),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 14,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              border: Border.all(
-                                                color: AppTheme.inputBorder(
-                                                  context,
-                                                ),
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                              color: AppTheme.surface(context),
-                                            ),
-                                            child: Text(
-                                              item.productName.isNotEmpty
-                                                  ? item.productName
-                                                  : 'Select product...',
-                                              style: TextStyle(
-                                                color:
-                                                    item.productName.isNotEmpty
-                                                    ? AppTheme.textPri(context)
-                                                    : AppTheme.textSec(context),
-                                                fontWeight:
-                                                    item.productName.isNotEmpty
-                                                    ? FontWeight.w600
-                                                    : FontWeight.normal,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      if (_items.length > 1) ...[
-                                        const SizedBox(width: 8),
-                                        IconButton(
-                                          icon: const Icon(
-                                            Icons.remove_circle_rounded,
-                                            color: AppTheme.dangerColor,
-                                          ),
-                                          onPressed: () => _removeItem(index),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: TextFormField(
-                                          controller: item.qtyController,
-                                          decoration: InputDecoration(
-                                            labelText: '${item.packUnit} Qty *',
-                                            isDense: true,
-                                          ),
-                                          keyboardType: TextInputType.number,
-                                          inputFormatters: [
-                                            FilteringTextInputFormatter
-                                                .digitsOnly,
-                                          ],
-                                          validator: (v) {
-                                            if (item.productId == null) {
-                                              return null;
-                                            }
-                                            final baseQty = toBaseQuantity(
-                                              packs: int.tryParse(v ?? '') ?? 0,
-                                              pieces:
-                                                  int.tryParse(
-                                                    item.pieceController.text,
-                                                  ) ??
-                                                  0,
-                                              unitsPerPack: item.unitsPerPack,
-                                            );
-                                            if (baseQty <= 0) {
-                                              return 'Required';
-                                            }
-                                            return null;
-                                          },
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      SizedBox(
-                                        width: 90,
-                                        child: TextFormField(
-                                          controller: item.pieceController,
-                                          decoration: InputDecoration(
-                                            labelText: item.baseUnit,
-                                            isDense: true,
-                                          ),
-                                          keyboardType: TextInputType.number,
-                                          inputFormatters: [
-                                            FilteringTextInputFormatter
-                                                .digitsOnly,
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        flex: 2,
-                                        child: TextFormField(
-                                          controller: item.reasonController,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Reason',
-                                            isDense: true,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  // Decides whether these units rejoin sellable
-                                  // stock or are written off on arrival. The
-                                  // write-off path existed all along and could
-                                  // never run, because nothing set this.
-                                  DropdownButtonFormField<String>(
-                                    initialValue: item.condition,
-                                    isDense: true,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Condition',
-                                      isDense: true,
-                                      helperText:
-                                          'Only "Good" items go back to stock. The rest is written off',
-                                    ),
-                                    items: [
-                                      for (final c in _ReturnItemRow.conditions)
-                                        DropdownMenuItem(
-                                          value: c.value,
-                                          child: Text(c.label),
-                                        ),
-                                    ],
-                                    onChanged: (v) => setState(
-                                      () => item.condition =
-                                          v ?? _ReturnItemRow.resaleable,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
+                  OrderPickField(
+                    label: isCustomer ? 'Customer' : 'Supplier',
+                    icon: isCustomer
+                        ? Icons.person_rounded
+                        : Icons.local_shipping_rounded,
+                    name: _selectedPartyName,
+                    hint: isCustomer
+                        ? 'Choose a customer'
+                        : 'Choose a supplier',
+                    onTap: () => isCustomer
+                        ? _pickCustomer(customers)
+                        : _pickVendor(vendors),
                   ),
-                  const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    onPressed: _isLoading ? null : _saveReturn,
-                    icon: _isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.check_rounded),
-                    label: const Text('Save return'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.warningColor,
-                      minimumSize: const Size(double.infinity, 52),
+                  OrderPickField(
+                    label: 'Order it came from (optional)',
+                    icon: Icons.receipt_long_rounded,
+                    name: _relatedOrderWords,
+                    detail: _relatedOrderGoods,
+                    hint: 'Choose an order',
+                    picture: const ToyBlock(
+                      icon: Icons.receipt_long_rounded,
+                      color: AppTheme.primaryColor,
+                      size: 30,
                     ),
+                    onTap: _showOrderLookup,
+                    onClear: () => setState(_forgetOrder),
                   ),
-                  const SizedBox(height: 32),
+                  TextFormField(
+                    controller: _notesController,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes (optional)',
+                    ),
+                    minLines: 1,
+                    maxLines: 3,
+                  ),
                 ],
               ),
-            ),
+              FormSection(
+                title: 'Items',
+                icon: Icons.inventory_2_rounded,
+                index: 1,
+                children: [
+                  for (var i = 0; i < _items.length; i++) ...[
+                    if (i > 0) const Divider(height: 9),
+                    _buildItem(i),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: _addItem,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add another item'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ShimmerButton(
+                label: _isLoading ? 'Saving…' : 'Save return',
+                icon: Icons.check_rounded,
+                onPressed: _isLoading ? null : _saveReturn,
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _typeChip(String label, ReturnType type) {
-    final isSelected = _returnType == type;
-    return InkWell(
-      onTap: () => _switchReturnType(type),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppTheme.primaryColor.withValues(alpha: 0.12)
-              : AppTheme.inputFill(context),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected
-                ? AppTheme.primaryColor
-                : AppTheme.inputBorder(context),
-            width: isSelected ? 2 : 1,
-          ),
+  Widget _buildItem(int index) {
+    final item = _items[index];
+    return Column(
+      // So that a red "Required" goes away with its row, not to the next one.
+      key: ObjectKey(item),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        OrderProductField(
+          name: item.productName,
+          onTap: () => _showProductPicker(index),
+          onRemove: _items.length > 1 ? () => _removeItem(index) : null,
         ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: isSelected
-                  ? AppTheme.primaryColor
-                  : AppTheme.textSec(context),
+        if (item.productId != null) ...[
+          ResponsiveFormRow(
+            spacing: 10,
+            stackedSpacing: 10,
+            children: [
+              OrderQuantityFields(
+                packs: item.qtyController,
+                pieces: item.pieceController,
+                packUnit: item.packUnit,
+                baseUnit: item.baseUnit,
+                inPacks: item.unitsPerPack > 1,
+                validator: (v) {
+                  final baseQty = toBaseQuantity(
+                    packs: int.tryParse(v ?? '') ?? 0,
+                    pieces: int.tryParse(item.pieceController.text) ?? 0,
+                    unitsPerPack: item.unitsPerPack,
+                  );
+                  return baseQty <= 0 ? 'Required' : null;
+                },
+              ),
+              TextFormField(
+                controller: item.reasonController,
+                decoration: const InputDecoration(
+                  labelText: 'Reason',
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+          // Decides whether these units rejoin sellable stock or are written off
+          // on arrival.
+          DropdownButtonFormField<String>(
+            initialValue: item.condition,
+            isDense: true,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Condition',
+              isDense: true,
+              helperText:
+                  'Only good items go back to stock. The rest is written off.',
             ),
+            items: [
+              for (final c in _ReturnItemRow.conditions)
+                DropdownMenuItem(value: c.value, child: Text(c.label)),
+            ],
+            onChanged: (v) =>
+                setState(() => item.condition = v ?? _ReturnItemRow.resaleable),
           ),
-        ),
-      ),
+        ],
+      ],
     );
   }
-}
 
-class _OrderRef {
-  final String id;
-  final String title;
-  final String badge;
-  final String detailLine;
-  final String productLine;
-  final String summaryForStorage;
-  _OrderRef({
-    required this.id,
-    required this.title,
-    required this.badge,
-    required this.detailLine,
-    required this.productLine,
-    required this.summaryForStorage,
-  });
+  Widget _typeChip(String label, ReturnType type) => ChoiceChip(
+    label: Text(label),
+    selected: _returnType == type,
+    onSelected: (_) => _switchReturnType(type),
+  );
 }

@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/notification_engine.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/notification_routing.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../providers/notification_provider.dart';
@@ -21,9 +22,10 @@ import '../../providers/product_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/animated_list_item.dart';
-import '../../widgets/animations.dart';
+import '../../widgets/product_visuals.dart';
+import '../search/panel_sliver.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -95,12 +97,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   static String relativeTime(DateTime dt) {
+    String ago(int count, String unit) =>
+        count == 1 ? '1 $unit ago' : '$count ${unit}s ago';
     final diff = DateTime.now().difference(dt);
     if (diff.inSeconds < 60) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays < 7) return '${diff.inDays}d ago';
-    return DateFormat('dd MMM').format(dt);
+    if (diff.inMinutes < 60) return ago(diff.inMinutes, 'minute');
+    if (diff.inHours < 24) return ago(diff.inHours, 'hour');
+    if (diff.inDays < 7) return ago(diff.inDays, 'day');
+    return AppDates.shortDay.format(dt);
   }
 
   /// Section header for a notification's day, so a long list stays scannable.
@@ -139,7 +143,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!mounted) return;
     if (found == 0 && provider.unreadCount == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('All clear — nothing needs attention.')),
+        const SnackBar(content: Text('All clear. Nothing needs attention.')),
       );
     }
   }
@@ -180,13 +184,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       icon: Icons.notifications_rounded,
       title: 'Notifications',
       subtitle: provider.unreadCount > 0
-          ? '${provider.unreadCount} unread'
+          ? '${provider.unreadCount} not read yet'
           : null,
       isLoading: provider.isLoading,
       shimmerLayout: ShimmerLayout.listTile,
       isEmpty: all.isEmpty,
       emptyState: EmptyStateWidget(
-        icon: Icons.notifications_off_rounded,
+        icon: Icons.notifications_rounded,
         title: 'Nothing needs your attention',
         buttonText: 'Check now',
         onButtonPressed: _rescan,
@@ -203,40 +207,48 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               Navigator.pushNamed(context, AppRoutes.notificationSettings),
         ),
         if (provider.unreadCount > 0)
-          TextButton.icon(
+          // An icon: the words left the page's own title no room on a phone.
+          IconButton(
+            tooltip: 'Mark all read',
+            icon: const Icon(Icons.done_all_rounded, size: 22),
             onPressed: () {
               HapticFeedback.lightImpact();
               provider.markAllRead();
             },
-            icon: const Icon(Icons.done_all_rounded, size: 18),
-            label: const Text('Mark all read', style: TextStyle(fontSize: 12)),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.primaryColor),
           ),
       ],
-      body: RefreshIndicator(
-        color: AppTheme.primaryColor,
-        onRefresh: _refresh,
-        child: Column(
-          children: [
-            _Filters(
-              types: provider.presentTypes,
-              selectedType: _typeFilter,
-              unreadOnly: _unreadOnly,
-              unreadByType: provider.unreadByType,
-              onTypeChanged: (t) => setState(() => _typeFilter = t),
-              onUnreadChanged: (v) => setState(() => _unreadOnly = v),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
+          ),
+          child: RefreshIndicator(
+            color: AppTheme.primary(context),
+            onRefresh: _refresh,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Filters(
+                  types: provider.presentTypes,
+                  selectedType: _typeFilter,
+                  unreadOnly: _unreadOnly,
+                  unreadByType: provider.unreadByType,
+                  onTypeChanged: (t) => setState(() => _typeFilter = t),
+                  onUnreadChanged: (v) => setState(() => _unreadOnly = v),
+                ),
+                Expanded(
+                  child: visible.isEmpty
+                      ? _FilteredEmpty(
+                          onClear: () => setState(() {
+                            _typeFilter = null;
+                            _unreadOnly = false;
+                          }),
+                        )
+                      : _buildList(visible, provider, isAdmin),
+                ),
+              ],
             ),
-            Expanded(
-              child: visible.isEmpty
-                  ? _FilteredEmpty(
-                      onClear: () => setState(() {
-                        _typeFilter = null;
-                        _unreadOnly = false;
-                      }),
-                    )
-                  : _buildList(visible, provider, isAdmin),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -247,48 +259,69 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     NotificationProvider provider,
     bool isAdmin,
   ) {
-    // Flatten to rows so headers and cards share one scrollable, keeping the
-    // list lazy rather than building every group up front.
-    final rows = <Widget>[];
-    String? lastBucket;
-    for (var i = 0; i < visible.length; i++) {
-      final n = visible[i];
-      final bucket = _dayBucket(n.timestamp);
-      if (bucket != lastBucket) {
-        rows.add(_SectionHeader(label: bucket));
-        lastBucket = bucket;
-      }
-      rows.add(
-        _NotificationCard(
-          notification: n,
-          icon: typeIcon(n.type),
-          color: typeColor(n),
-          relativeTime: relativeTime(n.timestamp),
-          canDelete: isAdmin,
-          isOpening: _openingId == n.id,
-          onTap: () => _handleTap(n, provider),
-          onShare: _canShare(n) ? () => _shareNudge(n) : null,
-          onDelete: () async {
-            HapticFeedback.mediumImpact();
-            return provider.delete(n.id);
-          },
-        ),
-      );
+    final products = {for (final p in _products()) p.id: p};
+    final batches = {for (final b in _batches()) b.id: b.productId};
+    // Newest first, so the days come out in order too.
+    final days = <String, List<AppNotificationModel>>{};
+    for (final n in visible) {
+      (days[_dayBucket(n.timestamp)] ??= []).add(n);
     }
 
-    return ListView.builder(
-      padding: EdgeInsets.symmetric(
-        horizontal: Responsive.horizontalPadding(context),
-        vertical: 8,
-      ),
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final row = rows[index];
-        // Cap entrance animations to the first items for long lists.
-        return index < 15 ? AnimatedListItem(index: index, child: row) : row;
-      },
+    final side = Responsive.horizontalPadding(context);
+
+    return CustomScrollView(
+      slivers: [
+        for (final MapEntry(key: day, value: alerts) in days.entries) ...[
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(side, 14, side, 8),
+            sliver: SliverToBoxAdapter(
+              child: Text(day, style: Theme.of(context).textTheme.titleLarge),
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: side),
+            sliver: PanelSliver(
+              count: alerts.length,
+              indent: 70,
+              row: (i) => _buildRow(
+                alerts[i],
+                provider,
+                product: switch (alerts[i].entityType) {
+                  'product' => products[alerts[i].entityId],
+                  'batch' => products[batches[alerts[i].entityId]],
+                  _ => null,
+                },
+                canDelete: isAdmin,
+              ),
+            ),
+          ),
+        ],
+        const SliverPadding(padding: EdgeInsets.only(bottom: 32)),
+      ],
     );
   }
+
+  Widget _buildRow(
+    AppNotificationModel n,
+    NotificationProvider provider, {
+    required ProductModel? product,
+    required bool canDelete,
+  }) => _AlertRow(
+    key: ValueKey(n.id),
+    notification: n,
+    product: product,
+    icon: typeIcon(n.type),
+    color: typeColor(n),
+    relativeTime: relativeTime(n.timestamp),
+    canDelete: canDelete,
+    isOpening: _openingId == n.id,
+    onTap: () => _handleTap(n, provider),
+    onShare: _canShare(n) ? () => _shareNudge(n) : null,
+    onDelete: () async {
+      HapticFeedback.mediumImpact();
+      return provider.delete(n.id);
+    },
+  );
 
   bool _canShare(AppNotificationModel n) {
     return n.type == AlertType.invoiceOverdue ||
@@ -380,28 +413,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _read(() => context.read<PurchaseOrderProvider>().orders);
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-      child: Text(
-        label.toUpperCase(),
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-          color: AppTheme.textMute(context),
-        ),
-      ),
-    );
-  }
-}
-
 class _Filters extends StatelessWidget {
   const _Filters({
     required this.types,
@@ -421,106 +432,45 @@ class _Filters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // One type of alert is not worth a filter bar.
-    if (types.length < 2 && !unreadOnly) {
-      return _UnreadToggleRow(
-        unreadOnly: unreadOnly,
-        onChanged: onUnreadChanged,
+    final side = Responsive.horizontalPadding(context);
+    final chips = [
+      FilterChip(
+        label: const Text('Unread only'),
+        selected: unreadOnly,
+        onSelected: onUnreadChanged,
+      ),
+      // One type of alert is not worth more choices.
+      if (types.length > 1 || selectedType != null) ...[
+        ChoiceChip(
+          label: const Text('All'),
+          selected: selectedType == null,
+          onSelected: (_) => onTypeChanged(null),
+        ),
+        for (final type in types)
+          ChoiceChip(
+            label: Text(switch (unreadByType[type] ?? 0) {
+              0 => AlertType.label(type),
+              final count => '${AlertType.label(type)} ($count)',
+            }),
+            selected: selectedType == type,
+            onSelected: (_) =>
+                onTypeChanged(selectedType == type ? null : type),
+          ),
+      ],
+    ];
+    if (!Responsive.isMobile(context)) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: side),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Wrap(spacing: 8, children: chips),
+        ),
       );
     }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _UnreadToggleRow(unreadOnly: unreadOnly, onChanged: onUnreadChanged),
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(
-              horizontal: Responsive.horizontalPadding(context),
-            ),
-            children: [
-              _Chip(
-                label: 'All',
-                selected: selectedType == null,
-                onTap: () => onTypeChanged(null),
-              ),
-              for (final type in types)
-                _Chip(
-                  label: AlertType.label(type),
-                  count: unreadByType[type] ?? 0,
-                  selected: selectedType == type,
-                  onTap: () =>
-                      onTypeChanged(selectedType == type ? null : type),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _UnreadToggleRow extends StatelessWidget {
-  const _UnreadToggleRow({required this.unreadOnly, required this.onChanged});
-
-  final bool unreadOnly;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        Responsive.horizontalPadding(context),
-        4,
-        Responsive.horizontalPadding(context),
-        0,
-      ),
-      child: Row(
-        children: [
-          const Spacer(),
-          Text(
-            'Unread only',
-            style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-          ),
-          Switch(
-            value: unreadOnly,
-            onChanged: onChanged,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.count = 0,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        selected: selected,
-        onSelected: (_) => onTap(),
-        visualDensity: VisualDensity.compact,
-        label: Text(
-          count > 0 ? '$label ($count)' : label,
-          style: const TextStyle(fontSize: 12),
-        ),
-      ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: Row(spacing: 8, children: chips),
     );
   }
 }
@@ -535,30 +485,24 @@ class _FilteredEmpty extends StatelessWidget {
     // Must stay scrollable so pull-to-refresh still works with no rows.
     return ListView(
       children: [
-        const SizedBox(height: 60),
-        Icon(
-          Icons.filter_alt_off_rounded,
-          size: 40,
-          color: AppTheme.textMute(context),
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: Text(
-            'Nothing matches this filter',
-            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Center(
-          child: TextButton(onPressed: onClear, child: const Text('Clear')),
+        EmptyStateWidget(
+          icon: Icons.filter_alt_off_rounded,
+          title: 'Nothing here',
+          subtitle: 'No alert like that right now.',
+          buttonText: 'Show all',
+          onButtonPressed: onClear,
         ),
       ],
     );
   }
 }
 
-class _NotificationCard extends StatelessWidget {
+/// One alert: what it is about, what is wrong, and what can be done.
+class _AlertRow extends StatelessWidget {
   final AppNotificationModel notification;
+
+  /// The product it is about, when that is known.
+  final ProductModel? product;
   final IconData icon;
   final Color color;
   final String relativeTime;
@@ -568,8 +512,10 @@ class _NotificationCard extends StatelessWidget {
   final VoidCallback? onShare;
   final Future<bool> Function() onDelete;
 
-  const _NotificationCard({
+  const _AlertRow({
+    super.key,
     required this.notification,
+    required this.product,
     required this.icon,
     required this.color,
     required this.relativeTime,
@@ -580,170 +526,149 @@ class _NotificationCard extends StatelessWidget {
     this.onShare,
   });
 
+  /// "Salted Peanuts 200g (SP-2406) has expired" is about Salted Peanuts 200g.
+  static final _verdict = RegExp(
+    r'( \([^)]*\))? (is out of stock|is running low|has expired|expires soon)$',
+  );
+
+  Widget get _picture {
+    if (product case final product?) return ProductAvatar.of(product);
+    final n = notification;
+    final aboutOne = n.entityType == 'product' || n.entityType == 'batch';
+    if (aboutOne && n.entityId.isNotEmpty) {
+      return ProductAvatar(
+        look: ProductLook.named(n.title.replaceFirst(_verdict, '')),
+      );
+    }
+    return ToyBlock(icon: icon, color: color, size: 44);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final card = _card(context);
     // Rules restrict deletes to admins. Offering the swipe to everyone made the
     // row vanish and then reappear when the write bounced, so staff get a
-    // non-dismissible card instead.
-    if (!canDelete) {
-      return Padding(padding: const EdgeInsets.only(bottom: 6), child: card);
-    }
+    // non-dismissible row instead.
+    if (!canDelete) return _row(context);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Dismissible(
-        key: Key(notification.id),
-        direction: DismissDirection.endToStart,
-        background: Container(
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.only(right: 20),
-          decoration: BoxDecoration(
-            color: AppTheme.dangerColor.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Icon(Icons.delete_rounded, color: AppTheme.dangerColor),
-        ),
-        // confirmDismiss, not onDismissed: the row only leaves the tree once
-        // the server has actually accepted the delete.
-        confirmDismiss: (_) => onDelete(),
-        child: card,
+    return Dismissible(
+      key: Key(notification.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        color: AppTheme.tint(context, AppTheme.danger(context)),
+        child: Icon(Icons.delete_rounded, color: AppTheme.danger(context)),
+      ),
+      // confirmDismiss, not onDismissed: the row only leaves the tree once
+      // the server has actually accepted the delete.
+      confirmDismiss: (_) => onDelete(),
+      // Not see-through, or the red ground shines up between the words.
+      child: Material(
+        color: AppTheme.glassContent(context),
+        child: _row(context),
       ),
     );
   }
 
-  Widget _card(BuildContext context) {
+  Widget _row(BuildContext context) {
     final isUnread = !notification.isRead;
-    final actionable =
-        NotificationRouting.isActionable(notification.entityType) ||
-        notification.entityId.isNotEmpty;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          decoration: BoxDecoration(
-            color: isUnread ? AppTheme.surface(context) : AppTheme.bg(context),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isUnread
-                  ? AppTheme.dividerC(context)
-                  : AppTheme.dividerC(context).withValues(alpha: 0.5),
-            ),
-            boxShadow: isUnread ? AppTheme.cardShadow : null,
-          ),
-          child: IntrinsicHeight(
-            child: Row(
-              children: [
-                if (isUnread)
-                  Container(
-                    width: 4,
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(14),
-                      ),
+    final accent = AppTheme.adaptiveAccent(context, color);
+    final quiet = TextStyle(
+      fontSize: 12.5,
+      height: 1.35,
+      color: AppTheme.textSec(context),
+    );
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, 12, 14, onShare == null ? 12 : 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _picture,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Never cut short. What is wrong comes after the name, and a
+                  // long name would leave only the colour of the dot to say it.
+                  Text(
+                    notification.title,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      height: 1.3,
+                      fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
+                      color: isUnread
+                          ? AppTheme.textPri(context)
+                          : AppTheme.textSec(context),
                     ),
                   ),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      isUnread ? 12 : 16,
-                      12,
-                      16,
-                      12,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  if (notification.message.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(notification.message, style: quiet),
+                  ],
+                  if (onShare == null) ...[
+                    const SizedBox(height: 2),
+                    Text(relativeTime, style: quiet),
+                  ] else
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(icon, color: color, size: 18),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                notification.title,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: isUnread
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: AppTheme.textPri(context),
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (notification.message.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  notification.message,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSec(context),
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                              const SizedBox(height: 4),
-                              Text(
-                                relativeTime,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.textMute(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (onShare != null)
-                          IconButton(
-                            tooltip: 'Share on WhatsApp',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.chat_rounded, size: 18),
-                            onPressed: onShare,
-                          ),
-                        if (isOpening)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: color,
-                              ),
+                        Text(relativeTime, style: quiet),
+                        TextButton(
+                          onPressed: onShare,
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            textStyle: const TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
                             ),
-                          )
-                        else if (isUnread)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: PulsingDot(color: color, size: 8),
-                          )
-                        else if (actionable)
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: AppTheme.textMute(context),
                           ),
+                          child: Text(
+                            notification.type == AlertType.invoiceOverdue
+                                ? 'Write on WhatsApp'
+                                : 'Order on WhatsApp',
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 14,
+              height: 20,
+              child: Center(
+                child: isOpening
+                    ? SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: accent,
+                        ),
+                      )
+                    : isUnread
+                    ? Semantics(
+                        label: 'Not read yet',
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+          ],
         ),
       ),
     );

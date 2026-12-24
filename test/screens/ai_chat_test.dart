@@ -85,9 +85,16 @@ void main() {
       expect(find.text(chatSuggestions.first.title), findsOneWidget);
       expect(find.text('Kya khatam ho raha hai?'), findsOneWidget);
       expect(find.text('Who owes me money?'), findsOneWidget);
-      expect(find.text('What will expire soon?'), findsOneWidget);
       expect(find.text('What is not selling?'), findsOneWidget);
       expect(find.textContaining('Hinglish'), findsOneWidget);
+
+      // Five to begin with. The rest come when asked for.
+      expect(find.text('What will expire soon?'), findsNothing);
+      await tester.ensureVisible(find.text('More questions'));
+      await tester.tap(find.text('More questions'));
+      await _settle(tester);
+      expect(find.text('What will expire soon?'), findsOneWidget);
+      expect(find.text(chatSuggestions.last.title), findsOneWidget);
     });
 
     testWidgets('disappears once there is a conversation', (tester) async {

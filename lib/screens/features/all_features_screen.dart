@@ -10,12 +10,16 @@ import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/shop_settings.dart';
+import '../../services/unsent_changes.dart';
 import '../../services/workspace_needs.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../settings/settings_page_shell.dart';
 import '../settings/settings_search_field.dart';
+import '../setup/widgets/need_preview_sheet.dart';
+import '../setup/widgets/previews.dart';
 
 /// Everything the app can do: what this workspace uses, ready to open, and
 /// what it has put away, with a button to bring each one back.
@@ -57,7 +61,7 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
     if (ok) {
       showSuccessSnackBar(context, 'Added: $title');
     } else {
-      showErrorSnackBar(context, 'Could not switch that on. Please try again.');
+      showErrorSnackBar(context, 'Could not switch that on. Try again.');
     }
   }
 
@@ -92,12 +96,25 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
           if (canManage && _query.isEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: AppTheme.spacingMD),
-              child: AppListRow(
-                icon: Icons.auto_awesome_rounded,
-                accent: AppTheme.accentColor,
-                title: 'Choose for me',
-                subtitle: 'Say what your business does and I will pick',
-                onTap: () => Navigator.pushNamed(context, AppRoutes.onboarding),
+              child: RowPanel(
+                children: [
+                  AppListRow(
+                    icon: Icons.slideshow_rounded,
+                    accent: AppTheme.primaryColor,
+                    title: 'See each one, with pictures',
+                    subtitle: 'What it is, how it works and where to find it',
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.setupEverything),
+                  ),
+                  AppListRow(
+                    icon: Icons.checklist_rounded,
+                    accent: AppTheme.accentColor,
+                    title: 'Set up with me',
+                    subtitle: 'One question at a time, stop any time',
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.setupGuide),
+                  ),
+                ],
               ),
             ),
           for (final (category, entries) in inUse)
@@ -140,7 +157,14 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
   ) => [
     for (final e in vis.entriesIn(category))
       // The assistant has a button of its own on Home, not a screen.
-      if (e.id != 'aiAssistant' && _matches([e.label, e.subtitle])) e,
+      if (e.id != 'aiAssistant' && _matches(_wordsOf(e))) e,
+  ];
+
+  /// A name, what it does, and every name it had or people have for it.
+  static List<String> _wordsOf(FeatureEntry e) => [
+    e.label,
+    e.subtitle,
+    FeatureVisibility.otherNamesOf(e.id),
   ];
 
   /// Needs that are off, and single features hidden inside a need that is on.
@@ -158,7 +182,12 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
               for (final id in need.features)
                 if (inPlan(id)) FeatureMap.getById(id)!.label,
             ].join(', '),
-            turnOn: () => needs.set(need.id, true),
+            words: [
+              for (final id in need.features)
+                if (inPlan(id)) ..._wordsOf(FeatureMap.getById(id)!),
+            ],
+            turnOn: () => UnsentChanges.instance.keep(needs.set(need.id, true)),
+            look: need,
           ),
       for (final entry in FeatureMap.switchable)
         if (vis.gates.hiddenFeatures.contains(entry.id) &&
@@ -170,9 +199,24 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
             icon: entry.icon,
             title: entry.label,
             subtitle: entry.subtitle,
+            words: _wordsOf(entry),
             turnOn: () => needs.settings.setFeatureHidden(entry.id, false),
           ),
-    ].where((item) => _matches([item.title, item.subtitle])).toList();
+    ].where((item) => _matches([item.title, ...item.words])).toList();
+  }
+
+  void _look(_PutAway item) {
+    final shop = ShopSettings.read(context);
+    showNeedPreview(
+      context,
+      item.look!,
+      on: false,
+      shop: sceneShopOf(shop),
+      needs: shop.needs.active,
+      onChanged: (on) => UnsentChanges.instance.keep(
+        ShopSettings.read(context).needs.set(item.id, on),
+      ),
+    );
   }
 
   Widget _putAwayRow(_PutAway item) => AppListRow(
@@ -181,6 +225,7 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
     accent: AppTheme.textTertiary,
     title: item.title,
     subtitle: item.subtitle,
+    onTap: item.look == null ? null : () => _look(item),
     trailing: _saving == item.id
         ? const SizedBox(
             width: 20,
@@ -200,12 +245,20 @@ class _PutAway {
     required this.icon,
     required this.title,
     required this.subtitle,
+    required this.words,
     required this.turnOn,
+    this.look,
   });
+
+  /// Shown with a picture when the row is tapped.
+  final BusinessNeed? look;
 
   final String id;
   final IconData icon;
   final String title;
   final String subtitle;
+
+  /// What it is found by, besides its title.
+  final List<String> words;
   final Future<bool> Function() turnOn;
 }

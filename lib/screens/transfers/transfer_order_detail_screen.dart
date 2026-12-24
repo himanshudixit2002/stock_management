@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -11,12 +10,14 @@ import '../../models/transfer_order_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/transfer_order_provider.dart';
 import '../../services/database_service.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
+import '../orders/widgets/order_kit.dart';
 import 'transfer_order_list_screen.dart' show TransferOrderCard;
 
 /// One transfer: dispatch it, receive it, or cancel it.
@@ -24,8 +25,6 @@ class TransferOrderDetailScreen extends StatelessWidget {
   const TransferOrderDetailScreen({super.key, required this.orderId});
 
   final String orderId;
-
-  static final DateFormat _dateFormat = DateFormat('dd MMM yyyy, HH:mm');
 
   @override
   Widget build(BuildContext context) {
@@ -43,9 +42,15 @@ class TransferOrderDetailScreen extends StatelessWidget {
     // the stale copy would show an order that could be received twice.
     final order = provider.byId(orderId);
     if (order == null) {
-      return const NotFoundState(
-        title: 'Transfer not found',
-        message: 'Someone may have deleted it, or it is from another business.',
+      return AppScreenScaffold(
+        icon: Icons.local_shipping_rounded,
+        title: 'Stock transfer',
+        isLoading: provider.isLoading,
+        body: const NotFoundState(
+          title: 'Transfer not found',
+          message:
+              'Someone may have deleted it, or it is from another business.',
+        ),
       );
     }
 
@@ -56,12 +61,14 @@ class TransferOrderDetailScreen extends StatelessWidget {
         user?.hasPermission(AppPermissions.receiveTransferOrders) ?? false;
     final canEdit =
         user?.hasPermission(AppPermissions.createTransferOrders) ?? false;
+    final busy = provider.isBusy;
+    final onTheWay = order.status == TransferOrderStatus.dispatched;
+    final time = AppDates.dayTime;
 
-    return AppScreenScaffold(
+    return OrderPage(
       icon: Icons.local_shipping_rounded,
-      title: '${order.fromLocation} → ${order.toLocation}',
-      subtitle: order.statusLabel,
-      iconColor: TransferOrderCard.statusColor(order.status),
+      title: 'Stock transfer',
+      number: order.referenceNumber,
       actions: [
         if (canEdit && order.canEdit)
           IconButton(
@@ -73,227 +80,101 @@ class TransferOrderDetailScreen extends StatelessWidget {
             tooltip: 'Edit',
           ),
       ],
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          _Summary(order: order, dateFormat: _dateFormat),
-          const SizedBox(height: 12),
-          _Lines(order: order),
-          const SizedBox(height: 16),
-          _Actions(
-            order: order,
-            canDispatch: canDispatch,
-            canReceive: canReceive,
-            busy: provider.isBusy,
-          ),
-        ],
+      head: OrderHead(
+        picture: TransferOrderCard.pictureOf(order, size: 52),
+        // In words: the letters of a heading have no arrow, and a phone without
+        // internet cannot fetch one.
+        title: '${order.fromLocation} to ${order.toLocation}',
+        line: [
+          howMany(order.lines.length, 'item'),
+          ?TransferOrderCard.whenOf(order),
+        ].join(', '),
+        amount: howMany(order.totalQuantity, 'unit'),
+        badges: TransferOrderCard.badgesOf(context, order),
+        footer: TransferOrderCard.progressOf(order),
       ),
-    );
-  }
-}
-
-class _Summary extends StatelessWidget {
-  const _Summary({required this.order, required this.dateFormat});
-
-  final TransferOrderModel order;
-  final DateFormat dateFormat;
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassPanel(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 20,
-            runSpacing: 12,
-            children: [
-              _Fact(label: 'Ordered', value: '${order.totalQuantity} units'),
-              _Fact(label: 'Dispatched', value: '${order.totalDispatched}'),
-              _Fact(label: 'Received', value: '${order.totalReceived}'),
-              _Fact(
-                label: 'On the way',
-                value: '${order.totalInTransit}',
-                accent: order.totalInTransit > 0 ? AppTheme.infoColor : null,
-              ),
-            ],
-          ),
-          if (order.referenceNumber.isNotEmpty ||
-              order.carrier.isNotEmpty ||
-              order.trackingReference.isNotEmpty) ...[
-            const Divider(height: 24),
-            Wrap(
-              spacing: 20,
-              runSpacing: 12,
-              children: [
-                if (order.referenceNumber.isNotEmpty)
-                  _Fact(label: 'Reference', value: order.referenceNumber),
-                if (order.carrier.isNotEmpty)
-                  _Fact(label: 'Carrier', value: order.carrier),
-                if (order.trackingReference.isNotEmpty)
-                  _Fact(label: 'Tracking', value: order.trackingReference),
-              ],
-            ),
-          ],
-          const Divider(height: 24),
-          if (order.dispatchedAt != null)
-            _Timeline(
-              icon: Icons.outbound_rounded,
-              label: 'Dispatched',
-              detail:
-                  '${dateFormat.format(order.dispatchedAt!)} · ${order.dispatchedByName}',
-            ),
-          if (order.expectedAt != null)
-            _Timeline(
-              icon: Icons.event_rounded,
-              label: 'Expected',
-              detail: DateFormat('dd MMM yyyy').format(order.expectedAt!),
-              accent: order.isOverdue ? AppTheme.dangerColor : null,
-            ),
-          if (order.receivedAt != null)
-            _Timeline(
-              icon: Icons.move_to_inbox_rounded,
-              label: 'Received',
-              detail:
-                  '${dateFormat.format(order.receivedAt!)} · ${order.receivedByName}',
-            ),
-          if (order.notes.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              order.notes,
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Timeline extends StatelessWidget {
-  const _Timeline({
-    required this.icon,
-    required this.label,
-    required this.detail,
-    this.accent,
-  });
-
-  final IconData icon;
-  final String label;
-  final String detail;
-  final Color? accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = accent ?? AppTheme.textSec(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 10),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              detail,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Lines extends StatelessWidget {
-  const _Lines({required this.order});
-
-  final TransferOrderModel order;
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassPanel(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Lines',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
+      goods: OrderGoods(
+        lines: [
           for (final line in order.lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      line.productName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13.5),
-                    ),
-                  ),
-                  Text(
-                    '${line.receivedQuantity} / ${line.dispatchedQuantity} of '
-                    '${line.quantity} ${line.unit}',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: line.inTransitQuantity > 0
-                          ? AppTheme.infoColor
-                          : AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ),
+            OrderLine(
+              name: line.productName,
+              words: line.dispatchedQuantity == 0
+                  ? ''
+                  : 'Sent ${line.dispatchedQuantity}, '
+                        'received ${line.receivedQuantity}',
+              note: line.inTransitQuantity == 0
+                  ? null
+                  : onTheWay
+                  ? '${line.inTransitQuantity} on the way'
+                  : order.hasShortage
+                  ? '${line.inTransitQuantity} missing'
+                  : null,
+              noteColor: onTheWay
+                  ? AppTheme.info(context)
+                  : AppTheme.warning(context),
+              amount: amountOf(line.quantity, line.unit),
             ),
-          const SizedBox(height: 8),
-          Text(
-            'Received / dispatched of ordered. Stock sits in '
-            '"${DatabaseService.inTransitLocation}" between the two.',
-            style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
-          ),
         ],
+        note: onTheWay
+            ? 'Until it is received, this stock is under '
+                  '"${DatabaseService.inTransitLocation}".'
+            : null,
       ),
+      facts: [
+        if (order.expectedAt != null)
+          ('Expected on', AppDates.day.format(order.expectedAt!)),
+        ('Carrier', order.carrier),
+        ('Tracking number', order.trackingReference),
+        if (order.dispatchedAt != null) ...[
+          ('Sent', time.format(order.dispatchedAt!)),
+          ('Sent by', order.dispatchedByName),
+        ],
+        if (order.receivedAt != null) ...[
+          ('Received', time.format(order.receivedAt!)),
+          ('Received by', order.receivedByName),
+        ],
+        ('Made by', order.createdByName),
+        ('Note', order.notes),
+      ],
+      next: canDispatch && order.canDispatch
+          ? ShimmerButton(
+              onPressed: busy ? null : () => _dispatch(context, order),
+              icon: Icons.local_shipping_rounded,
+              label: 'Dispatch',
+            )
+          : canReceive && order.canReceive
+          ? ShimmerButton(
+              onPressed: busy ? null : () => _receive(context, order),
+              icon: Icons.move_to_inbox_rounded,
+              label: 'Receive',
+            )
+          : null,
+      more: [
+        if (order.canCancel)
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => _cancel(context, order),
+            icon: const Icon(Icons.cancel_rounded),
+            label: const Text('Cancel transfer'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.danger(context),
+            ),
+          ),
+      ],
     );
   }
-}
 
-class _Actions extends StatelessWidget {
-  const _Actions({
-    required this.order,
-    required this.canDispatch,
-    required this.canReceive,
-    required this.busy,
-  });
-
-  final TransferOrderModel order;
-  final bool canDispatch;
-  final bool canReceive;
-  final bool busy;
-
-  Future<void> _dispatch(BuildContext context) async {
+  Future<void> _dispatch(BuildContext context, TransferOrderModel order) async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Dispatch ${order.totalQuantity} units?',
+      title: 'Dispatch ${howMany(order.totalQuantity, 'unit')}?',
       message:
           'Stock leaves ${order.fromLocation} now and sits in '
           '"${DatabaseService.inTransitLocation}" until it is received.',
       confirmLabel: 'Dispatch',
-      icon: Icons.outbound_rounded,
-      iconColor: AppTheme.infoColor,
-      confirmColor: AppTheme.infoColor,
+      icon: Icons.local_shipping_rounded,
+      iconColor: AppTheme.primaryColor,
     );
     if (!confirmed || !context.mounted) return;
     final provider = context.read<TransferOrderProvider>();
@@ -310,7 +191,7 @@ class _Actions extends StatelessWidget {
     }
   }
 
-  Future<void> _receive(BuildContext context) async {
+  Future<void> _receive(BuildContext context, TransferOrderModel order) async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
     await showResponsiveBottomSheet<void>(
@@ -321,14 +202,15 @@ class _Actions extends StatelessWidget {
     );
   }
 
-  Future<void> _cancel(BuildContext context) async {
+  Future<void> _cancel(BuildContext context, TransferOrderModel order) async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
     final confirmed = await showConfirmDialog(
       context,
       title: 'Cancel this transfer?',
       message: order.totalInTransit > 0
-          ? '${order.totalInTransit} units on the way go back to ${order.fromLocation}.'
+          ? 'What is on the way (${howMany(order.totalInTransit, 'unit')}) goes '
+                'back to ${order.fromLocation}.'
           : 'The draft is marked cancelled. No stock moves.',
       confirmLabel: 'Cancel transfer',
     );
@@ -345,33 +227,6 @@ class _Actions extends StatelessWidget {
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Cancel failed.');
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final buttons = <Widget>[
-      if (canDispatch && order.canDispatch)
-        FilledButton.icon(
-          onPressed: busy ? null : () => _dispatch(context),
-          icon: const Icon(Icons.outbound_rounded, size: 18),
-          label: const Text('Dispatch'),
-        ),
-      if (canReceive && order.canReceive)
-        FilledButton.icon(
-          onPressed: busy ? null : () => _receive(context),
-          icon: const Icon(Icons.move_to_inbox_rounded, size: 18),
-          label: const Text('Receive'),
-        ),
-      if (order.canCancel)
-        OutlinedButton.icon(
-          onPressed: busy ? null : () => _cancel(context),
-          icon: const Icon(Icons.cancel_outlined, size: 18),
-          label: const Text('Cancel'),
-        ),
-    ];
-
-    if (buttons.isEmpty) return const SizedBox.shrink();
-    return Wrap(spacing: 10, runSpacing: 10, children: buttons);
   }
 }
 
@@ -437,139 +292,70 @@ class _ReceiveSheetState extends State<_ReceiveSheet> {
     final busy = context.watch<TransferOrderProvider>().isBusy;
     final total = _quantities.values.fold(0, (acc, v) => acc + v);
 
-    return GlassPanel(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        16,
-        20,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Receive into ${widget.order.toLocation}',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            for (final line in widget.order.lines)
-              if (line.inTransitQuantity > 0)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              line.productName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              '${line.inTransitQuantity} on the way',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppTheme.textSec(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(
-                        width: 88,
-                        child: TextField(
-                          controller: _controllers[line.productId],
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          textAlign: TextAlign.center,
-                          decoration: const InputDecoration(
-                            labelText: 'Received',
-                            isDense: true,
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SlideUpSheet(
+        title: 'Receive into ${widget.order.toLocation}',
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final line in widget.order.lines)
+                if (line.inTransitQuantity > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: OrderLine(
+                      name: line.productName,
+                      words:
+                          '${amountOf(line.inTransitQuantity, line.unit)} on '
+                          'the way',
+                      trailing: Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: SizedBox(
+                          width: 100,
+                          child: TextField(
+                            controller: _controllers[line.productId],
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            textAlign: TextAlign.center,
+                            decoration: slimField('Received'),
+                            onChanged: (_) => setState(() {}),
                           ),
-                          onChanged: (_) => setState(() {}),
                         ),
                       ),
-                    ],
+                    ),
+                  ),
+              // The tap shows on the nearest Material, which is behind the
+              // colour of the sheet.
+              Material(
+                type: MaterialType.transparency,
+                child: CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _closeShort,
+                  onChanged: (value) =>
+                      setState(() => _closeShort = value ?? false),
+                  title: const Text('No more will come'),
+                  subtitle: const Text(
+                    'Anything that did not come is shown as missing.',
                   ),
                 ),
-            const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _closeShort,
-              onChanged: (value) =>
-                  setState(() => _closeShort = value ?? false),
-              title: const Text(
-                'Close the transfer short',
-                style: TextStyle(fontSize: 14),
               ),
-              subtitle: Text(
-                'Anything that did not come is shown as missing.',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
+              const SizedBox(height: 10),
+              ShimmerButton(
                 onPressed: busy || (total == 0 && !_closeShort)
                     ? null
                     : _submit,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check_rounded),
-                label: Text('Receive $total units'),
+                icon: Icons.check_rounded,
+                label: busy ? 'Saving…' : 'Receive ${howMany(total, 'unit')}',
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Fact extends StatelessWidget {
-  const _Fact({required this.label, required this.value, this.accent});
-
-  final String label;
-  final String value;
-  final Color? accent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 11, color: AppTheme.textSec(context)),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: accent,
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

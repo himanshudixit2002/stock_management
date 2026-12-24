@@ -1067,6 +1067,148 @@ class ScannedProductModel {
   ];
 }
 
+/// One setting and what it should be: a switch, a number, words or names.
+class SetupChangeModel {
+  final String id;
+  final dynamic value;
+
+  const SetupChangeModel({
+    required this.id,
+    this.value,
+  });
+
+  factory SetupChangeModel.fromJson(Map<String, dynamic> json) => SetupChangeModel(
+        id: json['id'] as String,
+        value: json['value'],
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'value': value,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'id',
+    'value',
+  ];
+}
+
+/// `SetupChatRequest` from the API contract.
+class SetupChatRequest {
+  final String? asking;
+  final List<SetupChatTurn>? history;
+  final String message;
+  final List<String>? on;
+  final Map<String, dynamic>? settings;
+
+  const SetupChatRequest({
+    this.asking,
+    this.history,
+    required this.message,
+    this.on,
+    this.settings,
+  });
+
+  factory SetupChatRequest.fromJson(Map<String, dynamic> json) => SetupChatRequest(
+        asking: json['asking'] as String?,
+        history: (json['history'] as List<dynamic>?)?.map((dynamic e) => SetupChatTurn.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+        message: json['message'] as String,
+        on: (json['on'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList(),
+        settings: json['settings'] == null ? null : Map<String, dynamic>.from(json['settings'] as Map),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'asking': asking,
+        'history': history?.map((e) => e.toJson()).toList(),
+        'message': message,
+        'on': on,
+        'settings': settings,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'asking',
+    'history',
+    'message',
+    'on',
+    'settings',
+  ];
+}
+
+/// `SetupChatResponse` from the API contract.
+class SetupChatResponse {
+  final dynamic answer;
+  final List<SetupChangeModel> changes;
+  final List<SetupChangeModel>? maybe;
+  final String reply;
+  final List<String> show;
+
+  const SetupChatResponse({
+    this.answer,
+    required this.changes,
+    this.maybe,
+    this.reply = "",
+    required this.show,
+  });
+
+  factory SetupChatResponse.fromJson(Map<String, dynamic> json) => SetupChatResponse(
+        answer: json['answer'],
+        changes: (json['changes'] as List<dynamic>?)?.map((dynamic e) => SetupChangeModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
+        maybe: (json['maybe'] as List<dynamic>?)?.map((dynamic e) => SetupChangeModel.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+        reply: json['reply'] as String? ?? "",
+        show: (json['show'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'answer': answer,
+        'changes': changes.map((e) => e.toJson()).toList(),
+        'maybe': maybe?.map((e) => e.toJson()).toList(),
+        'reply': reply,
+        'show': show,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'answer',
+    'changes',
+    'maybe',
+    'reply',
+    'show',
+  ];
+}
+
+/// `SetupChatTurn` from the API contract.
+class SetupChatTurn {
+  final bool mine;
+  final String text;
+
+  const SetupChatTurn({
+    this.mine = false,
+    this.text = "",
+  });
+
+  factory SetupChatTurn.fromJson(Map<String, dynamic> json) => SetupChatTurn(
+        mine: json['mine'] as bool? ?? false,
+        text: json['text'] as String? ?? "",
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'mine': mine,
+        'text': text,
+      };
+
+  /// Every wire key this model reads, so a contract test can
+  /// assert the hand-written parser reads the same ones.
+  static const List<String> wireKeys = <String>[
+    'mine',
+    'text',
+  ];
+}
+
 /// `SetupDetailsModel` from the API contract.
 class SetupDetailsModel {
   final String address;
@@ -1211,6 +1353,7 @@ class SetupPlanResponse {
   final List<SetupItemModel> items;
   final List<String> locations;
   final List<String> needs;
+  final List<SetupChangeModel>? settings;
   final List<String> sizes;
   final String summary;
   final double? taxRate;
@@ -1226,6 +1369,7 @@ class SetupPlanResponse {
     required this.items,
     required this.locations,
     required this.needs,
+    this.settings,
     required this.sizes,
     this.summary = "",
     this.taxRate,
@@ -1242,6 +1386,7 @@ class SetupPlanResponse {
         items: (json['items'] as List<dynamic>?)?.map((dynamic e) => SetupItemModel.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
         locations: (json['locations'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
         needs: (json['needs'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
+        settings: (json['settings'] as List<dynamic>?)?.map((dynamic e) => SetupChangeModel.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         sizes: (json['sizes'] as List<dynamic>?)?.map((dynamic e) => (e as String)).toList() ?? const [],
         summary: json['summary'] as String? ?? "",
         taxRate: (json['tax_rate'] as num?)?.toDouble(),
@@ -1258,6 +1403,7 @@ class SetupPlanResponse {
         'items': items.map((e) => e.toJson()).toList(),
         'locations': locations,
         'needs': needs,
+        'settings': settings?.map((e) => e.toJson()).toList(),
         'sizes': sizes,
         'summary': summary,
         'tax_rate': taxRate,
@@ -1276,6 +1422,7 @@ class SetupPlanResponse {
     'items',
     'locations',
     'needs',
+    'settings',
     'sizes',
     'summary',
     'tax_rate',

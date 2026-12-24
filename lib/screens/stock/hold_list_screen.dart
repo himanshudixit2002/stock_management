@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -13,9 +15,12 @@ import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
-import '../../widgets/stock_summary_card.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
+import 'stock_words.dart';
 
 class HoldListScreen extends StatefulWidget {
   const HoldListScreen({super.key});
@@ -27,21 +32,23 @@ class HoldListScreen extends StatefulWidget {
 class _HoldListScreenState extends State<HoldListScreen> {
   String _search = '';
 
-  bool _matches(StockHoldModel hold) {
+  bool _matches(BuildContext context, StockHoldModel hold) {
     if (_search.isEmpty) return true;
     final q = _search.toLowerCase();
     return hold.productName.toLowerCase().contains(q) ||
         hold.location.toLowerCase().contains(q) ||
         hold.challanNumber.toLowerCase().contains(q) ||
         hold.reason.toLowerCase().contains(q) ||
-        hold.sourceId.toLowerCase().contains(q);
+        hold.sourceId.toLowerCase().contains(q) ||
+        // The name that stands on the card.
+        customerOfHold(context, hold).toLowerCase().contains(q);
   }
 
   @override
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewStockHolds,
-      featureName: 'Stock Holds',
+      featureName: 'Kept aside',
       child: Builder(builder: _buildContent),
     );
   }
@@ -54,7 +61,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
     final grouped = <String, List<StockHoldModel>>{};
     for (final hold in stockProvider.activeHolds) {
       if (hold.remainingQuantity <= 0) continue;
-      if (!_matches(hold)) continue;
+      if (!_matches(context, hold)) continue;
       grouped.putIfAbsent(hold.challanNumber.trim(), () => []).add(hold);
     }
     final challanKeys = grouped.keys.toList()
@@ -75,307 +82,114 @@ class _HoldListScreenState extends State<HoldListScreen> {
     final releasedCount = all
         .where((hold) => hold.status == StockHoldStatus.released)
         .length;
-    final isMobile = Responsive.isMobile(context);
-    final hPad = Responsive.horizontalPadding(context);
-
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: const AppBarTitleRow(
           icon: Icons.lock_clock_rounded,
           color: AppTheme.warningColor,
-          title: 'Hold Dashboard',
+          title: 'Kept aside',
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Create Hold',
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.stockHold),
-            icon: const Icon(Icons.add_rounded),
-          ),
-        ],
       ),
-      body: AnimatedGradientBackground(
-        colors: AppTheme.scaffoldGrad(context).colors,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.contentMaxWidth(context),
+      floatingActionButton: challanKeys.isEmpty && _search.isEmpty
+          ? null
+          : FloatingActionButton.extended(
+              tooltip: 'Keep stock aside',
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.stockHold),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Keep aside'),
             ),
-            child: Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 8),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'Search by challan, product, location...',
-                      prefixIcon: Icon(Icons.search_rounded),
-                    ),
-                    onChanged: (value) =>
-                        setState(() => _search = value.trim()),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          // Across a whole laptop the name and its figure stand too far apart
+          // to be read together.
+          final side = math.max(
+            Responsive.horizontalPadding(context),
+            (box.maxWidth - 760) / 2,
+          );
+          return Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(side, 8, side, 8),
+                child: TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Search by name, challan or place',
+                    prefixIcon: Icon(Icons.search_rounded),
                   ),
+                  onChanged: (value) => setState(() => _search = value.trim()),
                 ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hPad),
-                  child: isMobile
-                      ? Column(
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _miniStat(
-                                    title: 'Total Held',
-                                    value: '$totalHeld',
-                                    icon: Icons.lock_clock_rounded,
-                                    color: AppTheme.warningColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _miniStat(
-                                    title: 'Active',
-                                    value: '$activeCount',
-                                    icon: Icons.pause_circle_rounded,
-                                    color: AppTheme.primaryColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _miniStat(
-                                    title: 'Used',
-                                    value: '$consumedCount',
-                                    icon: Icons.check_circle_rounded,
-                                    color: AppTheme.successColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _miniStat(
-                                    title: 'Released',
-                                    value: '$releasedCount',
-                                    icon: Icons.lock_open_rounded,
-                                    color: AppTheme.infoColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        )
-                      : LayoutBuilder(
-                          builder: (context, constraints) {
-                            final cols = Responsive.isDesktop(context) ? 4 : 2;
-                            const spacing = 8.0;
-                            final cardWidth =
-                                (constraints.maxWidth - spacing * (cols - 1)) /
-                                cols;
-                            return Wrap(
-                              spacing: spacing,
-                              runSpacing: spacing,
-                              children: [
-                                SizedBox(
-                                  width: cardWidth,
-                                  child: StockSummaryCard(
-                                    title: 'Total Held',
-                                    value: '$totalHeld',
-                                    icon: Icons.lock_clock_rounded,
-                                    color: AppTheme.warningColor,
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: cardWidth,
-                                  child: StockSummaryCard(
-                                    title: 'Active',
-                                    value: '$activeCount',
-                                    icon: Icons.pause_circle_rounded,
-                                    color: AppTheme.primaryColor,
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: cardWidth,
-                                  child: StockSummaryCard(
-                                    title: 'Used',
-                                    value: '$consumedCount',
-                                    icon: Icons.check_circle_rounded,
-                                    color: AppTheme.successColor,
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: cardWidth,
-                                  child: StockSummaryCard(
-                                    title: 'Released',
-                                    value: '$releasedCount',
-                                    icon: Icons.lock_open_rounded,
-                                    color: AppTheme.infoColor,
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hPad),
-                  child: isMobile
-                      ? Column(
-                          children: [
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () => Navigator.pushNamed(
-                                  context,
-                                  AppRoutes.stockHold,
-                                ),
-                                icon: const Icon(Icons.add_rounded),
-                                label: const Text('Create Hold'),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () => Navigator.pushNamed(
-                                  context,
-                                  AppRoutes.stockRelease,
-                                ),
-                                icon: const Icon(Icons.playlist_remove_rounded),
-                                label: const Text('Free by challan'),
-                              ),
-                            ),
-                          ],
-                        )
-                      : Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () => Navigator.pushNamed(
+              ),
+              Expanded(
+                child: challanKeys.isEmpty
+                    ? _search.isEmpty
+                          ? EmptyStateWidget(
+                              icon: Icons.lock_clock_outlined,
+                              title: 'Nothing is kept aside',
+                              subtitle:
+                                  'Keep stock aside with a challan number.',
+                              buttonText: 'Keep stock aside',
+                              onButtonPressed: () => Navigator.pushNamed(
                                 context,
                                 AppRoutes.stockHold,
                               ),
-                              icon: const Icon(Icons.add_rounded),
-                              label: const Text('Create Hold'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => Navigator.pushNamed(
-                                context,
-                                AppRoutes.stockRelease,
-                              ),
-                              icon: const Icon(Icons.playlist_remove_rounded),
-                              label: const Text('Free by challan'),
-                            ),
-                          ],
-                        ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: challanKeys.isEmpty
-                      ? EmptyStateWidget(
-                          icon: Icons.lock_clock_outlined,
-                          title: 'No Active Holds',
-                          subtitle: 'Keep stock aside with a challan number.',
-                          buttonText: 'Create a hold',
-                          onButtonPressed: () =>
-                              Navigator.pushNamed(context, AppRoutes.stockHold),
-                        )
-                      : RefreshIndicator(
-                          color: AppTheme.primaryColor,
-                          onRefresh: () async {
-                            final cid = context
-                                .read<ProductProvider>()
-                                .companyId;
-                            if (cid.isNotEmpty) {
-                              context.read<StockProvider>().initialize(
-                                companyId: cid,
+                            )
+                          : const EmptyStateWidget(
+                              icon: Icons.search_off_rounded,
+                              title: 'Nothing found',
+                              subtitle: 'Try another name or challan.',
+                            )
+                    : RefreshIndicator(
+                        color: AppTheme.primary(context),
+                        onRefresh: () async {
+                          final cid = context.read<ProductProvider>().companyId;
+                          if (cid.isNotEmpty) {
+                            context.read<StockProvider>().initialize(
+                              companyId: cid,
+                            );
+                          }
+                          await Future<void>.delayed(
+                            const Duration(milliseconds: 400),
+                          );
+                        },
+                        child: ListView.builder(
+                          // The last card can be scrolled clear of the button,
+                          // which stands above the phone's own ones.
+                          padding: EdgeInsets.fromLTRB(
+                            side,
+                            0,
+                            side,
+                            96 + MediaQuery.paddingOf(context).bottom,
+                          ),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: challanKeys.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              return _Counts(
+                                held: totalHeld,
+                                items: activeCount,
+                                used: consumedCount,
+                                freed: releasedCount,
                               );
                             }
-                            await Future<void>.delayed(
-                              const Duration(milliseconds: 400),
+                            final challan = challanKeys[index - 1];
+                            return FadeSlideIn(
+                              index: index,
+                              child: _ChallanCard(
+                                challan: challan,
+                                holds: grouped[challan]!,
+                                onUnhold: _openUnholdSheet,
+                                onDespatch: _despatchHold,
+                                onManageOrder: _manageOrder,
+                              ),
                             );
                           },
-                          child: ListView.builder(
-                            padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            itemCount: challanKeys.length,
-                            itemBuilder: (context, index) {
-                              final challan = challanKeys[index];
-                              final holds = grouped[challan]!;
-                              return FadeSlideIn(
-                                index: index,
-                                child: _ChallanGroupCard(
-                                  challan: challan,
-                                  holds: holds,
-                                  onUnhold: _openUnholdSheet,
-                                  onDespatch: _despatchHold,
-                                  onManageOrder: _manageOrder,
-                                ),
-                              );
-                            },
-                          ),
                         ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Compact stat tile used in the phone summary grid. Lays the value and
-  /// label out beside the icon so it stays short and never overflows the way
-  /// the full-height [StockSummaryCard] did inside a fixed-height row.
-  Widget _miniStat({
-    required String title,
-    required String value,
-    required IconData icon,
-    required Color color,
-  }) {
-    return GlassCard(
-      borderRadius: 14,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
+                      ),
               ),
-              child: Icon(icon, color: color, size: 18),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
-                  ),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -390,7 +204,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
 
   void _manageOrder(StockHoldModel hold) {
     if (hold.sourceId.isEmpty) {
-      showInfoSnackBar(context, 'Linked order not found.');
+      showInfoSnackBar(context, 'Its order was not found.');
       return;
     }
     Navigator.pushNamed(
@@ -412,7 +226,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => _UnholdQuantitySheet(hold: hold, prefillRow: _prefillRow),
+      builder: (_) => _UnholdQuantitySheet(hold: hold),
     );
     if (!mounted || result == null) return;
     final ok = await context.read<StockProvider>().releaseStockHoldQuantity(
@@ -428,7 +242,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
     if (ok) {
       context.read<ProductProvider>().refreshProductsByIds([hold.productId]);
       HapticFeedback.mediumImpact();
-      showInfoSnackBar(context, 'Unheld $result ${hold.productName}');
+      showInfoSnackBar(context, 'Freed $result ${hold.productName}');
     } else {
       showErrorSnackBar(
         context,
@@ -437,40 +251,82 @@ class _HoldListScreenState extends State<HoldListScreen> {
       );
     }
   }
+}
 
-  Widget _prefillRow(String label, String value) {
+/// How much is kept aside in all, and the way to let it go.
+class _Counts extends StatelessWidget {
+  const _Counts({
+    required this.held,
+    required this.items,
+    required this.used,
+    required this.freed,
+  });
+
+  final int held;
+  final int items;
+  final int used;
+  final int freed;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 110,
-            child: Text(
-              label,
-              style: TextStyle(color: AppTheme.textSec(context), fontSize: 13),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GlassPanel(
+        useContentVariant: true,
+        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 24,
+                runSpacing: 10,
+                children: [
+                  _figure(context, held, 'kept aside'),
+                  _figure(context, items, items == 1 ? 'item' : 'items'),
+                  if (used > 0) _figure(context, used, 'used'),
+                  if (freed > 0) _figure(context, freed, 'freed'),
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            const SizedBox(width: 12),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.stockRelease),
+              child: const Text('Free or send'),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+
+  Widget _figure(BuildContext context, int value, String label) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        '$value',
+        style: AppTheme.display(
+          22,
+          weight: FontWeight.w700,
+          color: AppTheme.textPri(context),
+        ),
+      ),
+      Text(
+        label,
+        style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+      ),
+    ],
+  );
 }
 
-class _ChallanGroupCard extends StatelessWidget {
-  final String challan;
-  final List<StockHoldModel> holds;
-  final void Function(StockHoldModel) onUnhold;
-  final void Function(StockHoldModel) onDespatch;
-  final void Function(StockHoldModel) onManageOrder;
-
-  const _ChallanGroupCard({
+/// Everything kept aside on one challan.
+class _ChallanCard extends StatelessWidget {
+  const _ChallanCard({
     required this.challan,
     required this.holds,
     required this.onUnhold,
@@ -478,232 +334,180 @@ class _ChallanGroupCard extends StatelessWidget {
     required this.onManageOrder,
   });
 
+  final String challan;
+  final List<StockHoldModel> holds;
+  final void Function(StockHoldModel) onUnhold;
+  final void Function(StockHoldModel) onDespatch;
+  final void Function(StockHoldModel) onManageOrder;
+
   @override
   Widget build(BuildContext context) {
     final totalHeld = holds.fold<int>(0, (sum, h) => sum + h.remainingQuantity);
-    final isSalesOrder =
+    final fromOrder =
         holds.isNotEmpty &&
         holds.first.sourceType == StockHoldSourceType.salesOrder;
+    final customer = holds.isEmpty ? '' : customerOfHold(context, holds.first);
     final title = challan.isEmpty ? 'No challan' : 'Challan $challan';
+    final count = holds.length == 1 ? '1 product' : '${holds.length} products';
+    // Usually one. It is the order that is sent or cancelled, not its lines.
+    final orders = {
+      for (final hold in holds)
+        if (!hold.isManual) hold.sourceId: hold,
+    };
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: GlassCard(
-        borderRadius: 16,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppTheme.warningColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      isSalesOrder
-                          ? Icons.receipt_long_rounded
-                          : Icons.receipt_rounded,
-                      color: AppTheme.warningColor,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                          ),
-                        ),
-                        Text(
-                          '${holds.length} product${holds.length == 1 ? '' : 's'} • $totalHeld held',
-                          style: TextStyle(
-                            color: AppTheme.textSec(context),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (isSalesOrder)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.infoColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Sales Order',
-                        style: TextStyle(
-                          color: AppTheme.infoColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const Divider(height: 18),
-              ...holds.map(
-                (hold) => _HoldRow(
-                  hold: hold,
-                  onUnhold: () => onUnhold(hold),
-                  onDespatch: () => onDespatch(hold),
-                  onManageOrder: () => onManageOrder(hold),
-                ),
+      child: RecordCard(
+        leading: customer.isEmpty
+            ? const ToyBlock(
+                icon: Icons.receipt_long_rounded,
+                color: AppTheme.warningColor,
+                size: 44,
+              )
+            : LetterBlock(customer),
+        title: customer.isEmpty ? title : customer,
+        subtitle: customer.isEmpty ? count : '$count, challan $challan',
+        badges: [
+          if (fromOrder)
+            const StatusBadge('Sales order', color: AppTheme.infoColor),
+        ],
+        amount: '$totalHeld',
+        amountColor: AppTheme.warning(context),
+        note: 'kept aside',
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final hold in holds) ...[
+              Divider(height: 17, color: AppTheme.dividerC(context)),
+              _HoldRow(
+                hold: hold,
+                onUnhold: () => onUnhold(hold),
+                onDespatch: () => onDespatch(hold),
               ),
             ],
-          ),
+            for (final hold in orders.values) ...[
+              Divider(height: 17, color: AppTheme.dividerC(context)),
+              _orderLine(context, hold),
+            ],
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _orderLine(BuildContext context, StockHoldModel hold) {
+    final gone = orderIsGone(context, hold);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            gone ? 'Its order is gone.' : 'Send it or cancel it in the order.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        const SizedBox(width: 10),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+          ),
+          onPressed: () => gone
+              ? Navigator.pushNamed(
+                  context,
+                  AppRoutes.stockRelease,
+                  arguments: HoldActionArgs(hold: hold),
+                )
+              : onManageOrder(hold),
+          child: Text(gone ? 'Free or send' : 'Open the order'),
+        ),
+      ],
     );
   }
 }
 
 class _HoldRow extends StatelessWidget {
-  final StockHoldModel hold;
-  final VoidCallback onUnhold;
-  final VoidCallback onDespatch;
-  final VoidCallback onManageOrder;
-
   const _HoldRow({
     required this.hold,
     required this.onUnhold,
     required this.onDespatch,
-    required this.onManageOrder,
   });
+
+  final StockHoldModel hold;
+  final VoidCallback onUnhold;
+  final VoidCallback onDespatch;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final row = Row(
+      children: [
+        ProductAvatar(
+          look: lookOf(context, hold.productId, hold.productName),
+          size: 36,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hold.productName.isEmpty
-                          ? hold.productId
-                          : hold.productName,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      '${hold.hasLocation ? hold.location : 'Any location'} • Held ${hold.remainingQuantity}',
-                      style: TextStyle(
-                        color: AppTheme.textSec(context),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+              Text(
+                hold.productName.isEmpty ? unknownProduct : hold.productName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.25,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.warningColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  '${hold.remainingQuantity}',
-                  style: TextStyle(
-                    color: AppTheme.warningColor,
-                    fontWeight: FontWeight.w800,
-                  ),
+              Text(
+                hold.hasLocation ? hold.location : 'Any place',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: AppTheme.textSec(context),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          if (hold.isManual)
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: onUnhold,
-                    icon: const Icon(Icons.lock_open_rounded, size: 16),
-                    label: const Text('Free'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: onDespatch,
-                    icon: const Icon(Icons.local_shipping_rounded, size: 16),
-                    label: const Text('Send'),
-                  ),
-                ),
-              ],
-            )
-          else ...[
-            Row(
-              children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  size: 14,
-                  color: AppTheme.textSec(context),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Kept aside for a sales order. Send it or cancel it from the order.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor: AppTheme.infoColor,
-                ),
-                onPressed: onManageOrder,
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                label: const Text('Manage Order'),
-              ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          '${hold.remainingQuantity}',
+          style: AppTheme.display(
+            15.5,
+            weight: FontWeight.w700,
+            color: AppTheme.textPri(context),
+          ),
+        ),
+      ],
+    );
+    if (!hold.isManual) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          spacing: 8,
+          children: [
+            TextButton(onPressed: onUnhold, child: const Text('Free')),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: onDespatch,
+              child: const Text('Send'),
             ),
           ],
-          const SizedBox(height: 4),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 class _UnholdQuantitySheet extends StatefulWidget {
   final StockHoldModel hold;
-  final Widget Function(String label, String value) prefillRow;
 
-  const _UnholdQuantitySheet({required this.hold, required this.prefillRow});
+  const _UnholdQuantitySheet({required this.hold});
 
   @override
   State<_UnholdQuantitySheet> createState() => _UnholdQuantitySheetState();
@@ -767,17 +571,13 @@ class _UnholdQuantitySheetState extends State<_UnholdQuantitySheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Row(
                 children: [
-                  const Icon(Icons.lock_open_rounded),
-                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Free stock',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.headlineSmall,
                     ),
                   ),
                   IconButton(
@@ -787,18 +587,24 @@ class _UnholdQuantitySheetState extends State<_UnholdQuantitySheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              widget.prefillRow(
-                'Challan No.',
-                hold.challanNumber.isEmpty ? '-' : hold.challanNumber,
+              const SizedBox(height: 8),
+              RecordCard(
+                leading: ProductAvatar(
+                  look: lookOf(context, hold.productId, hold.productName),
+                ),
+                title: hold.productName.isEmpty
+                    ? unknownProduct
+                    : hold.productName,
+                subtitle: [
+                  hold.hasLocation ? hold.location : 'Any place',
+                  if (hold.challanNumber.isNotEmpty)
+                    'challan ${hold.challanNumber}',
+                ].join(', '),
+                amount: '${hold.remainingQuantity}',
+                amountColor: AppTheme.warning(context),
+                note: 'kept aside',
               ),
-              widget.prefillRow('Product', hold.productName),
-              widget.prefillRow(
-                'Location',
-                hold.hasLocation ? hold.location : 'Any location',
-              ),
-              widget.prefillRow('Held qty', '${hold.remainingQuantity}'),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               TextField(
                 controller: _controller,
                 keyboardType: TextInputType.number,
@@ -809,19 +615,10 @@ class _UnholdQuantitySheetState extends State<_UnholdQuantitySheet> {
                 decoration: InputDecoration(
                   labelText: 'How many to free',
                   errorText: _error,
-                  prefixIcon: const Icon(Icons.numbers_rounded),
                 ),
               ),
               const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton.icon(
-                  onPressed: _submit,
-                  icon: const Icon(Icons.lock_open_rounded),
-                  label: const Text('Free'),
-                ),
-              ),
+              ShimmerButton(label: 'Free', onPressed: _submit),
             ],
           ),
         ),

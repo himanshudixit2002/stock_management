@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
@@ -14,14 +13,18 @@ import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/recurring_invoice_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/custom_text_field.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/searchable_picker.dart';
 
 /// Creates or edits a recurring billing schedule.
@@ -37,8 +40,6 @@ class RecurringInvoiceEditorScreen extends StatefulWidget {
 
 class _RecurringInvoiceEditorScreenState
     extends State<RecurringInvoiceEditorScreen> {
-  static final DateFormat _dateFormat = DateFormat('dd MMM yyyy');
-
   final _formKey = GlobalKey<FormState>();
   final _title = TextEditingController();
   final _notes = TextEditingController();
@@ -55,6 +56,11 @@ class _RecurringInvoiceEditorScreenState
   DateTime? _endDate;
   DateTime? _nextRunAt;
   List<InvoiceItem> _items = [];
+
+  /// One for each of [_items], and it stays with it: a row keeps what was typed
+  /// into it when the one above is taken away. The product alone will not do,
+  /// it can be here twice.
+  final List<Key> _rows = [];
 
   bool get _isEditing => widget.schedule != null;
 
@@ -77,6 +83,7 @@ class _RecurringInvoiceEditorScreenState
       _endDate = schedule.endDate;
       _nextRunAt = schedule.nextRunAt;
       _items = [...schedule.items];
+      _rows.addAll([for (final _ in _items) UniqueKey()]);
     }
   }
 
@@ -100,7 +107,7 @@ class _RecurringInvoiceEditorScreenState
             value: customer.id,
             label: customer.name,
             subtitle: customer.phone,
-            icon: Icons.person_rounded,
+            leading: LetterBlock(customer.name, size: 36),
           ),
       ],
     );
@@ -120,7 +127,7 @@ class _RecurringInvoiceEditorScreenState
     final picked = await showProductPicker(
       context: context,
       products: products,
-      title: 'Add a line',
+      title: 'Add a product',
     );
     if (picked == null || !mounted) return;
     final defaultTax = context
@@ -128,6 +135,7 @@ class _RecurringInvoiceEditorScreenState
         .settings
         .defaultTaxRate;
     setState(() {
+      _rows.add(UniqueKey());
       _items = [
         ..._items,
         InvoiceItem(
@@ -145,10 +153,12 @@ class _RecurringInvoiceEditorScreenState
   Future<void> _pickDate({required bool start}) async {
     final now = DateTime.now();
     final initial = start ? _startDate : (_endDate ?? _startDate);
+    final earliest = DateTime(now.year - 1);
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(now.year - 1),
+      // A schedule can be older than that, and then its own date is the first.
+      firstDate: initial.isBefore(earliest) ? initial : earliest,
       lastDate: DateTime(now.year + 10),
       helpText: start ? 'First invoice date' : 'Stop after',
     );
@@ -175,7 +185,7 @@ class _RecurringInvoiceEditorScreenState
     }
     final items = _items.where((i) => i.quantity > 0).toList();
     if (items.isEmpty) {
-      showErrorSnackBar(context, 'Add at least one line to bill.');
+      showErrorSnackBar(context, 'Add at least one product to bill.');
       return;
     }
 
@@ -275,9 +285,8 @@ class _RecurringInvoiceEditorScreenState
       icon: Icons.event_repeat_rounded,
       title: _isEditing ? 'Edit Schedule' : 'New Schedule',
       subtitle: preview > 0
-          ? '${Money.withSymbol(symbol, preview)} per invoice'
+          ? '${Money.withSymbol(symbol, preview)} each time'
           : null,
-      iconColor: AppTheme.infoColor,
       actions: [
         if (_isEditing)
           IconButton(
@@ -286,59 +295,50 @@ class _RecurringInvoiceEditorScreenState
             tooltip: 'Delete',
           ),
       ],
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'Who and what',
-              icon: Icons.person_rounded,
-              index: 0,
-              children: [
-                CustomTextField(
-                  controller: _title,
-                  label: 'Schedule name',
-                  hint: 'e.g. Acme, monthly fee',
-                  validator: (value) =>
-                      (value ?? '').trim().isEmpty ? 'Name the schedule' : null,
-                ),
-                const SizedBox(height: 12),
-                EntityPickerField(
-                  label: 'Bill to',
-                  icon: Icons.person_rounded,
-                  value: _customerName.isEmpty ? null : _customerName,
-                  placeholder: 'Choose a customer',
-                  detail: _customerPhone.isEmpty ? null : _customerPhone,
-                  onTap: _pickCustomer,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Lines',
-              icon: Icons.receipt_long_rounded,
-              index: 1,
-              trailing: TextButton.icon(
-                onPressed: _addItem,
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Add'),
-              ),
-              children: [
-                if (_items.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'Nothing to bill yet.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                      ),
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              FormSection(
+                title: 'Who to bill',
+                icon: Icons.person_rounded,
+                index: 0,
+                gap: 14,
+                children: [
+                  TextFormField(
+                    controller: _title,
+                    decoration: const InputDecoration(
+                      labelText: 'Schedule name',
+                      hintText: 'e.g. Acme, monthly fee',
                     ),
-                  )
-                else
-                  for (var i = 0; i < _items.length; i++)
+                    validator: (value) => (value ?? '').trim().isEmpty
+                        ? 'Name the schedule'
+                        : null,
+                  ),
+                  EntityPickerField(
+                    label: 'Bill to',
+                    icon: Icons.person_rounded,
+                    value: _customerName.isEmpty ? null : _customerName,
+                    placeholder: 'Choose a customer',
+                    detail: _customerPhone.isEmpty ? null : _customerPhone,
+                    leading: LetterBlock(_customerName, size: 36),
+                    onTap: _pickCustomer,
+                  ),
+                ],
+              ),
+              FormSection(
+                title: 'What to bill',
+                icon: Icons.receipt_long_rounded,
+                index: 1,
+                gap: 14,
+                children: [
+                  for (var i = 0; i < _items.length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
                     _ItemEditor(
+                      key: _rows[i],
                       item: _items[i],
                       symbol: symbol,
                       onChanged: (item) => setState(() {
@@ -349,153 +349,156 @@ class _RecurringInvoiceEditorScreenState
                       onRemove: () => setState(() {
                         final next = [..._items]..removeAt(i);
                         _items = next;
+                        _rows.removeAt(i);
                       }),
                     ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'How often',
-              icon: Icons.autorenew_rounded,
-              index: 2,
-              children: [
-                DropdownButtonFormField<RecurrenceCadence>(
-                  initialValue: _cadence,
-                  decoration: const InputDecoration(labelText: 'Bills every'),
-                  items: [
-                    for (final cadence in RecurrenceCadence.values)
-                      DropdownMenuItem(
-                        value: cadence,
-                        child: Text(
-                          RecurringInvoiceModel.cadenceLabelOf(cadence),
-                        ),
-                      ),
                   ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _cadence = value);
-                  },
-                ),
-                const SizedBox(height: 12),
-                _DateRow(
-                  label: 'First invoice',
-                  value: _dateFormat.format(_startDate),
-                  onTap: () => _pickDate(start: true),
-                ),
-                _DateRow(
-                  label: 'Stop after',
-                  value: _endDate == null
-                      ? 'No end date'
-                      : _dateFormat.format(_endDate!),
-                  onTap: () => _pickDate(start: false),
-                  onClear: _endDate == null
-                      ? null
-                      : () => setState(() => _endDate = null),
-                ),
-                if (_nextRunAt != null && _isEditing)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Next invoice ${_dateFormat.format(_nextRunAt!)}',
+                  OutlinedButton.icon(
+                    onPressed: _addItem,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(
+                      _items.isEmpty ? 'Add a product' : 'Add another product',
+                    ),
+                  ),
+                  TextFormField(
+                    controller: _notes,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes on each invoice',
+                      alignLabelWithHint: true,
+                    ),
+                    maxLines: 3,
+                  ),
+                ],
+              ),
+              FormSection(
+                title: 'How often',
+                icon: Icons.autorenew_rounded,
+                index: 2,
+                gap: 14,
+                children: [
+                  DropdownButtonFormField<RecurrenceCadence>(
+                    initialValue: _cadence,
+                    decoration: const InputDecoration(labelText: 'Repeats'),
+                    items: [
+                      for (final cadence in RecurrenceCadence.values)
+                        DropdownMenuItem(
+                          value: cadence,
+                          child: Text(
+                            RecurringInvoiceModel.cadenceLabelOf(cadence),
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _cadence = value);
+                    },
+                  ),
+                  ResponsiveFormRow(
+                    stackedSpacing: 14,
+                    children: [
+                      _DateField(
+                        label: 'First invoice',
+                        value: AppDates.day.format(_startDate),
+                        onTap: () => _pickDate(start: true),
+                      ),
+                      _DateField(
+                        label: 'Stop after',
+                        value: _endDate == null
+                            ? 'No end date'
+                            : AppDates.day.format(_endDate!),
+                        onTap: () => _pickDate(start: false),
+                        onClear: _endDate == null
+                            ? null
+                            : () => setState(() => _endDate = null),
+                      ),
+                    ],
+                  ),
+                  if (_nextRunAt != null && _isEditing)
+                    Text(
+                      'Next invoice on ${AppDates.day.format(_nextRunAt!)}',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         color: AppTheme.textSec(context),
                       ),
                     ),
-                  ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _paymentTerms,
-                  label: 'Payment terms (days)',
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<InvoiceStatus>(
-                  initialValue: _issueStatus,
-                  decoration: const InputDecoration(
-                    labelText: 'Issue invoices as',
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: InvoiceStatus.draft,
-                      child: Text('Draft — review before sending'),
+                  TextFormField(
+                    controller: _paymentTerms,
+                    decoration: const InputDecoration(
+                      labelText: 'Days to pay each invoice',
                     ),
-                    DropdownMenuItem(
-                      value: InvoiceStatus.sent,
-                      child: Text('Sent (counts as made right away)'),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  ),
+                  DropdownButtonFormField<InvoiceStatus>(
+                    initialValue: _issueStatus,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'A new invoice is',
                     ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _issueStatus = value);
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<RecurringInvoiceStatus>(
-                  initialValue: _status,
-                  decoration: const InputDecoration(labelText: 'Status'),
-                  items: [
-                    for (final status in RecurringInvoiceStatus.values)
+                    items: const [
                       DropdownMenuItem(
-                        value: status,
-                        child: Text(switch (status) {
-                          RecurringInvoiceStatus.active => 'Active',
-                          RecurringInvoiceStatus.paused => 'Paused',
-                          RecurringInvoiceStatus.ended => 'Ended',
-                        }),
+                        value: InvoiceStatus.draft,
+                        child: Text('Draft, to check first'),
                       ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _status = value);
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Notes',
-              icon: Icons.sticky_note_2_rounded,
-              index: 3,
-              children: [
-                CustomTextField(
-                  controller: _notes,
-                  label: 'Notes on each invoice',
-                  maxLines: 3,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
+                      DropdownMenuItem(
+                        value: InvoiceStatus.sent,
+                        child: Text('Sent, it counts right away'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _issueStatus = value);
+                    },
+                  ),
+                  DropdownButtonFormField<RecurringInvoiceStatus>(
+                    initialValue: _status,
+                    decoration: const InputDecoration(labelText: 'Status'),
+                    items: [
+                      for (final status in RecurringInvoiceStatus.values)
+                        DropdownMenuItem(
+                          value: status,
+                          child: Text(switch (status) {
+                            RecurringInvoiceStatus.active => 'Active',
+                            RecurringInvoiceStatus.paused => 'Paused',
+                            RecurringInvoiceStatus.ended => 'Ended',
+                          }),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _status = value);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ShimmerButton(
+                label: busy
+                    ? 'Saving…'
+                    : _isEditing
+                    ? 'Save changes'
+                    : 'Create schedule',
                 onPressed: busy ? null : _save,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(_isEditing ? 'Save changes' : 'Create schedule'),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Press Make to make the invoices. The app does not make them by '
-              'itself when it is closed.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSec(context),
+              const SizedBox(height: 10),
+              Text(
+                'Press Make to make the invoices. The app does not make them by '
+                'itself when it is closed.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: AppTheme.textSec(context),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _DateRow extends StatelessWidget {
-  const _DateRow({
+/// A date in the same box as the fields around it.
+class _DateField extends StatelessWidget {
+  const _DateField({
     required this.label,
     required this.value,
     required this.onTap,
@@ -511,29 +514,19 @@ class _DateRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            Icon(
-              Icons.event_rounded,
-              size: 18,
-              color: AppTheme.textSec(context),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-            if (onClear != null)
-              IconButton(
-                onPressed: onClear,
-                icon: const Icon(Icons.close_rounded, size: 18),
-              ),
-          ],
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          suffixIcon: onClear == null
+              ? const Icon(Icons.calendar_today_rounded, size: 18)
+              : IconButton(
+                  tooltip: 'No end date',
+                  onPressed: onClear,
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
         ),
+        child: Text(value, style: Theme.of(context).textTheme.titleMedium),
       ),
     );
   }
@@ -541,6 +534,7 @@ class _DateRow extends StatelessWidget {
 
 class _ItemEditor extends StatefulWidget {
   const _ItemEditor({
+    super.key,
     required this.item,
     required this.symbol,
     required this.onChanged,
@@ -573,76 +567,70 @@ class _ItemEditorState extends State<_ItemEditor> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.item.productName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: widget.onRemove,
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  tooltip: 'Remove',
-                ),
-              ],
+            ProductAvatar(
+              look: ProductLook.named(widget.item.productName),
+              size: 40,
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _quantity,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(
-                      labelText: 'Qty',
-                      isDense: true,
-                    ),
-                    onChanged: (value) => widget.onChanged(
-                      widget.item.copyWith(quantity: int.tryParse(value) ?? 0),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _price,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                    ],
-                    decoration: InputDecoration(
-                      labelText: '${widget.symbol}/unit',
-                      isDense: true,
-                    ),
-                    onChanged: (value) => widget.onChanged(
-                      widget.item.copyWith(
-                        unitPrice: double.tryParse(value) ?? 0,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                widget.item.productName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            IconButton(
+              onPressed: widget.onRemove,
+              icon: const Icon(Icons.close_rounded, size: 18),
+              tooltip: 'Remove',
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _quantity,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'How many (${widget.item.unit})',
+                  isDense: true,
+                ),
+                onChanged: (value) => widget.onChanged(
+                  widget.item.copyWith(quantity: int.tryParse(value) ?? 0),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _price,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                ],
+                decoration: InputDecoration(
+                  labelText: 'Price of one (${widget.symbol})',
+                  isDense: true,
+                ),
+                onChanged: (value) => widget.onChanged(
+                  widget.item.copyWith(unitPrice: double.tryParse(value) ?? 0),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

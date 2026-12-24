@@ -1,13 +1,15 @@
 import { esc } from './layout.mjs';
-import { site } from './site.mjs';
+import { allFree, rupees } from './plans.mjs';
+import { board } from './shop.mjs';
+import { plans, site } from './site.mjs';
 
 export const wrap = (inner, cls = '') =>
   `<div class="wrap${cls ? ' ' + cls : ''}">${inner}</div>`;
 
-export function section({ id, eyebrow, title, lead, body, alt = false, tight = false }) {
+export function section({ id, title, lead, body, alt = false, tight = false }) {
   const head =
     title || lead
-      ? `<div class="sec__head">${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ''}${
+      ? `<div class="sec__head">${
           title ? `<h2>${title}</h2>` : ''
         }${lead ? `<p>${lead}</p>` : ''}</div>`
       : '';
@@ -23,7 +25,7 @@ export const cards = (items) =>
         `${c.href ? `<a class="card card--link" href="${c.href}">` : '<div class="card">'}` +
         `${c.icon ? icon(c.icon) : ''}` +
         `<h3>${esc(c.title)}</h3><p>${c.body}</p>` +
-        `${c.href ? `<span class="card__more">${esc(c.more || 'Read more')} &rarr;</span></a>` : '</div>'}`
+        `${c.href ? `<span class="card__more">${esc(c.more || 'Read more')}</span></a>` : '</div>'}`
     )
     .join('')}</div>`;
 
@@ -49,19 +51,18 @@ export const faqBlock = (faqs) =>
     )
     .join('')}</div>`;
 
-export function cta({
-  title = 'Start free in 30 seconds',
-  body = `Open the web app in your browser, or install the Android app. The same workspace, the same live data, no card required.`,
-  primary = { href: site.appUrl, label: 'Start Free in 30 Seconds' },
-  secondary = { href: site.playStoreUrl, label: 'Get it on Google Play' },
-} = {}) {
-  return `<section class="sec">${wrap(
-    `<div class="cta"><h2>${esc(title)}</h2><p>${body}</p><div class="btnrow" style="justify-content:center">` +
-      `<a class="btn" href="${primary.href}"${primary.href === site.appUrl ? ' data-app-link' : ''}>${esc(primary.label)}</a>` +
-      (secondary
-        ? `<a class="btn btn--ghost" href="${secondary.href}" rel="noopener">${esc(secondary.label)}</a>`
-        : '') +
-      `</div></div>`
+/** The end of a page: the board over the door, waiting for a name. A page may
+    say first why now, in one line. */
+export function cta({ title, body, link } = {}) {
+  const free = allFree(plans) ? `${rupees(0)}, no card.` : 'No card to start.';
+  return `<section class="scene scene--open${title ? ' scene--why' : ''}">${wrap(
+    (title ? `<div class="why"><h2>${esc(title)}</h2>${body ? `<p>${body}</p>` : ''}</div>` : '') +
+      board({
+        action: site.appUrl,
+        note:
+          `${free} In your browser, or <a href="${site.playStoreUrl}" rel="noopener">on Android</a>.` +
+          (link ? ` <a href="${link.href}">${esc(link.label)}</a>` : ''),
+      })
   )}</section>`;
 }
 
@@ -108,7 +109,7 @@ export const softwareLd = () => ({
   name: site.name,
   applicationCategory: 'BusinessApplication',
   applicationSubCategory: 'Inventory Management Software',
-  operatingSystem: 'Web, Android, iOS',
+  operatingSystem: 'Web, Android',
   url: site.origin + '/',
   downloadUrl: site.playStoreUrl,
   softwareVersion: '1.0.40',
@@ -157,7 +158,7 @@ const ICONS = {
 };
 
 export const icon = (name) =>
-  `<span class="ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
+  `<span class="ico"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
     ICONS[name] || ICONS.layers
   }</svg></span>`;
 

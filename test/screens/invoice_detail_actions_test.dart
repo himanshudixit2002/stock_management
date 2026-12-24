@@ -43,7 +43,7 @@ void main() {
     amountDue: 120,
   );
 
-  testWidgets('Print and Share PDF are visible beside WhatsApp', (tester) async {
+  Future<void> open(WidgetTester tester, InvoiceModel bill) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -51,22 +51,44 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuthProvider()),
+          ChangeNotifierProvider<AuthProvider>.value(
+            value: _FakeAuthProvider(),
+          ),
           ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
           ChangeNotifierProvider<BillingProvider>.value(
-            value: _FakeBillingProvider(invoice),
+            value: _FakeBillingProvider(bill),
           ),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
-          home: InvoiceDetailScreen(invoiceId: invoice.id),
+          home: InvoiceDetailScreen(key: UniqueKey(), invoiceId: bill.id),
         ),
       ),
     );
     await tester.pump();
+  }
+
+  testWidgets('Print and Share PDF are visible beside WhatsApp', (
+    tester,
+  ) async {
+    await open(tester, invoice);
 
     expect(find.byTooltip('Print Invoice'), findsOneWidget);
     expect(find.byTooltip('Share PDF'), findsOneWidget);
     expect(find.byTooltip('Share on WhatsApp'), findsOneWidget);
+  });
+
+  testWidgets('a draft offers no payment, a bill that is sent does', (
+    tester,
+  ) async {
+    // The database takes no payment on a draft, so the button ended in an error.
+    await open(tester, invoice.copyWith(status: InvoiceStatus.draft));
+    expect(find.textContaining('Record payment'), findsNothing);
+    await tester.tap(find.byTooltip('Invoice actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record Payment'), findsNothing);
+
+    await open(tester, invoice.copyWith(status: InvoiceStatus.sent));
+    expect(find.textContaining('Record payment'), findsOneWidget);
   });
 }

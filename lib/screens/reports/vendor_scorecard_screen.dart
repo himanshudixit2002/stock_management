@@ -8,6 +8,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../services/vendor_scorecard_service.dart';
 import '../../utils/currency.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -18,6 +19,7 @@ import '../../models/invoice_model.dart';
 import '../../providers/billing_provider.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
 import 'reports_screen.dart' show RankRow;
 import 'widgets/report_kit.dart';
 
@@ -72,6 +74,9 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
     );
     final best = card.best;
     final bought = _bought(context.watch<BillingProvider>().invoices);
+    // As wide as the other reports. Across a whole laptop the name and its
+    // figure stand too far apart to be read together.
+    final side = Responsive.sideInPage(context, 860);
 
     return AppScreenScaffold(
       icon: Icons.grading_rounded,
@@ -85,7 +90,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
         subtitle: 'When you write down what you buy, your suppliers show here.',
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: EdgeInsets.fromLTRB(side, 8, side, 32),
         children: [
           if (bought.isNotEmpty) _boughtCard(context, bought, symbol),
           if (card.scores.isNotEmpty) ...[
@@ -98,7 +103,9 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                     value: Money.compactWithSymbol(symbol, card.totalSpend),
                     icon: Icons.payments_rounded,
                     color: AppTheme.warningColor,
-                    caption: '${card.scores.length} suppliers',
+                    caption: card.scores.length == 1
+                        ? '1 supplier'
+                        : '${card.scores.length} suppliers',
                     dense: true,
                     index: 0,
                   ),
@@ -187,7 +194,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
           children: [
             for (final b in rows)
               RankRow(
-                look: ProductLook.named(b.name),
+                look: ProductLook.letterOf(b.name),
                 name: b.name,
                 share: rows.first.total <= 0 ? 0 : b.total / rows.first.total,
                 value: reportMoney(symbol, b.total),
@@ -239,21 +246,12 @@ class _ScoreCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
+                Semantics(
+                  label: 'Grade ${score.grade}',
+                  child: LetterBlock(
                     score.grade,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: _color,
-                    ),
+                    size: 40,
+                    paint: ToyBlock.paintFor(_color),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -296,6 +294,7 @@ class _ScoreCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: _Metric(
@@ -307,7 +306,7 @@ class _ScoreCard extends StatelessWidget {
                 ),
                 Expanded(
                   child: _Metric(
-                    label: 'Fill rate',
+                    label: 'In full',
                     value: score.orderedUnits == 0
                         ? '—'
                         : '${(score.fillRate * 100).round()}%',
@@ -315,15 +314,16 @@ class _ScoreCard extends StatelessWidget {
                 ),
                 Expanded(
                   child: _Metric(
-                    label: 'Lead time',
+                    label: 'Days to come',
                     value: score.averageLeadTimeDays == null
                         ? '—'
-                        : '${score.averageLeadTimeDays!.round()}d',
-                    caption: variance == null
-                        ? null
-                        : (variance > 0
-                              ? '+${variance.round()}d vs promise'
-                              : '${variance.round()}d vs promise'),
+                        : '${score.averageLeadTimeDays!.round()}',
+                    caption: switch (variance?.round()) {
+                      null => null,
+                      0 => 'as promised',
+                      final days when days > 0 => '$days more than promised',
+                      final days => '${-days} fewer than promised',
+                    },
                     warn: variance != null && variance > 1,
                   ),
                 ),
@@ -331,7 +331,7 @@ class _ScoreCard extends StatelessWidget {
                   child: _Metric(
                     label: 'Prices',
                     value: score.priceTrendPercent == 0
-                        ? 'flat'
+                        ? 'Same'
                         : '${score.priceTrendPercent > 0 ? '+' : ''}'
                               '${score.priceTrendPercent.toStringAsFixed(1)}%',
                     warn: score.priceTrendPercent > 5,
@@ -343,7 +343,9 @@ class _ScoreCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '${score.openCount} order(s) still open with this supplier',
+                  score.openCount == 1
+                      ? '1 order has not come yet'
+                      : '${score.openCount} orders have not come yet',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.textSec(context),
@@ -380,7 +382,7 @@ class _Metric extends StatelessWidget {
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w800,
-            color: warn ? AppTheme.warningColor : null,
+            color: warn ? AppTheme.warning(context) : null,
           ),
         ),
         Text(

@@ -20,11 +20,13 @@ import '../../utils/responsive.dart';
 import '../../utils/signup_defaults.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/floating_nav_padding.dart';
+import '../../widgets/glass_panel.dart';
 import '../../widgets/neumorphic.dart';
 import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'getting_started_card.dart';
 import 'home_sections.dart';
 import 'setup_invite_card.dart';
+import '../setup/widgets/setup_progress_card.dart' deferred as setup_progress;
 import 'today_card.dart';
 import 'whats_new_card.dart';
 
@@ -84,6 +86,10 @@ class HomeTab extends StatelessWidget {
         (const GettingStartedCard(bottomGap: gap), true),
       if (layout.isSectionVisible(HomeSection.today) && TodayCard.shownTo(vis))
         (const TodayCard(), false),
+      // Set up once, and with more left to choose. After the day's sale: that is
+      // what the owner came to see.
+      if (vis.has(AppPermissions.manageCompanySettings) && vis.tailored)
+        (const _GoOnWithSetup(topGap: gap), true),
       if (actions.isNotEmpty)
         (
           _QuickActionsSection(
@@ -124,6 +130,9 @@ class HomeTab extends StatelessWidget {
           ),
           false,
         ),
+      // One sentence at the very end, for whoever came this far.
+      if (layout.isSectionVisible(HomeSection.favoritesAndTips))
+        (const TipOfTheDay(topGap: gap), true),
     ];
 
     return SafeArea(
@@ -258,9 +267,10 @@ class HomeTab extends StatelessWidget {
                   unnamed && user.companyName.isNotEmpty
                       ? user.companyName
                       : 'Hi, $firstName',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+                  style: AppTheme.display(
+                    20,
+                    weight: FontWeight.w700,
+                    height: 1.2,
                     color: AppTheme.textPri(context),
                   ),
                   maxLines: 1,
@@ -270,7 +280,7 @@ class HomeTab extends StatelessWidget {
                   Text(
                     unnamed ? _greeting() : user.companyName,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 13.5,
                       color: AppTheme.textSec(context),
                     ),
                     maxLines: 1,
@@ -351,6 +361,31 @@ class HomeTab extends StatelessWidget {
   }
 }
 
+/// How far setup is and what comes next, from a library of its own: it brings
+/// the list of every setting with it, which most visits to Home do not need.
+class _GoOnWithSetup extends StatefulWidget {
+  const _GoOnWithSetup({required this.topGap});
+
+  final double topGap;
+
+  @override
+  State<_GoOnWithSetup> createState() => _GoOnWithSetupState();
+}
+
+class _GoOnWithSetupState extends State<_GoOnWithSetup> {
+  late final Future<void> _load = setup_progress.loadLibrary();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: _load,
+    // Not there yet, or it did not load: Home is fine without it.
+    builder: (context, loaded) =>
+        loaded.connectionState != ConnectionState.done || loaded.hasError
+        ? const SizedBox.shrink()
+        : setup_progress.SetupProgressCard(topGap: widget.topGap),
+  );
+}
+
 /// The few features this workspace uses most, and the way to all the others.
 ///
 /// This was four sections listing everything the user could open, which on a
@@ -374,63 +409,65 @@ class _YourTools extends StatelessWidget {
       children: [
         const SectionHeader(title: 'Your tools', animate: false),
         const SizedBox(height: 8),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final cols = width >= 1000
-                ? 4
-                : width >= 640
-                ? 3
-                : 2;
-            const spacing = 10.0;
-            final cardWidth = (width - spacing * (cols - 1)) / cols;
-            final tools = pickHomeTools(
-              vis,
-              mostUsed: mostUsed,
-              alreadyShown: quickActionRoutes,
-              limit: cols == 4 ? 8 : 6,
-            );
-            return Wrap(
-              spacing: spacing,
-              runSpacing: spacing,
-              children: [
-                for (final e in tools)
+        GlassPanel(
+          useContentVariant: true,
+          padding: const EdgeInsets.all(8),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final cols = width >= 1000
+                  ? 4
+                  : width >= 620
+                  ? 3
+                  : 2;
+              final cardWidth = width / cols;
+              final tools = pickHomeTools(
+                vis,
+                mostUsed: mostUsed,
+                alreadyShown: quickActionRoutes,
+                limit: cols == 4 ? 8 : 6,
+              );
+              return Wrap(
+                children: [
+                  for (final e in tools)
+                    SizedBox(
+                      width: cardWidth,
+                      child: HomeNavTile(
+                        icon: e.icon,
+                        label: e.label,
+                        // A two-column phone tile has room for the name and
+                        // nothing else; the description only cut it short.
+                        subtitle: cardWidth >= 220 ? e.subtitle : null,
+                        color: FeatureMap.categoryColor(e.category, context),
+                        onTap: () => Navigator.pushNamed(context, e.route),
+                      ),
+                    ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Divider(),
+                  ),
                   SizedBox(
-                    width: cardWidth,
+                    width: width,
                     child: HomeNavTile(
-                      icon: e.icon,
-                      label: e.label,
-                      // A two-column phone tile has room for the name and
-                      // nothing else; the description only cut it short.
-                      subtitle: cardWidth >= 220 ? e.subtitle : null,
-                      color: FeatureMap.categoryColor(e.category, context),
-                      onTap: () => Navigator.pushNamed(context, e.route),
+                      icon: Icons.apps_rounded,
+                      label: 'All features',
+                      subtitle: 'Everything the app can do, in one place',
+                      onTap: () =>
+                          Navigator.pushNamed(context, AppRoutes.allFeatures),
                     ),
                   ),
-                SizedBox(
-                  width: width,
-                  child: HomeNavTile(
-                    icon: Icons.apps_rounded,
-                    label: 'All features',
-                    subtitle: 'Everything the app can do, in one place',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.allFeatures),
-                  ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
   }
 }
 
-/// The user's quick action cards, in a grid whose columns follow the width.
-///
-/// Cards keep one width at every size. On wide screens they used to share a
-/// single row, so a 600 px window squeezed six cards to 60 px each and a
-/// 1440 px window stretched one or two of them across half the screen.
+/// The user's quick actions, as painted blocks standing on a shelf: two boards
+/// of three on a phone, one of six where there is room.
 class _QuickActionsSection extends StatelessWidget {
   const _QuickActionsSection({required this.actions});
 
@@ -448,25 +485,21 @@ class _QuickActionsSection extends StatelessWidget {
         const SizedBox(height: 8),
         FadeSlideIn(
           index: 1,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final cols = width >= 900
-                  ? 6
-                  : width >= 480
-                  ? 4
-                  : 3;
-              const spacing = 10.0;
-              final cardWidth = (width - spacing * (cols - 1)) / cols;
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: [
-                  for (final card in actions)
-                    SizedBox(width: cardWidth, child: card),
-                ],
-              );
-            },
+          child: GlassPanel(
+            useContentVariant: true,
+            padding: const EdgeInsets.only(top: 16, bottom: 6),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final cols = constraints.maxWidth >= 640 ? 6 : 3;
+                return Wrap(
+                  runSpacing: 12,
+                  children: [
+                    for (final card in actions)
+                      SizedBox(width: constraints.maxWidth / cols, child: card),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -474,12 +507,8 @@ class _QuickActionsSection extends StatelessWidget {
   }
 }
 
-/// Tucks the secondary Favorites + Tip-of-the-Day surfaces behind a single
-/// "Show more" expander so they don't push primary content below the fold.
-/// Honors reduce-motion via the zero-duration [AnimatedCrossFade].
-///
-/// Renders nothing at all until something is pinned: a tip on its own is not
-/// worth a row on Home.
+/// Folds the favourite products away behind one line, so they do not push the
+/// rest of Home down. Renders nothing until something is pinned.
 class _HomeMoreSection extends StatefulWidget {
   const _HomeMoreSection({this.topGap = 0});
 
@@ -493,17 +522,6 @@ class _HomeMoreSection extends StatefulWidget {
 class _HomeMoreSectionState extends State<_HomeMoreSection> {
   bool _expanded = false;
 
-  /// Null until the saved dismissal has been read.
-  bool? _tipDismissed;
-
-  @override
-  void initState() {
-    super.initState();
-    TipOfTheDay.isDismissedToday().then((dismissed) {
-      if (mounted) setState(() => _tipDismissed = dismissed);
-    });
-  }
-
   void _toggle() {
     HapticFeedback.selectionClick();
     setState(() => _expanded = !_expanded);
@@ -514,9 +532,6 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
     final hasFavorites = context.select<FavoritesProvider, bool>(
       (f) => f.ids.isNotEmpty,
     );
-    final tipPending =
-        _tipDismissed == false &&
-        TipOfTheDay.tipFor(FeatureVisibility.watch(context)) != null;
     if (!hasFavorites) return const SizedBox.shrink();
 
     final reduce = reduceMotion(context);
@@ -573,21 +588,7 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
                 ? const SizedBox.shrink()
                 : Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const FadeSlideIn(child: FavoritesSection()),
-                        if (tipPending) const SizedBox(height: 16),
-                        if (tipPending)
-                          FadeSlideIn(
-                            child: TipOfTheDay(
-                              onDismissed: () =>
-                                  setState(() => _tipDismissed = true),
-                            ),
-                          ),
-                      ],
-                    ),
+                    child: const FadeSlideIn(child: FavoritesSection()),
                   ),
             crossFadeState: _expanded
                 ? CrossFadeState.showSecond

@@ -712,7 +712,7 @@ class StockProvider extends ChangeNotifier {
             _loadingTimeout?.cancel();
             _errorMessage = friendlyError(
               error,
-              fallback: 'Could not load transactions.',
+              fallback: 'Could not load the stock history.',
             );
             _isLoading = false;
             notifyListeners();
@@ -732,7 +732,7 @@ class StockProvider extends ChangeNotifier {
           onError: (error) {
             _errorMessage = friendlyError(
               error,
-              fallback: 'Could not load stock hold data.',
+              fallback: 'Could not load what is kept aside.',
             );
             notifyListeners();
           },
@@ -794,17 +794,17 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
     if (quantity <= 0) {
-      _errorMessage = 'Quantity must be greater than zero.';
+      _errorMessage = 'Write a number above 0.';
       notifyListeners();
       return false;
     }
     if (location.trim().isEmpty) {
-      _errorMessage = 'Location is required.';
+      _errorMessage = 'Choose a location.';
       notifyListeners();
       return false;
     }
@@ -831,7 +831,10 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Stock operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the stock change.',
+      );
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -852,17 +855,17 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
     if (quantity <= 0) {
-      _errorMessage = 'Quantity must be greater than zero.';
+      _errorMessage = 'Write a number above 0.';
       notifyListeners();
       return false;
     }
     if (location.trim().isEmpty) {
-      _errorMessage = 'Location is required.';
+      _errorMessage = 'Choose a location.';
       notifyListeners();
       return false;
     }
@@ -889,7 +892,10 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Stock operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the stock change.',
+      );
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -908,12 +914,12 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
     if (quantity <= 0) {
-      _errorMessage = 'Quantity must be greater than zero.';
+      _errorMessage = 'Write a number above 0.';
       notifyListeners();
       return false;
     }
@@ -938,7 +944,10 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Stock operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the stock change.',
+      );
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -958,17 +967,17 @@ class StockProvider extends ChangeNotifier {
     String? expectedBaseUnit,
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
     if (quantity <= 0) {
-      _errorMessage = 'Quantity must be greater than zero.';
+      _errorMessage = 'Write a number above 0.';
       notifyListeners();
       return false;
     }
     if (fromLocation.trim() == toLocation.trim()) {
-      _errorMessage = 'Source and destination locations must differ.';
+      _errorMessage = 'Choose two different places.';
       notifyListeners();
       return false;
     }
@@ -994,7 +1003,10 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Stock operation failed.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not save the stock change.',
+      );
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -1025,7 +1037,7 @@ class StockProvider extends ChangeNotifier {
       return false;
     }
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
@@ -1035,7 +1047,7 @@ class StockProvider extends ChangeNotifier {
       return false;
     }
     if (location.trim().isEmpty) {
-      _errorMessage = 'Location is required.';
+      _errorMessage = 'Choose a location.';
       notifyListeners();
       return false;
     }
@@ -1097,19 +1109,19 @@ class StockProvider extends ChangeNotifier {
     DateTime? expiresAt,
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
     if (quantity <= 0) {
-      _errorMessage = 'Quantity must be greater than zero.';
+      _errorMessage = 'Write a number above 0.';
       notifyListeners();
       return false;
     }
     // Location-bound holds (sales orders, invoices) must specify a location;
     // manual holds reserve at the product level and pick a location at despatch.
     if (sourceType != StockHoldSourceType.manual && location.trim().isEmpty) {
-      _errorMessage = 'Location is required.';
+      _errorMessage = 'Choose a location.';
       notifyListeners();
       return false;
     }
@@ -1137,10 +1149,7 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not create stock hold.',
-      );
+      _errorMessage = friendlyError(e, fallback: 'Could not keep it aside.');
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -1160,7 +1169,7 @@ class StockProvider extends ChangeNotifier {
     DateTime? expiresAt,
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
@@ -1188,10 +1197,7 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not create stock holds.',
-      );
+      _errorMessage = friendlyError(e, fallback: 'Could not keep it aside.');
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -1206,7 +1212,7 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
@@ -1226,7 +1232,7 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not release hold.');
+      _errorMessage = friendlyError(e, fallback: 'Could not free the stock.');
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -1242,12 +1248,12 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
     if (quantity <= 0) {
-      _errorMessage = 'Quantity must be greater than zero.';
+      _errorMessage = 'Write a number above 0.';
       notifyListeners();
       return false;
     }
@@ -1288,12 +1294,12 @@ class StockProvider extends ChangeNotifier {
     String reason = '',
   }) async {
     if (_operationInFlight) {
-      _errorMessage = 'Another stock operation is still running. Please wait.';
+      _errorMessage = 'The last change is still being saved. Wait a moment.';
       notifyListeners();
       return false;
     }
     if (quantity <= 0) {
-      _errorMessage = 'Quantity must be greater than zero.';
+      _errorMessage = 'Write a number above 0.';
       notifyListeners();
       return false;
     }
@@ -1315,7 +1321,7 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not dispatch hold.');
+      _errorMessage = friendlyError(e, fallback: 'Could not send it.');
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();

@@ -55,7 +55,7 @@ _WITH_YES = frozenset(
 )
 _NO = frozenset(
     """
-    no nope nahi nahin nai nahee cancel cancelled stop abort nevermind dont mat rehne rahne chhodo chodo chhod chod chhoro
+    no nope nahi nahin nhi nai nahee cancel cancelled stop abort nevermind dont mat rehne rahne chhodo chodo chhod chod chhoro
     band ruk ruko rukko galat wrong skip leave
     """.split()
 )
@@ -90,7 +90,9 @@ def is_cancellation(text: str) -> bool:
     t = _tokens(text)
     if not t or len(t) > _MOST_WORDS or any(w.isdigit() for w in t):
         return False
-    if not (_NO & set(t) or _NO_PHRASES.search(" ".join(t))):
+    # "Na ji" is a polite no. Behind a verb the same word only asks nicely: "kar
+    # do na" is a yes.
+    if not (_NO & set(t) or t[0] in ("na", "naa") or _NO_PHRASES.search(" ".join(t))):
         return False
     t = _NO_PHRASES.sub(" ", " ".join(t)).split()
     return all(w in _NO or w in _WITH_NO or w in _YES for w in t)

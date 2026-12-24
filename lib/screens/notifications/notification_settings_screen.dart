@@ -6,9 +6,10 @@ import '../../providers/notification_provider.dart';
 import '../../services/local_notification_service.dart';
 import '../../services/notification_engine.dart';
 import '../../services/notification_prefs.dart';
+import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/form_section.dart';
 import '../settings/settings_focus.dart';
+import '../settings/settings_page_shell.dart';
 
 /// Per-device notification preferences.
 ///
@@ -36,6 +37,25 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     super.initState();
     _checkPermission();
   }
+
+  static (IconData, Color) _lookOf(String type) => switch (type) {
+    AlertType.outOfStock => (Icons.error_rounded, AppTheme.dangerColor),
+    AlertType.lowStock => (Icons.trending_down_rounded, AppTheme.warningColor),
+    AlertType.batchExpiring => (
+      Icons.hourglass_bottom_rounded,
+      AppTheme.indigoColor,
+    ),
+    AlertType.batchExpired => (Icons.event_busy_rounded, AppTheme.pinkColor),
+    AlertType.invoiceOverdue => (
+      Icons.receipt_long_rounded,
+      AppTheme.successColor,
+    ),
+    AlertType.purchaseOrderOverdue => (
+      Icons.local_shipping_rounded,
+      AppTheme.infoColor,
+    ),
+    _ => (Icons.notifications_rounded, AppTheme.primaryColor),
+  };
 
   Future<void> _checkPermission() async {
     final service = LocalNotificationService.instance;
@@ -66,26 +86,30 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     return AppScreenScaffold(
       icon: Icons.tune_rounded,
       title: 'Alerts',
-      subtitle: 'Applies to this device',
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      subtitle: 'Only for this device',
+      constrainWidth: false,
+      body: SettingsPageBody(
         children: [
-          if (trayAvailable) ...[
+          if (trayAvailable)
             KeyedSubtree(
               key: keyFor('notifications.delivery'),
-              child: FormSection(
+              child: SettingsGroup(
                 title: 'On this phone',
+                subtitle:
+                    'I look a few times a day, when you open the app. You '
+                    'always find the alerts under the bell, too.',
                 children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
+                  AppSwitchRow(
+                    icon: Icons.phonelink_ring_rounded,
+                    title: 'Phone alerts',
+                    subtitle: 'They show at the top of the screen',
                     value: prefs.systemEnabled,
-                    onChanged: (v) =>
-                        provider.updatePrefs(prefs.copyWith(systemEnabled: v)),
-                    title: const Text('Show alerts at the top of the phone'),
-                    subtitle: const Text(
-                      'Also when the app is closed. In the app you always see them '
-                      'under the bell.',
-                    ),
+                    onChanged: (v) async {
+                      await provider.updatePrefs(
+                        prefs.copyWith(systemEnabled: v),
+                      );
+                      return true;
+                    },
                   ),
                   if (_checkedPermission &&
                       prefs.systemEnabled &&
@@ -94,53 +118,46 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-          ],
           KeyedSubtree(
             key: keyFor('notifications.types'),
-            child: FormSection(
+            child: SettingsGroup(
               title: 'Alert me about',
+              subtitle: prefs.enabledTypes.isEmpty
+                  ? 'All alerts are off, so nothing new will show.'
+                  : null,
               children: [
                 // Only kinds this member can act on: "Overdue invoices" was
                 // listed with billing switched off.
                 for (final type in AlertType.all)
                   if (provider.isTypeRelevant(type))
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
+                    AppSwitchRow(
+                      icon: _lookOf(type).$1,
+                      accent: _lookOf(type).$2,
+                      title: AlertType.label(type),
+                      subtitle: AlertType.description(type),
                       value: prefs.isEnabled(type),
-                      onChanged: (v) {
+                      onChanged: (v) async {
                         final next = Set<String>.from(prefs.enabledTypes);
                         if (v) {
                           next.add(type);
                         } else {
                           next.remove(type);
                         }
-                        provider.updatePrefs(
+                        await provider.updatePrefs(
                           prefs.copyWith(enabledTypes: next),
                         );
+                        return true;
                       },
-                      title: Text(AlertType.label(type)),
-                      subtitle: Text(AlertType.description(type)),
                     ),
               ],
             ),
           ),
-          const SizedBox(height: 8),
           KeyedSubtree(
             key: keyFor('notifications.expiry'),
-            child: FormSection(
+            child: SettingsGroup(
               title: 'How early to warn about expiry',
+              subtitle: 'So there is time to sell it.',
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'So there is time to sell it.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -157,19 +174,6 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          if (prefs.enabledTypes.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'All alerts are off, so nothing new will show.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.warningColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -184,22 +188,18 @@ class _PermissionNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.warningColor.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppTheme.warningColor.withValues(alpha: 0.35),
-        ),
+        color: AppTheme.well(context),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.notifications_off_rounded,
             size: 18,
-            color: AppTheme.warningColor,
+            color: AppTheme.warning(context),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -227,7 +227,7 @@ class _PermissionNotice extends StatelessWidget {
                   onPressed: onRetry,
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 32),
+                    minimumSize: const Size(0, 44),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: const Text('Check again'),

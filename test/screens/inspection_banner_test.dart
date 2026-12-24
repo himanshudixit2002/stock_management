@@ -110,7 +110,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await pumpInspecting(tester);
 
-    expect(find.bySemanticsLabel(RegExp('Inspecting Acme')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Inside Acme')), findsOneWidget);
     expect(find.bySemanticsLabel('Return to console'), findsOneWidget);
     semantics.dispose();
   });

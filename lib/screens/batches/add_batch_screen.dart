@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
@@ -10,11 +9,13 @@ import '../../providers/batch_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_bar_title_row.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/form_section.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
+import '../../utils/date_formats.dart';
 
 class AddBatchScreen extends StatefulWidget {
   const AddBatchScreen({super.key});
@@ -55,7 +56,7 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         if (isExpiry) {
           _expiryDate = picked;
@@ -69,11 +70,11 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedProduct == null) {
-      showInfoSnackBar(context, 'Please select a product');
+      showInfoSnackBar(context, 'Choose the product first.');
       return;
     }
     if (_expiryDate == null) {
-      showInfoSnackBar(context, 'Please select an expiry date');
+      showInfoSnackBar(context, 'Choose the expiry date first.');
       return;
     }
 
@@ -99,7 +100,8 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
       updatedAt: now,
     );
 
-    final success = await context.read<BatchProvider>().addBatch(batch);
+    final provider = context.read<BatchProvider>();
+    final success = await provider.addBatch(batch);
 
     if (mounted) {
       setState(() => _isSaving = false);
@@ -108,8 +110,11 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
       } else {
         showErrorSnackBar(
           context,
-          context.read<BatchProvider>().errorMessage ?? 'Could not add batch',
+          provider.errorMessage ?? 'Could not add the batch.',
         );
+        // Told here. The list would take it for its own, and say that it did
+        // not load.
+        provider.clearError();
       }
     }
   }
@@ -142,7 +147,7 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
           title: const AppBarTitleRow(
             icon: Icons.add_rounded,
             color: AppTheme.primaryColor,
-            title: 'Add Batch',
+            title: 'Add batch',
           ),
         ),
         body: Center(
@@ -158,201 +163,130 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
                   vertical: 16,
                 ),
                 children: [
-                  GlassPanel(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Product',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 8),
+                  FormSection(
+                    title: 'Which product?',
+                    icon: Icons.inventory_2_rounded,
+                    children: [
+                      if (_selectedProduct case final product?)
+                        _ChosenProduct(
+                          product: product,
+                          onChange: () => setState(() {
+                            _selectedProduct = null;
+                            _productSearch = '';
+                          }),
+                        )
+                      else
                         TextField(
-                          decoration: InputDecoration(
+                          decoration: const InputDecoration(
                             hintText: 'Search product...',
-                            prefixIcon: const Icon(Icons.search_rounded),
-                            suffixIcon: _selectedProduct != null
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear_rounded),
-                                    onPressed: () => setState(() {
-                                      _selectedProduct = null;
-                                      _productSearch = '';
-                                    }),
-                                  )
-                                : null,
+                            prefixIcon: Icon(Icons.search_rounded),
                           ),
                           onChanged: (v) => setState(() => _productSearch = v),
                         ),
-                        if (_selectedProduct != null) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
+                      if (_selectedProduct == null && _productSearch.isNotEmpty)
+                        _FoundProducts(
+                          products: filtered,
+                          onPick: (p) => setState(() {
+                            _selectedProduct = p;
+                            _productSearch = '';
+                          }),
+                        ),
+                    ],
+                  ),
+                  FormSection(
+                    title: 'What the pack says',
+                    icon: Icons.sell_rounded,
+                    index: 1,
+                    children: [
+                      TextFormField(
+                        controller: _batchNumberController,
+                        decoration: const InputDecoration(
+                          labelText: 'Batch number *',
+                          prefixIcon: Icon(Icons.tag_rounded),
+                        ),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      ),
+                      ResponsiveFormRow(
+                        stackedSpacing: 12,
+                        children: [
+                          _DateField(
+                            label: 'Expiry date *',
+                            icon: Icons.event_rounded,
+                            date: _expiryDate,
+                            onTap: () => _pickDate(isExpiry: true),
+                          ),
+                          _DateField(
+                            label: 'Made on',
+                            icon: Icons.factory_outlined,
+                            date: _manufacturingDate,
+                            onTap: () => _pickDate(isExpiry: false),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  FormSection(
+                    title: 'How many, and where',
+                    icon: Icons.pin_drop_rounded,
+                    index: 2,
+                    children: [
+                      ResponsiveFormRow(
+                        stackedSpacing: 12,
+                        children: [
+                          TextFormField(
+                            controller: _quantityController,
+                            decoration: InputDecoration(
+                              labelText: 'Quantity *',
+                              prefixIcon: const Icon(Icons.numbers_rounded),
+                              suffixText: _selectedProduct?.baseUnit,
                             ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryColor.withValues(
-                                alpha: 0.08,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.check_circle_rounded,
-                                  color: AppTheme.primaryColor,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    _selectedProduct!.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: AppTheme.primaryColor,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            keyboardType: TextInputType.number,
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) {
+                                return 'Required';
+                              }
+                              final n = int.tryParse(v.trim());
+                              if (n == null || n <= 0) {
+                                return 'Enter a valid quantity';
+                              }
+                              return null;
+                            },
+                          ),
+                          TextFormField(
+                            controller: _locationController,
+                            decoration: const InputDecoration(
+                              labelText: 'Location',
+                              prefixIcon: Icon(Icons.location_on_outlined),
                             ),
                           ),
                         ],
-                        if (_selectedProduct == null &&
-                            _productSearch.isNotEmpty)
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 200),
-                            child: ListView.builder(
-                              shrinkWrap: true,
-                              itemCount: filtered.length,
-                              itemBuilder: (_, i) {
-                                final p = filtered[i];
-                                return ListTile(
-                                  dense: true,
-                                  title: Text(p.name),
-                                  subtitle: Text(
-                                    '${p.kindLabel} • ${p.quantity} ${p.unit}',
-                                  ),
-                                  onTap: () => setState(() {
-                                    _selectedProduct = p;
-                                    _productSearch = '';
-                                  }),
-                                );
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  GlassPanel(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Batch Details',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _batchNumberController,
-                          decoration: const InputDecoration(
-                            labelText: 'Batch Number *',
-                            prefixIcon: Icon(Icons.tag_rounded),
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Required'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _quantityController,
-                          decoration: const InputDecoration(
-                            labelText: 'Quantity *',
-                            prefixIcon: Icon(Icons.inventory_2_outlined),
-                          ),
-                          keyboardType: TextInputType.number,
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) {
-                              return 'Required';
-                            }
-                            final n = int.tryParse(v.trim());
-                            if (n == null || n <= 0) {
-                              return 'Enter a valid quantity';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _locationController,
-                          decoration: const InputDecoration(
-                            labelText: 'Location',
-                            prefixIcon: Icon(Icons.location_on_outlined),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  GlassPanel(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Dates',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 12),
-                        _DatePickerTile(
-                          label: 'Expiry Date *',
-                          icon: Icons.event_rounded,
-                          date: _expiryDate,
-                          onTap: () => _pickDate(isExpiry: true),
-                        ),
-                        const SizedBox(height: 12),
-                        _DatePickerTile(
-                          label: 'Manufacturing Date',
-                          icon: Icons.factory_outlined,
-                          date: _manufacturingDate,
-                          onTap: () => _pickDate(isExpiry: false),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  GlassPanel(
-                    padding: const EdgeInsets.all(16),
-                    child: TextFormField(
-                      controller: _notesController,
-                      decoration: const InputDecoration(
-                        labelText: 'Notes',
-                        prefixIcon: Icon(Icons.notes_rounded),
                       ),
-                      maxLines: 3,
-                    ),
+                      TextFormField(
+                        controller: _notesController,
+                        decoration: const InputDecoration(
+                          labelText: 'Notes',
+                          alignLabelWithHint: true,
+                        ),
+                        maxLines: 3,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 24),
                   _isSaving
                       ? SizedBox(
-                          height: 52,
+                          height: 54,
                           child: Center(
                             child: SizedBox(
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: AppTheme.primaryColor,
+                                color: AppTheme.primary(context),
                               ),
                             ),
                           ),
                         )
-                      : ShimmerButton(label: 'Save Batch', onPressed: _save),
+                      : ShimmerButton(label: 'Save batch', onPressed: _save),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -364,54 +298,114 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
   }
 }
 
-class _DatePickerTile extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final DateTime? date;
-  final VoidCallback onTap;
+/// The product the batch is of, with a way back to the search.
+class _ChosenProduct extends StatelessWidget {
+  const _ChosenProduct({required this.product, required this.onChange});
 
-  const _DatePickerTile({
+  final ProductModel product;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      ProductAvatar.of(product, size: 48),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              product.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${product.formatQuantity(product.quantity)} in stock',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppTheme.textSec(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+      TextButton(onPressed: onChange, child: const Text('Change')),
+    ],
+  );
+}
+
+class _FoundProducts extends StatelessWidget {
+  const _FoundProducts({required this.products, required this.onPick});
+
+  final List<ProductModel> products;
+  final ValueChanged<ProductModel> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    if (products.isEmpty) {
+      return Text(
+        'No product with that name.',
+        style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 280),
+      child: ListView.builder(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        itemCount: products.length,
+        itemBuilder: (_, i) {
+          final p = products[i];
+          return ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+            ),
+            leading: ProductAvatar.of(p, size: 40),
+            title: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              '${p.kindLabel}, ${p.formatQuantity(p.quantity)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () => onPick(p),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A date that is picked, drawn like the fields that are typed in: its name
+/// stays above it when it is filled.
+class _DateField extends StatelessWidget {
+  const _DateField({
     required this.label,
     required this.icon,
     required this.date,
     required this.onTap,
   });
 
+  final String label;
+  final IconData icon;
+  final DateTime? date;
+  final VoidCallback onTap;
+
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: AppTheme.inputFill(context),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.inputBorder(context)),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: AppTheme.textSec(context), size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                date != null ? DateFormat.yMMMd().format(date!) : label,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: date != null
-                      ? AppTheme.textPri(context)
-                      : AppTheme.textSec(context),
-                ),
-              ),
-            ),
-            Icon(
-              Icons.calendar_today_rounded,
-              size: 18,
-              color: AppTheme.textSec(context),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+    child: InputDecorator(
+      isEmpty: date == null,
+      decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
+      // Also without a date there is a line of text, so that the field is as
+      // high as the ones beside it.
+      child: Text(
+        date == null ? '' : AppDates.day.format(date!),
+        style: Theme.of(context).textTheme.bodyLarge,
       ),
-    );
-  }
+    ),
+  );
 }

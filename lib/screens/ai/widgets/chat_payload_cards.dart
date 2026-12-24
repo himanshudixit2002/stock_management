@@ -40,7 +40,7 @@ class ChatStatsCard extends StatelessWidget {
     final low = _int('low').clamp(0, total);
     final out = _int('out').clamp(0, total);
     final hasReorder = stats.containsKey('reorder');
-    final fourthLabel = hasReorder ? 'Reorder' : 'Waiting';
+    final fourthLabel = hasReorder ? 'Buy again' : 'Waiting';
     final fourthValue =
         (hasReorder
                 ? _int('reorder')
@@ -306,7 +306,7 @@ class _ItemRow extends StatelessWidget {
 
     final detail = <String>[
       out ? 'Out of stock' : '$stock left',
-      if (threshold != null && threshold > 0 && !out) 'reorder at $threshold',
+      if (threshold != null && threshold > 0 && !out) 'limit $threshold',
     ].join(' · ');
 
     final gaugeMax = (threshold != null && threshold > 0)
@@ -877,7 +877,8 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
       final counted = args['actual_stock'];
       if (counted is num) return 'Set $name to $counted units';
       final threshold = args['new_threshold'];
-      if (threshold is num) return 'Set $name reorder level to $threshold';
+      if (threshold is num)
+        return 'Set the low stock limit of $name to $threshold';
       final qty = args['qty'];
       if (qty is num) return 'Move $qty units of $name';
     }

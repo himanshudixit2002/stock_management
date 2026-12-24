@@ -7,10 +7,11 @@ import '../../config/theme.dart';
 import '../../models/company_plan_model.dart';
 import '../../providers/plan_catalog_provider.dart';
 import '../../utils/responsive.dart';
+import 'console_widgets.dart';
 
-/// Creates or edits one tier in the platform catalog.
+/// Creates or edits one plan in the platform catalog.
 ///
-/// The tiers used to be `const` in the Dart source, so a price change was a
+/// The plans used to be `const` in the Dart source, so a price change was a
 /// redeploy. This writes `plans/{id}`, which every client hydrates
 /// [PlanCatalog] from at boot.
 Future<bool> showTierEditor(
@@ -25,22 +26,16 @@ Future<bool> showTierEditor(
     // explicitly rather than looked up under a route that does not carry it.
     builder: (_) => ChangeNotifierProvider<PlanCatalogProvider>.value(
       value: catalog,
-      child: _TierEditorDialog(
-        plan: plan,
-        workspacesOnPlan: workspacesOnPlan,
-      ),
+      child: _TierEditorDialog(plan: plan, workspacesOnPlan: workspacesOnPlan),
     ),
   );
   return result ?? false;
 }
 
 class _TierEditorDialog extends StatefulWidget {
-  const _TierEditorDialog({
-    required this.plan,
-    required this.workspacesOnPlan,
-  });
+  const _TierEditorDialog({required this.plan, required this.workspacesOnPlan});
 
-  /// Null when creating a new tier.
+  /// Null when creating a new plan.
   final PlanDefinition? plan;
   final int workspacesOnPlan;
 
@@ -97,7 +92,7 @@ class _TierEditorDialogState extends State<_TierEditorDialog> {
 
   String get _resolvedId {
     if (!_isNew) return widget.plan!.id;
-    // Slugified so a tier id is always a safe document id and a stable key for
+    // Slugified so a plan id is always a safe document id and a stable key for
     // the `plan.planId` already stored on company documents.
     return _id.text
         .trim()
@@ -109,11 +104,11 @@ class _TierEditorDialogState extends State<_TierEditorDialog> {
   Future<void> _save() async {
     final id = _resolvedId;
     if (id.isEmpty) {
-      setState(() => _error = 'A tier needs an id.');
+      setState(() => _error = 'Give the plan an id.');
       return;
     }
     if (_label.text.trim().isEmpty) {
-      setState(() => _error = 'A tier needs a name.');
+      setState(() => _error = 'Give the plan a name.');
       return;
     }
     // MAX is the fallback for every company doc with no plan field, so it must
@@ -121,8 +116,8 @@ class _TierEditorDialogState extends State<_TierEditorDialog> {
     if (id == PlanCatalog.defaultId && _archived) {
       setState(
         () => _error =
-            'The default tier cannot be archived — every workspace with no '
-            'plan of its own falls back to it.',
+            'You cannot archive the default plan. Every company without a plan '
+            'of its own gets it.',
       );
       return;
     }
@@ -159,238 +154,160 @@ class _TierEditorDialogState extends State<_TierEditorDialog> {
     } else {
       setState(() {
         _saving = false;
-        _error = 'Could not save the tier. Check your connection.';
+        _error = 'Could not save the plan. Check the internet.';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final narrow = Responsive.isMobile(context);
+    final on = widget.workspacesOnPlan;
+    const gap = SizedBox(height: 12);
 
-    return AlertDialog(
-      scrollable: true,
-      title: Text(_isNew ? 'New tier' : 'Edit ${widget.plan!.label}'),
-      content: SizedBox(
-        width: Responsive.dialogMaxWidth(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+    return ConsoleEditor(
+      title: _isNew ? 'New plan' : 'Edit ${widget.plan!.label}',
+      saveLabel: _isNew ? 'Make plan' : 'Save',
+      onSave: _save,
+      saving: _saving,
+      error: _error,
+      children: [
+        if (!_isNew && on > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Text(
+              '${companiesInWords(on)} ${on == 1 ? 'is' : 'are'} on this plan. '
+              'What you change here counts for ${on == 1 ? 'it' : 'them'} at '
+              'once.',
+              style: consoleQuiet(context).copyWith(
+                fontWeight: FontWeight.w600,
+                color: AppTheme.warning(context),
+              ),
+            ),
+          ),
+        if (_isNew)
+          TextField(
+            controller: _id,
+            enabled: !_saving,
+            decoration: const InputDecoration(
+              labelText: 'Plan id',
+              helperText:
+                  'It is saved with every company on this plan. You cannot '
+                  'change it later.',
+            ),
+          )
+        else
+          Text('Plan id: ${widget.plan!.id}', style: consoleQuiet(context)),
+        gap,
+        TextField(
+          controller: _label,
+          enabled: !_saving,
+          decoration: const InputDecoration(labelText: 'Name'),
+        ),
+        gap,
+        TextField(
+          controller: _description,
+          enabled: !_saving,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'What it is for'),
+        ),
+        gap,
+        ResponsiveFormRow(
+          stackedSpacing: 12,
           children: [
-            if (!_isNew && widget.workspacesOnPlan > 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  '${widget.workspacesOnPlan} workspace'
-                  '${widget.workspacesOnPlan == 1 ? '' : 's'} '
-                  'are on this tier. Changes to its limits apply to them '
-                  'immediately.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppTheme.warningColor,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            if (_isNew)
-              TextField(
-                controller: _id,
-                enabled: !_saving,
-                decoration: const InputDecoration(
-                  labelText: 'Tier id',
-                  helperText:
-                      'Stored on every company on this tier. It cannot be '
-                      'changed later.',
-                  isDense: true,
-                ),
-              )
-            else
-              Text(
-                'Tier id: ${widget.plan!.id}',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppTheme.textSec(context)),
-              ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _label,
-              enabled: !_saving,
-              decoration: const InputDecoration(
-                labelText: 'Name',
-                isDense: true,
-              ),
+            _number(_nominal, label: 'Price a month'),
+            _number(
+              _promotional,
+              label: 'Price now',
+              helper: '0 is free. Empty is no special price.',
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _description,
-              enabled: !_saving,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Description',
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _nominal,
-                    enabled: !_saving,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(
-                      labelText: 'List price',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _promotional,
-                    enabled: !_saving,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(
-                      labelText: 'Promo price',
-                      helperText: '0 = free',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 28),
-            Text(
-              'Limits',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            Text(
-              'Blank means this tier does not cap it.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppTheme.textSec(context)),
-            ),
-            const SizedBox(height: 8),
-            for (final key in PlanLimitKeys.all)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: narrow
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            PlanLimitKeys.labelOf(key),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          _limitField(key),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              PlanLimitKeys.labelOf(key),
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          ),
-                          SizedBox(width: 110, child: _limitField(key)),
-                        ],
-                      ),
-              ),
-            const Divider(height: 28),
-            Text(
-              'Features this tier does NOT include',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            // Driven by FeatureMap so the picker cannot drift from what the app
-            // actually offers.
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final entry in FeatureMap.all)
-                  FilterChip(
-                    label: Text(entry.label, overflow: TextOverflow.ellipsis),
-                    selected: _locked.contains(entry.id),
-                    showCheckmark: false,
-                    selectedColor: AppTheme.dangerColor.withValues(alpha: 0.16),
-                    onSelected: _saving
-                        ? null
-                        : (on) => setState(() {
-                            on ? _locked.add(entry.id) : _locked.remove(entry.id);
-                          }),
-                  ),
-              ],
-            ),
-            const Divider(height: 28),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _sortOrder,
-                    enabled: !_saving,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Sort order',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _archived,
-              onChanged: _saving
-                  ? null
-                  : (v) => setState(() => _archived = v),
-              title: const Text('Archived'),
-              subtitle: const Text(
-                'Hidden from new assignments. Workspaces already on it keep it.',
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppTheme.dangerColor,
-                ),
-              ),
-            ],
           ],
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+        const ConsoleEditorPart(
+          'Limits',
+          hint: 'Leave a field empty for no limit.',
         ),
-        FilledButton(
-          onPressed: _saving ? null : _save,
-          child: _saving
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(_isNew ? 'Create tier' : 'Save'),
+        ConsoleLimitFields(
+          field: (key) =>
+              _number(_limits[key]!, label: PlanLimitKeys.labelOf(key)),
+        ),
+        ConsoleEditorPart(
+          'Locked features (${_locked.length})',
+          hint:
+              'Tap a feature to lock it. Companies on this plan cannot use '
+              'what is locked.',
+        ),
+        // Driven by FeatureMap so the picker cannot drift from what the app
+        // actually offers.
+        for (final MapEntry(key: category, value: meta)
+            in FeatureMap.categoryMeta.entries) ...[
+          Text(
+            meta.title,
+            style: consoleQuiet(context).copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final feature in FeatureMap.all)
+                if (feature.category == category) _feature(feature),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+        const ConsoleEditorPart('In the list of plans'),
+        _number(
+          _sortOrder,
+          label: 'Place in the list',
+          helper: 'The smallest number comes first.',
+          digitsOnly: false,
+        ),
+        const SizedBox(height: 4),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _archived,
+          onChanged: _saving ? null : (v) => setState(() => _archived = v),
+          title: const Text('Archived'),
+          subtitle: const Text(
+            'You cannot give it to more companies. The ones on it keep it.',
+          ),
         ),
       ],
     );
   }
 
-  Widget _limitField(String key) => TextField(
-    controller: _limits[key],
+  Widget _number(
+    TextEditingController controller, {
+    required String label,
+    String? helper,
+    bool digitsOnly = true,
+  }) => TextField(
+    controller: controller,
     enabled: !_saving,
     keyboardType: TextInputType.number,
-    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-    decoration: const InputDecoration(isDense: true, hintText: 'no cap'),
+    inputFormatters: [if (digitsOnly) FilteringTextInputFormatter.digitsOnly],
+    decoration: InputDecoration(labelText: label, helperText: helper),
   );
+
+  Widget _feature(FeatureEntry feature) {
+    final locked = _locked.contains(feature.id);
+    return FilterChip(
+      avatar: locked
+          ? Icon(
+              Icons.lock_rounded,
+              size: 16,
+              color: Theme.of(context).colorScheme.onPrimary,
+            )
+          : null,
+      label: Text(feature.label, overflow: TextOverflow.ellipsis),
+      // There are about seventy of them.
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      selected: locked,
+      onSelected: _saving
+          ? null
+          : (on) => setState(() {
+              on ? _locked.add(feature.id) : _locked.remove(feature.id);
+            }),
+    );
+  }
 }

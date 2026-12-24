@@ -10,12 +10,20 @@ import '../../providers/product_provider.dart';
 import '../../providers/service_job_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/sheet_fields.dart';
 import 'service_job_list_screen.dart' show ServiceJobCard;
 
 /// One repair: diagnose it, fit parts, charge for it, hand it back.
@@ -59,36 +67,36 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 16,
-            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+        builder: (sheetCtx, setSheet) => SheetFields(
+          controllers: [quantityController, priceController],
+          child: _Sheet(
+            title: 'Add a part',
+            button: 'Add part',
             children: [
-              Text(
-                picked.name,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
               Row(
                 children: [
-                  SizedBox(
-                    width: 90,
+                  ProductAvatar.of(picked),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      picked.name,
+                      style: Theme.of(sheetCtx).textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
                     child: TextField(
                       controller: quantityController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      textAlign: TextAlign.center,
-                      decoration: const InputDecoration(labelText: 'Qty'),
+                      decoration: const InputDecoration(labelText: 'How many'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -99,12 +107,13 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
                         decimal: true,
                       ),
                       decoration: const InputDecoration(
-                        labelText: 'Charged per unit',
+                        labelText: 'Price for one',
                       ),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: chargeable,
@@ -112,13 +121,6 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
                 title: const Text('Charge the customer'),
                 subtitle: const Text(
                   'Stock still goes out for a warranty part, but nobody pays for it',
-                ),
-              ),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(sheetCtx, true),
-                  child: const Text('Add part'),
                 ),
               ),
             ],
@@ -129,8 +131,6 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
 
     final quantity = int.tryParse(quantityController.text.trim()) ?? 0;
     final price = double.tryParse(priceController.text.trim()) ?? 0;
-    quantityController.dispose();
-    priceController.dispose();
     if (confirmed != true || !mounted || quantity <= 0) return;
 
     final provider = context.read<ServiceJobProvider>();
@@ -154,7 +154,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     if (ok) {
       showSuccessSnackBar(
         context,
-        'Part added. Issue it to take it out of stock.',
+        'Part added. Stock goes out when you take it.',
       );
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Could not add.');
@@ -167,50 +167,51 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        constraints: const BoxConstraints(maxWidth: 440),
-        title: const Text('Add a charge'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: labelController,
-              textInputAction: TextInputAction.next,
-              scrollPadding: const EdgeInsets.only(bottom: 100),
-              decoration: const InputDecoration(labelText: 'What for'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: amountController,
-              autofocus: true,
-              textInputAction: TextInputAction.done,
-              scrollPadding: const EdgeInsets.only(bottom: 100),
-              onSubmitted: (_) => Navigator.pop(ctx, true),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+      builder: (ctx) => SheetFields(
+        controllers: [labelController, amountController],
+        child: AlertDialog(
+          scrollable: true,
+          constraints: const BoxConstraints(maxWidth: 440),
+          title: const Text('Add a charge'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: labelController,
+                textInputAction: TextInputAction.next,
+                scrollPadding: const EdgeInsets.only(bottom: 100),
+                decoration: const InputDecoration(labelText: 'What for'),
               ),
-              decoration: const InputDecoration(labelText: 'Amount'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountController,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                scrollPadding: const EdgeInsets.only(bottom: 100),
+                onSubmitted: (_) => Navigator.pop(ctx, true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Amount'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Add'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Add'),
-          ),
-        ],
       ),
     );
 
     final label = labelController.text.trim();
     final amount = double.tryParse(amountController.text.trim()) ?? 0;
-    labelController.dispose();
-    amountController.dispose();
     if (confirmed != true || !mounted || amount <= 0) return;
 
     final provider = context.read<ServiceJobProvider>();
@@ -234,6 +235,11 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     }
   }
 
+  static int _unitsToTake(ServiceJobModel job) =>
+      job.unissuedParts.fold(0, (sum, part) => sum + part.quantity);
+
+  static String _countOf(int parts) => parts == 1 ? '1 part' : '$parts parts';
+
   Future<void> _issueParts(ServiceJobModel job) async {
     final locations = context.read<SettingsProvider>().locations;
     var location = locations.isNotEmpty ? locations.first : 'Main';
@@ -242,70 +248,37 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) => SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              16,
-              20,
-              MediaQuery.viewInsetsOf(sheetCtx).bottom + 20,
+        builder: (sheetCtx, setSheet) => _Sheet(
+          title: 'Take parts from stock',
+          button: 'Take parts',
+          children: [
+            Text(
+              '${_countOf(_unitsToTake(job))} will come out of stock for good.',
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(sheetCtx)),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(
-                      color: AppTheme.dividerStrongC(sheetCtx),
-                      borderRadius: BorderRadius.circular(4),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: locations.contains(location) ? location : null,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Take from'),
+              items: [
+                for (final l in locations)
+                  DropdownMenuItem(
+                    value: l,
+                    child: Text(
+                      l,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ),
-                const Text(
-                  'Issue parts from stock',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${job.unissuedParts.length} part line(s) will come out of '
-                  'stock for good.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textSec(sheetCtx),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: locations.contains(location) ? location : null,
-                  decoration: const InputDecoration(labelText: 'Take from'),
-                  items: [
-                    for (final l in locations)
-                      DropdownMenuItem(value: l, child: Text(l)),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setSheet(() => location = value);
-                  },
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 48),
-                    ),
-                    onPressed: () => Navigator.pop(sheetCtx, true),
-                    child: const Text('Issue parts'),
-                  ),
-                ),
               ],
+              onChanged: (value) {
+                if (value != null) setSheet(() => location = value);
+              },
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -323,12 +296,12 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     if (units == null) {
       showErrorSnackBar(
         context,
-        provider.errorMessage ?? 'Could not issue the parts.',
+        provider.errorMessage ?? 'Could not take the parts from stock.',
       );
       return;
     }
     context.read<ProductProvider>().invalidateAnalytics();
-    showSuccessSnackBar(context, 'Issued $units part unit(s) from $location.');
+    showSuccessSnackBar(context, '${_countOf(units)} taken from $location.');
   }
 
   Future<void> _setStatus(
@@ -341,33 +314,35 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
       final controller = TextEditingController(text: job.resolution);
       final entered = await showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          scrollable: true,
-          constraints: const BoxConstraints(maxWidth: 440),
-          title: const Text('What was done?'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLines: 3,
-            scrollPadding: const EdgeInsets.only(bottom: 100),
-            decoration: const InputDecoration(
-              hintText: 'Replaced the board, cleaned the heads…',
+        builder: (ctx) => SheetFields(
+          controllers: [controller],
+          child: AlertDialog(
+            scrollable: true,
+            constraints: const BoxConstraints(maxWidth: 440),
+            title: const Text('What was done?'),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              maxLines: 3,
+              scrollPadding: const EdgeInsets.only(bottom: 100),
+              decoration: const InputDecoration(
+                hintText: 'Replaced the board, cleaned the heads…',
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, controller.text),
+                child: const Text('Finish'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text),
-              child: const Text('Finish'),
-            ),
-          ],
         ),
       );
       resolution = (entered ?? '').trim();
-      controller.dispose();
       if (entered == null || !mounted) return;
     }
 
@@ -384,11 +359,22 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     if (ok) {
       showSuccessSnackBar(
         context,
-        'Job ${ServiceJobModel.statusLabelOf(status).toLowerCase()}.',
+        'This repair is now "${ServiceJobModel.statusLabelOf(status)}".',
       );
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Could not update.');
     }
+  }
+
+  Future<void> _cancel(ServiceJobModel job) async {
+    final sure = await showConfirmDialog(
+      context,
+      title: 'Cancel this repair?',
+      message: 'It stays in the list as cancelled. You cannot open it again.',
+      confirmLabel: 'Cancel repair',
+      cancelLabel: 'Keep it',
+    );
+    if (sure && mounted) await _setStatus(job, ServiceJobStatus.cancelled);
   }
 
   @override
@@ -408,12 +394,12 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     if (job == null) {
       return AppScreenScaffold(
         icon: Icons.build_circle_rounded,
-        title: 'Service job',
+        title: 'Repair',
         iconColor: AppTheme.infoColor,
         isLoading: provider.isLoading,
         body: const NotFoundState(
           icon: Icons.build_circle_rounded,
-          title: 'Job not found',
+          title: 'Repair not found',
           message: 'It may have been deleted since this link was opened.',
         ),
       );
@@ -426,321 +412,408 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
         user?.hasPermission(AppPermissions.closeServiceJobs) ?? false;
     final busy = provider.isBusy;
 
+    // What may be done now, the likely next step first. That one is marigold.
+    final steps = <(IconData, String, VoidCallback)>[
+      if (canManage && job.canIssueParts)
+        (
+          Icons.outbox_rounded,
+          'Take ${_countOf(_unitsToTake(job))} from stock',
+          () => _issueParts(job),
+        ),
+      if (canManage && job.isOpen && job.status == ServiceJobStatus.received)
+        (
+          Icons.search_rounded,
+          'Problem found',
+          () => _setStatus(job, ServiceJobStatus.diagnosed),
+        ),
+      if (canManage && job.canResolve)
+        (
+          Icons.done_all_rounded,
+          'Finish the repair',
+          () => _setStatus(job, ServiceJobStatus.resolved, askResolution: true),
+        ),
+      if (canClose && job.canClose)
+        (
+          Icons.task_alt_rounded,
+          'Give it back and close',
+          () => _setStatus(job, ServiceJobStatus.closed),
+        ),
+      if (canManage &&
+          job.isOpen &&
+          job.status != ServiceJobStatus.awaitingParts &&
+          job.status != ServiceJobStatus.resolved)
+        (
+          Icons.hourglass_top_rounded,
+          'Waiting for parts',
+          () => _setStatus(job, ServiceJobStatus.awaitingParts),
+        ),
+    ];
+
+    final badges = [
+      StatusBadge(
+        job.statusLabel,
+        color: ServiceJobCard.statusColor(context, job.status),
+      ),
+      StatusBadge(
+        ServiceJobModel.warrantyLabelOf(job.warrantyState),
+        color: job.isUnderWarranty
+            ? AppTheme.success(context)
+            : AppTheme.textSec(context),
+      ),
+    ];
+    final below = ServiceJobCard.tight(context);
+    final product = job.productName.trim();
+    final customer = [
+      if (job.customerName.isNotEmpty) job.customerName,
+      if (job.customerPhone.isNotEmpty) job.customerPhone,
+    ].join(', ');
+
     return AppScreenScaffold(
       icon: Icons.build_circle_rounded,
-      title: job.jobNumber.isEmpty ? 'Service job' : job.jobNumber,
+      title: job.jobNumber.isEmpty ? 'Repair' : job.jobNumber,
       subtitle: job.customerName.isEmpty ? job.productName : job.customerName,
-      iconColor: ServiceJobCard.statusColor(job.status),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          GlassPanel(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      iconColor: ServiceJobCard.statusColor(context, job.status),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
+          ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              RecordCard(
+                leading: product.isEmpty
+                    ? LetterBlock(
+                        customer.isEmpty ? 'Repair' : customer,
+                        size: 52,
+                      )
+                    : ProductAvatar(look: ProductLook.named(product), size: 52),
+                title: product.isNotEmpty
+                    ? product
+                    : customer.isNotEmpty
+                    ? customer
+                    : 'Repair',
+                subtitle: product.isEmpty ? null : customer,
+                badges: below ? const [] : badges,
+                footer: below
+                    ? Wrap(spacing: 6, runSpacing: 5, children: badges)
+                    : null,
+                amount: Money.short(symbol, job.billableTotal),
+                note: 'to charge',
+              ),
+              const SizedBox(height: 12),
+              _Facts([
+                if (job.faultDescription.isNotEmpty)
+                  ('Problem', job.faultDescription, false),
+                if (job.resolution.isNotEmpty)
+                  ('What was done', job.resolution, false),
+                if (job.promisedAt case final promised?)
+                  (
+                    'Promised for',
+                    '${AppDates.day.format(promised)}'
+                        '${job.isOverdue ? ', late' : ''}',
+                    job.isOverdue,
+                  ),
+                (
+                  'Came in',
+                  [
+                    AppDates.day.format(job.receivedAt),
+                    if (job.isOpen && job.ageDays > 0)
+                      job.ageDays == 1
+                          ? '1 day ago'
+                          : '${job.ageDays} days ago',
+                  ].join(', '),
+                  false,
+                ),
+                if (job.closedAt case final closed?)
+                  ('Closed on', AppDates.day.format(closed), false),
+                if (job.technicianName.isNotEmpty)
+                  ('Repaired by', job.technicianName, false),
+                if (job.serialNumber.isNotEmpty)
+                  ('Serial number', job.serialNumber, false),
+                if (job.notes.isNotEmpty) ('Notes', job.notes, false),
+              ]),
+              const SizedBox(height: 12),
+              GlassSectionCard(
+                title: 'Parts',
+                trailing: canManage && job.canEdit
+                    ? TextButton.icon(
+                        onPressed: busy ? null : () => _addPart(job),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Add part'),
+                      )
+                    : null,
+                child: job.parts.isEmpty
+                    ? const _NothingYet('No parts used yet.')
+                    : Column(
+                        children: [
+                          for (final (i, part) in job.parts.indexed) ...[
+                            if (i > 0) const Divider(),
+                            _PartRow(part: part, symbol: symbol),
+                          ],
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 12),
+              GlassSectionCard(
+                title: 'Work and other charges',
+                trailing: canManage && job.canEdit
+                    ? TextButton.icon(
+                        onPressed: busy ? null : () => _addCharge(job),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Add'),
+                      )
+                    : null,
+                child: job.charges.isEmpty
+                    ? const _NothingYet('Nothing charged for the work yet.')
+                    : Column(
+                        children: [
+                          for (final (i, charge) in job.charges.indexed) ...[
+                            if (i > 0) const Divider(),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      charge.label,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _Amount(Money.short(symbol, charge.amount)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 20),
+              if (steps.firstOrNull
+                  case (final icon, final label, final onPressed)?)
+                ShimmerButton(
+                  icon: icon,
+                  label: label,
+                  onPressed: busy ? null : onPressed,
+                ),
+              if (steps.length > 1) ...[
+                const SizedBox(height: 10),
+                ResponsiveFormRow(
+                  stackedSpacing: 10,
                   children: [
-                    Expanded(
-                      child: Text(
-                        job.statusLabel,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: ServiceJobCard.statusColor(job.status),
-                        ),
+                    for (final (icon, label, onPressed) in steps.skip(1))
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : onPressed,
+                        icon: Icon(icon, size: 20),
+                        label: Text(label),
                       ),
-                    ),
-                    Text(
-                      Money.withSymbol(symbol, job.billableTotal),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                _Row(
-                  label: 'Warranty',
-                  value: ServiceJobModel.warrantyLabelOf(job.warrantyState),
-                  warn: !job.isUnderWarranty,
-                ),
-                if (job.serialNumber.isNotEmpty)
-                  _Row(label: 'Serial', value: job.serialNumber),
-                if (job.productName.isNotEmpty)
-                  _Row(label: 'Product', value: job.productName),
-                if (job.technicianName.isNotEmpty)
-                  _Row(label: 'Technician', value: job.technicianName),
-                _Row(label: 'Age', value: '${job.ageDays} days'),
-                if (job.promisedAt != null)
-                  _Row(
-                    label: 'Promised',
-                    value:
-                        '${job.promisedAt!.day}/${job.promisedAt!.month}/${job.promisedAt!.year}',
-                    warn: job.isOverdue,
+              ],
+              if (canManage && job.canCancel) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.danger(context),
                   ),
-                if (job.faultDescription.isNotEmpty)
-                  _Row(label: 'Fault', value: job.faultDescription),
-                if (job.resolution.isNotEmpty)
-                  _Row(label: 'What was done', value: job.resolution),
+                  onPressed: busy ? null : () => _cancel(job),
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  label: const Text('Cancel this repair'),
+                ),
               ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          GlassSectionCard(
-            title: 'Parts',
-            icon: Icons.settings_rounded,
-            trailing: canManage && job.canEdit
-                ? TextButton.icon(
-                    onPressed: busy ? null : () => _addPart(job),
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Add'),
-                  )
-                : null,
-            child: Column(
-              children: [
-                if (job.parts.isEmpty)
-                  Text(
-                    'No parts fitted.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: AppTheme.textSec(context),
-                    ),
-                  )
-                else
-                  for (final part in job.parts)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Row(
-                        children: [
-                          Icon(
-                            part.issued
-                                ? Icons.check_circle_rounded
-                                : Icons.pending_rounded,
-                            size: 16,
-                            color: part.issued
-                                ? AppTheme.successColor
-                                : AppTheme.warningColor,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  part.productName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                                Text(
-                                  '${part.quantity} ${part.unit}'
-                                  '${part.chargeable ? '' : ' · under warranty'}'
-                                  '${part.issued ? ' · issued' : ' · not yet issued'}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppTheme.textSec(context),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Text(
-                            Money.withSymbol(symbol, part.lineTotal),
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+              if (job.isOpen && job.hasUnissuedParts) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Take the parts from stock before you finish the repair. '
+                  'This keeps your stock numbers right.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: AppTheme.textSec(context),
+                  ),
+                ),
               ],
-            ),
+            ],
           ),
-          const SizedBox(height: 12),
-          GlassSectionCard(
-            title: 'Charges',
-            icon: Icons.receipt_long_rounded,
-            trailing: canManage && job.canEdit
-                ? TextButton.icon(
-                    onPressed: busy ? null : () => _addCharge(job),
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Add'),
-                  )
-                : null,
-            child: Column(
-              children: [
-                if (job.charges.isEmpty)
-                  Text(
-                    'No labour or other charges.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: AppTheme.textSec(context),
-                    ),
-                  )
-                else
-                  for (final charge in job.charges)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Expanded(child: Text(charge.label)),
-                          Text(
-                            Money.withSymbol(symbol, charge.amount),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (canManage && job.canIssueParts)
-            _ActionButton(
-              icon: Icons.outbox_rounded,
-              label:
-                  'Issue ${job.unissuedParts.length} part line(s) from stock',
-              color: AppTheme.warningColor,
-              onPressed: busy ? null : () => _issueParts(job),
-            ),
-          if (canManage &&
-              job.isOpen &&
-              job.status == ServiceJobStatus.received)
-            _ActionButton(
-              icon: Icons.search_rounded,
-              label: 'Problem found',
-              onPressed: busy
-                  ? null
-                  : () => _setStatus(job, ServiceJobStatus.diagnosed),
-            ),
-          if (canManage &&
-              job.isOpen &&
-              job.status != ServiceJobStatus.awaitingParts &&
-              job.status != ServiceJobStatus.resolved)
-            _ActionButton(
-              icon: Icons.hourglass_top_rounded,
-              label: 'Waiting on parts',
-              onPressed: busy
-                  ? null
-                  : () => _setStatus(job, ServiceJobStatus.awaitingParts),
-            ),
-          if (canManage && job.canResolve)
-            _ActionButton(
-              icon: Icons.done_all_rounded,
-              label: 'Finish',
-              color: AppTheme.successColor,
-              onPressed: busy
-                  ? null
-                  : () => _setStatus(
-                      job,
-                      ServiceJobStatus.resolved,
-                      askResolution: true,
-                    ),
-            ),
-          if (canClose && job.canClose)
-            _ActionButton(
-              icon: Icons.task_alt_rounded,
-              label: 'Close and hand back',
-              color: AppTheme.violetColor,
-              onPressed: busy
-                  ? null
-                  : () => _setStatus(job, ServiceJobStatus.closed),
-            ),
-          if (canManage && job.canCancel)
-            _ActionButton(
-              icon: Icons.cancel_rounded,
-              label: 'Cancel job',
-              color: AppTheme.dangerColor,
-              onPressed: busy
-                  ? null
-                  : () => _setStatus(job, ServiceJobStatus.cancelled),
-            ),
-          if (job.isOpen && job.hasUnissuedParts)
-            Text(
-              'Issue the parts before you finish the job. This keeps your stock '
-              'numbers right.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.value, this.warn = false});
-
-  final String label;
-  final String value;
-  final bool warn;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 100,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: warn ? AppTheme.warningColor : null,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          style: color == null
-              ? null
-              : FilledButton.styleFrom(backgroundColor: color),
-          onPressed: onPressed,
-          icon: Icon(icon),
-          label: Text(label),
         ),
       ),
     );
   }
+}
+
+/// A sheet that asks for something and says yes with one button.
+class _Sheet extends StatelessWidget {
+  const _Sheet({
+    required this.title,
+    required this.button,
+    required this.children,
+  });
+
+  final String title;
+  final String button;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SlideUpSheet(
+      title: title,
+      // A switch draws its ripple on the nearest Material, and the one under
+      // the sheet is hidden by the sheet's own colour.
+      child: Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...children,
+              const SizedBox(height: 18),
+              ShimmerButton(
+                label: button,
+                icon: Icons.check_rounded,
+                onPressed: () => Navigator.pop(context, true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// What is known about the repair, a line for each: its name, what it is, and
+/// whether that is something to worry about.
+class _Facts extends StatelessWidget {
+  const _Facts(this.facts);
+
+  final List<(String, String, bool)> facts;
+
+  @override
+  Widget build(BuildContext context) => GlassPanel(
+    useContentVariant: true,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: Column(
+      children: [
+        for (final (i, (label, value, bad)) in facts.indexed) ...[
+          if (i > 0) const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 116,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppTheme.textTer(context),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: bad
+                          ? AppTheme.danger(context)
+                          : AppTheme.textPri(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _PartRow extends StatelessWidget {
+  const _PartRow({required this.part, required this.symbol});
+
+  final ServicePart part;
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Row(
+      children: [
+        ProductAvatar(look: ProductLook.named(part.productName), size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                part.productName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Text(
+                '${'${part.quantity} ${part.unit}'.trim()}, '
+                '${part.issued ? 'taken from stock' : 'not taken from stock yet'}',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: part.issued
+                      ? AppTheme.textSec(context)
+                      : AppTheme.warning(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        _Amount(part.chargeable ? Money.short(symbol, part.lineTotal) : 'Free'),
+      ],
+    ),
+  );
+}
+
+/// An amount at the end of a row. A long one is drawn smaller, so that the name
+/// keeps the most room.
+class _Amount extends StatelessWidget {
+  const _Amount(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 120),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        text,
+        style: AppTheme.display(
+          16,
+          weight: FontWeight.w700,
+          color: AppTheme.textPri(context),
+        ),
+      ),
+    ),
+  );
+}
+
+class _NothingYet extends StatelessWidget {
+  const _NothingYet(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+  );
 }

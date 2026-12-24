@@ -197,11 +197,12 @@ class RequisitionModel {
 
   String get urgencyLabel => urgencyLabelOf(urgency);
 
+  /// How badly it is needed, in words that cannot be taken for a stock level.
   static String urgencyLabelOf(RequisitionUrgency u) => switch (u) {
-    RequisitionUrgency.low => 'Low',
+    RequisitionUrgency.low => 'Can wait',
     RequisitionUrgency.normal => 'Normal',
-    RequisitionUrgency.high => 'High',
-    RequisitionUrgency.critical => 'Very low',
+    RequisitionUrgency.high => 'Urgent',
+    RequisitionUrgency.critical => 'Very urgent',
   };
 
   static RequisitionUrgency urgencyFromString(String s) => switch (s) {

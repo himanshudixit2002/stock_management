@@ -1,14 +1,31 @@
-import { site, plans, promo, planSource } from '../site.mjs';
-import {
-  rupees, priceNow, isFree, isDiscounted, priceLabel, listLabel, allFree,
-  listPriceRange, shortLabel, aiTiers, nonAiTiers, featuredId, LIMIT_LABELS,
-} from '../plans.mjs';
-import { faqLd, esc } from '../layout.mjs';
-import { section, wrap, cards, faqBlock, cta, related, table, toc, humanDate, articleLd, ledgerFigure } from '../blocks.mjs';
+import { site, plans } from '../site.mjs';
+import { rupees, allFree, listPriceRange, aiTiers } from '../plans.mjs';
+import { faqLd } from '../layout.mjs';
+import { section, wrap, cards, faqBlock, cta, related, table, toc, humanDate, articleLd } from '../blocks.mjs';
 import blog1 from './blog.mjs';
 import blog2 from './blog2.mjs';
 
 const allGuides = [...blog1, ...blog2];
+
+const FREE = allFree(plans);
+const RANGE = listPriceRange(plans);
+const AI = aiTiers(plans);
+
+/* What it costs, in the same words on every page here: today, and later too. */
+const TODAY = FREE
+  ? `Every plan is <a href="/pricing">${rupees(0)} while we are launching</a>.`
+  : `The plans cost ${RANGE}. The <a href="/pricing">price page</a> shows what each one costs today.`;
+const PRICE = FREE ? `${TODAY} Later the plans will cost ${RANGE}.` : TODAY;
+
+/* The stylesheet gives every table a least width, so on a phone the last column
+   slides out of sight. The tables here have a few words in a cell and fit. Their
+   own margin would leave an empty strip under the last line. */
+const smallTable = (headers, rows) =>
+  table(headers, rows).replace('<table>', '<table style="min-width:0;margin:0">');
+
+/* These names stay in one piece. A line on a phone may end after a hyphen, and
+   then "GSTR-" stands alone with "3B" under it. */
+const whole = (name) => `<span style="white-space:nowrap">${name}</span>`;
 
 /* ------------------------------------------------------------------ */
 /* /blog/                                                              */
@@ -19,7 +36,7 @@ const blogIndex = {
   file: 'blog.html',
   title: 'Inventory Management Guides — Formulas, Methods, Benchmarks',
   description:
-    'Practical guides to inventory management: reorder points, safety stock, ABC analysis, turnover, barcode systems and cycle counting — written so you could apply them on paper.',
+    'Guides to inventory management: when to reorder, safety stock, ABC analysis, stock turnover, barcodes and stock counting. With formulas and examples.',
   trail: [
     { href: '/', label: 'Home' },
     { href: '/blog', label: 'Guides' },
@@ -42,9 +59,8 @@ const blogIndex = {
   ],
   body: `
 <section class="hero">${wrap(`
-  <p class="eyebrow">Guides</p>
-  <h1 style="max-width:20ch">How inventory management actually works</h1>
-  <p class="hero__lead">No listicles and no vendor waffle. These are explanations of the methods the software implements — the formulas, where each input comes from, worked examples, and the cases where the method stops being the right one. Written so you could apply them with a spreadsheet if you had to.</p>
+  <h1>Guides to inventory management</h1>
+  <p class="hero__lead">These guides show when to buy again, how much to buy and how to count your stock. They have formulas and examples, and say when a method does not fit. You can do the sums in Excel.</p>
 `)}</section>
 
 ${section({
@@ -63,13 +79,13 @@ ${section({
 
 ${section({
     alt: true,
-    title: 'Free calculators to go with them',
-    lead: 'Each guide has a calculator that does its arithmetic. No sign-up, nothing stored.',
+    title: 'Free calculators',
+    lead: 'No sign-up, and nothing is saved.',
     body: cards([
-      { title: 'Reorder point calculator', body: 'When to place the next order.', href: '/tools/reorder-point-calculator', more: 'Open' },
-      { title: 'Safety stock calculator', body: 'How much buffer, and what it costs.', href: '/tools/safety-stock-calculator', more: 'Open' },
+      { title: 'Reorder point calculator', body: 'When to buy again.', href: '/tools/reorder-point-calculator', more: 'Open' },
+      { title: 'Safety stock calculator', body: 'How much extra to keep.', href: '/tools/safety-stock-calculator', more: 'Open' },
       { title: 'EOQ calculator', body: 'How much to order each time.', href: '/tools/economic-order-quantity-calculator', more: 'Open' },
-      { title: 'Turnover calculator', body: 'Whether you are carrying too much.', href: '/tools/inventory-turnover-calculator', more: 'Open' },
+      { title: 'Turnover calculator', body: 'Shows if you keep too much.', href: '/tools/inventory-turnover-calculator', more: 'Open' },
     ]),
   })}
 
@@ -77,149 +93,13 @@ ${cta()}`,
 };
 
 /* ------------------------------------------------------------------ */
-/* /pricing                                                            */
-/* ------------------------------------------------------------------ */
-
-const FEATURED = featuredId(plans, promo);
-const FREE = allFree(plans);
-const RANGE = listPriceRange(plans);
-const AI = aiTiers(plans);
-const NO_AI = nonAiTiers(plans);
-
-const pricingFaqs = [
-  {
-    q: 'Is SmartShelfKart really free?',
-    a: FREE
-      ? `Yes, on every tier, right now. The four tiers carry list prices of ${RANGE}, and all four are currently set to ${rupees(0)} for the launch period. No card is required to create a workspace.`
-      : `The tiers run from ${RANGE}. Any tier currently on a promotional price shows it on this page.`,
-  },
-  {
-    q: 'What happens when the launch period ends?',
-    a: `The list prices shown here — ${plans.map((p) => `${shortLabel(p)} at ${listLabel(p)}`).join(', ')} — are what the tiers are designed to cost. We will give existing workspaces notice before anything changes, and your data is exportable to Excel at any time regardless.`,
-  },
-  { q: 'What counts against the product limit?', a: 'Distinct products in your catalogue. Variants you have created as separate products each count as one. Archived products do not count toward the active limit.' },
-  {
-    q: 'Which tiers include the AI assistant?',
-    a: `Nova is included on ${AI}. ${NO_AI} do not include it.${FREE ? ' Because every tier is currently free, those tiers are reachable today.' : ''}`,
-  },
-  { q: 'Can I change tier later?', a: 'Yes. Changing tier does not migrate or delete data — it changes the limits and which features are unlocked.' },
-  { q: 'Do I need a credit card to start?', a: 'No. Create a workspace with an email address and start using it.' },
-  { q: 'Can I export my data if I leave?', a: 'Yes. The catalogue and the full report export as .xlsx or .csv, and some other reports export as CSV. Tax Summary also exports GSTR-1 and GSTR-3B Excel workbooks and Tally XML. None of this is gated behind a tier.' },
-  { q: 'Do I pay for each phone or computer?', a: 'No. Web, Android and iOS open the same live workspace. Plans limit team members, products and monthly documents, not devices.' },
-];
-
-
-const pricing = {
-  path: '/pricing',
-  file: 'pricing.html',
-  title: 'Pricing — Free on Every Tier During Launch | SmartShelfKart',
-  description:
-    'SmartShelfKart pricing: four tiers with user, product and order limits — all currently free during the launch period, including the tier with the Nova AI assistant.',
-  trail: [
-    { href: '/', label: 'Home' },
-    { href: '/pricing', label: 'Pricing' },
-  ],
-  priority: '0.9',
-  changefreq: 'monthly',
-  schema: [
-    faqLd(pricingFaqs),
-    {
-      '@type': 'Product',
-      name: 'SmartShelfKart',
-      description: 'Inventory management software for small and growing businesses.',
-      brand: { '@id': site.origin + '/#organization' },
-      offers: plans.map((p) => ({
-        '@type': 'Offer',
-        name: p.label,
-        price: String(priceNow(p)),
-        priceCurrency: 'INR',
-        description: p.description,
-        availability: 'https://schema.org/InStock',
-        url: site.origin + '/pricing',
-        ...(isDiscounted(p)
-          ? { priceSpecification: { '@type': 'UnitPriceSpecification', price: String(p.listPrice), priceCurrency: 'INR', valueAddedTaxIncluded: false } }
-          : {}),
-      })),
-    },
-  ],
-  body: `
-<section class="hero" style="padding-bottom:34px">${wrap(`
-  <p class="eyebrow">Pricing</p>
-  <h1 style="max-width:18ch">${FREE ? `${['', 'One tier', 'Two tiers', 'Three tiers', 'Four tiers', 'Five tiers'][plans.length] || `${plans.length} tiers`}. All of them free right now.` : 'Plans and pricing'}</h1>
-  <p class="hero__lead">${FREE
-    ? (() => {
-      const topAi = plans.filter((p) => p.hasAi).map(shortLabel).slice(-1)[0];
-      return `The tiers carry list prices of ${RANGE}, and every one of them is currently set to ${rupees(0)} for the launch period${topAi ? ` — including ${topAi}, which includes the Nova AI assistant` : ''}. No card, no trial clock, no feature that stops working on day fifteen.`;
-    })()
-    : `Tiers run from ${RANGE}. Limits below are the live figures from our platform console, not a brochure.`}</p>
-  ${promo ? `<div class="promo"><p class="promo__head">${esc(promo.headline)}</p><p class="promo__sub">${esc(promo.subtext)}</p></div>` : ''}
-`)}</section>
-
-<section class="sec sec--tight">${wrap(`<div class="plans">${plans
-    .map(
-      (p) => `<div class="plan${p.id === FEATURED ? ' plan--hot' : ''}">
-      <p class="plan__tag">${p.id === FEATURED ? 'Most complete' : '&nbsp;'}</p>
-      <h3>${esc(p.label)}</h3>
-      <p class="plan__desc">${esc(p.description)}</p>
-      <p class="plan__price">${priceLabel(p)}</p>
-      <p class="plan__was">${isDiscounted(p) ? `${listLabel(p)} list price` : '&nbsp;'}</p>
-      <ul class="plan__limits">${LIMIT_LABELS.map(([, label]) =>
-        `<li><span>${label}</span><b>${esc(p.limits[label])}</b></li>`
-      ).join('')}
-        <li><span>Nova AI assistant</span><b>${p.hasAi ? 'Included' : '&mdash;'}</b></li>
-      </ul>
-      <p style="margin:18px 0 0"><a class="btn btn--sm" href="${site.appUrl}" data-app-link>Start free</a></p>
-    </div>`
-    )
-    .join('')}</div>
-    <p class="meta" style="margin:18px 0 0">Limits and prices on this page are read from our platform console when the site is built${planSource === 'firestore' ? '' : ' (this build used a cached copy)'} — they are the same figures the app enforces.</p>`)}</section>
-
-${section({
-    alt: true,
-    title: 'What every tier includes',
-    lead: 'The limits differ. The product does not — core stock control is not held back to sell you an upgrade.',
-    body: `<div class="grid">
-      <div class="card"><h3>The full product</h3><p>Stock movements, purchase and sales orders, returns, GST billing, batch tracking, stock takes, warehouse zones, reports and the audit log — on every tier, subject only to the AI assistant note below.</p></div>
-      <div class="card"><h3>Web, Android and iOS</h3><p>The same workspace on every platform, against one live database. Nothing is desktop-only.</p></div>
-      <div class="card"><h3>Roles and permissions</h3><p>Invite staff and control exactly which screens they open and which actions they can take, on every tier.</p></div>
-      <div class="card"><h3>Excel import and export</h3><p>Bulk import from .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Bulk update from .xlsx, and catalogue export whenever you want your data back. Never gated.</p></div>
-      <div class="card"><h3>GST files and Tally XML</h3><p>GSTR-1 and GSTR-3B Excel workbooks, Tally XML vouchers, and e-invoice or e-way bill JSON. Filing on the government portals is still done by you or your CA.</p></div>
-      <div class="card"><h3>Every report</h3><p>Profit and loss, ABC analysis, valuation, party ageing, stock ledger, price history and the full transaction record.</p></div>
-      <div class="card"><h3>Nova AI assistant</h3><p>Included on ${AI}. ${NO_AI} do not include it${FREE ? ` — and since every tier is currently ${rupees(0)}, that is a tier choice rather than a payment` : ''}.</p></div>
-    </div>`,
-  })}
-
-${section({
-    title: 'Full comparison',
-    body: table(
-      ['', ...plans.map((p) => esc(p.label))],
-      [
-        ['List price', ...plans.map((p) => listLabel(p) || '&mdash;')],
-        ['Price today', ...plans.map((p) => `<b>${priceLabel(p)}</b>`)],
-        ...LIMIT_LABELS.map(([, label]) => [label, ...plans.map((p) => esc(p.limits[label]))]),
-        ['Nova AI assistant', ...plans.map((p) => (p.hasAi ? '&#10003;' : '&mdash;'))],
-        ['All other features', ...plans.map(() => '&#10003;')],
-        ['Excel import &amp; export', ...plans.map(() => '&#10003;')],
-        ['GSTR and Tally export', ...plans.map(() => '&#10003;')],
-        ['Roles &amp; permissions', ...plans.map(() => '&#10003;')],
-      ]
-    ),
-  })}
-
-${section({ alt: true, title: 'Pricing questions', body: faqBlock(pricingFaqs) })}
-${cta({ title: 'Create a workspace', body: `An email address is all it takes. Nothing to install, no card${FREE ? ', and every tier is free during launch' : ''}.` })}`,
-};
-
-/* ------------------------------------------------------------------ */
 /* /compare/inventory-management-software-vs-excel                     */
 /* ------------------------------------------------------------------ */
 
 const vsExcelFaqs = [
-  { q: 'Can I manage inventory in Excel?', a: 'Yes, and for one person with a small stable catalogue it is a reasonable choice. Excel is fast, flexible and already installed. It stops being suitable when several people need to update stock at once, or when you need to know who changed a figure and why.' },
-  { q: 'What is the main thing a spreadsheet cannot do?', a: 'Record a transaction. A spreadsheet stores the current quantity; changing it destroys the previous value. Inventory software stores the movements and derives the quantity, so history is reconstructable and every report can be traced to source.' },
-  { q: 'At what point should I move off a spreadsheet?', a: 'When two people need simultaneous access, when you cannot answer "who changed this?", when a customer has been sold something already promised elsewhere, or when returns and part-deliveries need one person who understands the file.' },
-  { q: 'Will I lose my spreadsheet data when I move?', a: 'No. Import from Excel reads an .xlsx file and creates products in bulk, matching on SKU or barcode, and export sends your data back out at any time.' },
-  { q: 'Is inventory software harder to use than Excel?', a: 'The daily work is usually easier because the screens are built for the task. The setup is more demanding, because the software insists on a clean catalogue where a spreadsheet will happily hold whatever you put in it.' },
+  { q: 'Can I manage inventory in Excel?', a: 'Yes. For one person with a small list it is a good choice. It is not enough when two people change the stock.' },
+  { q: 'Will I lose my data when I move?', a: 'No. Import from Excel reads your .xlsx file, and you can take your list out again at any time.' },
+  { q: 'Is a stock app harder than Excel?', a: 'The daily work is mostly easier. Starting is more work, because your list must be clean first.' },
 ];
 
 const vsExcel = {
@@ -227,7 +107,7 @@ const vsExcel = {
   file: 'compare/inventory-management-software-vs-excel.html',
   title: 'Inventory Software vs Excel — An Honest Comparison',
   description:
-    'Excel versus inventory management software: what a spreadsheet genuinely does better, the one thing it structurally cannot do, and when it stops being enough.',
+    'Inventory software vs Excel: where Excel is better, the one thing it cannot do, six signs that it is not enough, and how to move your stock list.',
   trail: [
     { href: '/', label: 'Home' },
     { href: '/compare/inventory-management-software-vs-excel', label: 'vs. Excel' },
@@ -248,101 +128,93 @@ const vsExcel = {
   ],
   body: `
 <section class="hero" style="padding-bottom:30px">${wrap(`
-  <p class="eyebrow">Comparison</p>
-  <h1 style="max-width:22ch">Inventory software vs. Excel, honestly</h1>
-  <p class="hero__lead">We sell inventory software, so treat what follows accordingly — but a comparison that pretends spreadsheets are useless is not worth reading. Excel is genuinely good at this up to a well-defined point. Here is where that point is, and why.</p>
+  <h1 style="max-width:30ch">Inventory software vs Excel</h1>
+  <p class="hero__lead">We sell inventory software ourselves, so keep that in mind. Excel is good for stock, but at some point it is not enough. This page shows when.</p>
 `)}</section>
 
 <section class="sec sec--tight">${wrap(
     `<p class="meta"><time datetime="2026-05-27">Published ${humanDate('2026-05-27')}</time> &middot; <time datetime="2026-09-08">updated ${humanDate('2026-09-08')}</time></p>
   ${toc([
-    { id: 'excel-wins', label: 'What Excel is genuinely better at' },
-    { id: 'structural', label: 'The one structural limitation' },
+    { id: 'excel-wins', label: 'Where Excel is better' },
+    { id: 'structural', label: 'What Excel cannot do' },
     { id: 'side', label: 'Side by side' },
-    { id: 'signals', label: 'Six signals you have outgrown it' },
-    { id: 'cost', label: 'The real cost of staying' },
-    { id: 'move', label: 'How to move without losing anything' },
+    { id: 'signals', label: 'Six signs that Excel is not enough' },
+    { id: 'cost', label: 'What too much stock costs' },
+    { id: 'move', label: 'How to move your list' },
   ])}
   <div class="prose">
-  <h2 id="excel-wins">What Excel is genuinely better at</h2>
-  <p>These are real advantages and they are why so many businesses stay:</p>
+  <h2 id="excel-wins">Where Excel is better</h2>
   <ul>
-  <li><b>Ad-hoc analysis.</b> No inventory system will ever match a spreadsheet for "let me just check something". Pivot it, chart it, throw it away. This never stops being true, which is why good inventory software exports to Excel rather than pretending you will not want to.</li>
-  <li><b>Zero learning curve.</b> Everyone already knows it.</li>
-  <li><b>Infinite flexibility.</b> A column for anything, a formula for anything. No vendor decides what fields exist.</li>
-  <li><b>No cost, no commitment, no migration.</b></li>
-  <li><b>It works offline, on any machine, forever.</b> A file from 2011 still opens.</li>
+  <li>Everybody knows it already.</li>
+  <li>It is free, or nearly free, and your list is already there.</li>
+  <li>You can add any column, or make a quick sum and throw it away. No stock app is as good at that.</li>
+  <li>It works without internet. A file from 2011 still opens.</li>
   </ul>
-  <p>For a sole trader with 80 products and one person touching stock, a spreadsheet is very likely the correct tool. Adopting software there would be adding process for no return.</p>
+  <p>If you have 80 products and work alone, Excel is very likely right for you.</p>
 
-  <h2 id="structural">The one structural limitation</h2>
-  ${ledgerFigure('The same product, the same closing quantity, two entirely different amounts of information.')}
-  <p>Everything else on this page follows from a single fact: <b>a spreadsheet stores the current quantity, and inventory is fundamentally a history of movements.</b></p>
-  <p>When you change a cell from 40 to 37, the 40 is gone. There is no record that three units left, no reason, no timestamp, no person. The number is now 37 and the only evidence is the number itself.</p>
-  <div class="formula">Spreadsheet:  quantity = whatever is in the cell
-Inventory system:  quantity = sum of all recorded movements</div>
-  <p>That difference is not cosmetic. It is the reason a spreadsheet cannot produce a trustworthy margin report, cannot explain a discrepancy, cannot unwind a return correctly, and cannot answer "who changed this". Those are not missing features that a clever template could add — they need history, and history is exactly what the model discards.</p>
-
-  <h2 id="side">Side by side</h2>
-  ${table(
-    ['', 'Excel / Google Sheets', 'Inventory software'],
+  <h2 id="structural">What Excel cannot do</h2>
+  <p>A cell in Excel holds one number. You type 37 over the old number, and the old one is gone. Nothing says what happened, or why.</p>
+  <p>A stock app writes down every stock in and stock out, and adds them up. Here is one kind of soap:</p>
+  ${smallTable(
+    ['What', 'Pieces', 'Who and when'],
     [
-      ['Setup time', 'Minutes', 'Hours to days — a clean catalogue is required'],
-      ['Cost', 'Free or near it', 'Free to substantial, depending on the vendor'],
-      ['Ad-hoc analysis', 'Excellent', 'Limited; export to a spreadsheet'],
-      ['Multiple simultaneous users', 'Conflicts, or serialised access', 'Designed for it'],
-      ['Who changed what', 'Not available', 'Audit log per change'],
-      ['Movement history with reasons', 'Only if hand-built, and it decays', 'Built in'],
-      ['Barcode scanning', 'Possible into a cell', 'Wired into the movement screens'],
-      ['Reorder alerts', 'Conditional formatting you must remember to look at', 'Per-product thresholds, live list'],
-      ['Purchase and sales orders', 'Separate files', 'Linked to stock, with part-receipts'],
-      ['Returns and credit notes', 'Manual and error-prone', 'Modelled explicitly'],
-      ['Margin by product', 'Possible with effort; goes stale', 'Derived from recorded transactions'],
-      ['Permissions', 'File-level at best', 'Per-role, per-screen, per-action'],
-      ['Offline', 'Fully', 'Partially, with sync'],
-      ['Risk of catastrophic error', 'High — one bad paste, one wrong sort', 'Low; changes are appended, not overwritten'],
+      ['Came in', '+50', 'Asha, 2 Sep'],
+      ['Sold', '&minus;11', 'Ravi, 4 Sep'],
+      ['Damaged', '&minus;2', 'Asha, 5 Sep'],
+      ['In the shop', '<b>37</b>', ''],
     ]
   )}
-  <div class="callout callout--warn"><p><b>The wrong-sort problem deserves its own mention.</b> Sorting one column without selecting the others silently detaches every quantity from its product. It produces a file that looks perfectly normal, and businesses have run on such a file for months before noticing.</p></div>
+  <p>Without this history you cannot see where missing pieces went, or what you really earned. A better Excel file cannot fix that. The history is not in it.</p>
 
-  <h2 id="signals">Six signals you have outgrown it</h2>
+  <h2 id="side">Side by side</h2>
+  ${smallTable(
+    ['', 'Excel', 'Stock app'],
+    [
+      ['Time to start', 'Minutes', 'Hours or days'],
+      ['Price', 'Free, or nearly free', 'It depends on the app'],
+      ['Two people', 'Can write over each other', 'Can work together'],
+      ['Why a number changed', 'Only if you write it', 'Kept, with name and date'],
+      ['Barcode', 'Types a number', 'Finds the product'],
+      ['Low stock', 'You must look', 'A list, with your limits'],
+      ['Orders, returns', 'By hand', 'The stock changes too'],
+      ['Profit', 'Much work, soon out of date', 'Added up for you'],
+      ['Who sees what', 'All or nothing', 'You choose'],
+      ['No internet', 'Works', 'Works partly'],
+      ['A wrong paste', 'Can spoil the list', 'Old entries stay'],
+    ]
+  )}
+  <div class="callout callout--warn"><p><b>Be careful when you sort.</b> If you sort only one column, the numbers end up next to the wrong products. The file still looks fine.</p></div>
+
+  <h2 id="signals">Six signs that Excel is not enough</h2>
   <ol>
-  <li><b>Two people need it open at once.</b> Even with cloud co-editing, two people editing quantities on one row is a coin flip.</li>
-  <li><b>You have asked "who changed this?" and could not find out.</b></li>
-  <li><b>Something was sold twice.</b> Spreadsheets have no notion of allocated or reserved stock, so the last unit can be promised to two customers.</li>
-  <li><b>A returns or part-delivery question needs the one person who understands the file.</b></li>
-  <li><b>Quarterly margin analysis takes an evening.</b> That analysis should be a screen.</li>
-  <li><b>Staff have stopped trusting the number and check the shelf instead.</b> This is the terminal signal: the file is now overhead with no benefit.</li>
+  <li>Two people need the file at the same time.</li>
+  <li>Nobody knows who changed a number.</li>
+  <li>The last piece was sold twice.</li>
+  <li>Only one person understands the file.</li>
+  <li>It takes an evening to see what you earned in three months.</li>
+  <li>Your helpers go and look at the shelf, because they do not trust the file.</li>
   </ol>
 
-  <h2 id="cost">The real cost of staying</h2>
-  <p>The spreadsheet is free; running the business on it is not. The costs are diffuse, which is precisely why they persist:</p>
-  <ul>
-  <li>Stockouts, because thresholds were never per-product and nobody watched the sheet.</li>
-  <li>Overstock, because "order extra to be safe" is the only strategy available without variability data — and carrying stock costs 20–30% a year.</li>
-  <li>Hours of reconciliation, monthly, forever.</li>
-  <li>Shrinkage that is invisible because there is no expected figure to compare against.</li>
-  <li>Decisions made on numbers that were correct when they were pasted.</li>
-  </ul>
-  <p>A business holding ₹20 lakh of stock is paying roughly ₹5 lakh a year in carrying cost. Cutting that by a tenth through properly set <a href="/tools/reorder-point-calculator">reorder points</a> is ₹50,000 a year, which is more than most inventory software costs — and all of it is free here during launch.</p>
+  <h2 id="cost">What too much stock costs</h2>
+  <p>Without good numbers you buy extra, to be safe. But your money is stuck in that stock, and some of it spoils. It costs you about 20 to 30% of its value in a year.</p>
+  <p>For ₹20 lakh of stock that is about ₹5 lakh. Cut that by a tenth, and you save ₹50,000 a year. The <a href="/tools/reorder-point-calculator">reorder point calculator</a> helps you see when to buy.</p>
 
-  <h2 id="move">How to move without losing anything</h2>
+  <h2 id="move">How to move your list</h2>
   <ol>
-  <li><b>Clean the sheet first.</b> One row per product, a stable SKU, no merged cells, no blank spacer rows, no colour-as-data. Migrating a messy catalogue produces a messy system.</li>
-  <li><b>Delete what you no longer sell</b> before importing rather than after.</li>
-  <li><b>Import in bulk</b> matched on SKU or barcode — never retype. Retyping is where migrations die.</li>
-  <li><b>Do one honest physical count</b> as the opening position. Do not import the sheet's quantities on faith.</li>
-  <li><b>Run both for two weeks</b> if it helps confidence, then stop. Running two systems indefinitely is worse than either alone.</li>
-  <li><b>Keep the spreadsheet for analysis.</b> Export whenever you want to explore something. That is what it was always best at.</li>
+  <li><b>Clean the file.</b> One row for each product, with a code (SKU) or barcode that stays the same. No merged cells, no empty rows.</li>
+  <li><b>Delete</b> what you do not sell any more.</li>
+  <li><b>Import it.</b> Do not type it all again.</li>
+  <li><b>Count everything once,</b> and start with that count.</li>
+  <li><b>Use both for two weeks</b> if you like. Then stop one.</li>
   </ol>
-  <p><a href="/features">SmartShelfKart</a> imports from Excel, updates in bulk from an .xlsx catalogue, and exports back to Excel — deliberately, because the goal is to replace the spreadsheet as a system of record, not to take your data hostage.</p>
+  <p><a href="/features">SmartShelfKart</a> reads your list from Excel and gives it back as Excel, so you can still do your own sums there.</p>
   </div>
   ${related('Keep reading', [
-    { href: '/blog/inventory-management-for-small-business', label: 'Inventory management for a small business' },
+    { href: '/blog/inventory-management-for-small-business', label: 'Inventory for a small business' },
     { href: '/blog/what-is-inventory-management', label: 'What is inventory management?' },
-    { href: '/compare/free-inventory-management-software-india', label: 'What "free" inventory software really means' },
-    { href: '/compare/switch-from-billing-apps', label: 'Switching from a billing app' },
-    { href: '/pricing', label: 'SmartShelfKart pricing' },
+    { href: '/compare/free-inventory-management-software-india', label: 'What “free” means in inventory software' },
+    { href: '/compare/switch-from-billing-apps', label: 'Moving from another billing app' },
+    { href: '/pricing', label: 'What SmartShelfKart costs' },
   ])}`,
     'wrap--narrow'
   )}</section>
@@ -356,11 +228,10 @@ ${cta()}`,
 /* ------------------------------------------------------------------ */
 
 const freeFaqs = [
-  { q: 'Is there genuinely free inventory management software?', a: 'Yes, in three different senses: open-source software that is free to license but costs you hosting and maintenance; free tiers of commercial products, usually limited by users or records; and launch or promotional pricing. Each has different long-term implications, and it is worth knowing which one you are signing up to.' },
-  { q: 'What is the catch with free tiers?', a: 'Usually a limit that binds exactly when the software has become essential — user seats, record counts, or gating exports so your data is hard to take with you. The export question is the one to check first.' },
-  { q: 'Is SmartShelfKart free?', a: `Every tier is currently priced at ${rupees(0)} during the launch period, including the top tier. The list prices — ${RANGE} — are what they are designed to cost later, and existing workspaces will be given notice before anything changes.` },
-  { q: 'Can I export my data out of a free plan?', a: 'In SmartShelfKart, yes — Excel export is available on every tier and is not gated. Check this before adopting any free product; if export is a paid feature, the free plan is a trap rather than a plan.' },
-  { q: 'Is open-source inventory software cheaper?', a: 'The licence is free; the total cost usually is not. You are taking on hosting, upgrades, backups, security patching and the internal expertise to run all of it. That is a good trade if you have the capability in-house and a poor one if you do not.' },
+  { q: 'What is the catch in a free plan?', a: 'Mostly a limit that you reach when you need the app most. Check first if export costs money.' },
+  { q: 'Is SmartShelfKart free?', a: `${FREE ? 'Yes.' : 'Not every plan.'} ${PRICE} We tell you before anything changes.` },
+  { q: 'Can I take my data out of a free plan?', a: 'In SmartShelfKart you can take out your products, your stock history and your GST files, in every plan. With any other app, check it before you start.' },
+  { q: 'Is open source cheaper?', a: 'Only the software is free. The server, the updates and the backups are not. It is a good choice if you have somebody who can run it.' },
 ];
 
 const freeIndia = {
@@ -368,7 +239,7 @@ const freeIndia = {
   file: 'compare/free-inventory-management-software-india.html',
   title: 'Free Inventory Management Software: What "Free" Really Means',
   description:
-    'The three kinds of free inventory software, what each really costs, the seven questions to ask before adopting one, and how to avoid a free plan that traps your data.',
+    'Free inventory management software in India: the three kinds of free, what each one really costs, and seven questions to ask before you start.',
   trail: [
     { href: '/', label: 'Home' },
     { href: '/compare/free-inventory-management-software-india', label: 'Free inventory software' },
@@ -389,78 +260,72 @@ const freeIndia = {
   ],
   body: `
 <section class="hero" style="padding-bottom:30px">${wrap(`
-  <p class="eyebrow">Buyer's guide</p>
-  <h1 style="max-width:22ch">Free inventory management software: what "free" actually means</h1>
-  <p class="hero__lead">Three quite different things get called free, and they have very different consequences two years in. This page is about telling them apart and knowing what to check — not about ranking vendors, which is a job we cannot do impartially.</p>
+  <h1 style="max-width:22ch">Free inventory software: what “free” means</h1>
+  <p class="hero__lead">Three different things are called free. Here is how they differ, and what to ask. We do not say which app is best, because we make one ourselves.</p>
 `)}</section>
 
 <section class="sec sec--tight">${wrap(
     `<p class="meta"><time datetime="2026-07-29">Published ${humanDate('2026-07-29')}</time> &middot; <time datetime="2026-09-08">updated ${humanDate('2026-09-08')}</time></p>
   ${toc([
-    { id: 'three', label: 'The three kinds of free' },
-    { id: 'limits', label: 'Where free tiers usually bind' },
+    { id: 'three', label: 'Three kinds of free' },
+    { id: 'limits', label: 'Where free plans stop' },
     { id: 'questions', label: 'Seven questions to ask first' },
-    { id: 'trap', label: 'The data-export trap' },
-    { id: 'ours', label: 'Where SmartShelfKart sits' },
+    { id: 'trap', label: 'Try the export on day one' },
+    { id: 'ours', label: 'How SmartShelfKart does it' },
   ])}
   <div class="prose">
-  <h2 id="three">The three kinds of free</h2>
-  ${table(
-    ['Kind', 'What you pay', 'Suits'],
+  <h2 id="three">Three kinds of free</h2>
+  ${smallTable(
+    ['Kind', 'You pay', 'Good for'],
     [
-      ['Open source', 'Nothing for the licence; hosting, upgrades, backups, security patching and internal expertise', 'Teams with real technical capability in-house'],
-      ['Free tier of a commercial product', 'Nothing, until you cross a user, record or feature limit', 'Small businesses whose scale stays inside the limits'],
-      ['Launch or promotional pricing', 'Nothing now; list price later, with notice', 'Businesses willing to adopt early in exchange for full access'],
+      ['Open source', 'Server, updates, backups, and somebody to run it', 'Shops with a computer person'],
+      ['Free plan of a paid app', 'Nothing, until you reach a limit', 'Shops that stay under the limits'],
+      ['Launch price', 'Nothing now, the full price later', 'Shops that like to start early'],
     ]
   )}
-  <p>None of these is dishonest, and all three can be the right choice. What causes trouble is adopting one while assuming the terms of another — most often assuming a free tier is permanent and unlimited when it is neither.</p>
+  <p>All three can be right. But a free plan has limits, and it may not last for ever.</p>
 
-  <h2 id="limits">Where free tiers usually bind</h2>
-  <p>Free tiers are designed to become insufficient at the point the software has become load-bearing. The common limits, roughly in order of how quickly they bite:</p>
+  <h2 id="limits">Where free plans stop</h2>
+  <p>These are the usual limits. The ones at the top usually come first.</p>
   <ul>
-  <li><b>User seats.</b> The most common, and the one that bites fastest. A one-user free tier is unusable the moment you hire.</li>
-  <li><b>Product or record counts.</b> Fine until a catalogue grows, then abrupt.</li>
-  <li><b>Transactions or invoices per month.</b> Scales with success, which is when you can least afford disruption.</li>
-  <li><b>Locations or warehouses.</b> Often the first paid-tier trigger for a growing business.</li>
-  <li><b>Feature gates.</b> Reports, exports, integrations, or the API withheld from the free tier.</li>
-  <li><b>History retention.</b> Older transactions aged out, which quietly destroys the year-on-year comparison you will eventually want.</li>
+  <li><b>People.</b> A plan for one person is no use once you have a helper.</li>
+  <li><b>Products.</b> Fine, until your list grows.</li>
+  <li><b>Bills in a month.</b> You reach this one when business is good.</li>
+  <li><b>Shops and godowns.</b> The second one often costs money.</li>
+  <li><b>Reports and export.</b> They may be missing in the free plan.</li>
+  <li><b>Old records.</b> They may be deleted. Then you cannot compare with last year.</li>
   </ul>
-  <p>Read them before adopting, not after. The relevant question is not "does the free tier work today" but "which limit will I hit first, and how disruptive will that day be".</p>
 
-  <h2 id="questions">Seven questions to ask before adopting anything free</h2>
+  <h2 id="questions">Seven questions to ask first</h2>
   <ol>
-  <li><b>Can I export everything, on the free tier, without paying?</b> If not, stop here. This is the only question that is genuinely disqualifying.</li>
-  <li><b>Which limit will I hit first, and when?</b> Project it from your actual growth, not from today's numbers.</li>
-  <li><b>What does the paid tier cost when I hit it?</b> A free tier followed by a large step is a deferred purchase decision, not a free product.</li>
-  <li><b>How long is transaction history kept?</b> Ageing out old records makes year-on-year comparison impossible.</li>
-  <li><b>Does it work on a phone?</b> Stock moves where the goods are. Desk-bound software gets used at the end of the day, from memory, which defeats the purpose.</li>
-  <li><b>Can I give staff limited access?</b> If everyone needs the owner's login, you will not roll it out to staff, and a system only the owner uses is a very expensive spreadsheet.</li>
-  <li><b>Does it record movements, or just quantities?</b> If corrections overwrite rather than append, you have bought a spreadsheet with a nicer interface.</li>
+  <li><b>Can I take out all my data without paying?</b> If not, stop here.</li>
+  <li><b>Which limit will I reach first, and when?</b></li>
+  <li><b>What does it cost after that?</b></li>
+  <li><b>How long are old records kept?</b></li>
+  <li><b>Does it work on a phone?</b> If not, you type it in at night, from memory.</li>
+  <li><b>Can I choose what a helper sees?</b> If not, everybody needs the owner’s password.</li>
+  <li><b>Does it keep the history, or only the number?</b> With only the number, it is just a nicer Excel.</li>
   </ol>
-  <div class="callout"><p><b>Question 1 is the only one that is genuinely non-negotiable.</b> Every other limitation is survivable if you can leave with your data. If you cannot, you are not choosing software — you are choosing a vendor permanently.</p></div>
+  <div class="callout"><p><b>The first question matters most.</b> If you can take your data with you, you can always leave.</p></div>
 
-  <h2 id="trap">The data-export trap</h2>
-  <p>The most costly pattern in this market is a free tier that lets you enter unlimited data and charges to get it out. Eighteen months in, the switching cost is not the new software — it is the four years of transaction history you cannot retrieve, and the vendor knows it.</p>
-  <p>Test this on day one, not on the day you want to leave. Create a few records, export them, and open the file. If the export is missing fields, is gated behind a paid tier, or does not exist, treat that as a decision the vendor has already made about the relationship.</p>
+  <h2 id="trap">Try the export on day one</h2>
+  <p>Some free plans let you put in as much as you like, and ask for money when you want it out. So test it on the first day. Make a few products, export them and open the file. If something is missing, or if it costs money, look for another app.</p>
 
-  <h2 id="ours">Where SmartShelfKart sits</h2>
-  <p>Being explicit, since this is our site:</p>
+  <h2 id="ours">How SmartShelfKart does it</h2>
   <ul>
-  <li>SmartShelfKart is in the <b>third category</b> — launch pricing. ${plans.length} tiers exist with list prices of ${RANGE}, and ${FREE ? `all ${plans.length} are currently set to ${rupees(0)}` : 'current prices are on the pricing page'}.</li>
-  <li>The tiers have <a href="/pricing">real limits</a> on users, products and monthly orders. They are published rather than discovered.</li>
-  <li><b>Excel export is available on every tier and is not gated.</b> By question 1 above, that is the commitment that matters.</li>
-  <li>GSTR-1 and GSTR-3B Excel export, Tally XML, and e-invoice JSON are part of billing, not a paid add-on. The product still does not file the return on the GST portal.</li>
-  <li>The <a href="/features/ai-inventory-assistant">Nova AI assistant</a> is on ${AI} only. Everything else is on every tier.</li>
-  <li>Existing workspaces will be given notice before pricing changes.</li>
+  <li>${FREE ? 'It is the third kind, a launch price. ' : ''}${PRICE} We tell you before anything changes.</li>
+  <li>There are ${plans.length} plans. They differ in how many people, products, bills and orders you can have. The <a href="/pricing">limits</a> are on the price page.</li>
+  <li>In every plan you can take your products and your stock history out to Excel. You also get the files for ${whole('GSTR-1')}, ${whole('GSTR-3B')}, Tally and ${whole('e-invoice')}. The app does not file your GST return.</li>
+  <li><a href="/features/ai-inventory-assistant">Nova, the assistant</a>, and reading a supplier’s bill from a photo come only with ${AI}. Everything else is in every plan.</li>
   </ul>
-  <p>If you are evaluating several options, run the seven questions against each of them including this one. A vendor that answers them straightforwardly is telling you something useful regardless of the answers.</p>
+  <p>Ask these seven questions about every app, also about ours.</p>
   </div>
   ${related('Keep reading', [
-    { href: '/pricing', label: 'SmartShelfKart pricing and limits' },
-    { href: '/compare/inventory-management-software-vs-excel', label: 'Inventory software vs. Excel' },
-    { href: '/compare/switch-from-billing-apps', label: 'Switching from a billing app' },
-    { href: '/blog/inventory-management-for-small-business', label: 'Inventory management for a small business' },
-    { href: '/features', label: 'The full feature list' },
+    { href: '/pricing', label: 'What SmartShelfKart costs, and the limits' },
+    { href: '/compare/inventory-management-software-vs-excel', label: 'Inventory software vs Excel' },
+    { href: '/compare/switch-from-billing-apps', label: 'Moving from another billing app' },
+    { href: '/blog/inventory-management-for-small-business', label: 'Inventory for a small business' },
+    { href: '/features', label: 'Everything the app does' },
   ])}`,
     'wrap--narrow'
   )}</section>
@@ -478,7 +343,7 @@ const about = {
   file: 'about.html',
   title: 'About SmartShelfKart — Who Built It and Why',
   description:
-    'SmartShelfKart is inventory management software for small and growing businesses. What we built, the principles behind it, and what it deliberately does not do.',
+    'SmartShelfKart is GST billing and inventory management software for small shops. What it does, the rules we follow, and what it does not do.',
   trail: [
     { href: '/', label: 'Home' },
     { href: '/about', label: 'About' },
@@ -487,39 +352,36 @@ const about = {
   changefreq: 'yearly',
   body: `
 <section class="hero" style="padding-bottom:30px">${wrap(`
-  <p class="eyebrow">About</p>
-  <h1 style="max-width:20ch">Inventory software for businesses that cannot run an implementation project</h1>
-  <p class="hero__lead">There is a wide gap between a spreadsheet and an ERP. SmartShelfKart is built for the businesses sitting in it — where a real system is overdue, and a six-month rollout with a consultant is not going to happen.</p>
+  <h1>An app for small shops</h1>
+  <p class="hero__lead">For some shops Excel is not enough, but big software that takes six months to set up is too much. We make SmartShelfKart for them.</p>
 `)}</section>
 
 <section class="sec sec--tight">${wrap(
     `<div class="prose">
-  <h2>What it is</h2>
-  <p>SmartShelfKart is inventory management software covering stock movements, purchase and sales orders, returns, billing, batch and expiry tracking, stock takes, reports and role-based staff access. It runs on the web, Android and iOS from a single workspace and a single live database.</p>
-  <p>It is built with Flutter and Firebase, with a Python service on Google Cloud Run behind the Nova AI assistant. That stack is why the same product runs properly on three platforms rather than being a mobile app with a neglected web version.</p>
+  <h2 style="margin-top:0">What it does</h2>
+  <p>It makes your bills, and writes down stock in and stock out. It also has purchase orders, sales orders, returns, batch and expiry, stock counts and reports. You choose what each helper can see and do.</p>
 
-  <h2>The principles it is built to</h2>
+  <h2>The rules we follow</h2>
   <ul>
-  <li><b>Every number is derived, never entered.</b> There is no screen where you type a closing balance or a valuation. Quantities are the sum of recorded movements, so any figure can be traced back to the transactions that produced it.</li>
-  <li><b>Corrections append, they do not overwrite.</b> A wrong quantity is fixed with an adjustment carrying a reason, not by retyping. History survives, which is what makes the audit log and the reports worth anything.</li>
-  <li><b>The person who knows what happened should be able to record it.</b> Which means on a phone, in seconds, with permissions narrow enough that giving staff access is not a risk.</li>
-  <li><b>Your data is yours.</b> Excel export on every tier, not gated behind an upgrade.</li>
-  <li><b>The AI does not invent things.</b> Nova answers from your recorded transactions and its numbers must match the Reports screen. If it cannot find a product, it says so rather than producing a plausible-looking row.</li>
+  <li>Every stock in and stock out is written down, with the day and the name. If a number looks wrong, you can go back and see what happened.</li>
+  <li>If a count is wrong, you correct it and can write why. The old entries stay in the history.</li>
+  <li>Your data is yours. In every plan you can take your products and your stock history out to Excel.</li>
+  <li>Nova, the assistant, must not make things up. It answers from your own bills and stock, and its numbers must be the same as in Reports. If it cannot find a product, it says so.</li>
   </ul>
 
-  <h2>What it deliberately does not do</h2>
-  <p>Being clear about this is more useful than a longer feature list:</p>
+  <h2>What it does not do</h2>
   <ul>
-  <li><b>It does not file GST returns on the portal.</b> Invoices carry GSTIN, per-line tax, HSN and the CGST/SGST or IGST split. Tax Summary can export GSTR-1 and GSTR-3B Excel workbooks and Tally XML. An invoice can export e-invoice JSON and e-way bill JSON. You or your CA still upload and file.</li>
-  <li><b>It is not a full accounting package.</b> It handles invoices, payments, credit notes, party statements and Tally voucher export; it is not a general ledger.</li>
-  <li><b>It is not a warehouse management system.</b> There are zones and bins, but no wave picking, slotting optimisation or conveyor integration.</li>
-  <li><b>It does not order from suppliers automatically.</b> It suggests quantities; a person sends the order.</li>
-  <li><b>It is not designed for long periods fully offline.</b> It caches and syncs; it does not assume a disconnected warehouse.</li>
+  <li><b>It does not file your GST return.</b> It makes the bills, and the files for ${whole('GSTR-1')}, ${whole('GSTR-3B')}, Tally, ${whole('e-invoice')} and ${whole('e-way bill')}. You or your CA do the uploading and the filing.</li>
+  <li><b>It does not do your full accounts.</b> It has bills, payments, credit notes, statements and the file for Tally.</li>
+  <li><b>It is not for big warehouses.</b> You can note the zone and the bin. It does not plan who picks what, or run conveyor belts.</li>
+  <li><b>It does not order by itself.</b> It tells you how much to buy. You send the order.</li>
+  <li><b>It is not made for long times without internet.</b> When the internet goes, you can still sell. Adding stock needs the internet.</li>
   </ul>
 
-  <h2>Where it is</h2>
-  <p>The web app is at <a href="${site.appUrl}" data-app-link>smartshelfkart.com/app</a> and the Android app is <a href="${site.playStoreUrl}" rel="noopener">on Google Play</a>. Every plan tier is <a href="/pricing">free during the launch period</a>.</p>
-  <p>Questions, problems or feature requests: <a href="/contact">get in touch</a>.</p>
+  <h2>Where to find it</h2>
+  <p>In the browser at <a href="${site.appUrl}" data-app-link>smartshelfkart.com/app</a>, and for Android on <a href="${site.playStoreUrl}" rel="noopener">Google Play</a>. Both show the same shop. The app runs on Google’s servers (Firebase and Google Cloud).</p>
+  <p>${TODAY}</p>
+  <p>If something does not work or is missing, <a href="/contact">write to us</a>.</p>
   </div>`,
     'wrap--narrow'
   )}</section>
@@ -531,7 +393,7 @@ const contact = {
   file: 'contact.html',
   title: 'Contact SmartShelfKart — Support and Enquiries',
   description:
-    'Get in touch with SmartShelfKart for support, bug reports, feature requests or questions about plans and data export.',
+    `Write to SmartShelfKart at ${site.email} for help with the app, to report a problem, or to ask about plans and your data.`,
   trail: [
     { href: '/', label: 'Home' },
     { href: '/contact', label: 'Contact' },
@@ -548,59 +410,50 @@ const contact = {
   ],
   body: `
 <section class="hero" style="padding-bottom:30px">${wrap(`
-  <p class="eyebrow">Contact</p>
-  <h1 style="max-width:16ch">Get in touch</h1>
-  <p class="hero__lead">Support questions, bug reports, feature requests, or anything about plans, limits and data export.</p>
+  <h1>Write to us</h1>
+  <p class="hero__lead">Send a mail to <a href="mailto:${site.email}"><b>${site.email}</b></a>. We read every one. Tell us the name of your shop. If something does not work, write what you did and what happened.</p>
+  <a class="btn btn--lg" href="mailto:${site.email}">Write a mail</a>
 `)}</section>
 
-<section class="sec sec--tight">${wrap(
-    `<div class="grid">
-    <div class="card"><h3>Email</h3><p><a href="mailto:${site.email}">${site.email}</a><br>We read everything. Include your workspace name and, for a bug, what you did and what happened.</p></div>
-    <div class="card"><h3>In-app support</h3><p>The Help and Support screens inside the app carry answers to the most common questions, and the About screen shows your version number — useful to quote in a bug report.</p></div>
-    <div class="card"><h3>Android</h3><p>Issues specific to the Android build can also be raised through <a href="${site.playStoreUrl}" rel="noopener">the Google Play listing</a>.</p></div>
-    <div class="card"><h3>Privacy and data</h3><p>See the <a href="/privacy-policy">privacy policy</a>, or the <a href="/data-deletion">data deletion page</a> to request removal of your account and data.</p></div>
-  </div>
-  <div class="prose" style="margin-top:36px">
-    <h2>Before you write</h2>
-    <p>These come up most often and are answered on the site:</p>
-    <ul>
-    <li><a href="/pricing">Is it free, and what are the limits?</a></li>
-    <li><a href="/compare/inventory-management-software-vs-excel#move">How do I move my spreadsheet in?</a></li>
-    <li><a href="/features/ai-inventory-assistant">Which tier includes the AI assistant?</a></li>
-    <li><a href="/features/gst-billing-and-invoicing#tax">Does it handle GST?</a></li>
-    </ul>
-  </div>`,
-    'wrap--narrow'
-  )}</section>`,
+<section class="sec sec--tight">${wrap(`
+  ${cards([
+    { title: 'In the app', body: 'Help &amp; Support answers the common questions. The About screen shows the version number. Put it in your mail.' },
+    { title: 'Android app', body: `If the Android app has a problem, you can also write to us on <a href="${site.playStoreUrl}" rel="noopener">Google Play</a>.` },
+    { title: 'Your data', body: 'Read the <a href="/privacy-policy">privacy policy</a>, or ask us to <a href="/data-deletion">delete your account and data</a>.' },
+  ])}
+  ${related('Asked most often', [
+    { href: '/pricing', label: 'What it costs, and the limits' },
+    { href: '/compare/inventory-management-software-vs-excel#move', label: 'How to bring a list from Excel' },
+    { href: '/features/ai-inventory-assistant', label: 'Which plans have Nova, the assistant' },
+    { href: '/features/gst-billing-and-invoicing#tax', label: 'GST on the bill' },
+    { href: '/faq', label: 'All questions' },
+  ])}
+`)}</section>`,
 };
 
 const notFound = {
   path: '/404',
   file: '404.html',
   title: 'Page Not Found — SmartShelfKart',
-  description: 'That page does not exist. Here is where everything else lives.',
+  description: 'This page is not here. Go to the first page of SmartShelfKart.',
   noindex: true,
   skipSitemap: true,
   trail: [{ href: '/', label: 'Home' }],
   body: `
 <section class="hero">${wrap(`
-  <p class="eyebrow">404</p>
-  <h1 style="max-width:16ch">That page does not exist</h1>
-  <p class="hero__lead">The link may be out of date, or the address may have a typo. Everything on the site is one click from here.</p>
+  <h1>This page is not here</h1>
+  <p class="hero__lead">The link may be old, or the address has a mistake in it.</p>
   <div class="btnrow" style="margin-top:24px">
-    <a class="btn" href="/">Home</a>
-    <a class="btn btn--ghost" href="${site.appUrl}" data-app-link>Open the app</a>
+    <a class="btn btn--lg" href="/">Go to the first page</a>
+    <a class="btn btn--ghost btn--lg" href="${site.appUrl}" data-app-link>Open the app</a>
   </div>
-`)}</section>
-${section({
-    tight: true,
-    body: cards([
-      { title: 'Features', body: 'Every screen in the product, grouped the way the app groups it.', href: '/features', more: 'Browse' },
-      { title: 'Pricing', body: 'Four tiers, their limits, and what each costs.', href: '/pricing', more: 'View' },
-      { title: 'Free calculators', body: 'Reorder point, safety stock, EOQ and turnover.', href: '/tools', more: 'Open' },
-      { title: 'Guides', body: 'How inventory management actually works.', href: '/blog', more: 'Read' },
-    ]),
-  })}`,
+  ${related('Or go here', [
+    { href: '/features', label: 'What it does' },
+    { href: '/pricing', label: 'What it costs' },
+    { href: '/tools', label: 'Free calculators' },
+    { href: '/blog', label: 'Guides' },
+  ])}
+`)}</section>`,
 };
 
 /* ------------------------------------------------------------------ */
@@ -608,11 +461,9 @@ ${section({
 /* ------------------------------------------------------------------ */
 
 const switchFaqs = [
-  { q: 'Can I import a Vyapar or myBillBook backup?', a: 'Not the proprietary backup file. Import from Excel can read an item or party list those apps export as .xlsx or .csv, and the same screen also reads TallyPrime and Khatabook lists. Columns can be remapped. Historical invoices are not imported. Opening balances on a party list are saved in the party notes.' },
-  { q: 'Is Excel export locked behind a paid plan?', a: 'No. Import, update and catalogue export are available on every current tier. The catalogue and the full report can leave as .xlsx or .csv.' },
-  { q: 'Do I pay extra for each device?', a: 'No. Web, Android and iOS share one live workspace. Plans limit team members, products and monthly documents, not phones or computers.' },
-  { q: 'Can my CA get GSTR or Tally files?', a: 'Yes. Tax Summary exports GSTR-1 and GSTR-3B Excel workbooks and a Tally XML voucher file. An invoice can export e-invoice JSON and e-way bill JSON. You or your CA still upload and file on the government portals.' },
-  { q: 'Will the renewal jump after the first year?', a: `Every tier is currently ${rupees(0)} during launch. The list prices — ${RANGE} — are published on the pricing page. Existing workspaces will be given notice before anything changes, and the catalogue remains exportable either way.` },
+  { q: 'Can I bring a Vyapar or myBillBook backup?', a: 'No, a backup file cannot be read. Save the product and party lists there as Excel or CSV, and bring those.' },
+  { q: 'Can my CA get GSTR or Tally files?', a: 'Yes, both come from Tax Summary. You or your CA file the GST return on the GST site, and import the Tally file in Tally.' },
+  { q: 'Will it cost more after the first year?', a: `${PRICE} We tell you before anything changes, and you can still take your list out.` },
 ];
 
 const switchApps = {
@@ -620,7 +471,7 @@ const switchApps = {
   file: 'compare/switch-from-billing-apps.html',
   title: 'Switching From a Billing App — SmartShelfKart',
   description:
-    'Leave a billing app with Excel item and party lists, GSTR and Tally files, party credit, and one live workspace on web, Android and iOS.',
+    'Moving from Vyapar, myBillBook, Tally or Khatabook: bring your product and party lists in Excel, get GSTR and Tally files, and pay no fee for each device.',
   trail: [
     { href: '/', label: 'Home' },
     { href: '/compare/switch-from-billing-apps', label: 'Switching apps' },
@@ -640,69 +491,66 @@ const switchApps = {
   ],
   body: `
 <section class="hero" style="padding-bottom:30px">${wrap(`
-  <p class="eyebrow">Switching</p>
-  <h1 style="max-width:22ch">Leaving a billing app without locking the books inside it</h1>
-  <p class="hero__lead">Indian shops often look at a new billing or stock app after a per-device fee, a renewal that costs more than the first year, or an export that only works once you pay. This page is about what to check, and what SmartShelfKart actually does.</p>
+  <h1>Moving from another billing app</h1>
+  <p class="hero__lead">Shops often look for a new app when each phone costs extra, or when the second year costs more. Some must even pay to get their own list out. Here is what to check.</p>
 `)}</section>
 
 <section class="sec sec--tight">${wrap(
     `<p class="meta"><time datetime="2026-12-21">Published ${humanDate('2026-12-21')}</time></p>
   ${toc([
-    { id: 'checks', label: 'What to check before you switch' },
-    { id: 'devices', label: 'One workspace, not a fee per device' },
-    { id: 'excel', label: 'Excel in, Excel out' },
-    { id: 'ca', label: 'Files for the CA' },
-    { id: 'credit', label: 'Credit, ageing and statements' },
-    { id: 'move', label: 'How a switch actually works' },
+    { id: 'checks', label: 'Four things to check' },
+    { id: 'devices', label: 'No fee for each phone' },
+    { id: 'excel', label: 'Excel in and out' },
+    { id: 'ca', label: 'Files for your CA' },
+    { id: 'credit', label: 'Who owes you money' },
+    { id: 'move', label: 'How to move' },
   ])}
   <div class="prose">
-  <h2 id="checks">What to check before you switch</h2>
-  <p>A billing app can raise a GST invoice and still leave you stuck. Before you move a shop off Vyapar, myBillBook, or a similar billing or stock app, ask four questions of the product you are leaving and of the one you are joining:</p>
+  <h2 id="checks">Four things to check</h2>
+  <p>Before you leave Vyapar, myBillBook or another app, ask this about the old app and about the new one:</p>
   <ol>
-  <li><b>Can I export the catalogue and the books without paying extra?</b> If export is a paid feature, the data is not really yours.</li>
-  <li><b>Does every extra phone or computer cost another licence?</b> A counter phone, an office browser and a second shop phone should be able to share one workspace.</li>
-  <li><b>Can the CA get GSTR workings or Tally vouchers?</b> A PDF invoice is not a quarter’s return.</li>
-  <li><b>Can I see who owes what, with a statement I can send?</b> Wholesale credit without ageing is a notebook argument.</li>
+  <li>Can I take out my product list and my books without paying?</li>
+  <li>Does every phone or computer cost extra?</li>
+  <li>Can my CA get GSTR or Tally files? A PDF of each bill is not enough.</li>
+  <li>Can I see who owes me, and send a statement?</li>
   </ol>
-  <p>We cannot speak for another vendor’s current price list. Those terms change. What we can do is say, plainly, how SmartShelfKart answers the same four questions.</p>
+  <p>We cannot tell you what other apps cost. Prices change, so check their own site. Here are our answers.</p>
 
-  <h2 id="devices">One workspace, not a fee per device</h2>
-  <p>SmartShelfKart runs in the browser at <a href="${site.appUrl}" data-app-link>smartshelfkart.com/app</a>, on Android from Google Play, and on iOS. All three open the same live workspace. A sale on the floor shows up in the office because it is one database, not a file copied between devices.</p>
-  <p>Plans limit <a href="/pricing">team members, products and monthly documents</a>. They do not charge per device. Roles decide which screens each person can open, and the audit log records who changed what.</p>
+  <h2 id="devices">No fee for each phone</h2>
+  <p>You open SmartShelfKart in the browser at <a href="${site.appUrl}" data-app-link>smartshelfkart.com/app</a>, or in the Android app from Google Play. Both show the same shop, so a sale at the counter is in the office right away.</p>
+  <p>The plans limit <a href="/pricing">people, products, bills and orders</a>. They do not count phones or computers.</p>
 
-  <h2 id="excel">Excel in, Excel out</h2>
-  <p>Import from Excel reads an <code>.xlsx</code> or <code>.csv</code> file. Besides the SmartShelfKart template, it can take an item or party export from Vyapar, myBillBook, TallyPrime or Khatabook, detect the format from the headers, and let you remap columns before anything is written. A product list creates catalogue items. A party list creates customers and suppliers; names that already exist are skipped. Opening balances from that party list are saved in the party notes.</p>
-  <p>Update from Excel starts by downloading the catalogue as <code>.xlsx</code>; you edit that file and upload it back. Export writes the catalogue as <code>.xlsx</code> or <code>.csv</code>, and the full report can leave the same way. Some other reports export as CSV.</p>
-  <p>None of those screens is locked behind a paid tier. Test export on day one: create a few products, export them, and open the file.</p>
+  <h2 id="excel">Excel in and out</h2>
+  <p><b>Import from Excel</b> reads .xlsx and .csv files. It knows the product and party lists that you save from Vyapar, myBillBook, TallyPrime or Khatabook. What a party still owed there (the opening balance) is saved only as a note.</p>
+  <p><b>Export to Excel</b> gives you your products and your stock history. Import and export are in every plan. Try the export on the first day.</p>
 
-  <h2 id="ca">Files for the CA</h2>
-  <p>Invoices carry GSTIN, per-line tax, HSN when you have entered it, and a CGST/SGST or IGST split. Tax Summary then exports:</p>
+  <h2 id="ca">Files for your CA</h2>
+  <p>You find these in <b>Tax Summary</b>:</p>
   <ul>
-  <li><b>GSTR-1</b> as an Excel workbook with B2B, B2C, credit/debit note and HSN summary sheets.</li>
-  <li><b>GSTR-3B</b> as an Excel summary of outward tax, eligible input tax, and net payable for the period.</li>
-  <li><b>Tally XML</b> for TallyPrime or Tally.ERP 9, covering sales, purchase, credit notes and debit notes. You import the file in Tally. There is no live Tally sync.</li>
+  <li><b>GSTR-1</b> in Excel, with B2B, B2C, credit and debit notes, and HSN.</li>
+  <li><b>GSTR-3B</b> in Excel, with the tax on sales, the tax you can claim, and what is left to pay.</li>
+  <li><b>Tally XML</b> for TallyPrime or Tally.ERP 9. You import it in Tally yourself. There is no live link.</li>
   </ul>
-  <p>From an invoice you can export e-invoice JSON (version 1.1) and e-way bill JSON. SmartShelfKart does not file GSTR-1 or GSTR-3B on the GST portal, and it does not generate an IRN on the IRP. You or your CA still upload and file.</p>
+  <p>From a bill you can also get the ${whole('e-invoice')} or ${whole('e-way bill')} file (JSON).</p>
+  <div class="callout"><p><b>SmartShelfKart does not file ${whole('GSTR-1')} or ${whole('GSTR-3B')}.</b> You or your CA file the return on the GST site. You also upload the ${whole('e-invoice')} or ${whole('e-way bill')} file yourself. The IRN comes from the government site, not from us.</p></div>
 
-  <h2 id="credit">Credit, ageing and statements</h2>
-  <p>Credit Control shows each customer against the limit and payment terms you set. A WhatsApp reminder can go out when money is due. Ageing keeps receivables and payables apart, in Not due, 1–30, 31–60, 61–90 and 90+ day buckets. Customer and vendor statements print as PDFs for a chosen period.</p>
-  <p>Credit Control is a workspace feature. A new shop can switch it on from Settings → Workspace features if it is not already on the Home grid.</p>
+  <h2 id="credit">Who owes you money</h2>
+  <p><b>Credit Control</b> shows what each customer owes, how late it is, and the limit you gave. You can send a reminder on WhatsApp, or make a statement as a PDF. What you must pay to suppliers is in <b>Late payments</b>, in a list of its own.</p>
+  <p>In a new shop Credit Control may be off. In Settings, open <b>What the app shows</b> and switch on <b>Sell on credit (udhaar)</b>.</p>
 
-  <h2 id="move">How a switch actually works</h2>
+  <h2 id="move">How to move</h2>
   <ol>
-  <li><b>Export the item list</b>, and the party list if you need the customers and suppliers, from the old app as Excel or CSV. A Vyapar, myBillBook, TallyPrime or Khatabook export can be imported. A proprietary backup file cannot.</li>
-  <li><b>Clean the sheet</b> — one row per product or party, a barcode where you have one, no merged cells.</li>
-  <li><b>Import it</b> with Import from Excel, check the column mapping, then do one honest physical count as the opening stock. Opening balances on a party list are saved in the party notes.</li>
-  <li><b>Raise new bills here.</b> Historical invoices stay in the old app unless you keep that export yourself.</li>
-  <li><b>Keep exporting.</b> Catalogue Excel, GSTR workbooks and Tally XML are how the books leave with you.</li>
+  <li><b>Save your product list</b> from the old app as Excel or CSV. Save the party list too, if you want your customers and suppliers. A backup file cannot be read.</li>
+  <li><b>Clean the file.</b> One row for each product or party, no merged cells.</li>
+  <li><b>Import it.</b> You can match the columns before anything is saved. Then count your stock once, and start with that count.</li>
+  <li><b>Make new bills here.</b> Old bills stay in the old app. Save them from there if you need them.</li>
   </ol>
-  <p>Every plan is currently <a href="/pricing">free during launch</a>. List prices are published, and existing workspaces will be given notice before anything changes.</p>
   </div>
   ${related('Keep reading', [
-    { href: '/features/gst-billing-and-invoicing', label: 'GST billing, GSTR and Tally export' },
-    { href: '/compare/inventory-management-software-vs-excel', label: 'Inventory software vs. Excel' },
-    { href: '/compare/free-inventory-management-software-india', label: 'What "free" inventory software really means' },
-    { href: '/pricing', label: 'SmartShelfKart pricing' },
+    { href: '/features/gst-billing-and-invoicing', label: 'GST bills, GSTR and Tally files' },
+    { href: '/compare/inventory-management-software-vs-excel', label: 'Inventory software vs Excel' },
+    { href: '/compare/free-inventory-management-software-india', label: 'What “free” means in inventory software' },
+    { href: '/pricing', label: 'What SmartShelfKart costs' },
   ])}`,
     'wrap--narrow'
   )}</section>
@@ -711,4 +559,4 @@ ${section({ alt: true, title: 'Questions', body: faqBlock(switchFaqs) })}
 ${cta()}`,
 };
 
-export default [blogIndex, pricing, vsExcel, freeIndia, switchApps, about, contact, notFound];
+export default [blogIndex, vsExcel, freeIndia, switchApps, about, contact, notFound];

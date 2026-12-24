@@ -108,11 +108,16 @@ commissions, labels. Each follows the same two-entry pattern, in the order shops
 
 ## What Nova will not do from chat
 
-It opens the right screen instead, because a mistake here is hard to see or undo:
+Settings, tax included, she does change since December 2026: read on the phone, shown
+on a card with what it was and what it will be, and undone with one tap. See
+`docs/WORKSPACE_SETUP.md`.
+
+For the rest she opens the right screen instead, because a mistake is hard to see or
+undo:
 
 - Delete anything.
 - Change users, roles or permissions.
-- Change the plan, company or tax settings.
+- Change the plan or switch company.
 - Send a message by itself. It writes the message; the person presses send.
 
 ## Rules every action follows

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
@@ -22,25 +21,32 @@ import '../../utils/invoice_print_format.dart';
 import '../../widgets/invoice_print_format_sheet.dart';
 import '../../services/gst_compliance_service.dart';
 import '../../services/integrations_payload_service.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../utils/upi_payment_helper.dart';
 import '../../utils/whatsapp_share_ui.dart';
+import '../../widgets/app_list_row.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/upi_qr_view.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/sheet_fields.dart';
 import '../../widgets/success_overlay.dart';
 import 'record_payment_sheet.dart';
+import 'widgets/row_amount.dart';
 import '../../utils/currency.dart';
 
 class InvoiceDetailScreen extends StatelessWidget {
   final String invoiceId;
   const InvoiceDetailScreen({super.key, required this.invoiceId});
-
-  static final _dateFormat = DateFormat('dd MMM yyyy');
 
   @override
   Widget build(BuildContext context) {
@@ -67,55 +73,29 @@ class InvoiceDetailScreen extends StatelessWidget {
       }
       return Scaffold(
         appBar: AppBar(title: const Text('Invoice')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: billing.errorMessage != null
-                  ? Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.cloud_off_rounded,
-                          size: 48,
-                          color: AppTheme.textSec(context),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          billing.errorMessage!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppTheme.textPri(context),
-                            fontSize: 14,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          onPressed: () {
-                            final cid = context
-                                .read<ProductProvider>()
-                                .companyId;
-                            if (cid.isNotEmpty) {
-                              billing.initialize(companyId: cid);
-                            }
-                          },
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Try again'),
-                        ),
-                      ],
-                    )
-                  : NotFoundState(
-                      icon: Icons.receipt_long_rounded,
-                      title: 'Invoice not found',
-                      message:
-                          'This invoice is not here. Someone may have deleted it.',
-                      onGoBack: () => Navigator.of(context).pop(),
-                    ),
-            ),
-          ),
-        ),
+        body: billing.errorMessage != null
+            ? EmptyStateWidget(
+                icon: Icons.cloud_off_rounded,
+                title: 'Could not open this bill',
+                subtitle: billing.errorMessage!,
+                buttonText: 'Try again',
+                onButtonPressed: () {
+                  final cid = context.read<ProductProvider>().companyId;
+                  if (cid.isNotEmpty) billing.initialize(companyId: cid);
+                },
+              )
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: NotFoundState(
+                    icon: Icons.receipt_long_rounded,
+                    title: 'Invoice not found',
+                    message:
+                        'This invoice is not here. Someone may have deleted it.',
+                    onGoBack: () => Navigator.of(context).pop(),
+                  ),
+                ),
+              ),
       );
     }
 
@@ -132,29 +112,11 @@ class InvoiceDetailScreen extends StatelessWidget {
       featureName: 'Invoice',
       child: Scaffold(
         appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                invoice.invoiceNumber,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (invoice.partyName.isNotEmpty)
-                Text(
-                  invoice.partyName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: Theme.of(
-                      context,
-                    ).appBarTheme.foregroundColor?.withValues(alpha: 0.85),
-                  ),
-                ),
-            ],
+          // The whole number, in smaller letters when it is long. It stands
+          // nowhere else on the page.
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(invoice.invoiceNumber),
           ),
           actions: [
             if (MediaQuery.sizeOf(context).width >= 380) ...[
@@ -190,6 +152,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                 // it — landing a phantom receipt in the ledger, filed as "paid
                 // out" because a credit note is not a sales invoice.
                 if (!invoice.isPaid &&
+                    !invoice.isDraft &&
                     !invoice.isCancelled &&
                     !invoice.isCreditNote &&
                     !invoice.isDebitNote &&
@@ -311,19 +274,9 @@ class InvoiceDetailScreen extends StatelessWidget {
                   24,
                 ),
                 children: [
-                  _buildStatusBanner(context, invoice, sym),
-                  const SizedBox(height: 16),
-                  invoice.isVendorSide
-                      ? _buildVendorCard(context, invoice)
-                      : _buildCustomerCard(context, invoice),
+                  _buildLeadPanel(context, invoice, bs, sym),
                   const SizedBox(height: 12),
-                  _buildDatesCard(context, invoice),
-                  const SizedBox(height: 12),
-                  _buildDocumentIdRow(context, invoice),
-                  const SizedBox(height: 12),
-                  _buildItemsCard(context, invoice, bs, sym),
-                  const SizedBox(height: 12),
-                  _buildTotalsCard(context, invoice, bs, sym),
+                  _buildBillPanel(context, invoice, bs, sym),
                   if (_shouldShowUpiQr(invoice, bs)) ...[
                     const SizedBox(height: 12),
                     _buildUpiPaymentCard(context, invoice, bs, sym),
@@ -338,30 +291,45 @@ class InvoiceDetailScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     _buildComplianceCard(context, invoice),
                   ],
-                  if (bs.enablePaymentTracking &&
-                      invoice.payments.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _buildPaymentsCard(context, invoice, sym),
-                  ],
                   if (invoice.notes.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    _buildNotesCard(context, invoice),
+                    GlassSectionCard(
+                      title: 'Notes',
+                      child: Text(
+                        invoice.notes,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.45,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ),
                   ],
-                  if (invoice.linkedSalesOrderId.isNotEmpty) ...[
+                  if (invoice.linkedSalesOrderId.isNotEmpty ||
+                      invoice.linkedPurchaseOrderId.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    _buildLinkedSalesOrder(context, invoice),
+                    _buildLinkedOrders(context, invoice),
                   ],
-                  if (invoice.linkedPurchaseOrderId.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _buildLinkedPurchaseOrder(context, invoice),
-                  ],
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: invoice.id));
+                        showInfoSnackBar(context, 'Document ID copied');
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('Copy document ID'),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
         ),
         bottomNavigationBar:
+            // A draft takes no payment: the button ended in an error.
             (!invoice.isPaid &&
+                !invoice.isDraft &&
                 !invoice.isCancelled &&
                 !invoice.isCreditNote &&
                 !invoice.isDebitNote &&
@@ -383,11 +351,17 @@ class InvoiceDetailScreen extends StatelessWidget {
                       constraints: BoxConstraints(
                         maxWidth: Responsive.formMaxWidth(context),
                       ),
-                      child: ShimmerButton(
-                        label:
-                            'Record Payment (${Money.withSymbol(sym, invoice.amountDue)} due)',
-                        icon: Icons.payment_rounded,
+                      child: ShimmerButton.child(
                         onPressed: () => _showPaymentSheet(context, invoice),
+                        // Drawn smaller before it is cut: the amount is at
+                        // the end.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Record payment, '
+                            '${Money.withSymbol(sym, invoice.amountDue)} due',
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -398,504 +372,448 @@ class InvoiceDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildStatusBanner(
+  /// How much, who, and how it stands.
+  Widget _buildLeadPanel(
     BuildContext context,
     InvoiceModel invoice,
+    BillingSettings bs,
     String sym,
   ) {
-    final color = _statusColor(context, invoice.status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(_statusIcon(invoice.status), color: color, size: 24),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  invoice.statusLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                    fontSize: 15,
-                  ),
-                ),
-                if (invoice.overdueDays > 0)
-                  Text(
-                    '${invoice.overdueDays} days late',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: color),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          // With the currency, and allowed to scale down rather than squeeze
-          // the status to nothing at larger text sizes.
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(
-                Money.withSymbol(sym, invoice.grandTotal),
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                  fontFeatures: AppTheme.tabular,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    // A credit note is money we owe back. It cannot be paid late to us.
+    final daysLate = invoice.isCreditNote ? 0 : invoice.overdueDays;
+    final owed =
+        bs.enablePaymentTracking &&
+        !invoice.isNonTaxDocument &&
+        !invoice.isCreditNote &&
+        invoice.outstanding > 0;
 
-  Widget _buildCustomerCard(BuildContext context, InvoiceModel invoice) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppTheme.tint(context, AppTheme.primary(context)),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.person_rounded,
-              color: AppTheme.primary(context),
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  invoice.customerName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: AppTheme.textPri(context),
-                  ),
-                ),
-                if (invoice.customerPhone.isNotEmpty)
-                  Text(
-                    invoice.customerPhone,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                if (invoice.customerAddress.isNotEmpty)
-                  Text(
-                    invoice.customerAddress,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                if (invoice.customerGstin.isNotEmpty)
-                  Text(
-                    'GSTIN: ${invoice.customerGstin}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                if (invoice.placeOfSupply.isNotEmpty)
-                  Text(
-                    'Place of Supply: ${GstHelpers.stateLabel(invoice.placeOfSupply)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVendorCard(BuildContext context, InvoiceModel invoice) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppTheme.tint(context, AppTheme.warning(context)),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.store_rounded,
-              color: AppTheme.warning(context),
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    // Flexible: a long vendor name pushed the pill off the card.
-                    Flexible(
-                      child: Text(
-                        invoice.vendorName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.tint(
-                          context,
-                          AppTheme.warning(context),
-                        ),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        invoice.typeLabel,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.warning(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (invoice.vendorGstin.isNotEmpty)
-                  Text(
-                    'GSTIN: ${invoice.vendorGstin}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                if (invoice.placeOfSupply.isNotEmpty)
-                  Text(
-                    'Place of Supply: ${GstHelpers.stateLabel(invoice.placeOfSupply)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDocumentIdRow(BuildContext context, InvoiceModel invoice) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          Clipboard.setData(ClipboardData(text: invoice.id));
-          showInfoSnackBar(context, 'Document ID copied');
-        },
-        child: GlassPanel(
-          borderRadius: 14,
-          useContentVariant: true,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Document ID',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textTer(context),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      invoice.id,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSec(context),
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.copy_rounded,
-                size: 18,
-                color: AppTheme.textTer(context),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDatesCard(BuildContext context, InvoiceModel invoice) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Expanded(
-            child: _miniInfo(
-              'Invoice Date',
-              _dateFormat.format(invoice.invoiceDate),
-              context,
-            ),
-          ),
-          Expanded(
-            child: _miniInfo(
-              'Due Date',
-              _dateFormat.format(invoice.dueDate),
-              context,
-            ),
-          ),
-          Expanded(
-            child: _miniInfo('Created By', invoice.createdByName, context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _miniInfo(String label, String value, BuildContext context) {
-    return Column(
+    final amount = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: AppTheme.textSec(context),
-            fontWeight: FontWeight.w500,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            Money.withSymbol(sym, invoice.grandTotal),
+            style: AppTheme.display(34, color: AppTheme.textPri(context)),
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textPri(context),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (!invoice.isSales)
+              StatusBadge(invoice.typeLabel, color: AppTheme.textSec(context)),
+            if (!invoice.isOverdue || daysLate == 0)
+              StatusBadge(
+                invoice.statusLabel,
+                color: _statusColor(context, invoice.status),
+              ),
+            if (daysLate > 0)
+              StatusBadge(
+                daysLate == 1 ? '1 day late' : '$daysLate days late',
+                color: AppTheme.danger(context),
+              ),
+            if (owed)
+              Text(
+                invoice.outstanding < invoice.grandTotal
+                    ? '${Money.withSymbol(sym, invoice.outstanding)} still to pay'
+                    : 'Not paid yet',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.danger(context),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+    final party = _buildParty(context, invoice);
+    final line = Divider(height: 29, color: AppTheme.dividerC(context));
+
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (Responsive.isMobile(context)) ...[
+            amount,
+            line,
+            party,
+          ] else
+            Row(
+              children: [
+                Expanded(child: amount),
+                const SizedBox(width: 24),
+                Expanded(child: party),
+              ],
+            ),
+          line,
+          Text(
+            [
+              'Dated ${AppDates.day.format(invoice.invoiceDate)}',
+              'due ${AppDates.day.format(invoice.dueDate)}',
+              if (invoice.createdByName.isNotEmpty)
+                'made by ${invoice.createdByName}',
+            ].join(', '),
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: AppTheme.textSec(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildParty(BuildContext context, InvoiceModel invoice) {
+    final name = invoice.partyName.trim();
+    final facts = [
+      if (!invoice.isVendorSide && invoice.customerPhone.isNotEmpty)
+        invoice.customerPhone,
+      if (!invoice.isVendorSide && invoice.customerAddress.isNotEmpty)
+        invoice.customerAddress,
+      if (invoice.partyGstin.isNotEmpty) 'GSTIN: ${invoice.partyGstin}',
+      if (invoice.placeOfSupply.isNotEmpty)
+        'Place of supply: ${GstHelpers.stateLabel(invoice.placeOfSupply)}',
+    ];
+    return Row(
+      children: [
+        LetterBlock(name),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                name.isEmpty ? 'No name' : name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  height: 1.25,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
+                ),
+              ),
+              for (final fact in facts)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    fact,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.35,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildItemsCard(
+  /// The bill as it reads on paper: what was sold, what it comes to, what was
+  /// paid.
+  Widget _buildBillPanel(
     BuildContext context,
     InvoiceModel invoice,
-    dynamic bs,
+    BillingSettings bs,
     String sym,
   ) {
+    final items = invoice.items;
+    final heading = Theme.of(context).textTheme.titleLarge;
+    final line = Divider(height: 1, color: AppTheme.dividerC(context));
+    // On a credit note the money goes the other way. "Due" below it would ask
+    // the customer for what we owe them.
+    final tracked =
+        bs.enablePaymentTracking &&
+        !invoice.isNonTaxDocument &&
+        !invoice.isCreditNote;
     return GlassPanel(
-      borderRadius: 14,
       useContentVariant: true,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Items (${invoice.items.length})',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
-            ),
+            items.length == 1 ? '1 item' : '${items.length} items',
+            style: heading,
           ),
+          const SizedBox(height: 4),
+          for (final (i, item) in items.indexed) ...[
+            if (i > 0)
+              Divider(height: 1, indent: 52, color: AppTheme.dividerC(context)),
+            _buildItemRow(context, invoice, item, sym),
+          ],
+          const SizedBox(height: 4),
+          line,
           const SizedBox(height: 8),
-          ...invoice.items.asMap().entries.map((e) {
-            final i = e.key;
-            final item = e.value;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          // Beside each other, as on a paper bill, also when the page is wide.
+          Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(
-                    width: 24,
-                    child: Text(
-                      '${i + 1}.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textTer(context),
+                  ..._buildSums(context, invoice, sym),
+                  const SizedBox(height: 6),
+                  line,
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Text('Grand Total', style: heading),
                       ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.productName,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 3,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            Money.withSymbol(sym, invoice.grandTotal),
+                            style: AppTheme.display(
+                              22,
+                              color: AppTheme.textPri(context),
+                            ),
                           ),
                         ),
-                        Text(
-                          '${item.quantity} ${item.unit} x ${Money.withSymbol(sym, item.unitPrice)}'
-                          '${item.discountPercent > 0 ? ' - ${item.discountLabel} disc' : ''}'
-                          '${item.taxRate > 0 ? ' ${invoice.taxInclusive ? 'incl.' : '+'} ${item.taxRate}% tax' : ''}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    Money.withSymbol(sym, invoice.amountOf(item)),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
+                  if (tracked ||
+                      (bs.enablePaymentTracking &&
+                          invoice.payments.isNotEmpty)) ...[
+                    const SizedBox(height: 10),
+                    line,
+                    const SizedBox(height: 6),
+                    for (final payment in invoice.payments)
+                      _buildPaymentRow(
+                        context,
+                        payment,
+                        sym,
+                        back: invoice.isCreditNote,
+                      ),
+                  ],
+                  if (tracked) ...[
+                    // With one payment, its own row says the same.
+                    if (invoice.payments.length != 1 ||
+                        invoice.payments.single.amount != invoice.amountPaid)
+                      _row(
+                        context,
+                        'Paid',
+                        Money.withSymbol(sym, invoice.amountPaid),
+                        color: AppTheme.success(context),
+                      ),
+                    // Without it the total, less what was paid, is not what is
+                    // due.
+                    if (invoice.creditedAmount > 0)
+                      _row(
+                        context,
+                        'Credited',
+                        '- ${Money.withSymbol(sym, invoice.creditedAmount)}',
+                      ),
+                    // Nothing is due on a draft yet, but a green ₹0 looks as
+                    // if it were paid.
+                    if (!invoice.isDraft)
+                      _row(
+                        context,
+                        'Due',
+                        Money.withSymbol(sym, invoice.outstanding),
+                        strong: true,
+                        color: invoice.outstanding > 0
+                            ? AppTheme.danger(context)
+                            : AppTheme.success(context),
+                      ),
+                  ],
                 ],
               ),
-            );
-          }),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildTotalsCard(
+  /// 18, not 18.0.
+  static String _rate(double rate) =>
+      rate == rate.roundToDouble() ? '${rate.round()}' : '$rate';
+
+  Widget _buildItemRow(
     BuildContext context,
     InvoiceModel invoice,
-    dynamic bs,
+    InvoiceItem item,
     String sym,
-  ) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        children: [
-          _row('Subtotal', Money.withSymbol(sym, invoice.subtotal), context),
-          if (invoice.totalDiscount > 0)
-            if (invoice.invoiceDiscount > 0 &&
-                invoice.totalDiscount > invoice.invoiceDiscount) ...[
-              _row(
-                'Line Discount',
-                '- ${Money.withSymbol(sym, invoice.totalDiscount - invoice.invoiceDiscount)}',
-                context,
-                color: AppTheme.danger(context),
+  ) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 9),
+    child: Row(
+      children: [
+        ProductAvatar(look: ProductLook.named(item.productName), size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                item.productName,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.25,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
+                ),
               ),
-              _row(
-                'Invoice Discount',
-                '- ${Money.withSymbol(sym, invoice.invoiceDiscount)}',
-                context,
-                color: AppTheme.danger(context),
-              ),
-            ] else ...[
-              _row(
-                'Total Discount',
-                '- ${Money.withSymbol(sym, invoice.totalDiscount)}',
-                context,
-                color: AppTheme.danger(context),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  '${item.quantity} ${item.unit} x ${Money.withSymbol(sym, item.unitPrice)}',
+                  if (item.discountPercent > 0) '${item.discountLabel} off',
+                  if (item.taxRate > 0)
+                    '${_rate(item.taxRate)}% tax '
+                        '${invoice.taxInclusive ? 'included' : 'added'}',
+                ].join(', '),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: AppTheme.textSec(context),
+                ),
               ),
             ],
-          if (invoice.totalTax > 0)
-            if (invoice.igstTotal > 0)
-              _row('IGST', Money.withSymbol(sym, invoice.igstTotal), context)
-            else if (invoice.cgstTotal > 0 || invoice.sgstTotal > 0) ...[
-              _row('CGST', Money.withSymbol(sym, invoice.cgstTotal), context),
-              _row('SGST', Money.withSymbol(sym, invoice.sgstTotal), context),
-            ] else
-              _row(
-                invoice.taxLabel,
-                Money.withSymbol(sym, invoice.totalTax),
-                context,
-              ),
-          if (invoice.roundOff.abs() >= 0.005)
-            _row(
-              'Round Off',
-              '${invoice.roundOff > 0 ? '+' : '-'} ${Money.withSymbol(sym, invoice.roundOff.abs())}',
-              context,
-            ),
-          const Divider(height: 16),
-          _row(
-            'Grand Total',
-            Money.withSymbol(sym, invoice.grandTotal),
-            context,
-            bold: true,
-            size: 16,
           ),
-          if (bs.enablePaymentTracking && !invoice.isNonTaxDocument) ...[
-            const SizedBox(height: 4),
-            _row(
-              'Paid',
-              Money.withSymbol(sym, invoice.amountPaid),
-              context,
-              color: AppTheme.successColor,
-            ),
-            _row(
-              'Due',
-              Money.withSymbol(sym, invoice.outstanding),
-              context,
-              bold: true,
-              color: invoice.outstanding > 0
-                  ? AppTheme.dangerColor
-                  : AppTheme.successColor,
-            ),
-          ],
-        ],
+        ),
+        const SizedBox(width: 12),
+        RowAmount(
+          Money.withSymbol(sym, invoice.amountOf(item)),
+          style: AppTheme.display(
+            15,
+            weight: FontWeight.w700,
+            color: AppTheme.textPri(context),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// From the prices of the goods to the total: discounts, tax, rounding.
+  List<Widget> _buildSums(
+    BuildContext context,
+    InvoiceModel invoice,
+    String sym,
+  ) => [
+    _row(context, 'Subtotal', Money.withSymbol(sym, invoice.subtotal)),
+    if (invoice.totalDiscount > 0)
+      if (invoice.invoiceDiscount > 0 &&
+          invoice.totalDiscount > invoice.invoiceDiscount) ...[
+        _row(
+          context,
+          'Discount on items',
+          '- ${Money.withSymbol(sym, invoice.totalDiscount - invoice.invoiceDiscount)}',
+        ),
+        _row(
+          context,
+          'Discount on the bill',
+          '- ${Money.withSymbol(sym, invoice.invoiceDiscount)}',
+        ),
+      ] else
+        _row(
+          context,
+          'Discount',
+          '- ${Money.withSymbol(sym, invoice.totalDiscount)}',
+        ),
+    if (invoice.totalTax > 0)
+      if (invoice.igstTotal > 0)
+        _row(context, 'IGST', Money.withSymbol(sym, invoice.igstTotal))
+      else if (invoice.cgstTotal > 0 || invoice.sgstTotal > 0) ...[
+        _row(context, 'CGST', Money.withSymbol(sym, invoice.cgstTotal)),
+        _row(context, 'SGST', Money.withSymbol(sym, invoice.sgstTotal)),
+      ] else
+        _row(
+          context,
+          invoice.taxLabel,
+          Money.withSymbol(sym, invoice.totalTax),
+        ),
+    if (invoice.roundOff.abs() >= 0.005)
+      _row(
+        context,
+        'Round off',
+        '${invoice.roundOff > 0 ? '+' : '-'} ${Money.withSymbol(sym, invoice.roundOff.abs())}',
       ),
-    );
-  }
+  ];
+
+  /// Money that came in, or with [back] money that went back to the customer.
+  Widget _buildPaymentRow(
+    BuildContext context,
+    PaymentRecord payment,
+    String sym, {
+    required bool back,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        ToyBlock(
+          icon: switch (payment.method) {
+            'upi' => Icons.qr_code_rounded,
+            'card' => Icons.credit_card_rounded,
+            'bank' => Icons.account_balance_rounded,
+            'cheque' => Icons.edit_note_rounded,
+            _ => Icons.payments_rounded,
+          },
+          color: back ? AppTheme.warningColor : AppTheme.successColor,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${back ? 'Given back' : 'Paid'} by ${payment.methodLabel}',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  AppDates.day.format(payment.date),
+                  if (payment.referenceNumber.isNotEmpty)
+                    'ref ${payment.referenceNumber}',
+                ].join(', '),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        RowAmount(
+          Money.withSymbol(sym, payment.amount),
+          style: AppTheme.display(
+            15,
+            weight: FontWeight.w700,
+            color: back ? AppTheme.warning(context) : AppTheme.success(context),
+          ),
+        ),
+      ],
+    ),
+  );
 
   bool _shouldShowUpiQr(InvoiceModel invoice, BillingSettings bs) =>
       UpiPaymentHelper.payloadForInvoice(
@@ -915,23 +833,24 @@ class InvoiceDetailScreen extends StatelessWidget {
     BillingSettings bs,
   ) {
     return GlassPanel(
-      borderRadius: 14,
       useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Payment still due. Send a WhatsApp reminder in one tap.',
-            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+            'This bill is not fully paid. Remind the customer in one tap.',
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.4,
+              color: AppTheme.textSec(context),
+            ),
           ),
-          TextButton.icon(
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
             onPressed: () =>
                 sharePaymentNudgeOnWhatsApp(context, invoice, settings: bs),
-            icon: const Icon(Icons.chat_rounded, size: 16),
+            icon: const Icon(Icons.chat_rounded, size: 18),
             label: const Text('WhatsApp Reminder'),
           ),
         ],
@@ -952,42 +871,36 @@ class InvoiceDetailScreen extends StatelessWidget {
     final due = invoice.outstanding;
     return GlassPanel(
       key: const Key('upi-payment-qr'),
-      borderRadius: 14,
       useContentVariant: true,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
       child: Column(
         children: [
+          Text('Scan to pay', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 2),
           Text(
-            'Scan to pay',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+            'Any UPI app can scan this',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+          ),
+          const SizedBox(height: 14),
+          UpiQrView(data: payload),
+          const SizedBox(height: 12),
+          Text(
+            'Amount due ${Money.withSymbol(sym, due)}',
+            textAlign: TextAlign.center,
+            style: AppTheme.display(
+              18,
+              weight: FontWeight.w700,
               color: AppTheme.textPri(context),
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            'Ask the customer to scan with any UPI app',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
-          ),
-          const SizedBox(height: 12),
-          UpiQrView(data: payload),
-          const SizedBox(height: 10),
-          Text(
             bs.upiId.trim(),
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           ),
-          const SizedBox(height: 2),
-          Text(
-            'Amount due ${Money.withSymbol(sym, due)}',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.danger(context),
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -1017,238 +930,123 @@ class InvoiceDetailScreen extends StatelessWidget {
   }
 
   Widget _row(
-    String label,
-    String value,
-    BuildContext context, {
-    bool bold = false,
-    double size = 13,
-    Color? color,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: size,
-                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-                color: bold
-                    ? AppTheme.textPri(context)
-                    : AppTheme.textSec(context),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: size,
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-              color: color ?? AppTheme.textPri(context),
-              fontFeatures: AppTheme.tabular,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPaymentsCard(
     BuildContext context,
-    InvoiceModel invoice,
-    String sym,
-  ) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Payment History',
+    String label,
+    String value, {
+    bool strong = false,
+    Color? color,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
             style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
+              fontSize: strong ? 15 : 14,
+              fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+              color: strong
+                  ? AppTheme.textPri(context)
+                  : AppTheme.textSec(context),
             ),
           ),
-          const SizedBox(height: 8),
-          ...invoice.payments.map(
-            (p) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppTheme.successColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppTheme.successColor,
-                      size: 16,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${Money.withSymbol(sym, p.amount)} via ${p.methodLabel}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Text(
-                          '${_dateFormat.format(p.date)}${p.referenceNumber.isNotEmpty ? ' • Ref: ${p.referenceNumber}' : ''}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+        const SizedBox(width: 12),
+        RowAmount(
+          value,
+          share: .5,
+          style: strong
+              ? AppTheme.display(16, weight: FontWeight.w700, color: color)
+              : TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: color ?? AppTheme.textPri(context),
+                  fontFeatures: AppTheme.tabular,
+                ),
+        ),
+      ],
+    ),
+  );
 
   Widget _buildComplianceCard(BuildContext context, InvoiceModel invoice) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
+    final facts = [
+      if (invoice.irn.isNotEmpty) 'IRN: ${invoice.irn}',
+      if (invoice.ackNumber.isNotEmpty)
+        'Ack: ${invoice.ackNumber}'
+            '${invoice.ackDate.isNotEmpty ? ' (${invoice.ackDate})' : ''}',
+      if (invoice.eWayBillNumber.isNotEmpty)
+        'E-way bill: ${invoice.eWayBillNumber}'
+            '${invoice.eWayBillDate.isNotEmpty ? ' (${invoice.eWayBillDate})' : ''}',
+      if (invoice.transporterName.isNotEmpty ||
+          invoice.vehicleNumber.isNotEmpty)
+        [
+          if (invoice.transporterName.isNotEmpty) invoice.transporterName,
+          if (invoice.vehicleNumber.isNotEmpty)
+            'vehicle ${invoice.vehicleNumber}',
+          if (invoice.distanceKm > 0) '${invoice.distanceKm} km',
+        ].join(', '),
+    ];
+    return GlassSectionCard(
+      title: 'GST and dispatch',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'GST and dispatch',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (invoice.irn.isNotEmpty)
-            Text('IRN: ${invoice.irn}', style: const TextStyle(fontSize: 12)),
-          if (invoice.ackNumber.isNotEmpty)
+          for (final (i, fact) in facts.indexed) ...[
+            if (i > 0) const SizedBox(height: 6),
             Text(
-              'Ack: ${invoice.ackNumber}'
-              '${invoice.ackDate.isNotEmpty ? ' (${invoice.ackDate})' : ''}',
-              style: const TextStyle(fontSize: 12),
+              fact,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: AppTheme.textSec(context),
+              ),
             ),
-          if (invoice.eWayBillNumber.isNotEmpty)
-            Text(
-              'E-Way Bill: ${invoice.eWayBillNumber}'
-              '${invoice.eWayBillDate.isNotEmpty ? ' (${invoice.eWayBillDate})' : ''}',
-              style: const TextStyle(fontSize: 12),
-            ),
-          if (invoice.transporterName.isNotEmpty ||
-              invoice.vehicleNumber.isNotEmpty)
-            Text(
-              [
-                if (invoice.transporterName.isNotEmpty) invoice.transporterName,
-                if (invoice.vehicleNumber.isNotEmpty)
-                  'Vehicle: ${invoice.vehicleNumber}',
-                if (invoice.distanceKm > 0) '${invoice.distanceKm} km',
-              ].join(' · '),
-              style: const TextStyle(fontSize: 12),
-            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildNotesCard(BuildContext context, InvoiceModel invoice) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildLinkedOrders(BuildContext context, InvoiceModel invoice) =>
+      RowPanel(
         children: [
-          Text(
-            'Notes',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textTer(context),
+          // A credit note keeps its bill where other bills keep their order.
+          if (invoice.isCreditNote && invoice.creditedInvoiceId.isNotEmpty)
+            AppListRow(
+              icon: Icons.receipt_long_rounded,
+              title: 'Bill',
+              subtitle: 'Open the bill this credit note is for',
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.invoiceDetail,
+                arguments: invoice.creditedInvoiceId,
+              ),
+            )
+          else if (invoice.linkedSalesOrderId.isNotEmpty)
+            AppListRow(
+              icon: Icons.shopping_cart_rounded,
+              title: 'Sales order',
+              subtitle: 'Open the order for this bill',
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.salesOrderDetail,
+                arguments: invoice.linkedSalesOrderId,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(invoice.notes, style: const TextStyle(fontSize: 13)),
+          if (invoice.linkedPurchaseOrderId.isNotEmpty)
+            AppListRow(
+              icon: Icons.local_shipping_rounded,
+              accent: AppTheme.warningColor,
+              title: 'Purchase order',
+              subtitle: 'Open the order for this bill',
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.purchaseOrderDetail,
+                arguments: invoice.linkedPurchaseOrderId,
+              ),
+            ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildLinkedSalesOrder(BuildContext context, InvoiceModel invoice) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      child: Material(
-        color: Colors.transparent,
-        child: ListTile(
-          leading: const Icon(Icons.link_rounded, color: AppTheme.infoColor),
-          title: const Text(
-            'Linked Sales Order',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            invoice.linkedSalesOrderId,
-            style: const TextStyle(fontSize: 12),
-          ),
-          trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-          onTap: () => Navigator.pushNamed(
-            context,
-            AppRoutes.salesOrderDetail,
-            arguments: invoice.linkedSalesOrderId,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLinkedPurchaseOrder(BuildContext context, InvoiceModel invoice) {
-    return GlassPanel(
-      borderRadius: 14,
-      useContentVariant: true,
-      child: Material(
-        color: Colors.transparent,
-        child: ListTile(
-          leading: const Icon(Icons.link_rounded, color: AppTheme.warningColor),
-          title: const Text(
-            'Linked Purchase Order',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            invoice.linkedPurchaseOrderId,
-            style: const TextStyle(fontSize: 12),
-          ),
-          trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-          onTap: () => Navigator.pushNamed(
-            context,
-            AppRoutes.purchaseOrderDetail,
-            arguments: invoice.linkedPurchaseOrderId,
-          ),
-        ),
-      ),
-    );
-  }
+      );
 
   Color _statusColor(BuildContext context, InvoiceStatus s) {
     final outline = Theme.of(context).colorScheme.outline;
@@ -1259,19 +1057,9 @@ class InvoiceDetailScreen extends StatelessWidget {
       InvoiceStatus.paid => AppTheme.success(context),
       InvoiceStatus.overdue => AppTheme.danger(context),
       InvoiceStatus.cancelled => outline,
-      InvoiceStatus.refunded => AppTheme.indigoColor,
+      InvoiceStatus.refunded => AppTheme.indigo(context),
     };
   }
-
-  IconData _statusIcon(InvoiceStatus s) => switch (s) {
-    InvoiceStatus.draft => Icons.edit_note_rounded,
-    InvoiceStatus.sent => Icons.send_rounded,
-    InvoiceStatus.partiallyPaid => Icons.hourglass_bottom_rounded,
-    InvoiceStatus.paid => Icons.check_circle_rounded,
-    InvoiceStatus.overdue => Icons.warning_amber_rounded,
-    InvoiceStatus.cancelled => Icons.cancel_rounded,
-    InvoiceStatus.refunded => Icons.replay_rounded,
-  };
 
   void _handleAction(
     BuildContext context,
@@ -1283,16 +1071,22 @@ class InvoiceDetailScreen extends StatelessWidget {
     final user = context.read<AuthProvider>().currentUser;
     final pdfService = BillingPdfService();
 
+    /// Says [done], or why it was not. It said "done" in both cases.
+    Future<void> tell(bool ok, String done, {bool leave = false}) async {
+      if (!context.mounted) return;
+      if (ok) {
+        await showSuccessOverlay(context, message: done, popAfter: leave);
+      } else {
+        showErrorSnackBar(
+          context,
+          billing.errorMessage ?? 'That did not work. Try again.',
+        );
+      }
+    }
+
     switch (action) {
       case 'send':
-        await billing.markAsSent(invoice.id);
-        if (context.mounted) {
-          await showSuccessOverlay(
-            context,
-            message: 'Marked as sent',
-            popAfter: false,
-          );
-        }
+        await tell(await billing.markAsSent(invoice.id), 'Marked as sent');
         break;
       case 'payment':
         _showPaymentSheet(context, invoice);
@@ -1385,7 +1179,7 @@ class InvoiceDetailScreen extends StatelessWidget {
       case 'convert_to_invoice':
         if (user == null) {
           if (context.mounted) {
-            showErrorSnackBar(context, 'Please sign in again to continue.');
+            showErrorSnackBar(context, 'You are signed out. Sign in again.');
           }
           return;
         }
@@ -1393,7 +1187,11 @@ class InvoiceDetailScreen extends StatelessWidget {
           bs.invoicePrefix as String,
           type: InvoiceType.sales,
         );
-        if (nextNum == null || !context.mounted) return;
+        if (nextNum == null) {
+          await tell(false, '');
+          return;
+        }
+        if (!context.mounted) return;
         final now = DateTime.now();
         final converted = InvoiceModel(
           id: '',
@@ -1446,7 +1244,9 @@ class InvoiceDetailScreen extends StatelessWidget {
           autoCreateStandaloneSalesOrder: false,
           autoCreateStandalonePurchaseOrder: false,
         );
-        if (newId != null && context.mounted) {
+        if (newId == null) {
+          await tell(false, '');
+        } else if (context.mounted) {
           showSuccessSnackBar(context, 'Converted to Tax Invoice $nextNum');
           Navigator.pushReplacementNamed(
             context,
@@ -1517,6 +1317,7 @@ class InvoiceDetailScreen extends StatelessWidget {
         );
         break;
       case 'duplicate':
+        final locations = context.read<SettingsProvider>().locations;
         final prefix = switch (invoice.invoiceType) {
           InvoiceType.purchase => bs.purchasePrefix,
           InvoiceType.deliveryChallan => bs.challanPrefix,
@@ -1533,15 +1334,14 @@ class InvoiceDetailScreen extends StatelessWidget {
             source: invoice,
             invoiceNumber: num,
           );
-          final locations = context.read<SettingsProvider>().locations;
           final defaultLoc = locations.isNotEmpty ? locations.first : 'Main';
           if (user == null) {
             if (context.mounted) {
-              showErrorSnackBar(context, 'Please sign in again to continue.');
+              showErrorSnackBar(context, 'You are signed out. Sign in again.');
             }
             return;
           }
-          await billing.addInvoice(
+          final copy = await billing.addInvoice(
             dup,
             userId: user.uid,
             userName: user.name,
@@ -1549,9 +1349,13 @@ class InvoiceDetailScreen extends StatelessWidget {
             autoCreateStandaloneSalesOrder: false,
             autoCreateStandalonePurchaseOrder: false,
           );
-          if (context.mounted) {
+          if (copy == null) {
+            await tell(false, '');
+          } else if (context.mounted) {
             showSuccessSnackBar(context, 'Invoice $num created');
           }
+        } else {
+          await tell(false, '');
         }
         break;
       case 'cancel':
@@ -1575,22 +1379,16 @@ class InvoiceDetailScreen extends StatelessWidget {
         if (confirm == true) {
           if (user == null) {
             if (context.mounted) {
-              showErrorSnackBar(context, 'Please sign in again to continue.');
+              showErrorSnackBar(context, 'You are signed out. Sign in again.');
             }
             return;
           }
-          await billing.markAsCancelled(
+          final ok = await billing.markAsCancelled(
             invoice.id,
             userId: user.uid,
             userName: user.name,
           );
-          if (context.mounted) {
-            await showSuccessOverlay(
-              context,
-              message: 'Invoice cancelled',
-              popAfter: false,
-            );
-          }
+          await tell(ok, 'Invoice cancelled');
         }
         break;
       case 'delete':
@@ -1606,19 +1404,17 @@ class InvoiceDetailScreen extends StatelessWidget {
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text(
+                child: Text(
                   'Delete',
-                  style: TextStyle(color: AppTheme.dangerColor),
+                  style: TextStyle(color: AppTheme.danger(context)),
                 ),
               ),
             ],
           ),
         );
         if (confirm == true) {
-          await billing.deleteInvoice(invoice.id);
-          if (context.mounted) {
-            await showSuccessOverlay(context, message: 'Invoice deleted');
-          }
+          final ok = await billing.deleteInvoice(invoice.id);
+          await tell(ok, 'Invoice deleted', leave: true);
         }
         break;
     }
@@ -1650,150 +1446,168 @@ class InvoiceDetailScreen extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (sheetCtx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          16,
-          16,
-          MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'E-Invoice & E-Way Bill',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Export the file for the e-invoice or e-way bill website. Or write '
-                'the IRN and e-way bill number you got here.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textSec(sheetCtx),
+      builder: (sheetCtx) => SheetFields(
+        controllers: [
+          irnCtrl,
+          ackNoCtrl,
+          ackDateCtrl,
+          qrCtrl,
+          ewbNoCtrl,
+          ewbDateCtrl,
+          vehicleCtrl,
+          transpNameCtrl,
+          transpIdCtrl,
+          distCtrl,
+        ],
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'E-Invoice & E-Way Bill',
+                  style: Theme.of(sheetCtx).textTheme.titleLarge,
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: irnCtrl,
-                decoration: const InputDecoration(labelText: 'IRN'),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: ackNoCtrl,
-                      decoration: const InputDecoration(labelText: 'Ack No'),
-                    ),
+                const SizedBox(height: 4),
+                Text(
+                  'Export the file for the e-invoice or e-way bill website. Or write '
+                  'the IRN and e-way bill number you got here.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textSec(sheetCtx),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: ackDateCtrl,
-                      decoration: const InputDecoration(labelText: 'Ack Date'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: qrCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Signed QR String',
                 ),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: ewbNoCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'E-Way Bill No',
+                const SizedBox(height: 12),
+                TextField(
+                  controller: irnCtrl,
+                  decoration: const InputDecoration(labelText: 'IRN'),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: ackNoCtrl,
+                        decoration: const InputDecoration(labelText: 'Ack No'),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: ewbDateCtrl,
-                      decoration: const InputDecoration(labelText: 'EWB Date'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: vehicleCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Vehicle No',
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: ackDateCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Ack Date',
+                        ),
                       ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: qrCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Signed QR String',
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: distCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Distance (km)',
+                  maxLines: 2,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: ewbNoCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'E-Way Bill No',
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: transpNameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Transporter Name',
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: ewbDateCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'EWB Date',
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: transpIdCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Transporter ID',
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: vehicleCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Vehicle No',
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.pop(sheetCtx, 'einvoice_json'),
-                    icon: const Icon(Icons.download_rounded, size: 16),
-                    label: const Text('E-Invoice JSON'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.pop(sheetCtx, 'ewb_json'),
-                    icon: const Icon(Icons.local_shipping_outlined, size: 16),
-                    label: const Text('E-Way Bill JSON'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed: () => Navigator.pop(sheetCtx, 'save'),
-                child: const Text('Save GST details'),
-              ),
-            ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: distCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Distance (km)',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: transpNameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Transporter Name',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: transpIdCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Transporter ID',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.pop(sheetCtx, 'einvoice_json'),
+                      icon: const Icon(Icons.download_rounded, size: 16),
+                      label: const Text('E-Invoice JSON'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.pop(sheetCtx, 'ewb_json'),
+                      icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                      label: const Text('E-Way Bill JSON'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ShimmerButton(
+                  label: 'Save GST details',
+                  onPressed: () => Navigator.pop(sheetCtx, 'save'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1812,17 +1626,6 @@ class InvoiceDetailScreen extends StatelessWidget {
       distanceKm: int.tryParse(distCtrl.text.trim()) ?? 0,
       updatedAt: DateTime.now(),
     );
-
-    irnCtrl.dispose();
-    ackNoCtrl.dispose();
-    ackDateCtrl.dispose();
-    qrCtrl.dispose();
-    ewbNoCtrl.dispose();
-    ewbDateCtrl.dispose();
-    vehicleCtrl.dispose();
-    transpNameCtrl.dispose();
-    transpIdCtrl.dispose();
-    distCtrl.dispose();
 
     if (action == null || !context.mounted) return;
     if (action == 'save') {

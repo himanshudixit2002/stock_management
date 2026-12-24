@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -70,6 +69,9 @@ class FloatingBottomNav extends StatelessWidget {
   final int? lowStockCount;
   final int? todayTransactionCount;
 
+  /// Nova, in the middle of the bar and a little above it.
+  final Widget? center;
+
   const FloatingBottomNav({
     super.key,
     required this.currentIndex,
@@ -78,12 +80,13 @@ class FloatingBottomNav extends StatelessWidget {
     this.outOfStockCount,
     this.lowStockCount,
     this.todayTransactionCount,
+    this.center,
   });
-
 
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final center = this.center;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -91,10 +94,28 @@ class FloatingBottomNav extends StatelessWidget {
         right: 20,
         bottom: bottomInset + kFloatingNavBarBottomGap,
       ),
-      child: SizedBox(
-        height: kFloatingNavBarHeight,
-        child: _buildPill(context),
-      ),
+      child: center == null
+          ? SizedBox(height: kFloatingNavBarHeight, child: _buildPill(context))
+          // Tall enough for all of the button: what stands outside its parent
+          // cannot be tapped.
+          : SizedBox(
+              // Said out loud, or the bar would be as narrow as the button.
+              width: double.infinity,
+              height: kFloatingNavBarHeight + kNavCenterRise,
+              child: Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: kFloatingNavBarHeight,
+                    child: _buildPill(context),
+                  ),
+                  center,
+                ],
+              ),
+            ),
     );
   }
 
@@ -103,11 +124,14 @@ class FloatingBottomNav extends StatelessWidget {
 
     // Live badge data — read providers without mutating them, unless the
     // caller supplied the counts outright.
-    final outOfStock = outOfStockCount ??
+    final outOfStock =
+        outOfStockCount ??
         context.select<ProductProvider, int>((p) => p.outOfStockCount);
-    final lowStock = lowStockCount ??
+    final lowStock =
+        lowStockCount ??
         context.select<ProductProvider, int>((p) => p.lowStockCount);
-    final todayTxns = todayTransactionCount ??
+    final todayTxns =
+        todayTransactionCount ??
         context.select<StockProvider, int>((s) {
           final now = DateTime.now();
           return s.allTransactions
@@ -120,43 +144,45 @@ class FloatingBottomNav extends StatelessWidget {
               .length;
         });
 
-    final isDark = AppTheme.isDark(context);
-
     final decoration = BoxDecoration(
       color: AppTheme.card(context),
       borderRadius: BorderRadius.circular(_kNavRadius),
-      border: Border.all(
-        color: isDark
-            ? const Color(0xFF263445)
-            : const Color(0xFFD5DDE7),
-        width: 1,
-      ),
+      border: Border.all(color: AppTheme.glassBorderCont(context)),
       boxShadow: AppTheme.neuShadow(context, level: 2),
     );
 
     // No Stack and no travelling indicator: just the row. See the class doc.
-    final inner = Row(
-      children: List.generate(count, (i) {
-        final tab = tabs[i];
-        return Expanded(
-          child: _FloatingNavItem(
-            tab: tab,
-            selected: i == currentIndex,
-            badge: _badgeFor(
-              context,
-              tab.kind,
-              outOfStock: outOfStock,
-              lowStock: lowStock,
-              todayTxns: todayTxns,
-            ),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onTap(i);
-            },
+    final items = List.generate(count, (i) {
+      final tab = tabs[i];
+      return Expanded(
+        child: _FloatingNavItem(
+          tab: tab,
+          selected: i == currentIndex,
+          badge: _badgeFor(
+            context,
+            tab.kind,
+            outOfStock: outOfStock,
+            lowStock: lowStock,
+            todayTxns: todayTxns,
           ),
-        );
-      }),
-    );
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap(i);
+          },
+        ),
+      );
+    });
+    // Half of the tabs on each side of Nova, however many there are.
+    final half = (count / 2).ceil();
+    final inner = center == null
+        ? Row(children: items)
+        : Row(
+            children: [
+              Expanded(child: Row(children: items.take(half).toList())),
+              const SizedBox(width: 62),
+              Expanded(child: Row(children: items.skip(half).toList())),
+            ],
+          );
 
     final container = DecoratedBox(decoration: decoration, child: inner);
 
@@ -243,8 +269,9 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
           duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           child: AnimatedSwitcher(
-            duration:
-                reduce ? Duration.zero : const Duration(milliseconds: 180),
+            duration: reduce
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
             transitionBuilder: (child, animation) =>
                 FadeTransition(opacity: animation, child: child),
             child: Icon(
@@ -279,54 +306,55 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
         onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
         child: AnimatedScale(
-        scale: !reduce && _pressed ? 0.94 : 1.0,
-        duration: kPressDuration,
-        curve: kPressCurve,
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: widget.tab.label,
-          // The label is drawn, so it must not also be announced separately.
-          child: ExcludeSemantics(
-            child: SizedBox(
-              height: kFloatingNavBarHeight,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  iconWithBadge,
-                  const SizedBox(height: 3),
-                  // Always visible. Showing the label only for the selected tab
-                  // reflowed the row on every tap and left the other
-                  // destinations anonymous.
-                  AnimatedDefaultTextStyle(
-                    duration: reduce
-                        ? Duration.zero
-                        : const Duration(milliseconds: 180),
-                    curve: Curves.easeOut,
-                    style: TextStyle(
-                      fontSize: 11,
-                      height: 1.1,
-                      letterSpacing: 0.1,
-                      fontWeight:
-                          selected ? FontWeight.w600 : FontWeight.w500,
-                      color: color,
+          scale: !reduce && _pressed ? 0.94 : 1.0,
+          duration: kPressDuration,
+          curve: kPressCurve,
+          child: Semantics(
+            button: true,
+            selected: selected,
+            label: widget.tab.label,
+            // The label is drawn, so it must not also be announced separately.
+            child: ExcludeSemantics(
+              child: SizedBox(
+                height: kFloatingNavBarHeight,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    iconWithBadge,
+                    const SizedBox(height: 3),
+                    // Always visible. Showing the label only for the selected tab
+                    // reflowed the row on every tap and left the other
+                    // destinations anonymous.
+                    AnimatedDefaultTextStyle(
+                      duration: reduce
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.1,
+                        letterSpacing: 0.1,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: color,
+                      ),
+                      child: Text(
+                        widget.tab.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        // Labels this small must not scale into the icon.
+                        textScaler: TextScaler.noScaling,
+                      ),
                     ),
-                    child: Text(
-                      widget.tab.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      // Labels this small must not scale into the icon.
-                      textScaler: TextScaler.noScaling,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
       ),
     );
   }

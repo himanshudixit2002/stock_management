@@ -480,7 +480,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
           icon: Icons.format_quote_rounded,
           title: 'Last line of the bill',
           value: bs.invoiceFooter,
-          empty: 'Thank you, visit again',
+          empty: 'Thank you!',
           calm: true,
           onTap: tap(
             () => _text(
@@ -769,6 +769,12 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
               // Read again: a helper may have made a bill since this opened.
               final used = _numberNow(title);
               final sameLetters = v[0].trim() == prefix;
+              // What GST allows in the number of a bill. Letters that are in
+              // use already are left alone.
+              if (!sameLetters &&
+                  RegExp(r'[^A-Za-z0-9/-]').hasMatch(v[0].trim())) {
+                return 'Use only letters, numbers, - and /. No spaces.';
+              }
               return sameLetters && used != null && n < used
                   ? 'Numbers up to ${used - 1} are used already.'
                   : null;

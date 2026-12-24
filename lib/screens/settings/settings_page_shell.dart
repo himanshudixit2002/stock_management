@@ -4,6 +4,7 @@ import '../../config/settings_catalog.dart';
 import '../../config/theme.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/app_list_row.dart';
 
 /// The body of a settings sub-page.
 ///
@@ -72,7 +73,7 @@ class SettingsGroup extends StatelessWidget {
         children: [
           SectionHeader(title: title, subtitle: subtitle),
           const SizedBox(height: AppTheme.spacingSM),
-          ...children,
+          ...RowPanel.group(children),
         ],
       ),
     );
@@ -98,9 +99,8 @@ class SettingsNote extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(AppTheme.spacingMD),
         decoration: BoxDecoration(
-          color: AppTheme.tint(context, accent),
+          color: AppTheme.noteFill(context, accent),
           borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-          border: Border.all(color: accent.withValues(alpha: 0.28)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -4,6 +4,7 @@ import '../../../config/shop_scan_words.dart';
 import '../../../config/theme.dart';
 import '../../../utils/responsive.dart';
 import '../../../widgets/animations.dart';
+import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/glass_panel.dart';
 import 'scan_visuals.dart';
 
@@ -57,10 +58,8 @@ class ScanStartStep extends StatelessWidget {
         Text(
           words.headline,
           textAlign: wide ? TextAlign.start : TextAlign.center,
-          style: TextStyle(
-            fontSize: wide ? 34 : 27,
-            height: 1.15,
-            fontWeight: FontWeight.w800,
+          style: AppTheme.display(
+            wide ? 36 : 27,
             color: AppTheme.textPri(context),
           ),
         ),
@@ -111,7 +110,7 @@ class ScanStartStep extends StatelessWidget {
                 child: _Choice(
                   icon: Icons.photo_library_rounded,
                   label: words.photos,
-                  colour: AppTheme.violet(context),
+                  colour: AppTheme.violetColor,
                   onTap: onPhotos,
                 ),
               ),
@@ -120,7 +119,7 @@ class ScanStartStep extends StatelessWidget {
                 child: _Choice(
                   icon: Icons.video_library_rounded,
                   label: words.video,
-                  colour: AppTheme.info(context),
+                  colour: AppTheme.infoColor,
                   onTap: onVideo,
                 ),
               ),
@@ -231,63 +230,64 @@ class _FilmButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool isMain;
 
+  /// The one next thing to press here, so it is the marigold one.
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
     child: DecoratedBox(
       decoration: BoxDecoration(
-        gradient: AppTheme.primaryGrad(context),
+        color: AppTheme.marigoldFoot,
         borderRadius: BorderRadius.circular(AppTheme.radiusXL),
-        boxShadow: AppTheme.coloredShadow(AppTheme.primaryColor),
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 5),
+        child: Material(
+          color: AppTheme.marigold,
           borderRadius: BorderRadius.circular(AppTheme.radiusXL),
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.all(isMain ? 20 : 16),
-            child: Row(
-              children: [
-                Container(
-                  width: isMain ? 64 : 52,
-                  height: isMain ? 64 : 52,
-                  decoration: const BoxDecoration(
-                    color: Color(0x33FFFFFF),
-                    shape: BoxShape.circle,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.all(isMain ? 20 : 16),
+              child: Row(
+                children: [
+                  Container(
+                    width: isMain ? 62 : 52,
+                    height: isMain ? 62 : 52,
+                    decoration: const BoxDecoration(
+                      color: AppTheme.cream,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.videocam_rounded,
+                      color: AppTheme.toyInk,
+                      size: isMain ? 32 : 28,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.videocam_rounded,
-                    color: Colors.white,
-                    size: isMain ? 34 : 28,
-                  ),
-                ),
-                const SizedBox(width: AppTheme.spacingLG),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        words.film,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
+                  const SizedBox(width: AppTheme.spacingLG),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          words.film,
+                          style: AppTheme.display(21, color: AppTheme.toyInk),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        words.filmHint,
-                        style: const TextStyle(
-                          color: AppTheme.onGradientMuted,
-                          fontSize: 14,
-                          height: 1.35,
+                        const SizedBox(height: 4),
+                        Text(
+                          words.filmHint,
+                          style: const TextStyle(
+                            color: Color(0xFF24505C),
+                            fontSize: 14,
+                            height: 1.35,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -322,15 +322,7 @@ class _Choice extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: AppTheme.tint(context, colour),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                ),
-                child: Icon(icon, color: colour, size: 26),
-              ),
+              ToyBlock(icon: icon, color: colour, size: 48),
               const SizedBox(height: 10),
               Text(
                 label,

@@ -58,7 +58,7 @@ class BomProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = friendlyError(
           error,
-          fallback: 'Could not load bills of materials.',
+          fallback: 'Could not load your recipes.',
         );
         _isLoading = false;
         notifyListeners();
@@ -69,7 +69,7 @@ class BomProvider extends ChangeNotifier {
   Future<String?> addBom(BomModel bom) async {
     final result = await _run(
       () => _databaseService.addBom(bom),
-      'Could not save the BOM.',
+      'Could not save the recipe.',
     );
     return result is String ? result : null;
   }
@@ -77,7 +77,7 @@ class BomProvider extends ChangeNotifier {
   Future<bool> updateBom(BomModel bom) async {
     final result = await _run(
       () => _databaseService.updateBom(bom),
-      'Could not update the BOM.',
+      'Could not save the recipe.',
     );
     return result != null;
   }
@@ -85,7 +85,7 @@ class BomProvider extends ChangeNotifier {
   Future<bool> deleteBom(String id) async {
     final result = await _run(
       () => _databaseService.deleteBom(id),
-      'Could not delete the BOM.',
+      'Could not delete the recipe.',
     );
     return result != null;
   }
@@ -119,7 +119,7 @@ class BomProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: reverse ? 'Unbuild failed.' : 'Build failed.',
+        fallback: reverse ? 'Could not take it apart.' : 'Could not make it.',
       );
       return null;
     } finally {

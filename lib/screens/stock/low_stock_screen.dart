@@ -6,12 +6,12 @@ import '../../config/routes.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
-import '../../utils/responsive.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
 
 class LowStockScreen extends StatelessWidget {
   const LowStockScreen({super.key});
@@ -32,12 +32,12 @@ class LowStockScreen extends StatelessWidget {
       });
 
     final outOfStock = lowStock.where((p) => p.isOutOfStock).length;
-    final critical = lowStock.where((p) => !p.isOutOfStock).length;
+    final low = lowStock.length - outOfStock;
 
     return AppScreenScaffold(
       icon: Icons.warning_amber_rounded,
       iconColor: AppTheme.warning(context),
-      title: 'Low Stock Alerts',
+      title: 'Low Stock',
       isLoading: productProvider.isLoadingAnalytics,
       actions: lowStock.isEmpty
           ? null
@@ -55,225 +55,88 @@ class LowStockScreen extends StatelessWidget {
               title: 'All Stocked Up!',
               subtitle: 'All products are above their low stock limit.',
             )
-          : Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: Responsive.horizontalPadding(context),
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      _SummaryChip(
-                        label: '$outOfStock Out of Stock',
-                        color: AppTheme.danger(context),
-                      ),
-                      const SizedBox(width: 8),
-                      _SummaryChip(
-                        label: '$critical Low Stock',
-                        color: AppTheme.warning(context),
-                      ),
-                    ],
+          : RefreshIndicator(
+              color: AppTheme.primary(context),
+              onRefresh: () => productProvider.loadAnalytics(),
+              child: RecordList(
+                count: lowStock.length,
+                bottom: 32,
+                head: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Text(
+                    [
+                      if (outOfStock > 0) '$outOfStock finished',
+                      if (low > 0) '$low running low',
+                    ].join(', '),
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                Expanded(
-                  child: RefreshIndicator(
-                    color: AppTheme.primary(context),
-                    onRefresh: () => productProvider.loadAnalytics(),
-                    child: ListView.builder(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: Responsive.horizontalPadding(context),
-                      ),
-                      itemCount: lowStock.length,
-                      itemBuilder: (context, index) {
-                        final product = lowStock[index];
-                        return AnimatedListItem(
-                          index: index,
-                          child: _LowStockTile(product: product),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
+                card: (_, i) => _LowStockCard(product: lowStock[i]),
+              ),
             ),
     );
   }
 }
 
-class _SummaryChip extends StatelessWidget {
-  final String label;
-  final Color color;
-  const _SummaryChip({required this.label, required this.color});
+class _LowStockCard extends StatelessWidget {
+  const _LowStockCard({required this.product});
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-class _LowStockTile extends StatelessWidget {
   final ProductModel product;
-  const _LowStockTile({required this.product});
 
   @override
   Widget build(BuildContext context) {
-    final color = product.isOutOfStock
-        ? AppTheme.danger(context)
-        : AppTheme.warning(context);
-    final ratio = product.lowStockThreshold > 0
-        ? (product.quantity / product.lowStockThreshold).clamp(0.0, 1.0)
-        : 0.0;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassCard(
-        borderRadius: 20,
-        onTap: () => Navigator.pushNamed(
-          context,
-          AppRoutes.productDetail,
-          arguments: product,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      product.isOutOfStock
-                          ? Icons.error_rounded
-                          : Icons.warning_rounded,
-                      color: color,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          product.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          '${product.formatQuantity(product.quantity)} left · limit ${product.lowStockThreshold}',
-                          style: TextStyle(
-                            color: color,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Share on WhatsApp',
-                    icon: const Icon(Icons.chat_rounded, size: 20),
-                    onPressed: () => shareLowStockNudgeOnWhatsApp(
-                      context,
-                      products: [product],
-                    ),
-                  ),
-                  if (context.watch<AuthProvider>().currentUser?.hasPermission(
-                        AppPermissions.stockIn,
-                      ) ??
-                      false) ...[
-                    const SizedBox(width: 8),
-                    _ActionButton(
-                      icon: Icons.add_rounded,
-                      label: 'Stock In',
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        AppRoutes.stockIn,
-                        arguments: product,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: ratio,
-                  backgroundColor: color.withValues(alpha: 0.1),
-                  color: color,
-                  minHeight: 6,
-                ),
-              ),
-            ],
-          ),
-        ),
+    final color = product.stockLevel.color(context);
+    final canAdd =
+        context.watch<AuthProvider>().currentUser?.hasPermission(
+          AppPermissions.stockIn,
+        ) ??
+        false;
+    return RecordCard(
+      leading: ProductAvatar.of(product),
+      title: product.name,
+      // Without it a red card that says "48 pcs left" makes no sense.
+      subtitle: product.heldQuantity > 0
+          ? '${product.formatQuantity(product.heldQuantity)} kept aside'
+          : null,
+      amount: product.formatQuantity(product.quantity),
+      amountColor: color,
+      note: 'left, limit ${product.lowStockThreshold}',
+      noteColor: color,
+      onTap: () => Navigator.pushNamed(
+        context,
+        AppRoutes.productDetail,
+        arguments: product,
       ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.primary(context).withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: AppTheme.primary(context)),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  color: AppTheme.primary(context),
+      footer: Row(
+        children: [
+          Expanded(child: StockMeter.of(product, height: 8)),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Share on WhatsApp',
+            icon: const Icon(Icons.chat_rounded, size: 18),
+            onPressed: () =>
+                shareLowStockNudgeOnWhatsApp(context, products: [product]),
+          ),
+          if (canAdd)
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: const TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  fontSize: 12,
                 ),
               ),
-            ],
-          ),
-        ),
+              onPressed: () => Navigator.pushNamed(
+                context,
+                AppRoutes.stockIn,
+                arguments: product,
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Stock In'),
+            ),
+        ],
       ),
     );
   }

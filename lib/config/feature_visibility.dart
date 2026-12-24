@@ -117,20 +117,46 @@ class FeatureVisibility {
     return entry != null && allows(entry);
   }
 
-  /// Features whose name or description matches [query], best first: names
-  /// that start with it, then names that contain it, then descriptions.
+  /// Names an entry used to have, and what people in a shop call it, by feature
+  /// id: someone who learned "Ageing" should not have to learn it again.
   ///
-  /// Search-only tools such as Ageing, Payments and Landed Costs are reached
-  /// this way and nowhere else, which global search did not use to cover.
-  ///
-  /// Names an entry used to have, and what people in a shop call it, find it
-  /// as well: someone who learned "Ageing" should not have to learn it again.
+  /// Whenever a page gets a new name, the old one goes in here. Typed letters
+  /// are looked for anywhere in the text, so no word that is also something on
+  /// a shelf: "banana" is Hindi for making, and a fruit.
   static const Map<String, String> _alsoCalled = {
     'shopScan': 'list my shop film scan shelf bulk add saamaan jodo',
     'productTidy': 'missing price daam bharo complete incomplete',
     'stockIn': 'maal aaya receive',
     'stockOut': 'maal gaya issue',
-    'stockForecast': 'stock forecast demand prediction',
+    'adjust':
+        'adjust stock adjustment wrong number stock theek karo sahi karo '
+        'स्टॉक ठीक करो',
+    'hold': 'hold stock hold reserve booking layaway alag rakho अलग रखो',
+    'release':
+        'release hold release stock release held stock unhold dispatch '
+        'despatch chhod do छोड़ दो',
+    'stockHolds':
+        'stock holds hold dashboard held stock reserved stock booked '
+        'alag rakha maal अलग रखा माल',
+    'reorder':
+        'reorder suggestions reorder list order again buying list '
+        'maal mangwana maal mangao kharidna माल मंगाओ खरीदना',
+    'stockForecast':
+        'future sales stock forecast demand prediction runway '
+        'how long stock will last kitne din chalega kab khatam hoga '
+        'कितने दिन चलेगा कब खत्म होगा',
+    'stockTake':
+        'stock takes stock taking stock counts physical count stock audit '
+        'ginti ginna गिनती',
+    'batchTracking': 'batch tracking lot number',
+    'boms':
+        'bills of materials bill of materials bom formula ingredients '
+        'raw material assembly kaccha maal कच्चा माल',
+    'billingReports': 'billing reports',
+    'abcAnalysis': 'abc analysis top products zyada bikne wala',
+    'deadStock': 'dead stock slow stock nahi bikta',
+    'priceHistory': 'price history purana daam',
+    'dayBook': 'day book & cash book daybook roz ka hisaab',
     'valuationTrends': 'inventory valuation worth maal ki keemat',
     'aging':
         'ageing aging report receivables payables overdue outstanding udhaar '
@@ -147,6 +173,16 @@ class FeatureVisibility {
     'profitLoss': 'munafa',
   };
 
+  /// The other names of [featureId], for a page that searches a list of its own.
+  static String otherNamesOf(String featureId) => _alsoCalled[featureId] ?? '';
+
+  /// Features whose name or description matches [query], best first: names
+  /// that start with it, then names that contain it, then descriptions and
+  /// other names.
+  ///
+  /// Search-only tools such as Late payments, Payments and Landed Costs are
+  /// reached this way and nowhere else, which global search did not use to
+  /// cover.
   List<FeatureEntry> searchFeatures(String query, {int limit = 5}) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return const [];
@@ -155,7 +191,7 @@ class FeatureVisibility {
       if (label.startsWith(q)) return 0;
       if (label.contains(q)) return 1;
       if (e.subtitle.toLowerCase().contains(q)) return 2;
-      if (_alsoCalled[e.id]?.contains(q) ?? false) return 2;
+      if (otherNamesOf(e.id).contains(q)) return 2;
       return -1;
     }
 

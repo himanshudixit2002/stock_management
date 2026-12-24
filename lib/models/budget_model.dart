@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import 'expense_model.dart';
 
 /// How long a budget covers.
 enum BudgetPeriod { month, quarter, year }
@@ -42,14 +43,25 @@ class BudgetLine {
 
   bool get isSpend => type != BudgetLineType.revenue;
 
-  String get displayLabel => label.trim().isNotEmpty
-      ? label.trim()
-      : switch (type) {
-          BudgetLineType.revenue => 'Sales',
-          BudgetLineType.purchases => 'Purchases',
-          BudgetLineType.expense =>
-            categoryKey.isEmpty ? 'Operating expenses' : categoryKey,
-        };
+  /// What people read. One of the app's own kinds of expense is named by its
+  /// kind, as it is among the expenses. [label] was saved in the words of its
+  /// day, and is only for a line the app has no name for.
+  String get displayLabel {
+    if (type == BudgetLineType.expense) {
+      if (categoryKey.isEmpty) return 'All expenses';
+      final kind = ExpenseCategory.values.asNameMap()[categoryKey];
+      if (kind != null && kind != ExpenseCategory.other) {
+        return ExpenseModel.categoryLabelOf(kind);
+      }
+    }
+    return label.trim().isNotEmpty
+        ? label.trim()
+        : switch (type) {
+            BudgetLineType.revenue => 'Sales',
+            BudgetLineType.purchases => 'Purchases',
+            BudgetLineType.expense => categoryKey,
+          };
+  }
 
   factory BudgetLine.fromMap(Map<String, dynamic> map) => BudgetLine(
     type: typeFromString(safeString(map['type'], 'expense')),
@@ -177,7 +189,8 @@ class BudgetModel {
     BudgetPeriod.month =>
       '${_monthNames[periodStart.month - 1]} ${periodStart.year}',
     BudgetPeriod.quarter =>
-      'Q${((periodStart.month - 1) ~/ 3) + 1} ${periodStart.year}',
+      '${_monthNames[periodStart.month - 1]} to '
+          '${_monthNames[(periodStart.month + 1) % 12]} ${periodStart.year}',
     BudgetPeriod.year => '${periodStart.year}',
   };
 

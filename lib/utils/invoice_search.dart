@@ -67,10 +67,15 @@ bool invoiceMatchesSearch(InvoiceModel inv, String query) {
   return false;
 }
 
-/// Stock transaction reasons use `INV #INV-0001` or `Cancelled INV #INV-0001`.
+/// Stock transaction reasons use `INV #INV-0001` or `Cancelled INV #INV-0001`,
+/// and `INV #INV-0001: kept-aside stock used` when goods had been put aside for
+/// the customer. The colon is no part of the number. Read as one, the bill was
+/// unknown, and what it sold was counted a second time as gone without a bill.
+/// The same went for letters with a space in them, as in `INV #SK 26-0001`:
+/// words without a figure in front of the number belong to it.
 String? invoiceNumberFromStockReason(String reason) {
   final m = RegExp(
-    r'(?:Cancelled\s+)?INV\s*#\s*(\S+)',
+    r'(?:Cancelled\s+)?INV\s*#\s*((?:[^\s\d:;,]+\s+)*\S+?)[:;,.]?(?=\s|$)',
     caseSensitive: false,
   ).firstMatch(reason.trim());
   return m?.group(1);

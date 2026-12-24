@@ -136,6 +136,7 @@ class UserModel {
 
   bool get isAdmin => role == 'admin' || role == 'owner';
   bool get isStaff => role == 'staff';
+
   /// Holds the Owner role.
   ///
   /// This read `role == 'owner'` alone, which no account ever has: signup
@@ -158,11 +159,12 @@ class UserModel {
   bool hasAllPermissions(List<String> keys) =>
       keys.every((k) => hasPermission(k));
 
-  String get roleName {
-    if (roleId.isEmpty) {
-      return isAdmin ? 'Admin' : 'Staff';
-    }
-    return role;
+  /// The role as people read it: "Admin", "Manager", "Staff".
+  String get roleLabel => labelOfRole(role);
+
+  static String labelOfRole(String role) {
+    final name = role.trim();
+    return name.isEmpty ? 'Staff' : name[0].toUpperCase() + name.substring(1);
   }
 
   factory UserModel.fromMap(Map<String, dynamic> map) {
@@ -177,10 +179,7 @@ class UserModel {
         map['companyMemberships'] is List) {
       memberships = (map['companyMemberships'] as List)
           .whereType<Map>()
-          .map(
-            (e) =>
-                CompanyMembership.fromMap(Map<String, dynamic>.from(e)),
-          )
+          .map((e) => CompanyMembership.fromMap(Map<String, dynamic>.from(e)))
           .toList();
     }
 

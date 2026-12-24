@@ -4,10 +4,10 @@ final _emailRegex = RegExp(
 
 String? validateEmail(String? value) {
   if (value == null || value.trim().isEmpty) {
-    return 'Please enter your email';
+    return 'Write your email';
   }
   if (!_emailRegex.hasMatch(value.trim())) {
-    return 'Please enter a valid email address';
+    return 'This email does not look right';
   }
   return null;
 }
@@ -33,7 +33,7 @@ String? validatePhone(String? value) {
   if (value == null || value.trim().isEmpty) return null;
   final digits = value.replaceAll(RegExp(r'\D'), '');
   if (digits.length < 7 || digits.length > 15) {
-    return 'Please enter a valid phone number';
+    return 'This phone number does not look right';
   }
   return null;
 }
@@ -48,7 +48,7 @@ String? validateRequiredPhone(String? value) {
 String? validateOptionalEmail(String? value) {
   if (value == null || value.trim().isEmpty) return null;
   if (!_emailRegex.hasMatch(value.trim())) {
-    return 'Please enter a valid email address';
+    return 'This email does not look right';
   }
   return null;
 }
@@ -59,7 +59,7 @@ String? validatePositiveNumber(String? value, [String fieldName = 'Value']) {
   }
   final n = num.tryParse(value.trim());
   if (n == null) {
-    return 'Please enter a valid number';
+    return 'Write a number';
   }
   if (n <= 0) {
     return '$fieldName must be greater than zero';
@@ -69,7 +69,7 @@ String? validatePositiveNumber(String? value, [String fieldName = 'Value']) {
 
 String? validateDropdown(String? value, [String fieldName = 'Selection']) {
   if (value == null || value.isEmpty) {
-    return 'Please select $fieldName';
+    return 'Choose: $fieldName';
   }
   return null;
 }

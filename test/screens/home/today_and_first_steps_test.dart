@@ -253,7 +253,7 @@ void main() {
         products: 2,
         shopName: '',
       );
-      expect(find.text('0 of 3 done'), findsOneWidget);
+      expect(find.text('3 steps left'), findsOneWidget);
       expect(find.text('2 of 10 so far'), findsOneWidget);
       expect(find.text('Only if somebody works with you'), findsOneWidget);
       await tester.tap(find.text('Make your first sale'));
@@ -266,7 +266,7 @@ void main() {
     ) async {
       final billing = _Billing([]);
       await _show(tester, const GettingStartedCard(), billing: billing);
-      expect(find.text('2 of 3 done'), findsOneWidget);
+      expect(find.text('One step left'), findsOneWidget);
       billing.sell(_bill('a', 48));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

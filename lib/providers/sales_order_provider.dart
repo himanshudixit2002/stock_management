@@ -334,7 +334,7 @@ class SalesOrderProvider extends ChangeNotifier {
       final newItems = working.items;
 
       if (!anyDispatched) {
-        _errorMessage = 'Select at least one item and quantity to dispatch.';
+        _errorMessage = 'Choose at least one item to send.';
         _isMutating = false;
         notifyListeners();
         return false;
@@ -367,10 +367,7 @@ class SalesOrderProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not dispatch sales order.',
-      );
+      _errorMessage = friendlyError(e, fallback: 'Could not send the order.');
       _isMutating = false;
       notifyListeners();
       return false;

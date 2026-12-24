@@ -1,23 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
-import '../../models/user_model.dart';
 import '../../models/invoice_model.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/billing_settings_provider.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/responsive.dart';
 import '../../utils/invoice_search.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
 import '../../widgets/shimmer_loading.dart';
-import '../../widgets/animated_list_item.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../utils/currency.dart';
 
@@ -33,7 +34,16 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   InvoiceStatus? _statusFilter;
   String _searchQuery = '';
   final _searchController = TextEditingController();
-  final _dateFormat = DateFormat('dd MMM yyyy');
+
+  static const _kinds = <(String, InvoiceType?)>[
+    ('All bills', null),
+    ('Sales', InvoiceType.sales),
+    ('Purchase', InvoiceType.purchase),
+    ('Challan', InvoiceType.deliveryChallan),
+    ('Proforma', InvoiceType.proforma),
+    ('Credit Note', InvoiceType.creditNote),
+    ('Debit Note', InvoiceType.debitNote),
+  ];
 
   Color _statusColor(BuildContext context, InvoiceStatus status) {
     final outline = Theme.of(context).colorScheme.outline;
@@ -93,12 +103,22 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     final bs = context.watch<BillingSettingsProvider>().settings;
     final sym = Money.symbolOrFallback(bs.currencySymbol);
     final invoices = _filteredInvoices(billing.invoices);
+    final canCreate =
+        user?.hasPermission(AppPermissions.createInvoices) ?? false;
+    // Until the bills have come, none does not mean that there are none.
+    final waiting =
+        billing.invoices.isEmpty &&
+        (billing.isLoading ||
+            (!billing.hasLoaded && billing.errorMessage == null));
+    // Then there is nothing to look through, and the page has a button of its
+    // own for the first bill.
+    final noneYet = billing.invoices.isEmpty && !waiting;
 
     return AppScreenScaffold(
       icon: Icons.receipt_long_rounded,
       title: 'Billing',
       actions: [
-        if (user?.hasPermission(AppPermissions.createInvoices) ?? false)
+        if (canCreate)
           PopupMenuButton<InvoiceType>(
             tooltip: 'New document',
             icon: const Icon(Icons.note_add_rounded),
@@ -132,7 +152,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
           ),
         IconButton(
           icon: const Icon(Icons.bar_chart_rounded),
-          tooltip: 'Billing Reports',
+          tooltip: 'Bills and payments',
           onPressed: () =>
               Navigator.pushNamed(context, AppRoutes.billingReports),
         ),
@@ -158,9 +178,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                 },
               ),
             ),
-          _buildTypeToggle(),
-          _buildStatsBar(billing, sym),
-          _buildSearchAndFilters(),
+          if (!noneYet) _buildFilters(),
           Expanded(
             child: RefreshIndicator(
               color: AppTheme.primary(context),
@@ -168,16 +186,16 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
               child: _buildInvoiceScrollable(
                 context,
                 billing: billing,
+                waiting: waiting,
                 invoices: invoices,
                 sym: sym,
-                user: user,
+                canCreate: canCreate,
               ),
             ),
           ),
         ],
       ),
-      floatingActionButton:
-          (user?.hasPermission(AppPermissions.createInvoices) ?? false)
+      floatingActionButton: canCreate && !noneYet
           ? Semantics(
               label: 'New invoice',
               button: true,
@@ -196,19 +214,18 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   Widget _buildInvoiceScrollable(
     BuildContext context, {
     required BillingProvider billing,
+    required bool waiting,
     required List<InvoiceModel> invoices,
     required String sym,
-    required UserModel? user,
+    required bool canCreate,
   }) {
     final hPad = Responsive.horizontalPadding(context);
-    final canCreate =
-        user?.hasPermission(AppPermissions.createInvoices) ?? false;
 
     // Room under the last card for the New Invoice button, which otherwise
     // sat on top of it.
     final bottomPad = canCreate ? 96.0 : 16.0;
 
-    if (billing.isLoading && billing.invoices.isEmpty) {
+    if (waiting) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 8),
@@ -217,23 +234,17 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     }
 
     if (invoices.isEmpty) {
-      final filtered = _statusFilter != null || _searchQuery.isNotEmpty;
       // Sized by the empty state itself rather than a fraction of the screen
       // height, which overflowed short phones, landscape and large text.
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(hPad, 8, hPad, bottomPad),
         children: [
-          filtered
-              ? const EmptyStateWidget(
-                  icon: Icons.search_off_rounded,
-                  title: 'No matching invoices',
-                  subtitle: 'Try another search or status filter',
-                )
-              : EmptyStateWidget(
+          billing.invoices.isEmpty
+              ? EmptyStateWidget(
                   icon: Icons.receipt_long_rounded,
-                  title: 'No invoices yet',
-                  subtitle: 'Create your first invoice to get started',
+                  title: 'No bills yet',
+                  subtitle: 'Make your first bill. It will show here.',
                   buttonText: canCreate ? 'New invoice' : null,
                   onButtonPressed: canCreate
                       ? () => Navigator.pushNamed(
@@ -241,124 +252,34 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                           AppRoutes.createInvoice,
                         )
                       : null,
+                )
+              : const EmptyStateWidget(
+                  icon: Icons.search_off_rounded,
+                  title: 'No bills found',
+                  subtitle: 'Try another word, or choose All bills and All.',
                 ),
         ],
       );
     }
 
-    if (Responsive.listGridColumns(context) > 1) {
-      // Grid cells have a fixed height, so it follows the text size: the old
-      // fixed 130/140 px clipped cards at larger text.
-      final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
-      return GridView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(hPad, 8, hPad, bottomPad),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: Responsive.listGridColumns(context),
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 0,
-          mainAxisExtent: 44 + 64 * textScale,
-        ),
-        itemCount: invoices.length,
-        itemBuilder: (context, index) {
-          return AnimatedListItem(
-            index: index,
-            child: _InvoiceCard(
-              invoice: invoices[index],
-              symbol: sym,
-              dateFormat: _dateFormat,
-              statusColor: _statusColor(context, invoices[index].status),
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, bottomPad),
-      itemCount: invoices.length,
-      itemBuilder: (context, index) {
-        return AnimatedListItem(
-          index: index,
-          child: _InvoiceCard(
-            invoice: invoices[index],
-            symbol: sym,
-            dateFormat: _dateFormat,
-            statusColor: _statusColor(context, invoices[index].status),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildTypeToggle() {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        Responsive.horizontalPadding(context),
-        8,
-        Responsive.horizontalPadding(context),
-        0,
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _typeChip('All', null),
-            const SizedBox(width: 6),
-            _typeChip('Sales', InvoiceType.sales),
-            const SizedBox(width: 6),
-            _typeChip('Purchase', InvoiceType.purchase),
-            const SizedBox(width: 6),
-            _typeChip('Challan', InvoiceType.deliveryChallan),
-            const SizedBox(width: 6),
-            _typeChip('Proforma', InvoiceType.proforma),
-            const SizedBox(width: 6),
-            _typeChip('Credit Note', InvoiceType.creditNote),
-            const SizedBox(width: 6),
-            _typeChip('Debit Note', InvoiceType.debitNote),
-          ],
-        ),
+    return RecordList(
+      // The totals are for every bill of the chosen kind. Over a list of only
+      // the late ones they would be read as the total of the late ones.
+      head: _statusFilter == null && _searchQuery.isEmpty
+          ? _buildTotals(billing, sym)
+          : null,
+      count: invoices.length,
+      top: 4,
+      bottom: bottomPad,
+      card: (context, i) => _InvoiceCard(
+        invoice: invoices[i],
+        symbol: sym,
+        statusColor: _statusColor(context, invoices[i].status),
       ),
     );
   }
 
-  Widget _typeChip(String label, InvoiceType? type) {
-    final selected = _typeFilter == type;
-    final isDark = AppTheme.isDark(context);
-    final unselectedBg = isDark
-        ? AppTheme.card(context)
-        : AppTheme.primaryColor.withValues(alpha: 0.06);
-    return GestureDetector(
-      onTap: () => setState(() => _typeFilter = type),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          border: selected
-              ? null
-              : Border.all(color: AppTheme.dividerC(context), width: 1),
-          color: selected ? AppTheme.primary(context) : unselectedBg,
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: selected
-                ? (AppTheme.isDark(context)
-                      ? const Color(0xFF101214)
-                      : Colors.white)
-                : AppTheme.textPri(context),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatsBar(BillingProvider billing, String sym) {
+  Widget _buildTotals(BillingProvider billing, String sym) {
     List<InvoiceModel> source = billing.invoices;
     if (_typeFilter != null) {
       source = source.where((i) => i.invoiceType == _typeFilter).toList();
@@ -369,191 +290,174 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     final received = source
         .where((i) => !i.isCancelled)
         .fold(0.0, (s, i) => s + i.amountPaid);
-    final outstanding = invoiced - received;
-
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: Responsive.horizontalPadding(context),
-        vertical: 8,
-      ),
-      child: Row(
-        children: [
-          _StatChip(
-            label: 'Invoiced',
-            value: Money.withSymbol(sym, invoiced),
-            color: AppTheme.primary(context),
-          ),
-          const SizedBox(width: 8),
-          _StatChip(
-            label: 'Received',
-            value: Money.withSymbol(sym, received),
-            color: AppTheme.success(context),
-          ),
-          const SizedBox(width: 8),
-          _StatChip(
-            label: 'Left to pay',
-            value: Money.withSymbol(sym, outstanding),
-            color: AppTheme.danger(context),
-          ),
-        ],
-      ),
-    );
+    return _Totals(symbol: sym, billed: invoiced, paid: received);
   }
 
-  Widget _buildSearchAndFilters() {
-    final statuses = [null, ...InvoiceStatus.values];
+  Widget _buildFilters() {
+    final hPad = Responsive.horizontalPadding(context);
+    final search = TextField(
+      controller: _searchController,
+      style: TextStyle(color: AppTheme.textPri(context)),
+      decoration: InputDecoration(
+        hintText: 'Search name, number, phone or amount',
+        prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.clear, size: 18),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+              )
+            : null,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      ),
+      onChanged: (v) => setState(() => _searchQuery = v.trim()),
+    );
+    final kinds = _Choices<InvoiceType?>(
+      options: _kinds,
+      chosen: _typeFilter,
+      onChosen: (type) => setState(() => _typeFilter = type),
+    );
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: Responsive.horizontalPadding(context),
+        if (Responsive.isMobile(context)) ...[
+          Padding(
+            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 4),
+            child: search,
           ),
-          child: TextField(
-            controller: _searchController,
-            style: TextStyle(color: AppTheme.textPri(context)),
-            decoration: InputDecoration(
-              hintText: 'Search invoice #, customer/supplier, phone, amount…',
-              hintStyle: TextStyle(
-                color: AppTheme.textSec(context),
-                fontSize: 14,
-              ),
-              filled: true,
-              fillColor: AppTheme.inputFill(context),
-              prefixIcon: Icon(
-                Icons.search,
-                size: 20,
-                color: AppTheme.textSec(context),
-              ),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: Icon(
-                        Icons.clear,
-                        size: 18,
-                        color: AppTheme.textSec(context),
-                      ),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    )
-                  : null,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: AppTheme.inputBorder(context)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                  color: AppTheme.primaryColor,
-                  width: 2,
-                ),
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+          kinds,
+        ] else
+          Padding(
+            padding: EdgeInsets.fromLTRB(hPad, 4, 0, 0),
+            child: Row(
+              children: [
+                SizedBox(width: 340, child: search),
+                Expanded(child: kinds),
+              ],
             ),
-            onChanged: (v) => setState(() => _searchQuery = v.trim()),
           ),
+        _Choices<InvoiceStatus?>(
+          options: [
+            ('All', null),
+            for (final status in InvoiceStatus.values)
+              (InvoiceModel.labelFor(status), status),
+          ],
+          chosen: _statusFilter,
+          onChosen: (status) => setState(() => _statusFilter = status),
         ),
-        const SizedBox(height: 8),
-        SizedBox(
-          // Follows the text size; a fixed 36 px clipped the chips at 1.3x.
-          height: MediaQuery.textScalerOf(context).scale(12) * 1.3 + 22,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(
-              horizontal: Responsive.horizontalPadding(context),
-            ),
-            itemCount: statuses.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 6),
-            itemBuilder: (context, index) {
-              final s = statuses[index];
-              final isSelected = _statusFilter == s;
-              // The status's own label ("Partially paid"), not its enum name,
-              // which read "PartiallyPaid".
-              final label = s == null ? 'All' : InvoiceModel.labelFor(s);
-              // Light teal on a pale teal fill was about 1.4:1.
-              final selectedFg = AppTheme.isDark(context)
-                  ? AppTheme.primaryLight
-                  : AppTheme.primaryDark;
-              return FilterChip(
-                label: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                    color: isSelected ? selectedFg : AppTheme.textPri(context),
-                  ),
-                ),
-                selected: isSelected,
-                onSelected: (_) => setState(() => _statusFilter = s),
-                selectedColor: AppTheme.tint(
-                  context,
-                  AppTheme.primary(context),
-                ),
-                backgroundColor: AppTheme.card(context),
-                checkmarkColor: selectedFg,
-                side: BorderSide(
-                  color: isSelected
-                      ? Colors.transparent
-                      : AppTheme.dividerC(context),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                visualDensity: VisualDensity.compact,
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 8),
       ],
     );
   }
 }
 
-class _StatChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  const _StatChip({
-    required this.label,
-    required this.value,
-    required this.color,
+/// One line of choices, which can be pulled sideways when it is too long.
+class _Choices<T> extends StatelessWidget {
+  const _Choices({
+    required this.options,
+    required this.chosen,
+    required this.onChosen,
   });
+
+  final List<(String, T)> options;
+  final T chosen;
+  final ValueChanged<T> onChosen;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: EdgeInsets.symmetric(
+      horizontal: Responsive.horizontalPadding(context),
+    ),
+    child: Row(
+      spacing: 8,
+      children: [
+        for (final (label, value) in options)
+          ChoiceChip(
+            label: Text(label),
+            selected: chosen == value,
+            onSelected: (_) => onChosen(value),
+          ),
+      ],
+    ),
+  );
+}
+
+/// What is still to be paid, and how much of everything billed has been paid.
+class _Totals extends StatelessWidget {
+  const _Totals({
+    required this.symbol,
+    required this.billed,
+    required this.paid,
+  });
+
+  final String symbol;
+  final double billed;
+  final double paid;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: GlassPanel(
-        borderRadius: 12,
-        useContentVariant: true,
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-        child: Column(
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSec(context),
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 4),
-            FittedBox(
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                  fontFeatures: AppTheme.tabular,
-                ),
-              ),
-            ),
-          ],
+    final words = TextStyle(
+      fontSize: 13,
+      height: 1.35,
+      color: AppTheme.textSec(context),
+    );
+    final left = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Left to pay', style: words.copyWith(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            Money.withSymbol(symbol, billed - paid),
+            style: AppTheme.display(24, color: AppTheme.textPri(context)),
+          ),
         ),
-      ),
+      ],
+    );
+    final progress = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: billed > 0 ? (paid / billed).clamp(0.0, 1.0) : 0,
+            minHeight: 8,
+            color: AppTheme.success(context),
+            backgroundColor: AppTheme.well(context),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          '${Money.withSymbol(symbol, paid)} paid of '
+          '${Money.withSymbol(symbol, billed)}',
+          style: words,
+        ),
+      ],
+    );
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 13),
+      child: Responsive.isMobile(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [left, const SizedBox(height: 10), progress],
+            )
+          : Row(
+              children: [
+                left,
+                const SizedBox(width: 32),
+                Expanded(child: progress),
+              ],
+            ),
     );
   }
 }
@@ -561,189 +465,49 @@ class _StatChip extends StatelessWidget {
 class _InvoiceCard extends StatelessWidget {
   final InvoiceModel invoice;
   final String symbol;
-  final DateFormat dateFormat;
   final Color statusColor;
 
   const _InvoiceCard({
     required this.invoice,
     required this.symbol,
-    required this.dateFormat,
     required this.statusColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassPanel(
-        borderRadius: 14,
-        useContentVariant: true,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => Navigator.pushNamed(
-              context,
-              AppRoutes.invoiceDetail,
-              arguments: invoice.id,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      invoice.isVendorSide
-                          ? Icons.shopping_bag_rounded
-                          : Icons.receipt_long_rounded,
-                      color: statusColor,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  // Number and amount share the first line; the pills wrap on
-                  // their own line. They used to share one unshrinkable row
-                  // with the number, which overflowed every phone width.
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                invoice.invoiceNumber,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                  color: AppTheme.textPri(context),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              Money.withSymbol(symbol, invoice.grandTotal),
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                                color: AppTheme.textPri(context),
-                                fontFeatures: AppTheme.tabular,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                invoice.partyName.isNotEmpty
-                                    ? invoice.partyName
-                                    : '—',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.textSec(context),
-                                ),
-                              ),
-                            ),
-                            if (invoice.amountDue > 0) ...[
-                              const SizedBox(width: 8),
-                              Text(
-                                'Due ${Money.withSymbol(symbol, invoice.amountDue)}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.danger(context),
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: AppTheme.tabular,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 4,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _Pill(
-                              label: invoice.typeLabel,
-                              color: AppTheme.textSec(context),
-                              fill: AppTheme.textTer(
-                                context,
-                              ).withValues(alpha: 0.12),
-                            ),
-                            _Pill(
-                              label: invoice.statusLabel,
-                              color: statusColor,
-                              fill: statusColor.withValues(alpha: 0.12),
-                            ),
-                            if (invoice.overdueDays > 0)
-                              _Pill(
-                                label: '${invoice.overdueDays} days late',
-                                color: AppTheme.dangerColor,
-                                fill: AppTheme.dangerColor.withValues(
-                                  alpha: 0.1,
-                                ),
-                              ),
-                            Padding(
-                              padding: const EdgeInsets.only(left: 2),
-                              child: Text(
-                                dateFormat.format(invoice.invoiceDate),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.textSec(context),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    final name = invoice.partyName.trim();
+    final date = AppDates.day.format(invoice.invoiceDate);
+    // A cancelled bill still carries what it once asked for. Nobody owes it.
+    final due = invoice.isCancelled ? 0.0 : invoice.amountDue;
+    // A credit note is money we owe back. It cannot be paid late to us.
+    final daysLate = invoice.isCreditNote ? 0 : invoice.overdueDays;
+    return RecordCard(
+      leading: LetterBlock(name.isEmpty ? invoice.invoiceNumber : name),
+      title: name.isEmpty ? invoice.invoiceNumber : name,
+      subtitle: name.isEmpty ? date : '${invoice.invoiceNumber}, $date',
+      amount: Money.withSymbol(symbol, invoice.grandTotal),
+      note: due <= 0
+          ? null
+          : due < invoice.grandTotal
+          ? 'Due ${Money.withSymbol(symbol, due)}'
+          : 'Not paid',
+      noteColor: AppTheme.danger(context),
+      badges: [
+        // Nearly every bill is a sale, so only another kind is worth a word.
+        if (!invoice.isSales)
+          StatusBadge(invoice.typeLabel, color: AppTheme.textSec(context)),
+        if (!invoice.isOverdue || daysLate == 0)
+          StatusBadge(invoice.statusLabel, color: statusColor),
+        if (daysLate > 0)
+          StatusBadge(
+            daysLate == 1 ? '1 day late' : '$daysLate days late',
+            color: AppTheme.danger(context),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.color, required this.fill});
-
-  final String label;
-  final Color color;
-  final Color fill;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
+      ],
+      onTap: () => Navigator.pushNamed(
+        context,
+        AppRoutes.invoiceDetail,
+        arguments: invoice.id,
       ),
     );
   }

@@ -12,13 +12,16 @@ import '../../providers/expense_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/budget_variance_service.dart';
 import '../../utils/currency.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
 
 /// Period budgets, and how each is tracking.
 class BudgetListScreen extends StatefulWidget {
@@ -66,10 +69,9 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     return AppScreenScaffold(
       icon: Icons.donut_small_rounded,
       title: 'Budgets',
-      subtitle: '${provider.current.length} covering today',
-      iconColor: AppTheme.successColor,
+      subtitle: '${provider.current.length} running now',
       isLoading: provider.isLoading && provider.budgets.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.budgets.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.budgetEditor),
               icon: const Icon(Icons.add_rounded),
@@ -88,152 +90,99 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
             ? () => context.pushAppRoute(AppRoutes.budgetEditor)
             : null,
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        itemCount: provider.budgets.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return provider.errorMessage == null
-                ? const SizedBox.shrink()
-                : ProviderErrorBanner(
-                    message: provider.errorMessage!,
-                    onDismiss: provider.clearError,
-                  );
-          }
-          final budget = provider.budgets[index - 1];
-          final report = provider.varianceFor(
-            budget: budget,
-            invoices: invoices,
-            purchaseOrders: orders,
-            expenses: expenses,
-          );
-          final usage = report.spendUsage;
-
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: AnimatedListItem(
-              index: index - 1,
-              child: GlassCard(
-                onTap: () => context.pushAppRoute(
-                  AppRoutes.budgetDetail,
-                  extra: budget.id,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              budget.name.isEmpty
-                                  ? budget.periodLabel
-                                  : budget.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          if (budget.isCurrent)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.successColor.withValues(
-                                  alpha: 0.14,
-                                ),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: const Text(
-                                'Current',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.successColor,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${budget.periodLabel} · '
-                        '${BudgetModel.periodLabelOf(budget.period)} · '
-                        '${budget.lines.length} lines',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Spend '
-                              '${Money.compactWithSymbol(symbol, report.spendActual)}'
-                              ' of '
-                              '${Money.compactWithSymbol(symbol, report.spendBudget)}',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          if (report.overBudget.isNotEmpty)
-                            Text(
-                              '${report.overBudget.length} over',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.dangerColor,
-                              ),
-                            )
-                          else if (report.aheadOfPace.isNotEmpty)
-                            Text(
-                              '${report.aheadOfPace.length} ahead of pace',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.warningColor,
-                              ),
-                            ),
-                        ],
-                      ),
-                      if (usage != null) ...[
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: usage > 1 ? 1 : usage,
-                            minHeight: 5,
-                            backgroundColor: AppTheme.successColor.withValues(
-                              alpha: 0.15,
-                            ),
-                            valueColor: AlwaysStoppedAnimation(
-                              usage > 1
-                                  ? AppTheme.dangerColor
-                                  : (usage > report.elapsedShare
-                                        ? AppTheme.warningColor
-                                        : AppTheme.successColor),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+      body: ResponsiveCenter(
+        maxWidth: 720,
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          itemCount: provider.budgets.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return provider.errorMessage == null
+                  ? const SizedBox.shrink()
+                  : ProviderErrorBanner(
+                      message: provider.errorMessage!,
+                      onDismiss: provider.clearError,
+                    );
+            }
+            final budget = provider.budgets[index - 1];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AnimatedListItem(
+                index: index - 1,
+                child: _BudgetCard(
+                  budget: budget,
+                  report: provider.varianceFor(
+                    budget: budget,
+                    invoices: invoices,
+                    purchaseOrders: orders,
+                    expenses: expenses,
                   ),
+                  symbol: symbol,
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
+    );
+  }
+}
+
+class _BudgetCard extends StatelessWidget {
+  const _BudgetCard({
+    required this.budget,
+    required this.report,
+    required this.symbol,
+  });
+
+  final BudgetModel budget;
+  final BudgetVarianceReport report;
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final usage = report.spendUsage;
+    final over = report.overBudget.length;
+    final tooFast = report.aheadOfPace.length;
+    final color = usage == null || usage <= report.elapsedShare
+        ? AppTheme.success(context)
+        : usage > 1
+        ? AppTheme.danger(context)
+        : AppTheme.warning(context);
+
+    return RecordCard(
+      onTap: () =>
+          context.pushAppRoute(AppRoutes.budgetDetail, extra: budget.id),
+      leading: ToyBlock(icon: Icons.savings_rounded, color: color, size: 44),
+      title: budget.name.isEmpty ? budget.periodLabel : budget.name,
+      subtitle: [
+        if (budget.name.isNotEmpty) budget.periodLabel,
+        BudgetModel.periodLabelOf(budget.period).toLowerCase(),
+        budget.lines.length == 1 ? '1 part' : '${budget.lines.length} parts',
+      ].join(', '),
+      badges: [
+        if (budget.isCurrent)
+          StatusBadge('Running now', color: AppTheme.success(context)),
+        if (over > 0)
+          StatusBadge('$over over the plan', color: AppTheme.danger(context))
+        else if (tooFast > 0)
+          StatusBadge('$tooFast too fast', color: AppTheme.warning(context)),
+      ],
+      amount: Money.withSymbol(symbol, report.spendActual, decimals: 0),
+      note:
+          'spent of '
+          '${Money.withSymbol(symbol, report.spendBudget, decimals: 0)}',
+      footer: usage == null
+          ? null
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: usage > 1 ? 1 : usage,
+                minHeight: 7,
+                color: color,
+                backgroundColor: AppTheme.well(context),
+              ),
+            ),
     );
   }
 }

@@ -364,7 +364,7 @@ def can_view_invoices(permissions) -> bool:
 _PERMISSION_NAMES = {
     "canAddProducts": "Add Products",
     "canEditProducts": "Edit Products",
-    "canAdjustStock": "Adjust Stock",
+    "canAdjustStock": "Correct stock",
     "canCreatePurchaseOrders": "Create Purchase Orders",
     "canTransfer": "Transfer Stock",
     "canViewInvoices": "View Invoices",

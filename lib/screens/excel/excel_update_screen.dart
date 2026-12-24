@@ -12,15 +12,21 @@ import '../../providers/settings_provider.dart';
 import '../../models/product_model.dart';
 import '../../config/theme.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
 import '../../config/permissions.dart';
+import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/success_overlay.dart';
+import '../pos/widgets/pos_ui.dart';
 
 class ExcelUpdateScreen extends StatefulWidget {
   const ExcelUpdateScreen({super.key});
@@ -47,6 +53,9 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
   bool _isApplying = false;
   String? _error;
 
+  /// The file was fetched on this visit, so choosing it is what comes next.
+  bool _hasFile = false;
+
   String? _fileName;
   List<ProductUpdateDiff>? _diffs;
   List<Map<String, dynamic>>? _parsedData;
@@ -59,6 +68,9 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
       _diffs?.where((d) => d.status == UpdateStatus.unchanged).length ?? 0;
   int get _errorCount =>
       _diffs?.where((d) => d.status == UpdateStatus.error).length ?? 0;
+
+  static String _count(int n, String thing) =>
+      n == 1 ? '1 $thing' : '$n ${thing}s';
 
   int get _currentStep {
     if (_diffs != null) return 3;
@@ -88,16 +100,17 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
       await _excelService.saveAndShare(result);
       if (mounted) {
         HapticFeedback.mediumImpact();
+        setState(() => _hasFile = true);
         showSuccessSnackBar(
           context,
-          'Exported ${products.length} products for editing',
+          'The file has your ${_count(products.length, 'product')}.',
         );
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _error =
-              'Export failed: ${e.toString().replaceAll('Exception: ', '')}';
+              'Could not make the file: ${e.toString().replaceAll('Exception: ', '')}';
         });
       }
     } finally {
@@ -112,13 +125,12 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
         allowedExtensions: kIsWeb ? null : ['xlsx'],
       );
 
-      if (picked == null || picked.name.isEmpty) return;
+      if (!mounted || picked == null || picked.name.isEmpty) return;
 
       final pickedName = picked.name.toLowerCase();
       if (!pickedName.endsWith('.xlsx')) {
         setState(() {
-          _error =
-              'Please choose an .xlsx file (the one you downloaded in Step 1).';
+          _error = 'Choose an .xlsx file, the one you got from here.';
         });
         return;
       }
@@ -133,6 +145,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
 
       try {
         final bytes = await picked.readAsBytes();
+        if (!mounted) return;
 
         final parseResult = _excelService.parseForUpdate(bytes);
         if (parseResult.data.isEmpty) {
@@ -212,7 +225,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
       if (user == null) {
         setState(() => _isApplying = false);
         if (mounted) {
-          showErrorSnackBar(context, 'Session expired. Please log in again.');
+          showErrorSnackBar(context, 'You are signed out. Sign in again.');
         }
         return;
       }
@@ -367,6 +380,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
           categoryMap,
           vendorMap,
           fallbackLocations: settingsProvider.locations,
+          lowStockDefault: settingsProvider.lowStockDefault,
         );
 
         if (products.isNotEmpty) {
@@ -407,7 +421,7 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
       if (mounted) {
         setState(() {
           _error =
-              'Update failed: ${e.toString().replaceAll('Exception: ', '')}';
+              'Could not save the changes: ${e.toString().replaceAll('Exception: ', '')}';
         });
       }
     } finally {
@@ -446,47 +460,62 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
 
   Widget _buildContent(BuildContext context) {
     final hPad = Responsive.horizontalPadding(context);
+    final startOver = _isApplying ? null : _reset;
+    // Its words leave no room for the title on a small phone.
+    final tight =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(420);
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
-        title: const Text('Update from Excel'),
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('Update from Excel'),
+        ),
         actions: [
           if (_currentStep > 1)
-            Tooltip(
-              message: 'Start over',
-              child: TextButton.icon(
-                onPressed: _reset,
+            if (tight)
+              IconButton(
+                tooltip: 'Start over',
+                onPressed: startOver,
+                icon: const Icon(Icons.restart_alt_rounded),
+              )
+            else
+              TextButton.icon(
+                onPressed: startOver,
                 icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                label: const Text('Start Over'),
+                label: const Text('Start over'),
               ),
-            ),
         ],
       ),
-      body: AnimatedGradientBackground(
-        colors: AppTheme.scaffoldGrad(context).colors,
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: Responsive.contentMaxWidth(context),
-              ),
-              child: RefreshIndicator(
-                onRefresh: _onPullRefreshCatalog,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildStepIndicator(),
-                      const SizedBox(height: 16),
-                      if (_error != null) _buildError(),
-                      if (_currentStep == 1) _buildStep1(),
-                      if (_currentStep == 2) _buildStep2(),
-                      if (_currentStep == 3) _buildStep3(),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _onPullRefreshCatalog,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.formMaxWidth(context),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_error != null) ...[
+                      PosNotice(
+                        _error!,
+                        tone: PosTone.danger,
+                        actionLabel: 'OK',
+                        onAction: () => setState(() => _error = null),
+                      ),
+                      const SizedBox(height: 14),
                     ],
-                  ),
+                    if (_currentStep == 1) _buildStart(),
+                    if (_currentStep == 2) _buildReading(),
+                    if (_currentStep == 3) _buildReview(),
+                  ],
                 ),
               ),
             ),
@@ -496,591 +525,287 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
     );
   }
 
-  Widget _buildStepIndicator() {
-    return Row(
-      children: [
-        _stepDot(1, 'Download'),
-        _stepLine(1),
-        _stepDot(2, 'Upload'),
-        _stepLine(2),
-        _stepDot(3, 'Review & Apply'),
-      ],
-    );
-  }
+  Widget _buildStart() {
+    final products = context.watch<ProductProvider>().analyticsProducts.length;
+    final getFile = _isExporting ? null : _downloadForUpdate;
+    final getLabel = _isExporting ? 'Making the file…' : 'Get the file';
 
-  Widget _stepDot(int step, String label) {
-    final isActive = _currentStep >= step;
-    final isCurrent = _currentStep == step;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isActive ? AppTheme.primaryColor : AppTheme.surface(context),
-            border: Border.all(
-              color: isActive
-                  ? AppTheme.primaryColor
-                  : AppTheme.glassBorderCont(context),
-              width: isCurrent ? 2 : 1,
-            ),
-          ),
-          child: Center(
-            child: isActive && !isCurrent
-                ? const Icon(Icons.check, size: 14, color: Colors.white)
-                : Text(
-                    '$step',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: isActive
-                          ? Colors.white
-                          : AppTheme.textTer(context),
-                    ),
-                  ),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-            color: isCurrent
-                ? AppTheme.primaryColor
-                : AppTheme.textTer(context),
-          ),
-          textAlign: TextAlign.center,
-        ),
-      ],
-    );
-  }
-
-  Widget _stepLine(int afterStep) {
-    final isActive = _currentStep > afterStep;
-    return Expanded(
-      flex: 1,
-      child: Container(
-        height: 2,
-        margin: const EdgeInsets.only(bottom: 18),
-        color: isActive
-            ? AppTheme.primaryColor
-            : AppTheme.glassBorderCont(context),
-      ),
-    );
-  }
-
-  Widget _buildError() {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: GlassCard(
-        borderRadius: 10,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.error_outline,
-                color: AppTheme.dangerColor,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _error!,
-                  style: const TextStyle(
-                    color: AppTheme.dangerColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              GestureDetector(
-                onTap: () => setState(() => _error = null),
-                child: Icon(
-                  Icons.close,
-                  size: 16,
-                  color: AppTheme.textTer(context),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStep1() {
-    final productCount = context
-        .watch<ProductProvider>()
-        .analyticsProducts
-        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GlassCard(
-          borderRadius: 14,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.download_rounded,
-                        color: AppTheme.primaryColor,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Step 1: Download Current Data',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Export products as Excel for editing.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                _instructionRow(
-                  '1',
-                  'Download the file below ($productCount products)',
-                ),
-                _instructionRow('2', 'Open it in Excel or Google Sheets'),
-                _instructionRow(
-                  '3',
-                  'Edit product names, categories, prices, etc.',
-                ),
-                _instructionRow(
-                  '4',
-                  'Do NOT change the ID column (first column)',
-                ),
-                _instructionRow(
-                  '5',
-                  'Save, then come back and upload the changed file',
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: ElevatedButton.icon(
-                    onPressed: _isExporting ? null : _downloadForUpdate,
-                    icon: _isExporting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.download_rounded, size: 18),
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        _isExporting
-                            ? 'Exporting...'
-                            : 'Download Products Excel',
-                        style: const TextStyle(fontSize: 14),
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  height: 40,
-                  child: OutlinedButton.icon(
-                    onPressed: _pickAndParse,
-                    icon: const Icon(Icons.upload_file_rounded, size: 18),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'I already have the file, upload now',
-                        style: TextStyle(fontSize: 13),
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+        GlassPanel(
+          useContentVariant: true,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Change many products at once',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              _Step(
+                '1',
+                'Get the file',
+                products == 0
+                    ? 'It has all your products in it.'
+                    : 'It has your ${_count(products, 'product')} in it.',
+              ),
+              const SizedBox(height: 16),
+              const _Step(
+                '2',
+                'Change it in Excel or Google Sheets',
+                'Names, categories, prices, stock. Leave the first column, ID, '
+                    'as it is.',
+              ),
+              const SizedBox(height: 16),
+              const _Step(
+                '3',
+                'Save it and choose it here',
+                'You see every change before it goes into the app.',
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 20),
+        if (_hasFile) ...[
+          ShimmerButton(
+            label: 'Choose the changed file',
+            icon: Icons.upload_file_rounded,
+            onPressed: _pickAndParse,
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: getFile,
+            icon: const Icon(Icons.download_rounded, size: 20),
+            label: Text(_isExporting ? getLabel : 'Get the file again'),
+          ),
+        ] else ...[
+          ShimmerButton(
+            label: getLabel,
+            icon: _isExporting ? null : Icons.download_rounded,
+            onPressed: getFile,
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _pickAndParse,
+            icon: const Icon(Icons.upload_file_rounded, size: 20),
+            label: const Text('I have the changed file'),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _instructionRow(String number, String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 20,
-            height: 20,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppTheme.primaryColor.withValues(alpha: 0.08),
+  Widget _buildReading() => GlassPanel(
+    useContentVariant: true,
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          _isParsing ? 'Looking for changes…' : 'Your file',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _fileName ?? '',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+        ),
+        const SizedBox(height: 14),
+        if (_isParsing)
+          const ShimmerLoading(itemCount: 3, layout: ShimmerLayout.listTile)
+        else
+          OutlinedButton.icon(
+            onPressed: _pickAndParse,
+            icon: const Icon(Icons.upload_file_rounded, size: 20),
+            label: const Text('Choose another file'),
+          ),
+      ],
+    ),
+  );
+
+  Widget _buildReview() {
+    final diffs = _diffs;
+    if (diffs == null) return const SizedBox.shrink();
+
+    if (_modifiedCount == 0 && _newCount == 0 && _errorCount == 0) {
+      return const EmptyStateWidget(
+        icon: Icons.check_rounded,
+        title: 'Nothing has changed',
+        subtitle: 'The file says the same as the app.',
+      );
+    }
+
+    final toSave = [
+      if (_modifiedCount > 0) _count(_modifiedCount, 'change'),
+      if (_newCount > 0) '$_newCount new',
+    ].join(' and ');
+
+    List<ProductUpdateDiff> withStatus(UpdateStatus status) => [
+      for (final diff in diffs)
+        if (diff.status == status) diff,
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Counts([
+          MetricCard(
+            label: 'Changed',
+            value: '$_modifiedCount',
+            icon: Icons.edit_rounded,
+            color: AppTheme.primaryColor,
+            dense: true,
+          ),
+          MetricCard(
+            label: 'New',
+            value: '$_newCount',
+            icon: Icons.add_rounded,
+            color: AppTheme.successColor,
+            dense: true,
+            index: 1,
+          ),
+          if (_errorCount > 0)
+            MetricCard(
+              label: 'Wrong',
+              value: '$_errorCount',
+              icon: Icons.warning_amber_rounded,
+              color: AppTheme.dangerColor,
+              dense: true,
+              index: 2,
             ),
-            child: Center(
-              child: Text(
-                number,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.primaryColor,
-                ),
-              ),
+        ]),
+        if (_unchangedCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              '${_count(_unchangedCount, 'product')} '
+              '${_unchangedCount == 1 ? 'is' : 'are'} the same as before.',
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSec(context),
-                height: 1.3,
-              ),
-            ),
+        if (_errorCount > 0)
+          ..._list(
+            'These rows have a mistake',
+            withStatus(UpdateStatus.error),
+            _ErrorCard.new,
+          ),
+        if (_modifiedCount > 0)
+          ..._list(
+            'What changes',
+            withStatus(UpdateStatus.modified),
+            _ModifiedProductCard.new,
+          ),
+        if (_newCount > 0)
+          ..._list(
+            'New products',
+            withStatus(UpdateStatus.newProduct),
+            _NewProductCard.new,
+          ),
+        const SizedBox(height: 20),
+        if (_modifiedCount > 0 || _newCount > 0) ...[
+          ShimmerButton(
+            label: _isApplying ? 'Saving…' : 'Save $toSave',
+            icon: _isApplying ? null : Icons.check_rounded,
+            onPressed: _isApplying ? null : _applyChanges,
+          ),
+          const SizedBox(height: 10),
+          // While it saves there is nothing to take back any more.
+          OutlinedButton(
+            onPressed: _isApplying ? null : _reset,
+            child: const Text('Cancel'),
           ),
         ],
-      ),
+      ],
     );
   }
 
-  Widget _buildStep2() {
-    return GlassCard(
-      borderRadius: 14,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+  /// A heading and a card for each of [diffs]. The first ones arrive one after
+  /// the other, the rest are simply there.
+  List<Widget> _list(
+    String title,
+    List<ProductUpdateDiff> diffs,
+    Widget Function(ProductUpdateDiff diff) card,
+  ) => [
+    const SizedBox(height: 22),
+    Text(title, style: Theme.of(context).textTheme.titleLarge),
+    const SizedBox(height: 10),
+    for (final (i, diff) in diffs.indexed)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: i < 15
+            ? AnimatedListItem(index: i, child: card(diff))
+            : card(diff),
+      ),
+  ];
+}
+
+/// The counts side by side, or two in a row where three would cut their names.
+class _Counts extends StatelessWidget {
+  const _Counts(this.cards);
+
+  final List<Widget> cards;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 10.0;
+      final room = MediaQuery.textScalerOf(context).scale(112);
+      final across = box.maxWidth >= room * cards.length ? cards.length : 2;
+      final width = (box.maxWidth - gap * (across - 1)) / across;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final card in cards)
+            SizedBox(width: width.floorToDouble(), child: card),
+        ],
+      );
+    },
+  );
+}
+
+/// One of the three things to do, with its number on a painted block.
+class _Step extends StatelessWidget {
+  const _Step(this.number, this.title, this.text);
+
+  final String number;
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      LetterBlock(number, size: 36, paint: AppTheme.peacock),
+      const SizedBox(width: 12),
+      Expanded(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_isParsing)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Column(
-                  children: [
-                    const ShimmerLoading(
-                      itemCount: 3,
-                      layout: ShimmerLayout.listTile,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Checking changes...',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else ...[
-              const Icon(
-                Icons.upload_file_rounded,
-                size: 40,
-                color: AppTheme.primaryColor,
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 2),
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.4,
+                color: AppTheme.textSec(context),
               ),
-              const SizedBox(height: 10),
-              Text(
-                'File: $_fileName',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPri(context),
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Working...',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-            ],
+            ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildStep3() {
-    if (_diffs == null) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FadeSlideIn(
-          index: 0,
-          child: Row(
-            children: [
-              _summaryCard(
-                'Changed',
-                _modifiedCount,
-                Icons.edit_rounded,
-                AppTheme.primaryColor,
-              ),
-              const SizedBox(width: 8),
-              _summaryCard(
-                'New',
-                _newCount,
-                Icons.add_circle_outline,
-                AppTheme.successColor,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        FadeSlideIn(
-          index: 1,
-          child: Row(
-            children: [
-              _summaryCard(
-                'Not changed',
-                _unchangedCount,
-                Icons.check_circle_outline,
-                AppTheme.textTer(context),
-              ),
-              const SizedBox(width: 8),
-              _summaryCard(
-                'Errors',
-                _errorCount,
-                Icons.warning_amber_rounded,
-                AppTheme.dangerColor,
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // Modified products list
-        if (_modifiedCount > 0) ...[
-          _sectionTitle('Changed products', _modifiedCount),
-          const SizedBox(height: 8),
-          ..._diffs!
-              .where((d) => d.status == UpdateStatus.modified)
-              .toList()
-              .asMap()
-              .entries
-              .map((e) {
-                final card = _ModifiedProductCard(diff: e.value);
-                return e.key < 15
-                    ? AnimatedListItem(index: e.key, child: card)
-                    : card;
-              }),
-          const SizedBox(height: 16),
-        ],
-
-        // New products list
-        if (_newCount > 0) ...[
-          _sectionTitle('New Products', _newCount),
-          const SizedBox(height: 8),
-          ..._diffs!
-              .where((d) => d.status == UpdateStatus.newProduct)
-              .toList()
-              .asMap()
-              .entries
-              .map((e) {
-                final card = _NewProductCard(diff: e.value);
-                return e.key < 15
-                    ? AnimatedListItem(index: e.key, child: card)
-                    : card;
-              }),
-          const SizedBox(height: 16),
-        ],
-
-        // Errors list
-        if (_errorCount > 0) ...[
-          _sectionTitle('Errors', _errorCount),
-          const SizedBox(height: 8),
-          ..._diffs!
-              .where((d) => d.status == UpdateStatus.error)
-              .toList()
-              .asMap()
-              .entries
-              .map((e) {
-                final card = _ErrorCard(diff: e.value);
-                return e.key < 15
-                    ? AnimatedListItem(index: e.key, child: card)
-                    : card;
-              }),
-          const SizedBox(height: 16),
-        ],
-
-        if (_modifiedCount > 0 || _newCount > 0) ...[
-          const SizedBox(height: 4),
-          SizedBox(
-            height: 52,
-            child: ElevatedButton.icon(
-              onPressed: _isApplying ? null : _applyChanges,
-              icon: _isApplying
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.check_circle_rounded, size: 18),
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  _isApplying
-                      ? 'Applying...'
-                      : 'Apply $_modifiedCount updates, $_newCount new',
-                  style: const TextStyle(fontSize: 14),
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 40,
-            child: OutlinedButton(
-              onPressed: _reset,
-              style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const Text('Cancel', style: TextStyle(fontSize: 13)),
-            ),
-          ),
-        ],
-
-        if (_modifiedCount == 0 && _newCount == 0) ...[
-          const SizedBox(height: 12),
-          const EmptyStateWidget(
-            icon: Icons.check_circle_outline,
-            title: 'Nothing has changed',
-            subtitle: 'All products in the file match your current data.',
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _summaryCard(String label, int count, IconData icon, Color color) {
-    return Expanded(
-      child: GlassCard(
-        borderRadius: 10,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '$count',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
-                  ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionTitle(String title, int count) {
-    return Row(
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPri(context),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-          decoration: BoxDecoration(
-            color: AppTheme.primaryColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            '$count',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.primaryColor,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+    ],
+  );
 }
 
 class _ModifiedProductCard extends StatefulWidget {
   final ProductUpdateDiff diff;
-  const _ModifiedProductCard({required this.diff});
+  const _ModifiedProductCard(this.diff);
 
   @override
   State<_ModifiedProductCard> createState() => _ModifiedProductCardState();
@@ -1091,261 +816,131 @@ class _ModifiedProductCardState extends State<_ModifiedProductCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: GlassCard(
-        borderRadius: 10,
-        onTap: () => setState(() => _expanded = !_expanded),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Icon(
-                      Icons.edit_rounded,
-                      color: AppTheme.primaryColor,
-                      size: 14,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.diff.productName,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textPri(context),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          '${widget.diff.fieldChanges.length} field(s) changed',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    _expanded
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
-                    color: AppTheme.textTer(context),
-                    size: 18,
-                  ),
-                ],
-              ),
-              if (_expanded) ...[
-                const SizedBox(height: 8),
-                const Divider(height: 1),
-                const SizedBox(height: 8),
-                ...widget.diff.fieldChanges.map(
-                  (c) => Padding(
-                    padding: const EdgeInsets.only(bottom: 5),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 56,
-                            maxWidth: 90,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: Text(
-                              c.field,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textSec(context),
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                c.oldValue.isEmpty ? '(empty)' : c.oldValue,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.dangerColor,
-                                  decoration: TextDecoration.lineThrough,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                c.newValue.isEmpty ? '(empty)' : c.newValue,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.successColor,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+    final changes = widget.diff.fieldChanges;
+    return RecordCard(
+      leading: ProductAvatar(look: ProductLook.named(widget.diff.productName)),
+      title: widget.diff.productName,
+      // What changed is said right away: nobody opens fifty cards to find out.
+      subtitle: changes.map((c) => c.field).join(', '),
+      trailing: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Icon(
+          _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+          color: AppTheme.iconMute(context),
         ),
       ),
+      onTap: () => setState(() => _expanded = !_expanded),
+      footer: !_expanded
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Column(
+                children: [
+                  for (final change in changes) ...[
+                    const Divider(),
+                    _ChangeRow(change),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 }
 
-class _NewProductCard extends StatelessWidget {
-  final ProductUpdateDiff diff;
-  const _NewProductCard({required this.diff});
+/// One column of the file: what the app has now, and what it will have.
+class _ChangeRow extends StatelessWidget {
+  const _ChangeRow(this.change);
+
+  final FieldChange change;
 
   @override
-  Widget build(BuildContext context) {
-    final data = diff.parsedData;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: GlassCard(
-        borderRadius: 10,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 100,
+          child: Text(
+            change.field,
+            style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  color: AppTheme.successColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Icon(
-                  Icons.add_circle_outline,
-                  color: AppTheme.successColor,
-                  size: 14,
+              Text(
+                change.oldValue.isEmpty ? 'Empty' : change.oldValue,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.textTer(context),
+                  decoration: TextDecoration.lineThrough,
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      data['name']?.toString() ?? 'Unnamed',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPri(context),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      [data['category'], data['company'], data['size']]
-                          .where((v) => v != null && v.toString().isNotEmpty)
-                          .join(' · '),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textTer(context),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppTheme.successColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: const Text(
-                  'NEW',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.successColor,
-                  ),
+              Text(
+                change.newValue.isEmpty ? 'Empty' : change.newValue,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
                 ),
               ),
             ],
           ),
         ),
+      ],
+    ),
+  );
+}
+
+class _NewProductCard extends StatelessWidget {
+  final ProductUpdateDiff diff;
+  const _NewProductCard(this.diff);
+
+  @override
+  Widget build(BuildContext context) {
+    final data = diff.parsedData;
+    final name = data['name']?.toString() ?? 'Unnamed';
+    return RecordCard(
+      leading: ProductAvatar(
+        look: ProductLook.named(
+          name,
+          category: data['category']?.toString() ?? '',
+        ),
       ),
+      title: name,
+      subtitle: [
+        data['category'],
+        data['company'],
+        data['size'],
+      ].where((v) => v != null && v.toString().isNotEmpty).join(', '),
     );
   }
 }
 
 class _ErrorCard extends StatelessWidget {
   final ProductUpdateDiff diff;
-  const _ErrorCard({required this.diff});
+  const _ErrorCard(this.diff);
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: GlassCard(
-        borderRadius: 10,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.warning_amber_rounded,
-                color: AppTheme.dangerColor,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      diff.productName.isNotEmpty
-                          ? diff.productName
-                          : 'Unknown product',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPri(context),
-                      ),
-                    ),
-                    if (diff.errorMessage != null)
-                      Text(
-                        diff.errorMessage!,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.dangerColor,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final name = diff.productName.isEmpty
+        ? 'Unknown product'
+        : diff.productName;
+    return RecordCard(
+      leading: ProductAvatar(look: ProductLook.named(name)),
+      title: name,
+      footer: diff.errorMessage == null
+          ? null
+          : Text(
+              diff.errorMessage!,
+              style: TextStyle(fontSize: 13, color: AppTheme.danger(context)),
+            ),
     );
   }
 }

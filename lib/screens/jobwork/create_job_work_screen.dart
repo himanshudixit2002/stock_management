@@ -12,15 +12,33 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/searchable_picker.dart';
+import '../manufacturing/widgets/field_pair.dart';
+
+/// "10" and not "10.0", with every decimal there is.
+String _plain(double value) => '$value'.replaceFirst(RegExp(r'\.0$'), '');
+
+/// One part on the form, told apart by itself and not by its product: a recipe
+/// may name the same product twice.
+class _Line {
+  _Line(this.part);
+
+  JobWorkComponent part;
+}
 
 /// Raises a draft job work order.
 class CreateJobWorkScreen extends StatefulWidget {
@@ -51,7 +69,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
   String _receiveLocation = '';
   DateTime? _expectedAt;
   bool _updateOutputCost = true;
-  List<JobWorkComponent> _components = [];
+  List<_Line> _lines = [];
 
   bool get _isEditing => widget.order != null;
 
@@ -65,10 +83,10 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       _outputQuantity.text = '${order.outputQuantity}';
       _chargePerUnit.text = order.jobChargePerUnit == 0
           ? ''
-          : order.jobChargePerUnit.toString();
+          : _plain(order.jobChargePerUnit);
       _additional.text = order.additionalCharges == 0
           ? ''
-          : order.additionalCharges.toString();
+          : _plain(order.additionalCharges);
       _notes.text = order.notes;
       _vendorId = order.vendorId;
       _vendorName = order.vendorName;
@@ -80,7 +98,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       _receiveLocation = order.receiveLocation;
       _expectedAt = order.expectedAt;
       _updateOutputCost = order.updateOutputCost;
-      _components = [...order.components];
+      _lines = [for (final part in order.components) _Line(part)];
     } else {
       _issueLocation = locations.isNotEmpty ? locations.first : 'Main';
       _receiveLocation = _issueLocation;
@@ -116,7 +134,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
             value: v.id,
             label: v.name,
             subtitle: v.phone,
-            icon: Icons.store_rounded,
+            leading: LetterBlock(v.name, size: 36),
           ),
       ],
     );
@@ -153,30 +171,43 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
             value: bom.id,
             label: bom.name,
             subtitle:
-                '${bom.components.length} parts → ${bom.outputProductName}',
-            icon: Icons.account_tree_rounded,
+                'Makes ${bom.outputProductName} from '
+                '${bom.components.length} '
+                '${bom.components.length == 1 ? 'part' : 'parts'}',
+            leading: ProductAvatar(
+              look: ProductLook.named(bom.outputProductName),
+              size: 36,
+            ),
           ),
       ],
     );
     if (selected == null || !mounted) return;
     final bom = boms.firstWhere((b) => b.id == selected);
+    final output = context
+        .read<ProductProvider>()
+        .analyticsProducts
+        .where((p) => p.id == bom.outputProductId)
+        .firstOrNull;
     setState(() {
       _bomId = bom.id;
       _outputProductId = bom.outputProductId;
       _outputProductName = bom.outputProductName;
-      _components = [
+      _outputUnit = output?.baseUnit ?? '';
+      _lines = [
         for (final component in bom.components)
-          JobWorkComponent(
-            productId: component.productId,
-            productName: component.productName,
-            unit: component.unit,
-            // A BOM states its components per run of outputQuantity units; a
-            // job work order states them per finished unit, so the recipe is
-            // divided down and rounded up. Rounding up rather than down keeps a
-            // job from being issued short of what it physically needs.
-            quantityPerOutput: bom.outputQuantity <= 1
-                ? component.quantity
-                : (component.quantity / bom.outputQuantity).ceil(),
+          _Line(
+            JobWorkComponent(
+              productId: component.productId,
+              productName: component.productName,
+              unit: component.unit,
+              // A BOM states its components per run of outputQuantity units; a
+              // job work order states them per finished unit, so the recipe is
+              // divided down and rounded up. Rounding up rather than down keeps
+              // a job from being issued short of what it physically needs.
+              quantityPerOutput: bom.outputQuantity <= 1
+                  ? component.quantity
+                  : (component.quantity / bom.outputQuantity).ceil(),
+            ),
           ),
       ];
     });
@@ -205,18 +236,20 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       title: 'Which part goes out?',
     );
     if (picked == null || !mounted) return;
-    if (_components.any((c) => c.productId == picked.id)) {
+    if (_lines.any((line) => line.part.productId == picked.id)) {
       showInfoSnackBar(context, '${picked.name} is already on this job.');
       return;
     }
     setState(() {
-      _components = [
-        ..._components,
-        JobWorkComponent(
-          productId: picked.id,
-          productName: picked.name,
-          unit: picked.baseUnit,
-          quantityPerOutput: 1,
+      _lines = [
+        ..._lines,
+        _Line(
+          JobWorkComponent(
+            productId: picked.id,
+            productName: picked.name,
+            unit: picked.baseUnit,
+            quantityPerOutput: 1,
+          ),
         ),
       ];
     });
@@ -243,9 +276,10 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       showErrorSnackBar(context, 'Choose what comes back.');
       return;
     }
-    final components = _components
-        .where((c) => c.quantityPerOutput > 0)
-        .toList();
+    final components = [
+      for (final line in _lines)
+        if (line.part.quantityPerOutput > 0) line.part,
+    ];
     if (components.isEmpty) {
       showErrorSnackBar(context, 'Add at least one part to send out.');
       return;
@@ -296,9 +330,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       Navigator.of(context).pop();
       showSuccessSnackBar(
         context,
-        _isEditing
-            ? 'Job updated.'
-            : 'Job drafted. Issue it to send the parts.',
+        _isEditing ? 'Job updated.' : 'Job saved. Open it to send the parts.',
       );
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Save failed.');
@@ -324,10 +356,10 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
     // What the finished unit will cost: the components it consumes at today's
     // cost price, plus the conversion charge.
     var componentCost = 0.0;
-    for (final component in _components) {
-      final idx = products.indexWhere((p) => p.id == component.productId);
+    for (final _Line(:part) in _lines) {
+      final idx = products.indexWhere((p) => p.id == part.productId);
       if (idx == -1) continue;
-      componentCost += products[idx].costPrice * component.quantityPerOutput;
+      componentCost += products[idx].costPrice * part.quantityPerOutput;
     }
     final charge = double.tryParse(_chargePerUnit.text.trim()) ?? 0;
     final additional = double.tryParse(_additional.text.trim()) ?? 0;
@@ -338,302 +370,306 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
 
     return AppScreenScaffold(
       icon: Icons.handyman_rounded,
-      title: _isEditing ? 'Edit Job Work' : 'New Job Work',
+      title: _isEditing ? 'Edit job work' : 'New job work',
       iconColor: AppTheme.violetColor,
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'Who and what',
-              icon: Icons.store_rounded,
-              index: 0,
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
+          ),
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
-                EntityPickerField(
-                  label: 'Outside worker',
-                  icon: Icons.store_rounded,
-                  value: _vendorName.isEmpty ? null : _vendorName,
-                  onTap: _pickVendor,
-                ),
-                const SizedBox(height: 12),
-                EntityPickerField(
-                  label: 'Finished product',
-                  icon: Icons.inventory_2_rounded,
-                  value: _outputProductName.isEmpty ? null : _outputProductName,
-                  onTap: _pickOutput,
-                ),
-                const SizedBox(height: 12),
-                Row(
+                FormSection(
+                  title: 'Who and what',
+                  icon: Icons.handyman_rounded,
+                  index: 0,
                   children: [
-                    Expanded(
-                      child: CustomTextField(
+                    EntityPickerField(
+                      label: 'Outside worker',
+                      icon: Icons.store_rounded,
+                      leading: LetterBlock(_vendorName, size: 36),
+                      value: _vendorName.isEmpty ? null : _vendorName,
+                      placeholder: 'Who will do the work?',
+                      onTap: _pickVendor,
+                    ),
+                    EntityPickerField(
+                      label: 'Finished product',
+                      icon: Icons.inventory_2_rounded,
+                      leading: ProductAvatar(
+                        look: ProductLook.named(_outputProductName),
+                        size: 36,
+                      ),
+                      value: _outputProductName.isEmpty
+                          ? null
+                          : _outputProductName,
+                      placeholder: 'What comes back?',
+                      onTap: _pickOutput,
+                    ),
+                    FieldPair(
+                      CustomTextField(
                         controller: _outputQuantity,
-                        label: 'Units expected',
+                        label: 'How many',
                         keyboardType: TextInputType.number,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                         ],
                         onChanged: (_) => setState(() {}),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: CustomTextField(
+                      CustomTextField(
                         controller: _reference,
-                        label: 'Reference',
+                        label: 'Job number',
                         hint: 'Optional',
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _pickBom,
-                  icon: const Icon(Icons.account_tree_rounded, size: 18),
-                  label: const Text('Start from a bill of materials'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Parts per finished unit',
-              icon: Icons.outbox_rounded,
-              index: 1,
-              trailing: TextButton.icon(
-                onPressed: _addComponent,
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Add'),
-              ),
-              children: [
-                if (_components.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'Nothing to send out yet.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < _components.length; i++)
-                    _ComponentEditor(
-                      key: ValueKey(_components[i].productId),
-                      component: _components[i],
-                      totalUnits: outputQuantity,
-                      available: products
-                          .where((p) => p.id == _components[i].productId)
-                          .map((p) => p.availableAtLocation(_issueLocation))
-                          .firstOrNull,
-                      onChanged: (component) => setState(() {
-                        final next = [..._components];
-                        next[i] = component;
-                        _components = next;
-                      }),
-                      onRemove: () => setState(() {
-                        final next = [..._components]..removeAt(i);
-                        _components = next;
-                      }),
-                    ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Charges & locations',
-              icon: Icons.payments_rounded,
-              index: 2,
-              children: [
-                Row(
+                FormSection(
+                  title: 'Parts',
+                  subtitle: 'For one piece',
+                  icon: Icons.outbox_rounded,
+                  index: 1,
+                  trailing: TextButton.icon(
+                    onPressed: _addComponent,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add', semanticsLabel: 'Add part'),
+                  ),
                   children: [
-                    Expanded(
-                      child: CustomTextField(
-                        controller: _chargePerUnit,
-                        label: 'Charge per unit',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: CustomTextField(
-                        controller: _additional,
-                        label: 'Other charges',
-                        helperText: 'Freight, packing',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: locations.contains(_issueLocation)
-                            ? _issueLocation
-                            : null,
-                        decoration: const InputDecoration(
-                          labelText: 'Issue from',
-                        ),
-                        items: [
-                          for (final l in locations)
-                            DropdownMenuItem(value: l, child: Text(l)),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _issueLocation = value);
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: locations.contains(_receiveLocation)
-                            ? _receiveLocation
-                            : null,
-                        decoration: const InputDecoration(
-                          labelText: 'Receive into',
-                        ),
-                        items: [
-                          for (final l in locations)
-                            DropdownMenuItem(value: l, child: Text(l)),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _receiveLocation = value);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickExpected,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.event_rounded,
-                          size: 18,
+                    if (_lines.isEmpty)
+                      Text(
+                        'Nothing to send yet. Add the parts, or take them from '
+                        'a recipe.',
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
                           color: AppTheme.textSec(context),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _expectedAt == null
-                                ? 'Expected back (optional)'
-                                : 'Expected '
-                                      '${_expectedAt!.day}/${_expectedAt!.month}/${_expectedAt!.year}',
-                            style: const TextStyle(fontSize: 14),
+                      )
+                    else
+                      for (final (i, line) in _lines.indexed) ...[
+                        if (i > 0) const Divider(),
+                        _ComponentEditor(
+                          key: ObjectKey(line),
+                          component: line.part,
+                          totalUnits: outputQuantity,
+                          available: products
+                              .where((p) => p.id == line.part.productId)
+                              .map((p) => p.availableAtLocation(_issueLocation))
+                              .firstOrNull,
+                          onChanged: (part) => setState(() => line.part = part),
+                          onRemove: () => setState(
+                            () => _lines = [..._lines]..remove(line),
                           ),
                         ),
-                        if (_expectedAt != null)
-                          IconButton(
-                            onPressed: () => setState(() => _expectedAt = null),
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
                       ],
+                    OutlinedButton.icon(
+                      onPressed: _pickBom,
+                      icon: const Icon(Icons.account_tree_rounded, size: 18),
+                      label: const Text('Use a recipe'),
                     ),
+                  ],
+                ),
+                FormSection(
+                  title: 'Charges and places',
+                  icon: Icons.payments_rounded,
+                  index: 2,
+                  children: [
+                    FieldPair(
+                      CustomTextField(
+                        controller: _chargePerUnit,
+                        label: 'Charge for one',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      CustomTextField(
+                        controller: _additional,
+                        label: 'Other charges',
+                        helperText: 'Transport, packing',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    FieldPair(
+                      _PlaceField(
+                        label: 'Send from',
+                        place: _issueLocation,
+                        places: locations,
+                        onChanged: (value) =>
+                            setState(() => _issueLocation = value),
+                      ),
+                      _PlaceField(
+                        label: 'Bring back to',
+                        place: _receiveLocation,
+                        places: locations,
+                        onChanged: (value) =>
+                            setState(() => _receiveLocation = value),
+                      ),
+                    ),
+                    _DateField(
+                      label: 'Due back (optional)',
+                      date: _expectedAt,
+                      onTap: _pickExpected,
+                      onClear: () => setState(() => _expectedAt = null),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _updateOutputCost,
+                      onChanged: (value) =>
+                          setState(() => _updateOutputCost = value),
+                      title: const Text('Save this cost on the product'),
+                      subtitle: const Text(
+                        'The new cost goes in the price history when the goods '
+                        'come back.',
+                      ),
+                    ),
+                    CustomTextField(
+                      controller: _notes,
+                      label: 'Notes (optional)',
+                      maxLines: 2,
+                    ),
+                  ],
+                ),
+                GlassPanel(
+                  useContentVariant: true,
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Each one will cost you',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Parts ${Money.short(symbol, componentCost)}, '
+                              'work ${Money.short(symbol, unitCost - componentCost)}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppTheme.textSec(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        Money.short(symbol, unitCost),
+                        style: AppTheme.display(
+                          22,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _updateOutputCost,
-                  onChanged: (value) =>
-                      setState(() => _updateOutputCost = value),
-                  title: const Text('Save this cost on the product'),
-                  subtitle: Text(
-                    'Receiving saves the new cost in the price history.',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
+                const SizedBox(height: 20),
+                ShimmerButton(
+                  label: busy
+                      ? 'Saving…'
+                      : _isEditing
+                      ? 'Save changes'
+                      : 'Save job',
+                  icon: busy ? null : Icons.check_rounded,
+                  onPressed: busy ? null : _save,
                 ),
-                CustomTextField(
-                  controller: _notes,
-                  label: 'Notes',
-                  maxLines: 2,
+                const SizedBox(height: 10),
+                Text(
+                  'Saving does not change stock. Parts leave the shelf only '
+                  'when you send the job. They are still yours, shown as '
+                  '"At vendor", until finished goods come back.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: AppTheme.textSec(context),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            GlassPanel(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Cost per finished unit',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Parts ${Money.withSymbol(symbol, componentCost)} + conversion ${Money.withSymbol(symbol, unitCost - componentCost)}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    Money.withSymbol(symbol, unitCost),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: busy ? null : _save,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(_isEditing ? 'Save changes' : 'Create draft job'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'A draft does not change stock. Parts leave the shelf only when '
-              'you send the job. They are still yours, shown as "At vendor", '
-              'until finished goods come back.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// One of the shop's places.
+class _PlaceField extends StatelessWidget {
+  const _PlaceField({
+    required this.label,
+    required this.place,
+    required this.places,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String place;
+  final List<String> places;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    initialValue: places.contains(place) ? place : null,
+    isExpanded: true,
+    decoration: InputDecoration(labelText: label),
+    items: [
+      for (final p in places)
+        DropdownMenuItem(
+          value: p,
+          child: Text(p, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: (value) {
+      if (value != null) onChanged(value);
+    },
+  );
+}
+
+/// A date, looking like the text fields around it.
+class _DateField extends StatelessWidget {
+  const _DateField({
+    required this.label,
+    required this.date,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final String label;
+  final DateTime? date;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+    child: InputDecorator(
+      isEmpty: date == null,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: date == null
+            ? const Icon(Icons.event_rounded, size: 20)
+            : IconButton(
+                tooltip: 'Clear',
+                onPressed: onClear,
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+      ),
+      child: Text(
+        date == null ? '' : AppDates.day.format(date!),
+        style: TextStyle(fontSize: 16, color: AppTheme.textPri(context)),
+      ),
+    ),
+  );
 }
 
 class _ComponentEditor extends StatefulWidget {
@@ -657,6 +693,8 @@ class _ComponentEditor extends StatefulWidget {
 }
 
 class _ComponentEditorState extends State<_ComponentEditor> {
+  /// So that one can go on typing when the phone is turned, and the box moves.
+  final _box = GlobalKey();
   late final TextEditingController _perUnit = TextEditingController(
     text: '${widget.component.quantityPerOutput}',
   );
@@ -672,65 +710,84 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     final needed = widget.component.quantityPerOutput * widget.totalUnits;
     final available = widget.available;
     final short = available != null && needed > available;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.component.productName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    'Issues $needed ${widget.component.unit}'
-                    '${available == null ? '' : ' · $available available'}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: short
-                          ? AppTheme.dangerColor
-                          : AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: 88,
-              child: TextField(
-                controller: _perUnit,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(
-                  labelText: 'Per unit',
-                  isDense: true,
-                ),
-                onChanged: (value) => widget.onChanged(
-                  widget.component.copyWith(
-                    quantityPerOutput: int.tryParse(value) ?? 0,
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              onPressed: widget.onRemove,
-              icon: const Icon(Icons.close_rounded, size: 18),
-              tooltip: 'Remove',
-            ),
-          ],
-        ),
+    final forOne = TextField(
+      key: _box,
+      controller: _perUnit,
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      textAlign: TextAlign.center,
+      decoration: const InputDecoration(labelText: 'For one', isDense: true),
+      onChanged: (value) => widget.onChanged(
+        widget.component.copyWith(quantityPerOutput: int.tryParse(value) ?? 0),
       ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        // On a small phone, or with big letters, the box stands under the name.
+        final under =
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(300);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ProductAvatar(
+                  look: ProductLook.named(widget.component.productName),
+                  size: 40,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.component.productName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        [
+                          'Sends ${'$needed ${widget.component.unit}'.trim()}',
+                          if (available != null)
+                            short
+                                ? 'you have only $available'
+                                : 'you have $available',
+                        ].join(', '),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: short
+                              ? AppTheme.danger(context)
+                              : AppTheme.textSec(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!under) ...[
+                  const SizedBox(width: 10),
+                  SizedBox(width: 84, child: forOne),
+                ],
+                IconButton(
+                  onPressed: widget.onRemove,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 20,
+                    color: AppTheme.iconMute(context),
+                  ),
+                  tooltip: 'Remove',
+                ),
+              ],
+            ),
+            if (under)
+              Padding(
+                padding: const EdgeInsets.only(left: 52, top: 10),
+                child: SizedBox(width: 120, child: forOne),
+              ),
+          ],
+        );
+      },
     );
   }
 }

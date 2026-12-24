@@ -296,7 +296,10 @@ class ReturnProvider extends ChangeNotifier {
       await _databaseService.updateReturn(updated);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not process return.');
+      _errorMessage = friendlyError(
+        e,
+        fallback: 'Could not finish the return.',
+      );
       return false;
     }
   }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
@@ -10,13 +9,16 @@ import '../../models/shipment_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/shipment_provider.dart';
-import '../../widgets/animated_list_item.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/record_list.dart';
+import '../orders/widgets/order_kit.dart';
 
 /// Everything being picked, packed or shipped.
 class ShipmentListScreen extends StatefulWidget {
@@ -60,14 +62,18 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
     final shipments = _filter == null
         ? provider.shipments
         : provider.shipments.where((s) => s.status == _filter).toList();
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.inventory_rounded,
       title: 'Pick, Pack & Ship',
-      subtitle: '${provider.open.length} open',
-      iconColor: AppTheme.indigoColor,
+      subtitle: [
+        '${provider.open.length} open',
+        if (provider.inTransit.isNotEmpty)
+          '${provider.inTransit.length} on the way',
+      ].join(', '),
       isLoading: provider.isLoading && provider.shipments.isEmpty,
-      floatingActionButton: canManage
+      floatingActionButton: canManage && provider.shipments.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.createShipment),
               icon: const Icon(Icons.add_rounded),
@@ -81,7 +87,7 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
         subtitle:
             'A shipment shows what you really picked and packed for an order, '
             'so you catch a mistake before the customer does.',
-        buttonText: canManage ? 'Raise a shipment' : null,
+        buttonText: canManage ? 'Make a shipment' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.createShipment)
             : null,
@@ -94,7 +100,7 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
               onDismiss: provider.clearError,
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 4),
             child: Row(
               children: [
                 Expanded(
@@ -114,7 +120,6 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
                     value: '${provider.readyToDispatch.length}',
                     icon: Icons.local_shipping_rounded,
                     color: AppTheme.successColor,
-                    caption: '${provider.inTransit.length} on the road',
                     dense: true,
                     index: 1,
                   ),
@@ -122,49 +127,41 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
               ],
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('All'),
-                    selected: _filter == null,
-                    onSelected: (_) => setState(() => _filter = null),
+          OrderChips(
+            children: [
+              FilterChip(
+                label: const Text('All'),
+                selected: _filter == null,
+                onSelected: (_) => setState(() => _filter = null),
+              ),
+              for (final status in ShipmentStatus.values)
+                FilterChip(
+                  label: Text(ShipmentModel.statusLabelOf(status)),
+                  selected: _filter == status,
+                  onSelected: (_) => setState(
+                    () => _filter = _filter == status ? null : status,
                   ),
                 ),
-                for (final status in ShipmentStatus.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(ShipmentModel.statusLabelOf(status)),
-                      selected: _filter == status,
-                      onSelected: (_) => setState(
-                        () => _filter = _filter == status ? null : status,
+            ],
+          ),
+          Expanded(
+            child: shipments.isEmpty
+                ? const EmptyStateWidget(
+                    icon: Icons.inventory_rounded,
+                    title: 'Nothing here',
+                    subtitle: 'No shipment is in this state now. Tap All.',
+                  )
+                : RecordList(
+                    count: shipments.length,
+                    top: 4,
+                    card: (_, i) => ShipmentCard(
+                      shipment: shipments[i],
+                      onTap: () => context.pushAppRoute(
+                        AppRoutes.shipmentDetail,
+                        extra: shipments[i].id,
                       ),
                     ),
                   ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-              itemCount: shipments.length,
-              itemBuilder: (context, i) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: ShipmentCard(
-                  shipment: shipments[i],
-                  index: i,
-                  onTap: () => context.pushAppRoute(
-                    AppRoutes.shipmentDetail,
-                    extra: shipments[i].id,
-                  ),
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -174,111 +171,58 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
 
 /// One shipment, summarised.
 class ShipmentCard extends StatelessWidget {
-  const ShipmentCard({
-    super.key,
-    required this.shipment,
-    required this.index,
-    this.onTap,
-  });
+  const ShipmentCard({super.key, required this.shipment, this.onTap});
 
   final ShipmentModel shipment;
-  final int index;
   final VoidCallback? onTap;
 
-  static final DateFormat _dateFormat = DateFormat('dd MMM');
+  static Color statusColor(BuildContext context, ShipmentStatus status) =>
+      switch (status) {
+        ShipmentStatus.draft => AppTheme.textTer(context),
+        ShipmentStatus.picking => AppTheme.warning(context),
+        ShipmentStatus.packed => AppTheme.info(context),
+        ShipmentStatus.dispatched => AppTheme.violet(context),
+        ShipmentStatus.delivered => AppTheme.success(context),
+        ShipmentStatus.cancelled => AppTheme.danger(context),
+      };
 
-  static Color statusColor(ShipmentStatus status) => switch (status) {
-    ShipmentStatus.draft => AppTheme.textMuted,
-    ShipmentStatus.picking => AppTheme.warningColor,
-    ShipmentStatus.packed => AppTheme.infoColor,
-    ShipmentStatus.dispatched => AppTheme.violetColor,
-    ShipmentStatus.delivered => AppTheme.successColor,
-    ShipmentStatus.cancelled => AppTheme.dangerColor,
-  };
+  static String nameOf(ShipmentModel shipment) => shipment.customerName.isEmpty
+      ? 'Customer without a name'
+      : shipment.customerName;
+
+  /// "30 of 48 picked" while it is on the bench, "46 units" once it is closed.
+  static String countOf(ShipmentModel shipment) => shipment.canEdit
+      ? '${shipment.totalPicked} of ${shipment.totalOrdered} picked'
+      : howMany(
+          shipment.totalPacked > 0
+              ? shipment.totalPacked
+              : shipment.totalOrdered,
+          'unit',
+        );
 
   @override
-  Widget build(BuildContext context) {
-    final color = statusColor(shipment.status);
-
-    return AnimatedListItem(
-      index: index,
-      child: GlassCard(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      shipment.customerName.isEmpty
-                          ? 'Shipment'
-                          : shipment.customerName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      shipment.statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (shipment.shipmentNumber.isNotEmpty)
-                    shipment.shipmentNumber,
-                  '${shipment.totalPicked}/${shipment.totalOrdered} picked',
-                  if (shipment.location.isNotEmpty) shipment.location,
-                  if (shipment.carrier.isNotEmpty) shipment.carrier,
-                  if (shipment.dispatchedAt != null)
-                    'out ${_dateFormat.format(shipment.dispatchedAt!)}',
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-              if (shipment.status == ShipmentStatus.picking ||
-                  shipment.status == ShipmentStatus.draft) ...[
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: shipment.pickProgress,
-                    minHeight: 5,
-                    backgroundColor: color.withValues(alpha: 0.15),
-                    valueColor: AlwaysStoppedAnimation(color),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => RecordCard(
+    leading: LetterBlock(nameOf(shipment)),
+    title: nameOf(shipment),
+    subtitle: [
+      if (shipment.shipmentNumber.isNotEmpty) shipment.shipmentNumber,
+      countOf(shipment),
+      if (shipment.dispatchedAt != null)
+        'sent ${shortDate(shipment.dispatchedAt!)}'
+      else if (shipment.location.isNotEmpty)
+        shipment.location,
+      // Whom to call when a customer asks where it is.
+      if (shipment.carrier.isNotEmpty) shipment.carrier,
+    ].join(', '),
+    badges: [
+      StatusBadge(
+        shipment.statusLabel,
+        color: statusColor(context, shipment.status),
       ),
-    );
-  }
+    ],
+    footer: shipment.canEdit
+        ? OrderProgress(done: shipment.totalPicked, of: shipment.totalOrdered)
+        : null,
+    onTap: onTap,
+  );
 }

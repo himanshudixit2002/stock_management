@@ -11,13 +11,19 @@ import '../../providers/product_provider.dart';
 import '../../providers/serial_provider.dart';
 import '../../providers/service_job_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
 import '../../widgets/searchable_picker.dart';
 
 /// Books a unit in for repair.
@@ -81,7 +87,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
     final customers = context.read<CustomerProvider>().customers;
     final selected = await showSearchablePicker(
       context: context,
-      title: 'Whose unit is it?',
+      title: 'Whose is it?',
       selectedValue: _customerId.isEmpty ? null : _customerId,
       items: [
         for (final c in customers)
@@ -89,7 +95,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
             value: c.id,
             label: c.name,
             subtitle: c.phone,
-            icon: Icons.person_rounded,
+            leading: LetterBlock(c.name, size: 36),
           ),
       ],
     );
@@ -109,13 +115,13 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
     if (serials.isEmpty) {
       showInfoSnackBar(
         context,
-        'No serial numbers are registered. Pick the product instead.',
+        'You have no serial numbers yet. Choose the product instead.',
       );
       return;
     }
     final selected = await showSearchablePicker(
       context: context,
-      title: 'Which unit?',
+      title: 'Which one is it?',
       selectedValue: _serialId.isEmpty ? null : _serialId,
       items: [
         for (final serial in serials)
@@ -123,7 +129,10 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
             value: serial.id,
             label: serial.serialNumber,
             subtitle: serial.productName,
-            icon: Icons.qr_code_2_rounded,
+            leading: ProductAvatar(
+              look: ProductLook.named(serial.productName),
+              size: 36,
+            ),
           ),
       ],
     );
@@ -166,12 +175,14 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final wrong = _formKey.currentState?.validateGranularly() ?? const {};
+    if (wrong.isNotEmpty) {
+      // It may be far above the button.
+      Scrollable.ensureVisible(wrong.first.context, alignment: .3);
+      return;
+    }
     if (_productId.isEmpty && _serialId.isEmpty) {
-      showErrorSnackBar(
-        context,
-        'Choose the unit or the product being repaired.',
-      );
+      showErrorSnackBar(context, 'Choose what is being repaired.');
       return;
     }
 
@@ -207,7 +218,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
     if (!mounted) return;
     if (id != null) {
       Navigator.of(context).pop();
-      showSuccessSnackBar(context, 'Job booked in.');
+      showSuccessSnackBar(context, 'Repair saved.');
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Save failed.');
     }
@@ -229,144 +240,177 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
 
     return AppScreenScaffold(
       icon: Icons.build_circle_rounded,
-      title: 'Book a Job In',
+      title: 'New repair',
       iconColor: AppTheme.infoColor,
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'The unit',
-              icon: Icons.qr_code_2_rounded,
-              index: 0,
-              children: [
-                EntityPickerField(
-                  label: 'Serial number',
-                  icon: Icons.qr_code_2_rounded,
-                  value: _serialNumber.isEmpty ? null : _serialNumber,
-                  detail: _warrantyUntil == null
-                      ? 'No warranty date on this unit'
-                      : (inWarranty
-                            ? 'In warranty until '
-                                  '${_warrantyUntil!.day}/${_warrantyUntil!.month}/${_warrantyUntil!.year}'
-                            : 'Warranty expired '
-                                  '${_warrantyUntil!.day}/${_warrantyUntil!.month}/${_warrantyUntil!.year}'),
-                  onTap: _pickSerial,
-                  onClear: _serialId.isEmpty
-                      ? null
-                      : () => setState(() {
-                          _serialId = '';
-                          _serialNumber = '';
-                          _warrantyUntil = null;
-                        }),
-                ),
-                const SizedBox(height: 12),
-                EntityPickerField(
-                  label: 'Product',
-                  icon: Icons.inventory_2_rounded,
-                  value: _productName.isEmpty ? null : _productName,
-                  onTap: _pickProduct,
-                ),
-                const SizedBox(height: 12),
-                EntityPickerField(
-                  label: 'Customer',
-                  icon: Icons.person_rounded,
-                  value: _customerName.isEmpty ? null : _customerName,
-                  detail: _customerPhone.isEmpty ? null : _customerPhone,
-                  onTap: _pickCustomer,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'What is wrong',
-              icon: Icons.report_problem_rounded,
-              index: 1,
-              children: [
-                CustomTextField(
-                  controller: _fault,
-                  label: 'Reported fault',
-                  maxLines: 3,
-                  validator: (value) => (value?.trim().isEmpty ?? true)
-                      ? 'Describe the fault as the customer reported it'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _jobNumber,
-                  label: 'Job number (optional)',
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _technician,
-                  label: 'Technician (optional)',
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickPromised,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.event_rounded,
-                          size: 18,
-                          color: AppTheme.textSec(context),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
+          ),
+          child: Form(
+            key: _formKey,
+            // Not a ListView: with the keyboard up that lets go of "What is
+            // wrong", and an empty one would no longer be noticed when saving.
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FormSection(
+                    title: 'What came in',
+                    icon: Icons.move_to_inbox_rounded,
+                    index: 0,
+                    children: [
+                      EntityPickerField(
+                        label: 'Serial number, if it has one',
+                        icon: Icons.qr_code_2_rounded,
+                        value: _serialNumber.isEmpty ? null : _serialNumber,
+                        placeholder: 'Choose from your list',
+                        detail: _warrantyUntil == null
+                            ? 'No warranty date on this one'
+                            : (inWarranty
+                                  ? 'In warranty until '
+                                        '${AppDates.day.format(_warrantyUntil!)}'
+                                  : 'Warranty ended on '
+                                        '${AppDates.day.format(_warrantyUntil!)}'),
+                        onTap: _pickSerial,
+                        onClear: _serialId.isEmpty
+                            ? null
+                            : () => setState(() {
+                                _serialId = '';
+                                _serialNumber = '';
+                                _warrantyUntil = null;
+                              }),
+                      ),
+                      EntityPickerField(
+                        label: 'Product',
+                        icon: Icons.inventory_2_rounded,
+                        leading: ProductAvatar(
+                          look: ProductLook.named(_productName),
+                          size: 36,
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _promisedAt == null
-                                ? 'Promised back (optional)'
-                                : 'Promised '
-                                      '${_promisedAt!.day}/${_promisedAt!.month}/${_promisedAt!.year}',
-                            style: const TextStyle(fontSize: 14),
+                        value: _productName.isEmpty ? null : _productName,
+                        placeholder: 'What is being repaired?',
+                        onTap: _pickProduct,
+                      ),
+                      EntityPickerField(
+                        label: 'Customer',
+                        icon: Icons.person_rounded,
+                        leading: LetterBlock(_customerName, size: 36),
+                        value: _customerName.isEmpty ? null : _customerName,
+                        placeholder: 'Whose is it?',
+                        detail: _customerPhone.isEmpty ? null : _customerPhone,
+                        onTap: _pickCustomer,
+                      ),
+                    ],
+                  ),
+                  FormSection(
+                    title: 'What is wrong',
+                    icon: Icons.report_problem_rounded,
+                    index: 1,
+                    children: [
+                      CustomTextField(
+                        controller: _fault,
+                        label: 'What the customer says',
+                        hint: 'It does not switch on',
+                        maxLines: 3,
+                        validator: (value) => (value?.trim().isEmpty ?? true)
+                            ? 'Write what is wrong with it'
+                            : null,
+                      ),
+                      _DateField(
+                        label: 'Ready by (optional)',
+                        date: _promisedAt,
+                        onTap: _pickPromised,
+                        onClear: () => setState(() => _promisedAt = null),
+                      ),
+                    ],
+                  ),
+                  FormSection(
+                    title: 'For your shop',
+                    icon: Icons.handyman_rounded,
+                    index: 2,
+                    children: [
+                      ResponsiveFormRow(
+                        stackedSpacing: 12,
+                        children: [
+                          CustomTextField(
+                            controller: _jobNumber,
+                            label: 'Job number (optional)',
                           ),
-                        ),
-                        if (_promisedAt != null)
-                          IconButton(
-                            onPressed: () => setState(() => _promisedAt = null),
-                            icon: const Icon(Icons.close_rounded, size: 18),
+                          CustomTextField(
+                            controller: _technician,
+                            label: 'Who repairs it (optional)',
                           ),
-                      ],
+                        ],
+                      ),
+                      CustomTextField(
+                        controller: _notes,
+                        label: 'Notes (optional)',
+                        maxLines: 2,
+                      ),
+                    ],
+                  ),
+                  ShimmerButton(
+                    label: busy ? 'Saving…' : 'Save repair',
+                    icon: busy ? null : Icons.check_rounded,
+                    onPressed: busy ? null : _save,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'You can add parts later. Stock goes out only when you take '
+                    'them.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.textSec(context),
                     ),
                   ),
-                ),
-                CustomTextField(
-                  controller: _notes,
-                  label: 'Notes',
-                  maxLines: 2,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: busy ? null : _save,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: const Text('Book the job in'),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Add parts on the job. Stock goes out only when you issue them.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// A date, looking like the text fields around it.
+class _DateField extends StatelessWidget {
+  const _DateField({
+    required this.label,
+    required this.date,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final String label;
+  final DateTime? date;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+    child: InputDecorator(
+      isEmpty: date == null,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: date == null
+            ? const Icon(Icons.event_rounded, size: 20)
+            : IconButton(
+                tooltip: 'Clear',
+                onPressed: onClear,
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+      ),
+      child: Text(
+        date == null ? '' : AppDates.day.format(date!),
+        style: TextStyle(fontSize: 16, color: AppTheme.textPri(context)),
+      ),
+    ),
+  );
 }

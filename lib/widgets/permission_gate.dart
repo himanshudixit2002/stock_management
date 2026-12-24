@@ -4,6 +4,7 @@ import '../config/routes.dart';
 import '../config/theme.dart';
 import '../providers/auth_provider.dart';
 import 'animations.dart';
+import 'brand/toy_elephant.dart';
 
 /// Wraps a child widget and only shows it when the user has the required permission.
 /// Shows a fallback (or a default "no permission" scaffold) otherwise.
@@ -69,66 +70,55 @@ class _NoPermissionScaffold extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(featureName ?? 'Not allowed')),
       backgroundColor: AppTheme.bg(context),
-      body: AnimatedGradientBackground(
-        colors: [
-          (signedOut ? AppTheme.primary(context) : AppTheme.danger(context))
-              .withValues(alpha: 0.08),
-          AppTheme.bg(context),
-        ],
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedIconBadge(
-                  icon: signedOut ? Icons.login_rounded : Icons.lock_rounded,
-                  color: signedOut
-                      ? AppTheme.primary(context)
-                      : AppTheme.danger(context),
-                  size: 88,
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // It keeps its eyes shut: what is behind here is not for this
+              // person, or not yet.
+              const ToyElephant(width: 168, eyesShut: true),
+              const SizedBox(height: 20),
+              Text(
+                signedOut ? 'Sign in first' : 'No Permission',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                signedOut
+                    ? 'Sign in to open $page.'
+                    : 'You are not allowed to open $page.\nAsk your admin.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  color: AppTheme.textSec(context),
+                  height: 1.45,
                 ),
-                const SizedBox(height: 24),
-                Text(
-                  signedOut ? 'Please sign in' : 'No Permission',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textPri(context),
+              ),
+              const SizedBox(height: 22),
+              if (signedOut)
+                ShimmerButton(
+                  label: 'Sign in',
+                  fullWidth: false,
+                  onPressed: () => Navigator.of(context)
+                    ..popUntil((route) => route.isFirst)
+                    ..pushNamed(AppRoutes.login),
+                )
+              else
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
                   ),
+                  onPressed: () {
+                    final nav = Navigator.of(context);
+                    if (nav.canPop()) nav.maybePop();
+                  },
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Go Back'),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  signedOut
-                      ? 'Sign in to open $page.'
-                      : 'You are not allowed to open $page.\nAsk your admin.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppTheme.textTer(context),
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                if (signedOut)
-                  FilledButton.icon(
-                    onPressed: () => Navigator.of(context)
-                      ..popUntil((route) => route.isFirst)
-                      ..pushNamed(AppRoutes.login),
-                    icon: const Icon(Icons.login_rounded),
-                    label: const Text('Sign in'),
-                  )
-                else
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      final nav = Navigator.of(context);
-                      if (nav.canPop()) nav.maybePop();
-                    },
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    label: const Text('Go Back'),
-                  ),
-              ],
-            ),
+            ],
           ),
         ),
       ),

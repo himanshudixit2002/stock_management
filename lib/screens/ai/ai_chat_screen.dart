@@ -25,6 +25,7 @@ import '../bills/bill_scan_flow.dart';
 import 'actions/nova_action_launcher.dart';
 import 'actions/nova_actions.dart';
 import 'actions/nova_open.dart';
+import 'actions/nova_settings.dart';
 import 'actions/nova_yes_no.dart';
 import 'ask_ai_launcher.dart';
 import 'nova_step_feed.dart';
@@ -467,9 +468,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final blankRuns = RegExp(r'\n{3,}');
     // Everything before the question just asked, which is the last user turn.
     final asked = _messages.lastIndexWhere((m) => m.isUser);
-    final source = _messages
-        .take(asked < 0 ? 0 : asked)
-        .where((m) => !m.hasFailed);
+    final source = NovaSettings.toSend(
+      _messages.take(asked < 0 ? 0 : asked).where((m) => !m.hasFailed),
+    );
 
     final recent = source.length > 12
         ? source.skip(source.length - 12).toList()
@@ -552,6 +553,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     String question,
     String reply, {
     List<Map<String, dynamic>>? options,
+    Map<String, dynamic>? card,
   }) {
     _controller.clear();
     final asked = ChatMessage(text: question, role: ChatRole.user);
@@ -565,6 +567,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
             text: reply,
             role: ChatRole.assistant,
             clarificationOptions: options,
+            pendingAction: card,
           ),
         );
     });
@@ -595,7 +598,20 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
     final yes = novaSaidYes(question);
     final no = novaSaidNo(question);
-    if (!yes && !no) return false;
+    if (!yes && !no) {
+      final last = _messages.reversed
+          .where((m) => m.role == ChatRole.assistant)
+          .firstOrNull;
+      // An answer to what Nova has just asked, or about the card she is showing:
+      // "phone number is 98765 43210" is the customer's then, not the shop's.
+      final card = NovaSettings.isFree(last)
+          ? NovaSettings.cardFor(context, question)
+          : null;
+      if (card == null) return false;
+      _resolveOpenPreviews();
+      _addLocalTurn(question, 'Shall I change this?', card: card);
+      return true;
+    }
     final live = _messages.reversed
         .where((m) => m.pendingAction != null && !m.isActionExecuted)
         .firstOrNull;

@@ -381,6 +381,10 @@ class SuperAdminProvider extends ChangeNotifier {
           fallback: 'Could not load companies.',
         );
         _isLoading = false;
+        // It brings nothing more. While it stood here, "Try again" returned at
+        // once, because the list looked as if it was being watched.
+        _companiesSubscription?.cancel();
+        _companiesSubscription = null;
         notifyListeners();
       },
     );

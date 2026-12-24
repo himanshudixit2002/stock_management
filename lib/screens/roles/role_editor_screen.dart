@@ -9,9 +9,13 @@ import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/bottom_action_bar.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_section.dart';
+import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/success_overlay.dart';
+import '../customers/form_check.dart';
 
 class RoleEditorScreen extends StatefulWidget {
   final RoleModel? role;
@@ -55,35 +59,38 @@ class _RoleEditorScreenState extends State<RoleEditorScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageRoles,
-      featureName: 'Role Management',
+      featureName: 'Roles',
       child: AppScreenScaffold(
         icon: _isEditing ? Icons.edit_rounded : Icons.add_moderator_rounded,
         iconColor: AppTheme.primaryColor,
         title: _isEditing ? 'Edit Role' : 'New Role',
-        subtitle: _isReadOnly ? 'Read-only system role' : null,
+        subtitle: _isReadOnly ? 'This one cannot be changed' : null,
         constrainWidth: false,
         bottomNavigationBar: _isReadOnly ? null : _buildSaveBar(),
-        body: Center(
+        body: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: Responsive.formMaxWidth(context),
             ),
             child: Form(
               key: _formKey,
-              child: ListView(
+              // Not a ListView: that lets go of the name field when it is out of
+              // sight, and then nobody checks that there is a name.
+              child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
                   Responsive.horizontalPadding(context),
                   8,
                   Responsive.horizontalPadding(context),
-                  100,
+                  32,
                 ),
-                children: [
-                  FadeSlideIn(index: 0, child: _buildNameSection()),
-                  const SizedBox(height: 16),
-                  FadeSlideIn(index: 1, child: _buildCopyFromRole()),
-                  const SizedBox(height: 16),
-                  FadeSlideIn(index: 2, child: _buildPermissionSections()),
-                ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildNameSection(),
+                    FadeSlideIn(index: 1, child: _buildPermissionSections()),
+                  ],
+                ),
               ),
             ),
           ),
@@ -98,156 +105,138 @@ class _RoleEditorScreenState extends State<RoleEditorScreen> {
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: ShimmerButton(
         label: _saving
-            ? 'Saving...'
+            ? 'Saving…'
             : (_isEditing ? 'Save Changes' : 'Create Role'),
-        icon: Icons.check_rounded,
+        icon: _saving ? null : Icons.check_rounded,
         onPressed: _saving ? null : _save,
       ),
     );
   }
 
   Widget _buildNameSection() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: AppTheme.cardDeco(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Role Details',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textPri(context),
-            ),
+    return FormSection(
+      title: 'About this role',
+      icon: Icons.badge_rounded,
+      children: [
+        TextFormField(
+          controller: _nameController,
+          readOnly: _isReadOnly,
+          decoration: const InputDecoration(
+            labelText: 'Role Name',
+            hintText: 'e.g. Warehouse Manager',
           ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _nameController,
-            readOnly: _isReadOnly,
-            decoration: const InputDecoration(
-              labelText: 'Role Name',
-              hintText: 'e.g. Warehouse Manager',
-              prefixIcon: Icon(Icons.badge_rounded),
-            ),
-            validator: (v) => (v == null || v.trim().isEmpty)
-                ? 'Role name is required'
-                : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _descriptionController,
-            readOnly: _isReadOnly,
-            decoration: const InputDecoration(
-              labelText: 'Description',
-              hintText: 'What this role is for',
-              prefixIcon: Icon(Icons.description_rounded),
-            ),
-            maxLines: 2,
-          ),
-        ],
-      ),
+          validator: (v) =>
+              (v == null || v.trim().isEmpty) ? 'Role name is required' : null,
+        ),
+        TextFormField(
+          controller: _descriptionController,
+          readOnly: _isReadOnly,
+          decoration: const InputDecoration(labelText: 'What this role is for'),
+          maxLines: 2,
+        ),
+        if (!_isReadOnly) _buildCopyFromRole(),
+      ],
     );
   }
 
   Widget _buildCopyFromRole() {
-    if (_isReadOnly) return const SizedBox.shrink();
     final roles = context.watch<RoleProvider>().roles;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: AppTheme.cardDeco(context),
-      child: Row(
-        children: [
-          Icon(Icons.copy_rounded, size: 20, color: AppTheme.textTer(context)),
-          const SizedBox(width: 12),
-          Text(
-            'Copy from:',
-            style: TextStyle(fontSize: 14, color: AppTheme.textTer(context)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: DropdownButton<String>(
-              isExpanded: true,
-              value: null,
-              hint: const Text('Select a role to copy permissions'),
-              items: roles.map((r) {
-                return DropdownMenuItem(value: r.id, child: Text(r.name));
-              }).toList(),
-              onChanged: (roleId) {
-                if (roleId == null) return;
-                final source = roles.firstWhere((r) => r.id == roleId);
-                setState(() {
-                  _permissions = Map<String, bool>.from(source.permissions);
-                });
-              },
-            ),
-          ),
-        ],
+    return DropdownButtonFormField<String>(
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Copy from another role',
+        helperText: 'Copies everything that role can do',
       ),
+      items: [
+        for (final r in roles)
+          DropdownMenuItem(
+            value: r.id,
+            child: Text(r.name, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (roleId) {
+        if (roleId == null) return;
+        final source = roles.firstWhere((r) => r.id == roleId);
+        setState(() {
+          _permissions = Map<String, bool>.from(source.permissions);
+        });
+      },
     );
   }
 
   Widget _buildPermissionSections() {
+    final all = AppPermissions.all;
+    final allowed = all.where((p) => _permissions[p.key] ?? false).length;
+    final groups = [
+      for (final group in AppPermissions.groups)
+        (group, AppPermissions.byGroup(group.id)),
+    ].where((g) => g.$2.isNotEmpty).toList();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Permissions',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textPri(context),
+            Expanded(
+              child: SectionHeader(
+                title: 'What they can do',
+                subtitle: allowed == all.length
+                    ? 'Everything'
+                    : '$allowed of ${all.length} things',
+                animate: false,
               ),
             ),
-            if (!_isReadOnly)
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _permissions = AppPermissions.allTrue();
-                    }),
-                    child: const Text('Select All'),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _permissions = AppPermissions.allFalse();
-                    }),
-                    child: const Text('Deselect All'),
-                  ),
-                ],
+            if (!_isReadOnly) ...[
+              TextButton(
+                onPressed: () => setState(() {
+                  _permissions = AppPermissions.allTrue();
+                }),
+                child: const Text('All'),
               ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _permissions = AppPermissions.allFalse();
+                }),
+                child: const Text('None'),
+              ),
+            ],
           ],
         ),
-        const SizedBox(height: 8),
-        ...AppPermissions.groups.map((group) {
-          final perms = AppPermissions.byGroup(group.id);
-          if (perms.isEmpty) return const SizedBox.shrink();
-          return _PermissionGroupSection(
-            group: group,
-            permissions: perms,
-            values: _permissions,
-            readOnly: _isReadOnly,
-            onChanged: (key, value) {
-              setState(() => _permissions[key] = value);
-            },
-            onToggleAll: (value) {
-              setState(() {
-                for (final p in perms) {
-                  _permissions[p.key] = value;
-                }
-              });
-            },
-          );
-        }),
+        const SizedBox(height: 4),
+        GlassPanel(
+          useContentVariant: true,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+            child: Column(
+              children: [
+                for (final (i, (group, perms)) in groups.indexed) ...[
+                  if (i > 0) const Divider(height: 1),
+                  _PermissionGroupSection(
+                    group: group,
+                    permissions: perms,
+                    values: _permissions,
+                    readOnly: _isReadOnly,
+                    onChanged: (key, value) {
+                      setState(() => _permissions[key] = value);
+                    },
+                    onToggleAll: (value) {
+                      setState(() {
+                        for (final p in perms) {
+                          _permissions[p.key] = value;
+                        }
+                      });
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!checkForm(_formKey)) return;
 
     setState(() => _saving = true);
 
@@ -344,105 +333,81 @@ class _PermissionGroupSectionState extends State<_PermissionGroupSection> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: AppTheme.cardDeco(context),
-      child: Column(
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  Icon(
-                    widget.group.icon,
-                    size: 22,
-                    color: AppTheme.primaryColor,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.group.label,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textPri(context),
-                          ),
-                        ),
-                        Text(
-                          '$_enabledCount/${widget.permissions.length} enabled',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textTer(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!widget.readOnly)
-                    TextButton(
-                      onPressed: () => widget.onToggleAll(!_allEnabled),
-                      child: Text(
-                        _allEnabled ? 'None' : 'All',
-                        style: const TextStyle(fontSize: 12),
+    final allowed = _enabledCount;
+    return Column(
+      children: [
+        InkWell(
+          onTap: () => setState(() => _expanded = !_expanded),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+            child: Row(
+              children: [
+                ToyBlock(
+                  icon: widget.group.icon,
+                  // Without paint while they can do nothing there.
+                  color: allowed == 0
+                      ? AppTheme.iconMute(context)
+                      : LetterBlock.paintOf(widget.group.label),
+                  size: 38,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.group.label,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                    ),
-                  Icon(
-                    _expanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    color: AppTheme.textTer(context),
+                      const SizedBox(height: 1),
+                      Text(
+                        allowed == 0
+                            ? 'Nothing'
+                            : _allEnabled
+                            ? 'Everything'
+                            : '$allowed of ${widget.permissions.length}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                if (!widget.readOnly)
+                  TextButton(
+                    onPressed: () => widget.onToggleAll(!_allEnabled),
+                    child: Text(_allEnabled ? 'None' : 'All'),
+                  ),
+                Icon(
+                  _expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: AppTheme.iconMute(context),
+                ),
+              ],
             ),
           ),
-          if (_expanded)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Column(
-                children: widget.permissions.map((perm) {
-                  final value = widget.values[perm.key] ?? false;
-                  return SwitchListTile(
-                    value: value,
+        ),
+        if (_expanded)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              children: [
+                for (final perm in widget.permissions)
+                  SwitchListTile(
+                    value: widget.values[perm.key] ?? false,
                     onChanged: widget.readOnly
                         ? null
                         : (v) => widget.onChanged(perm.key, v),
-                    title: Text(
-                      perm.label,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textPri(context),
-                      ),
-                    ),
-                    subtitle: Text(
-                      perm.description,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textTer(context),
-                      ),
-                    ),
-                    secondary: Icon(
-                      perm.icon,
-                      size: 20,
-                      color: value
-                          ? AppTheme.primaryColor
-                          : AppTheme.iconMute(context),
-                    ),
-                    dense: true,
+                    title: Text(perm.label),
+                    subtitle: Text(perm.description),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  );
-                }).toList(),
-              ),
+                  ),
+              ],
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

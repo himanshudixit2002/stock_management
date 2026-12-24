@@ -69,11 +69,12 @@ PurchaseOrderModel _po({
   required String id,
   required DateTime expected,
   POStatus status = POStatus.sent,
+  String vendor = 'Vendor One',
 }) {
   return PurchaseOrderModel(
     id: id,
     vendorId: 'v1',
-    vendorName: 'Vendor One',
+    vendorName: vendor,
     status: status,
     expectedDate: expected,
     createdAt: _now,
@@ -172,21 +173,23 @@ void main() {
       );
 
       expect(
-        results.where((c) => c.type == AlertType.batchExpired).map(
-          (c) => c.entityId,
-        ),
+        results
+            .where((c) => c.type == AlertType.batchExpired)
+            .map((c) => c.entityId),
         ['gone'],
       );
       expect(
-        results.where((c) => c.type == AlertType.batchExpiring).map(
-          (c) => c.entityId,
-        ),
+        results
+            .where((c) => c.type == AlertType.batchExpiring)
+            .map((c) => c.entityId),
         ['soon'],
       );
     });
 
     test('honours a narrower expiry window', () {
-      final batches = [_batch(id: 'b', expiry: _now.add(const Duration(days: 20)))];
+      final batches = [
+        _batch(id: 'b', expiry: _now.add(const Duration(days: 20))),
+      ];
 
       final wide = _engine.scan(now: _now, batches: batches);
       final narrow = _engine.scan(
@@ -198,6 +201,115 @@ void main() {
       expect(wide.single.type, AlertType.batchExpiring);
       expect(narrow, isEmpty);
     });
+
+    test('say how much is left, in the unit of the product', () {
+      final results = _engine.scan(
+        now: _now,
+        products: [
+          _product(id: 'p-rice').copyWith(unit: 'kg', baseUnit: 'kg'),
+          _product(id: 'p-soap'),
+        ],
+        batches: [
+          for (final (id, left) in [
+            ('rice', 15),
+            ('soap', 15),
+            ('gone', 15),
+            ('last', 1),
+          ])
+            _batch(id: id, expiry: DateTime(2026, 3, 13), quantity: left),
+        ],
+      );
+
+      expect(
+        {for (final c in results) c.entityId: c.message},
+        {
+          'rice': '15 kg are still on the shelf list.',
+          'soap': '15 pcs are still on the shelf list.',
+          // The products of these two are not in the list any more.
+          'gone': '15 pieces are still on the shelf list.',
+          'last': '1 piece is still on the shelf list.',
+        },
+      );
+    });
+
+    test('count the days as the calendar does, and name the date', () {
+      List<String> at(DateTime now) => [
+        for (final c in _engine.scan(
+          now: now,
+          batches: [
+            _batch(id: 'a', expiry: DateTime(2026, 3, 16)),
+            _batch(id: 'b', expiry: DateTime(2026, 3, 20)),
+          ],
+        ))
+          c.message,
+      ];
+
+      // At ten in the evening the 16th is two hours away, and still tomorrow.
+      for (final hour in [9, 22]) {
+        expect(at(DateTime(2026, 3, 15, hour)), [
+          'Expires tomorrow, on 16 Mar · 5 pieces',
+          'Expires in 5 days, on 20 Mar · 5 pieces',
+        ]);
+      }
+    });
+  });
+
+  test('the alert page can cut the name out of a title', () {
+    // It shows a picture of what comes before these words. See `_verdict` in
+    // notifications_screen.dart.
+    final results = _engine.scan(
+      now: _now,
+      products: [
+        _product(id: 'empty', quantity: 0),
+        _product(id: 'low', quantity: 4),
+      ],
+      batches: [
+        _batch(id: 'old', expiry: DateTime(2026, 3, 13)),
+        _batch(id: 'soon', expiry: DateTime(2026, 3, 20)),
+      ],
+    );
+
+    expect(results.map((c) => c.title), [
+      'Product empty is out of stock',
+      'Product low is running low',
+      'Product old (Bold) has expired',
+      'Product soon (Bsoon) expires soon',
+    ]);
+  });
+
+  test('no alert uses the hard words any more', () {
+    final many = [for (var i = 0; i < 9; i++) i];
+    final past = DateTime(2026, 3, 1);
+    for (final count in [1, 9]) {
+      final few = many.take(count);
+      final results = _engine.scan(
+        now: _now,
+        products: [
+          for (final i in few) _product(id: 'empty$i', quantity: 0),
+          for (final i in few) _product(id: 'low$i', quantity: 1),
+        ],
+        batches: [
+          for (final i in few) _batch(id: 'old$i', expiry: past),
+          for (final i in few)
+            _batch(id: 'soon$i', expiry: DateTime(2026, 3, 25)),
+        ],
+        invoices: [for (final i in few) _invoice(id: '$i', due: past)],
+        purchaseOrders: [for (final i in few) _po(id: '$i', expected: past)],
+      );
+      expect(results.map((c) => c.type).toSet(), AlertType.all.toSet());
+
+      final said = [
+        for (final c in results) '${c.title} ${c.message}',
+        for (final t in AlertType.all)
+          '${AlertType.label(t)} ${AlertType.description(t)}',
+      ].join(' ').toLowerCase();
+      for (final word in [
+        'overdue', 'units', 'active', 'reorder', 'dispose', 'write them off', //
+        'sell-through', 'to chase', 'from vendor is', 'nearing', 'expected',
+      ]) {
+        expect(said, isNot(contains(word)));
+      }
+    }
   });
 
   group('invoice alerts', () {
@@ -217,7 +329,28 @@ void main() {
       );
 
       expect(results.map((c) => c.entityId), ['overdue']);
-      expect(results.single.message, contains('12 days overdue'));
+      expect(results.single.message, 'Acme · 12 days late');
+    });
+
+    test('nobody is late on the day itself', () {
+      // A day picked in the calendar is its midnight, and that is over by 9.
+      final results = _engine.scan(
+        now: _now,
+        invoices: [
+          _invoice(id: 'today', due: DateTime(2026, 3, 15)),
+          _invoice(id: 'yesterday', due: DateTime(2026, 3, 14)),
+          _invoice(id: 'evening', due: DateTime(2026, 3, 13, 18)),
+        ],
+      );
+
+      final said = {for (final c in results) c.entityId: (c.title, c.message)};
+      expect(said['today'], ('Invoice INV-today is due today', 'Acme'));
+      expect(said['yesterday'], (
+        'Invoice INV-yesterday is late',
+        'Acme · 1 day late',
+      ));
+      // 39 hours, and two days on the calendar.
+      expect(said['evening']!.$2, 'Acme · 2 days late');
     });
   });
 
@@ -236,10 +369,28 @@ void main() {
         ],
       );
 
-      expect(
-        results.map((c) => c.entityId).toSet(),
-        {'sent', 'partial'},
+      expect(results.map((c) => c.entityId).toSet(), {'sent', 'partial'});
+    });
+
+    test('say from whom, and since when', () {
+      final results = _engine.scan(
+        now: _now,
+        purchaseOrders: [
+          _po(id: 'late', expected: DateTime(2026, 3, 12)),
+          _po(id: 'yesterday', expected: DateTime(2026, 3, 14)),
+          _po(id: 'today', expected: DateTime(2026, 3, 15)),
+          _po(id: 'who', expected: DateTime(2026, 3, 12), vendor: ''),
+        ],
       );
+
+      final said = {for (final c in results) c.entityId: (c.title, c.message)};
+      expect(said['late'], (
+        'Order from Vendor One is late',
+        'It should have come 3 days ago',
+      ));
+      expect(said['yesterday']!.$2, 'It should have come yesterday');
+      expect(said['today'], ('Order from Vendor One should come today', ''));
+      expect(said['who']!.$1, 'Order from a supplier is late');
     });
   });
 
@@ -247,8 +398,14 @@ void main() {
     test('same condition on the same day produces identical ids', () {
       final products = [_product(id: 'p', quantity: 0)];
 
-      final morning = _engine.scan(now: DateTime(2026, 3, 15, 8), products: products);
-      final evening = _engine.scan(now: DateTime(2026, 3, 15, 22), products: products);
+      final morning = _engine.scan(
+        now: DateTime(2026, 3, 15, 8),
+        products: products,
+      );
+      final evening = _engine.scan(
+        now: DateTime(2026, 3, 15, 22),
+        products: products,
+      );
 
       expect(morning.single.id, evening.single.id);
     });
@@ -260,7 +417,10 @@ void main() {
       // bucket while a fortnight later does not.
       final day0 = _engine.scan(now: DateTime(2026, 3, 15), products: products);
       final day1 = _engine.scan(now: DateTime(2026, 3, 16), products: products);
-      final later = _engine.scan(now: DateTime(2026, 3, 29), products: products);
+      final later = _engine.scan(
+        now: DateTime(2026, 3, 29),
+        products: products,
+      );
 
       expect(day0.single.id, day1.single.id);
       expect(day0.single.id, isNot(later.single.id));
@@ -285,7 +445,9 @@ void main() {
       final results = _engine.scan(
         now: _now,
         products: [_product(id: 'p', quantity: 0)],
-        batches: [_batch(id: 'b', expiry: _now.subtract(const Duration(days: 1)))],
+        batches: [
+          _batch(id: 'b', expiry: _now.subtract(const Duration(days: 1))),
+        ],
         config: const AlertScanConfig(enabledTypes: {AlertType.batchExpired}),
       );
 

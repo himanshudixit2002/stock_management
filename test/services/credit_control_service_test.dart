@@ -101,7 +101,7 @@ void main() {
         asOf: today,
       );
       expect(exposure.verdict, CreditVerdict.blocked);
-      expect(exposure.reason, contains('hold'));
+      expect(exposure.reason, 'Credit is stopped for this customer.');
     });
 
     test('at the limit is blocked, not merely warned', () {
@@ -157,6 +157,7 @@ void main() {
         asOf: today,
       );
       expect(exposure.verdict, CreditVerdict.blocked);
+      expect(exposure.reason, 'The oldest bill is 70 days late.');
       expect(exposure.oldestOverdueDays, 70);
       expect(exposure.overdueAmount, 500);
     });

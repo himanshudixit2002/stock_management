@@ -47,6 +47,85 @@ tests keep equal to the app's. It cannot invent a feature. Details it returns
 - Its own categories, units and locations are left alone.
 - A need that records cannot settle (such as GST) keeps its current state.
 
+## The talk after it (`lib/screens/setup/`)
+
+Describing the business settles what the app shows. Everything else that can be
+set is asked afterwards, one question at a time, with a moving picture of what
+it is about. It can be left at any point and picked up again, from any phone.
+
+| Screen | Route | What it is |
+| --- | --- | --- |
+| `SetupHomeScreen` | `/setup` | What is done, what is next, and all nine parts |
+| `SetupChatScreen` | `/setup/talk` | The talk, for one part, one setting, or anything |
+| `EverythingScreen` | `/setup/everything` | Every need with its picture and a switch |
+
+### One list of settings
+
+`lib/config/shop_options.dart` holds everything a shop can choose. Each entry has
+its question, why it matters, how to read and save it, and what people call it.
+`shop_options_test.dart` fails when a bill setting, a need, an alert or a Home
+section has no entry.
+
+`SetupGuide` decides what to ask: only what fits this shop, and only what has no
+answer yet. What this kind of shop seldom does is shown as pictures at the end of
+the part instead of being asked. Answered ids are kept in
+`settings.setupGuide.answered`; a value that is filled in counts by itself.
+
+"I have none" is an answer too (`ShopOption.none`), or setup would never come to
+its end. For the GST number it leads to an offer to turn GST off
+(`noneTurnsOff`).
+
+The next number of a bill can only go up: the database refuses to give one out
+twice. So it is asked for once more on a card (`canGoBack: false`), and undo says
+that it stays. Bills, delivery slips, proformas, purchase bills and goods sent
+back are all numbered from `billingSequences/default`, and saving a next number
+writes it there as well as in the settings.
+
+### Who understands
+
+`SetupTalk` reads the plain cases on the phone, in English and Hinglish: "GST 18
+kar do", "turn on expiry and barcode", "what is a challan?". What it is not sure
+of goes to `POST /api/setup/chat`. Both only pick from the list above. A number, a
+name or an id is only taken when the person said it, and the server's reply loses
+any sentence claiming that something was changed: only the app knows that.
+
+The rule for all of it: never the opposite of what was meant. "We have no GST
+number" must not turn GST on. Not being sure is fine, it is asked again.
+`test/services/setup_talk_people_test.dart` holds what shop owners really type,
+in English, Hinglish and Hindi. When somebody is misunderstood, add their line
+there first.
+
+A change that was not the answer to the open question is shown on a card first,
+and can be undone (`SettingChanges`). Everything that comes along or goes away with
+it is on the card too. While a card waits, a yes or a no is for the card. The same
+cards work in Nova's own chat and voice (`nova_settings.dart`), but only for a line
+that is about settings and nothing else: "GST of Tata Salt 5%" is about a product.
+
+What is private (UPI ID, bank account) is never told to the server: not as a
+setting, and not as an earlier line of the talk.
+
+### Without internet, and on two phones
+
+A save that finds no internet is kept by the database on the phone and sent later.
+`UnsentChanges` waits four seconds for an answer, then the talk goes on, with a
+line that says so. Every part of a save has to start at once for this: what waits
+for the part before it is lost when the app is closed.
+
+The setup screens read the shop's settings again when they are opened and when
+somebody comes back to them, so that a phone left open since morning does not ask
+everything again, or write its old list over what was chosen on another one.
+
+### Pictures
+
+`lib/screens/setup/scenes/` draws one scene for each need and most settings, in
+code, with the shop's own products in them. They play, then rest on the picture
+that says the most, which is also what is shown when movement is turned off. The
+picture of Home goes by Home's own rules (`HomeLook`). To look at all of them:
+
+```bash
+flutter test --dart-define=SHOTS=/tmp/scenes test/screens/setup_scenes_test.dart
+```
+
 ## Home
 
 - **Shortcuts** follow the needs until someone chooses their own on that device.
@@ -58,4 +137,13 @@ tests keep equal to the app's. It cannot invent a feature. Details it returns
 ## Adding a feature
 
 Add it to `FeatureMap`, then to a need in `business_needs.dart`. For a new need,
-also add its id and description to `rag_backend/setup_vocab.json`.
+also add its id and description to `rag_backend/setup_vocab.json`, a guide in
+`need_guides.dart` and a scene in `need_scenes.dart`.
+
+## Adding a setting
+
+Add it to `ShopOptions.all`. Then write the server's list again:
+
+```bash
+flutter test --dart-define=WRITE_VOCAB=true test/config/setup_vocab_test.dart
+```

@@ -7,9 +7,10 @@ import '../../providers/product_provider.dart';
 import '../../providers/favorites_provider.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/record_card.dart';
 import '../../config/app_navigation.dart';
 
 class FavoritesScreen extends StatefulWidget {
@@ -22,24 +23,31 @@ class FavoritesScreen extends StatefulWidget {
 class _FavoritesScreenState extends State<FavoritesScreen> {
   @override
   Widget build(BuildContext context) {
-    final allProducts = context.watch<ProductProvider>().allProducts;
+    final products = context.watch<ProductProvider>();
     final favoriteIds = context.watch<FavoritesProvider>().ids;
-    final favorites = allProducts
+    final favorites = products.allProducts
         .where((p) => favoriteIds.contains(p.id))
         .toList();
+    final side = Responsive.sideInPage(context, 860);
 
     return AppScreenScaffold(
-      icon: Icons.star_rounded,
+      icon: Icons.favorite_rounded,
       title: 'Favorites',
-      iconColor: AppTheme.warningColor,
+      iconColor: AppTheme.dangerColor,
+      // There are hearts, only the products are not here yet: "No favorites
+      // yet" flashed up on every pull, and when the page was the first one.
+      isLoading:
+          favorites.isEmpty &&
+          favoriteIds.isNotEmpty &&
+          (products.isLoading || products.isLoadingAnalytics),
       isEmpty: favorites.isEmpty,
       emptyState: EmptyStateWidget(
-        icon: Icons.star_outline_rounded,
-        title: 'No Favorites Yet',
-        subtitle: 'Star products for quick access. They will appear here.',
+        icon: Icons.favorite_rounded,
+        title: 'No favorites yet',
+        subtitle: 'Tap the heart on a product, and you find it here.',
         // An empty state with no way forward is a dead end; browsing products
         // is the only thing that can populate this list.
-        buttonText: 'Browse products',
+        buttonText: 'See products',
         onButtonPressed: () =>
             Navigator.pushNamed(context, AppRoutes.productList),
       ),
@@ -50,7 +58,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           context.read<ProductProvider>().initialize(companyId: companyId);
         },
         child: ListView.builder(
-          padding: EdgeInsets.all(Responsive.horizontalPadding(context)),
+          padding: EdgeInsets.fromLTRB(side, 12, side, 24),
           itemCount: favorites.length,
           itemBuilder: (context, index) {
             final product = favorites[index];
@@ -86,65 +94,30 @@ class _FavoriteProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stockColor = AppTheme.stockColorFor(
-      context,
-      product.availableQuantity,
-      threshold: product.lowStockThreshold,
-    );
-    final stockLabel = AppTheme.getStockLabel(
-      product.availableQuantity,
-      threshold: product.lowStockThreshold,
-    );
+    final level = product.stockLevel;
+    final left = product.availableQuantity;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: GlassPanel(
-        useContentVariant: true,
-        borderRadius: 16,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 8,
+      child: RecordCard(
+        leading: ProductAvatar.of(product, size: 50),
+        title: product.name,
+        subtitle: product.categoryName,
+        badges: [
+          StatusBadge(
+            left <= 0
+                ? level.label
+                : '${level.label}, ${product.formatQuantity(left)}',
+            color: level.color(context),
           ),
-          onTap: onTap,
-          leading: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: stockColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.inventory_2_rounded, color: stockColor, size: 22),
-          ),
-          title: Text(
-            product.name,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-          ),
-          subtitle: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: stockColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '$stockLabel • ${product.formatQuantity(product.quantity)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: stockColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          trailing: IconButton(
-            icon: Icon(Icons.star_rounded, color: AppTheme.warning(context)),
-            onPressed: onUnfavorite,
-            tooltip: 'Remove from favorites',
-          ),
+        ],
+        trailing: IconButton(
+          // The same heart as on the page of the product.
+          icon: Icon(Icons.favorite_rounded, color: AppTheme.danger(context)),
+          onPressed: onUnfavorite,
+          tooltip: 'Remove from favorites',
         ),
+        onTap: onTap,
       ),
     );
   }

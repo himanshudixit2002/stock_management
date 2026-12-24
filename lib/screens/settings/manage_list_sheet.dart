@@ -15,27 +15,20 @@ import '../../config/theme.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/empty_state_widget.dart';
 
-String _newLabel(String addLabel) {
-  if (addLabel.isEmpty) return 'New item';
-  final s = addLabel.trim();
-  return 'New ${s[0].toUpperCase()}${s.length > 1 ? s.substring(1) : ''} name';
-}
+String _newLabel(String addLabel) =>
+    addLabel.trim().isEmpty ? 'New name' : 'New ${addLabel.trim()} name';
 
-String _listHeading(String addLabel, int count) {
-  if (addLabel.isEmpty) return 'Current list ($count)';
-  final s = addLabel.trim().toLowerCase();
-  final plural = s == 'company'
-      ? 'companies'
-      : s == 'location'
-      ? 'locations'
-      : s == 'category'
-      ? 'categories'
-      : s.endsWith('s')
-      ? '${s}es'
-      : '${s}s';
-  final cap = '${plural[0].toUpperCase()}${plural.substring(1)}';
-  return 'Your $cap ($count)';
+/// "6 companies", "1 unit".
+String _countOf(String addLabel, int count) {
+  final one = addLabel.trim().isEmpty ? 'item' : addLabel.trim();
+  if (count == 1) return '1 $one';
+  return one.endsWith('y')
+      ? '$count ${one.substring(0, one.length - 1)}ies'
+      : '$count ${one}s';
 }
 
 void showManageListSheet(
@@ -51,6 +44,7 @@ void showManageListSheet(
   final textCtrl = TextEditingController();
   final focusNode = FocusNode();
   final sheetController = DraggableScrollableController();
+  String? errorText;
 
   showModalBottomSheet<void>(
     context: context,
@@ -63,19 +57,20 @@ void showManageListSheet(
       child: StatefulBuilder(
         builder: (ctx, setSheetState) {
           final items = getItems();
-          String? errorText;
 
           Future<void> handleAdd() async {
             final name = textCtrl.text.trim();
             if (name.isEmpty) return;
             final ok = await onAdd(name);
+            // Closed while it was being saved.
+            if (!ctx.mounted) return;
             if (ok) {
               textCtrl.clear();
               HapticFeedback.lightImpact();
-              setSheetState(() {});
+              setSheetState(() => errorText = null);
               focusNode.requestFocus();
             } else {
-              setSheetState(() => errorText = '\'$name\' already exists');
+              setSheetState(() => errorText = '"$name" is already there');
             }
           }
 
@@ -102,230 +97,118 @@ void showManageListSheet(
               }
               return Container(
                 decoration: BoxDecoration(
-                  color: AppTheme.bg(context),
+                  color: AppTheme.surface(context),
                   borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(20),
+                    top: Radius.circular(AppTheme.radiusXL),
                   ),
                 ),
-                child: Column(
-                  children: [
-                    Center(
-                      child: Container(
-                        margin: const EdgeInsets.only(top: 6, bottom: 2),
-                        width: 32,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          color: AppTheme.dividerStrongC(context),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 8, 0),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryColor.withValues(
-                                alpha: 0.1,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              icon,
-                              color: AppTheme.primaryColor,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title,
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPri(context),
-                                  ),
-                                ),
-                                Text(
-                                  '${items.length} item${items.length == 1 ? '' : 's'}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSec(context),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.pop(sheetCtx),
-                            iconSize: 20,
-                            icon: Icon(
-                              Icons.close_rounded,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _newLabel(addLabel),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textSec(context),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: AppTheme.surface(context),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AppTheme.inputBorder(context),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    controller: textCtrl,
-                                    focusNode: focusNode,
-                                    decoration: const InputDecoration(
-                                      hintText: 'Enter name',
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      contentPadding: EdgeInsets.fromLTRB(
-                                        12,
-                                        10,
-                                        8,
-                                        10,
-                                      ),
-                                      isDense: true,
-                                    ),
-                                    textCapitalization:
-                                        TextCapitalization.words,
-                                    onChanged: (_) {
-                                      if (errorText != null) {
-                                        setSheetState(() => errorText = null);
-                                      }
-                                    },
-                                    onSubmitted: (_) => handleAdd(),
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    right: 6,
-                                    top: 4,
-                                    bottom: 4,
-                                  ),
-                                  child: OutlinedButton(
-                                    onPressed: handleAdd,
-                                    style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 8,
-                                      ),
-                                      minimumSize: const Size(0, 36),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
-                                    child: const Text('Add'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (errorText != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                errorText!,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.dangerColor,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          _listHeading(addLabel, items.length),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textSec(context),
+                // For the ripples, which this colour would hide.
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 10),
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppTheme.dividerStrongC(context),
+                            borderRadius: BorderRadius.circular(4),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Expanded(
-                      child: items.isEmpty
-                          ? Center(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+                        child: Row(
+                          children: [
+                            Expanded(
                               child: Column(
-                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                    icon,
-                                    size: 40,
-                                    color: AppTheme.emptyIcon(
+                                  Text(
+                                    title,
+                                    style: Theme.of(
                                       context,
-                                    ).withValues(alpha: 0.3),
+                                    ).textTheme.headlineSmall,
                                   ),
-                                  const SizedBox(height: 10),
                                   Text(
-                                    'No items yet',
+                                    _countOf(addLabel, items.length),
                                     style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
                                       color: AppTheme.textSec(context),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Add one above',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.textSec(
-                                        context,
-                                      ).withValues(alpha: 0.7),
                                     ),
                                   ),
                                 ],
                               ),
-                            )
-                          : ListView.builder(
-                              controller: scrollController,
-                              padding: EdgeInsets.only(
-                                left: 16,
-                                right: 16,
-                                bottom: keyboardHeight + 16,
+                            ),
+                            IconButton(
+                              tooltip: 'Close',
+                              onPressed: () => Navigator.pop(sheetCtx),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: textCtrl,
+                                focusNode: focusNode,
+                                decoration: InputDecoration(
+                                  labelText: _newLabel(addLabel),
+                                  errorText: errorText,
+                                ),
+                                textCapitalization: TextCapitalization.words,
+                                onChanged: (_) {
+                                  if (errorText != null) {
+                                    setSheetState(() => errorText = null);
+                                  }
+                                },
+                                onSubmitted: (_) => handleAdd(),
                               ),
-                              itemCount: items.length,
-                              itemBuilder: (_, i) {
-                                final renameCb = onRename;
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: _ManageListItem(
+                            ),
+                            const SizedBox(width: 10),
+                            ShimmerButton(
+                              label: 'Add',
+                              fullWidth: false,
+                              onPressed: handleAdd,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: items.isEmpty
+                            ? Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: keyboardHeight,
+                                ),
+                                child: EmptyStateWidget(
+                                  icon: icon,
+                                  title: 'Nothing here yet',
+                                  subtitle: 'Write a name above and tap Add.',
+                                ),
+                              )
+                            : ListView.separated(
+                                controller: scrollController,
+                                padding: EdgeInsets.fromLTRB(
+                                  20,
+                                  0,
+                                  8,
+                                  keyboardHeight + 16,
+                                ),
+                                itemCount: items.length,
+                                // From where the names begin, past the block.
+                                separatorBuilder: (_, _) =>
+                                    const Divider(indent: 48, endIndent: 12),
+                                itemBuilder: (_, i) {
+                                  final renameCb = onRename;
+                                  return _ManageListItem(
                                     name: items[i],
                                     onEdit: renameCb != null
                                         ? () => _showRenameSheet(
@@ -346,16 +229,17 @@ void showManageListSheet(
                                           );
                                       if (confirmed) {
                                         await onRemove(items[i]);
+                                        if (!ctx.mounted) return;
                                         HapticFeedback.lightImpact();
                                         setSheetState(() {});
                                       }
                                     },
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -493,12 +377,8 @@ class _RenameItemSheetState extends State<_RenameItemSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Rename',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPri(context),
-                        ),
+                        'Change the name',
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ),
                     IconButton(
@@ -512,9 +392,10 @@ class _RenameItemSheetState extends State<_RenameItemSheet> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'New name will update everywhere (products, transactions).',
+                  'It changes everywhere, also on your products and in the '
+                  'stock history.',
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     color: AppTheme.textSec(context),
                   ),
                 ),
@@ -534,41 +415,9 @@ class _RenameItemSheetState extends State<_RenameItemSheet> {
                   onSubmitted: (_) => _submit(),
                 ),
                 const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _isLoading
-                            ? null
-                            : () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          side: BorderSide(
-                            color: AppTheme.dividerStrongC(context),
-                          ),
-                        ),
-                        child: const Text('Cancel'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: _isLoading ? null : _submit,
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                        ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('Rename'),
-                      ),
-                    ),
-                  ],
+                ShimmerButton(
+                  label: _isLoading ? 'Saving…' : 'Save',
+                  onPressed: _isLoading ? null : _submit,
                 ),
               ],
             ),
@@ -588,91 +437,55 @@ Future<bool> _showRemoveConfirmation(
         constraints: Responsive.sheetConstraints(context),
         backgroundColor: Colors.transparent,
         builder: (ctx) => Container(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
           decoration: BoxDecoration(
             color: AppTheme.surface(context),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppTheme.radiusXL),
+            ),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.dangerColor.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Remove "$itemName"?',
+                  style: Theme.of(ctx).textTheme.headlineSmall,
                 ),
-                child: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: AppTheme.dangerColor,
-                  size: 28,
+                const SizedBox(height: 6),
+                Text(
+                  'Products that already have it will not change.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: AppTheme.textSec(context),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Remove "$itemName"?',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Products that already use this value will not change.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.textSec(context),
-                  height: 1.4,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: BorderSide(
-                          color: AppTheme.dividerStrongC(context),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        'Cancel',
-                        style: TextStyle(
-                          color: AppTheme.textSec(context),
-                          fontWeight: FontWeight.w600,
-                        ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Keep it'),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.dangerColor,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.danger(ctx),
                         ),
-                        elevation: 0,
-                      ),
-                      child: const Text(
-                        'Remove',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+                        child: const Text('Remove'),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ) ??
@@ -692,75 +505,37 @@ class _ManageListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.dividerC(context)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: AppTheme.primaryColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              name.isNotEmpty ? name[0].toUpperCase() : '?',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.primaryColor,
-              ),
-            ),
-          ),
+          LetterBlock(name, size: 36),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               name,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.textPri(context),
-              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
           if (onEdit != null)
-            Material(
-              color: AppTheme.primaryColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                onTap: onEdit,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    Icons.edit_outlined,
-                    color: AppTheme.primaryColor,
-                    size: 16,
-                  ),
-                ),
+            IconButton(
+              tooltip: 'Change the name',
+              onPressed: onEdit,
+              icon: Icon(
+                Icons.edit_rounded,
+                size: 20,
+                color: AppTheme.iconMute(context),
               ),
             ),
-          if (onEdit != null) const SizedBox(width: 8),
-          Material(
-            color: AppTheme.dangerColor.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              onTap: onRemove,
-              borderRadius: BorderRadius.circular(8),
-              child: const Padding(
-                padding: EdgeInsets.all(6),
-                child: Icon(
-                  Icons.close_rounded,
-                  color: AppTheme.dangerColor,
-                  size: 16,
-                ),
-              ),
+          IconButton(
+            tooltip: 'Remove',
+            onPressed: onRemove,
+            icon: Icon(
+              Icons.close_rounded,
+              size: 20,
+              color: AppTheme.iconMute(context),
             ),
           ),
         ],

@@ -207,7 +207,8 @@ def render_class(name: str, schema: Dict[str, Any]) -> str:
     lines.append(f"class {name} {{")
 
     for key, field, type_name, nullable, _ in fields:
-        suffix = "?" if nullable else ""
+        # `dynamic` may be null as it is, and the analyzer refuses a `?` on it.
+        suffix = "?" if nullable and type_name != "dynamic" else ""
         lines.append(f"  final {type_name}{suffix} {field};")
     lines.append("")
 

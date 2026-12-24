@@ -137,6 +137,23 @@ ShopReport report(
 );
 
 void main() {
+  test('goods kept aside for a bill are not counted again as unbilled', () {
+    final sale = bill('0007', [line('a', 5)]);
+    final r = report(
+      [sale],
+      stock: [
+        out('a', 3, reason: 'INV #INV-0007: kept-aside stock used'),
+        out('a', 2, reason: 'INV #INV-0007'),
+      ],
+    );
+    expect(r.sold, 50);
+    expect(r.withoutBill, 0);
+
+    // What really left without a bill still shows.
+    final gift = report([sale], stock: [out('a', 1, reason: 'Gift')]);
+    expect(gift.withoutBill, 10);
+  });
+
   test('adds up to what was billed, however it is looked at', () {
     // Worked out here line by line, without any of the app's own sums.
     final r = Random(7);

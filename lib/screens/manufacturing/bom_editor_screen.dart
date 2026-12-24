@@ -10,13 +10,25 @@ import '../../providers/auth_provider.dart';
 import '../../providers/bom_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
-import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/product_visuals.dart';
+import 'widgets/field_pair.dart';
+
+/// One part on the form, told apart by itself and not by its product: an old
+/// recipe may name the same product twice.
+class _Line {
+  _Line(this.part);
+
+  BomComponent part;
+}
 
 /// Creates or edits an assembly recipe.
 class BomEditorScreen extends StatefulWidget {
@@ -37,7 +49,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
   String _outputProductId = '';
   String _outputProductName = '';
   BomStatus _status = BomStatus.draft;
-  List<BomComponent> _components = [];
+  List<_Line> _lines = [];
 
   bool get _isEditing => widget.bom != null;
 
@@ -52,7 +64,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       _outputProductId = bom.outputProductId;
       _outputProductName = bom.outputProductName;
       _status = bom.status;
-      _components = [...bom.components];
+      _lines = [for (final part in bom.components) _Line(part)];
     }
   }
 
@@ -92,49 +104,42 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       showErrorSnackBar(context, 'A product cannot be a part of itself.');
       return;
     }
-    if (_components.any((c) => c.productId == picked.id)) {
+    if (_lines.any((line) => line.part.productId == picked.id)) {
       showInfoSnackBar(context, '${picked.name} is already a part.');
       return;
     }
     setState(() {
-      _components = [
-        ..._components,
-        BomComponent(
-          productId: picked.id,
-          productName: picked.name,
-          quantity: 1,
-          unit: picked.unit,
+      _lines = [
+        ..._lines,
+        _Line(
+          BomComponent(
+            productId: picked.id,
+            productName: picked.name,
+            quantity: 1,
+            unit: picked.unit,
+          ),
         ),
       ];
     });
   }
 
-  void _updateComponent(int index, BomComponent component) {
-    setState(() {
-      final next = [..._components];
-      next[index] = component;
-      _components = next;
-    });
-  }
-
-  void _removeComponent(int index) {
-    setState(() {
-      final next = [..._components]..removeAt(index);
-      _components = next;
-    });
-  }
-
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final wrong = _formKey.currentState?.validateGranularly() ?? const {};
+    if (wrong.isNotEmpty) {
+      // With many parts it is far above the button.
+      Scrollable.ensureVisible(wrong.first.context, alignment: .3);
+      return;
+    }
     if (_outputProductId.isEmpty) {
       showErrorSnackBar(context, 'Choose the product this recipe makes.');
       return;
     }
-    if (_components.isEmpty) {
+    final components = [for (final line in _lines) line.part];
+    if (components.isEmpty) {
       showErrorSnackBar(context, 'Add at least one part.');
       return;
     }
-    if (_components.any((c) => c.quantity <= 0)) {
+    if (components.any((c) => c.quantity <= 0)) {
       showErrorSnackBar(context, 'Every part needs a number more than zero.');
       return;
     }
@@ -150,7 +155,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       outputProductId: _outputProductId,
       outputProductName: _outputProductName,
       outputQuantity: int.tryParse(_outputQuantity.text.trim()) ?? 1,
-      components: _components,
+      components: components,
       status: _status,
       notes: _notes.text.trim(),
       totalBuilt: existing?.totalBuilt ?? 0,
@@ -170,7 +175,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       Navigator.of(context).pop();
       showSuccessSnackBar(
         context,
-        _isEditing ? 'BOM updated.' : 'BOM created.',
+        _isEditing ? 'Recipe saved.' : 'Recipe added.',
       );
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Save failed.');
@@ -181,149 +186,194 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageBoms,
-      featureName: 'Bills of Materials',
+      featureName: 'Recipes',
       child: Builder(builder: _buildContent),
     );
   }
 
   Widget _buildContent(BuildContext context) {
     final busy = context.watch<BomProvider>().isBusy;
+    final makes = int.tryParse(_outputQuantity.text.trim()) ?? 0;
 
     return AppScreenScaffold(
       icon: Icons.account_tree_rounded,
-      title: _isEditing ? 'Edit BOM' : 'New BOM',
+      title: _isEditing ? 'Edit recipe' : 'New recipe',
       iconColor: AppTheme.violetColor,
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            FormSection(
-              title: 'Recipe',
-              icon: Icons.description_rounded,
-              index: 0,
-              children: [
-                CustomTextField(
-                  controller: _name,
-                  label: 'Name',
-                  hint: 'e.g. Gift hamper — festive',
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Give this recipe a name'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                EntityPickerField(
-                  label: 'Makes',
-                  icon: Icons.inventory_2_rounded,
-                  value: _outputProductName.isEmpty ? null : _outputProductName,
-                  placeholder: 'Choose the finished product',
-                  onTap: _pickOutput,
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: _outputQuantity,
-                  label: 'Units produced per run',
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  validator: (value) {
-                    final parsed = int.tryParse((value ?? '').trim()) ?? 0;
-                    return parsed <= 0 ? 'Must be at least 1' : null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<BomStatus>(
-                  initialValue: _status,
-                  decoration: const InputDecoration(labelText: 'Status'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: BomStatus.draft,
-                      child: Text('Draft — not yet buildable'),
-                    ),
-                    DropdownMenuItem(
-                      value: BomStatus.active,
-                      child: Text('Active — ready to build'),
-                    ),
-                    DropdownMenuItem(
-                      value: BomStatus.archived,
-                      child: Text('Archived — kept for history'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _status = value);
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Parts',
-              subtitle: 'Quantities are per run, not per unit',
-              icon: Icons.category_rounded,
-              index: 1,
-              trailing: TextButton.icon(
-                onPressed: _addComponent,
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Add'),
-              ),
-              children: [
-                if (_components.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'No parts yet. Add at least one.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: Responsive.formMaxWidth(context),
+          ),
+          child: Form(
+            key: _formKey,
+            // Not a ListView: with many parts that lets go of the name at the
+            // top, and an empty one would no longer be noticed when saving.
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FormSection(
+                    title: 'What you make',
+                    icon: Icons.inventory_2_rounded,
+                    index: 0,
+                    children: [
+                      EntityPickerField(
+                        label: 'Finished product',
+                        icon: Icons.inventory_2_rounded,
+                        leading: ProductAvatar(
+                          look: ProductLook.named(_outputProductName),
+                          size: 36,
+                        ),
+                        value: _outputProductName.isEmpty
+                            ? null
+                            : _outputProductName,
+                        placeholder: 'Choose the product',
+                        onTap: _pickOutput,
                       ),
+                      CustomTextField(
+                        controller: _name,
+                        label: 'Name of the recipe',
+                        hint: 'Gift hamper for Diwali',
+                        validator: (value) => (value ?? '').trim().isEmpty
+                            ? 'Give this recipe a name'
+                            : null,
+                      ),
+                      CustomTextField(
+                        controller: _outputQuantity,
+                        label: 'How many you get each time',
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        onChanged: (_) => setState(() {}),
+                        validator: (value) {
+                          final parsed =
+                              int.tryParse((value ?? '').trim()) ?? 0;
+                          return parsed <= 0 ? 'Must be at least 1' : null;
+                        },
+                      ),
+                      _StatusChoice(
+                        status: _status,
+                        onChanged: (status) => setState(() => _status = status),
+                      ),
+                    ],
+                  ),
+                  FormSection(
+                    title: 'Parts',
+                    subtitle: makes > 0 ? 'To make $makes' : null,
+                    icon: Icons.category_rounded,
+                    index: 1,
+                    trailing: TextButton.icon(
+                      onPressed: _addComponent,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add', semanticsLabel: 'Add part'),
                     ),
-                  )
-                else
-                  for (var i = 0; i < _components.length; i++)
-                    _ComponentEditor(
-                      component: _components[i],
-                      onChanged: (c) => _updateComponent(i, c),
-                      onRemove: () => _removeComponent(i),
-                    ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FormSection(
-              title: 'Notes',
-              icon: Icons.sticky_note_2_rounded,
-              index: 2,
-              children: [
-                CustomTextField(
-                  controller: _notes,
-                  label: 'Notes',
-                  hint: 'How to make it, or anything useful',
-                  maxLines: 3,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: busy ? null : _save,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(_isEditing ? 'Save changes' : 'Create BOM'),
+                    children: [
+                      if (_lines.isEmpty)
+                        Text(
+                          'No parts yet. Add at least one.',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: AppTheme.textSec(context),
+                          ),
+                        )
+                      else
+                        for (final (i, line) in _lines.indexed) ...[
+                          if (i > 0) const Divider(),
+                          _ComponentEditor(
+                            // The number boxes keep what was typed, so each has
+                            // to stay with its own part when another is taken
+                            // out.
+                            key: ObjectKey(line),
+                            component: line.part,
+                            onChanged: (part) =>
+                                setState(() => line.part = part),
+                            onRemove: () => setState(
+                              () => _lines = [..._lines]..remove(line),
+                            ),
+                          ),
+                        ],
+                    ],
+                  ),
+                  FormSection(
+                    title: 'How to make it',
+                    icon: Icons.sticky_note_2_rounded,
+                    index: 2,
+                    children: [
+                      CustomTextField(
+                        controller: _notes,
+                        label: 'Notes (optional)',
+                        hint: 'The steps, or anything useful',
+                        maxLines: 3,
+                      ),
+                    ],
+                  ),
+                  ShimmerButton(
+                    label: busy
+                        ? 'Saving…'
+                        : _isEditing
+                        ? 'Save changes'
+                        : 'Save recipe',
+                    icon: busy ? null : Icons.check_rounded,
+                    onPressed: busy ? null : _save,
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
+/// Whether the recipe can be used now, with what each choice means under it.
+class _StatusChoice extends StatelessWidget {
+  const _StatusChoice({required this.status, required this.onChanged});
+
+  final BomStatus status;
+  final ValueChanged<BomStatus> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Can it be made now?',
+        style: Theme.of(context).textTheme.labelMedium,
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (value, label) in const [
+            (BomStatus.draft, 'Draft'),
+            (BomStatus.active, 'Active'),
+            (BomStatus.archived, 'Archived'),
+          ])
+            ChoiceChip(
+              label: Text(label),
+              selected: status == value,
+              onSelected: (_) => onChanged(value),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Text(switch (status) {
+        BomStatus.draft => 'Not yet. You are still writing it.',
+        BomStatus.active => 'Yes. It is ready to make from your stock.',
+        BomStatus.archived => 'No. It is only kept for old records.',
+      }, style: TextStyle(fontSize: 13, color: AppTheme.textSec(context))),
+    ],
+  );
+}
+
 class _ComponentEditor extends StatelessWidget {
   const _ComponentEditor({
+    super.key,
     required this.component,
     required this.onChanged,
     required this.onRemove,
@@ -335,76 +385,69 @@ class _ComponentEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    component.productName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  tooltip: 'Remove',
-                ),
-              ],
+            ProductAvatar(
+              look: ProductLook.named(component.productName),
+              size: 40,
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: _NumberField(
-                    label: 'Qty per run',
-                    initial: '${component.quantity}',
-                    onChanged: (value) => onChanged(
-                      component.copyWith(quantity: int.tryParse(value) ?? 0),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _NumberField(
-                    label: 'Wastage %',
-                    initial: component.wastagePercent == 0
-                        ? ''
-                        : '${component.wastagePercent}',
-                    allowDecimal: true,
-                    onChanged: (value) => onChanged(
-                      component.copyWith(
-                        wastagePercent: double.tryParse(value) ?? 0,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
-            ),
-            if (component.wastagePercent > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'One time uses ${component.consumptionFor(1)} ${component.unit}, with waste',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                component.productName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
+            ),
+            IconButton(
+              onPressed: onRemove,
+              icon: Icon(
+                Icons.close_rounded,
+                size: 20,
+                color: AppTheme.iconMute(context),
+              ),
+              tooltip: 'Remove',
+            ),
           ],
         ),
-      ),
+        const SizedBox(height: 10),
+        FieldPair(
+          _NumberField(
+            label: component.unit.isEmpty
+                ? 'How many'
+                : 'How many (${component.unit})',
+            initial: '${component.quantity}',
+            onChanged: (value) => onChanged(
+              component.copyWith(quantity: int.tryParse(value) ?? 0),
+            ),
+          ),
+          _NumberField(
+            label: 'Waste %',
+            initial: component.wastagePercent == 0
+                ? ''
+                : '${component.wastagePercent}',
+            allowDecimal: true,
+            onChanged: (value) => onChanged(
+              component.copyWith(wastagePercent: double.tryParse(value) ?? 0),
+            ),
+          ),
+          // A long unit, "square feet", needs a line of its own.
+          room: component.unit.length > 6 ? 440 : 280,
+        ),
+        if (component.wastagePercent > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'With waste it uses ${component.consumptionFor(1)} '
+              '${component.unit} each time',
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -155,6 +155,7 @@ class ShopScanSaver {
           costPrice: item.cost?.value ?? 0,
           sellingPrice: item.price?.value ?? 0,
           mrp: item.mrp ?? 0,
+          lowStockThreshold: settings.lowStockDefault,
           barcode: item.barcode,
           hsnCode: useGst ? item.gst?.hsn ?? '' : '',
           taxRate: useGst ? item.gst?.rate : null,

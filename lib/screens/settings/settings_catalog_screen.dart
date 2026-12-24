@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/settings_catalog.dart';
+import '../../config/shop_options.dart';
 import '../../config/theme.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -12,6 +13,7 @@ import 'settings_context.dart';
 import 'settings_focus.dart';
 import 'settings_page_shell.dart';
 import 'settings_search_field.dart';
+import 'widgets/setting_rows.dart';
 
 /// The lists a product is described by, plus warehouse zones.
 ///
@@ -176,6 +178,19 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
               subtitle: 'Count stock in pieces, sell it by the box',
               children: units,
             ),
+          if (canSee('catalog.lowStock', ctx))
+            SettingsGroup(
+              title: 'Stock',
+              children: [
+                row(
+                  'catalog.lowStock',
+                  writes: true,
+                  subtitle:
+                      '${settings.lowStockDefault} left, for new products',
+                  onTap: () => _chooseLowStock(context),
+                ),
+              ],
+            ),
           if (canSee('catalog.zones', ctx))
             SettingsGroup(
               title: 'Warehouse',
@@ -192,6 +207,30 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
             ),
         ],
       ),
+    );
+  }
+
+  /// The same choices the setup talk offers, from the same place.
+  Future<void> _chooseLowStock(BuildContext context) {
+    final option = ShopOptions.byId('stock.lowLimit')! as ChoiceOption;
+    final settings = context.read<SettingsProvider>();
+    return showChoiceSetting<int>(
+      context,
+      title: option.title,
+      help: option.why,
+      selected: settings.lowStockDefault,
+      choices: {
+        for (final MapEntry(:key, :value) in option.choices.entries)
+          key as int: value,
+        if (!option.choices.containsKey(settings.lowStockDefault))
+          settings.lowStockDefault: '${settings.lowStockDefault} left',
+      },
+      other: 'Another number',
+      parseOther: (text) {
+        final n = int.tryParse(text.trim());
+        return n == null || n < 0 ? null : n;
+      },
+      onSave: settings.setLowStockDefault,
     );
   }
 }

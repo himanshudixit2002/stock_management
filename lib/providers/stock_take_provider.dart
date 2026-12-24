@@ -5,16 +5,24 @@ import '../services/database_service.dart';
 import '../utils/error_helpers.dart';
 
 class StockTakeProvider extends ChangeNotifier {
-  final DatabaseService _databaseService = DatabaseService();
+  StockTakeProvider({DatabaseService? databaseService})
+    : _databaseService = databaseService ?? DatabaseService();
+
+  final DatabaseService _databaseService;
 
   List<StockTakeModel> _stockTakes = [];
   bool _isLoading = false;
   String? _errorMessage;
+  String? _loadError;
   StreamSubscription? _subscription;
 
   List<StockTakeModel> get stockTakes => _stockTakes;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  /// Why the list did not arrive. Apart from [errorMessage], which also tells
+  /// that a count could not be saved.
+  String? get loadError => _loadError;
 
   void reset() {
     _subscription?.cancel();
@@ -22,6 +30,7 @@ class StockTakeProvider extends ChangeNotifier {
     _stockTakes = [];
     _isLoading = false;
     _errorMessage = null;
+    _loadError = null;
     notifyListeners();
   }
 
@@ -30,6 +39,7 @@ class StockTakeProvider extends ChangeNotifier {
     _subscription?.cancel();
     _isLoading = true;
     _errorMessage = null;
+    _loadError = null;
     notifyListeners();
 
     _subscription = _databaseService.getStockTakes().listen(
@@ -37,12 +47,13 @@ class StockTakeProvider extends ChangeNotifier {
         _stockTakes = stockTakes;
         _isLoading = false;
         _errorMessage = null;
+        _loadError = null;
         notifyListeners();
       },
       onError: (error) {
-        _errorMessage = friendlyError(
+        _errorMessage = _loadError = friendlyError(
           error,
-          fallback: 'Could not load stock takes.',
+          fallback: 'Could not load the counts.',
         );
         _isLoading = false;
         notifyListeners();
@@ -56,10 +67,7 @@ class StockTakeProvider extends ChangeNotifier {
       await _databaseService.addStockTake(stockTake);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not create stock take.',
-      );
+      _errorMessage = friendlyError(e, fallback: 'Could not start the count.');
       notifyListeners();
       return false;
     }
@@ -71,10 +79,7 @@ class StockTakeProvider extends ChangeNotifier {
       await _databaseService.updateStockTake(stockTake);
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not update stock take.',
-      );
+      _errorMessage = friendlyError(e, fallback: 'Could not save the count.');
       notifyListeners();
       return false;
     }
@@ -137,10 +142,7 @@ class StockTakeProvider extends ChangeNotifier {
 
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not complete stock take.',
-      );
+      _errorMessage = friendlyError(e, fallback: 'Could not finish the count.');
       notifyListeners();
       return false;
     }

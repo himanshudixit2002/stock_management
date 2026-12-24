@@ -1,66 +1,38 @@
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
 
-/// A glass hero card for legal/info documents: gradient icon badge, document
-/// title, a short subtitle and any number of metadata lines (dates, etc.).
+/// What the document is for and from when it is. Its name is the page's title.
 Widget legalHero(
   BuildContext context, {
   required IconData icon,
-  required String title,
   required String subtitle,
   List<String> meta = const [],
 }) {
   return GlassPanel(
     useContentVariant: true,
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.all(16),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            gradient: AppTheme.primaryGrad(context),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Center(child: Icon(icon, color: Colors.white, size: 26)),
-        ),
+        ToyBlock(icon: icon, color: AppTheme.primaryColor, size: 48),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
-                  letterSpacing: -0.2,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.primaryColor.withValues(alpha: 0.9),
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              ...meta.map(
-                (text) => Padding(
+              Text(subtitle, style: Theme.of(context).textTheme.titleLarge),
+              for (final text in meta)
+                Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(
                     text,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -72,33 +44,12 @@ Widget legalHero(
 Widget legalSection(String title) {
   return Padding(
     padding: const EdgeInsets.only(top: 4, bottom: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Builder so the accent bar can read the theme without threading a
-        // context through every legalSection() call site.
-        Builder(
-          builder: (context) => Container(
-            width: 4,
-            height: 18,
-            margin: const EdgeInsets.only(top: 2, right: 10),
-            decoration: BoxDecoration(
-              gradient: AppTheme.primaryGrad(context),
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.primaryColor,
-            ),
-          ),
-        ),
-      ],
+    // A Builder, so that the many places that name a section need no context.
+    child: Builder(
+      builder: (context) => Semantics(
+        header: true,
+        child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+      ),
     ),
   );
 }
@@ -143,11 +94,11 @@ Widget legalBulletList(BuildContext context, List<String> items) {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     '\u2022  ',
                     style: TextStyle(
                       fontSize: 14,
-                      color: AppTheme.primaryColor,
+                      color: AppTheme.primary(context),
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -174,10 +125,7 @@ Widget legalFooter(BuildContext context) {
   return Center(
     child: Text(
       '\u00A9 2026 SmartShelfKart. All rights reserved.',
-      style: TextStyle(
-        fontSize: 12,
-        color: AppTheme.textSec(context).withValues(alpha: 0.6),
-      ),
+      style: TextStyle(fontSize: 12.5, color: AppTheme.textMute(context)),
     ),
   );
 }

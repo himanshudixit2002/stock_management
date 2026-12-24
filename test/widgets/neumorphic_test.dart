@@ -43,13 +43,6 @@ void main() {
             mainAxisSize: MainAxisSize.min,
             children: [
               const NeumorphicThemeToggle(),
-              NeumorphicSegmentedPill(
-                labels: const ['Sign in', 'Join'],
-                selectedIndex: 0,
-                onChanged: (_) {},
-              ),
-              const NeumorphicEmblem(child: Icon(Icons.inventory_2_outlined)),
-              const NeumorphicStepDots(count: 3, activeIndex: 1),
               NeumorphicCircleButton(
                 tooltip: 'Next',
                 onPressed: () {},
@@ -117,69 +110,48 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('NeumorphicSegmentedPill reports tapped segment index', (
+  testWidgets('NeumorphicTextField syncs controller, reset(), label, and error', (
     tester,
   ) async {
-    var selected = 0;
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    addTearDown(controller.dispose);
+
     await tester.pumpWidget(
       _host(
-        NeumorphicSegmentedPill(
-          labels: const ['Sign in', 'Join'],
-          selectedIndex: selected,
-          onChanged: (i) => selected = i,
+        Form(
+          key: formKey,
+          child: NeumorphicTextField(
+            controller: controller,
+            label: 'Email',
+            hint: 'you@example.com',
+            prefixIcon: Icons.mail_outline_rounded,
+            validator: (v) =>
+                (v == null || v.isEmpty) ? 'Email is required' : null,
+          ),
         ),
       ),
     );
-    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Join'));
-    await tester.pumpAndSettle();
-    expect(selected, 1);
+    // Persistent visible label exists both empty and filled.
+    expect(find.text('Email'), findsOneWidget);
+
+    // Validation error renders below well when empty.
+    expect(formKey.currentState!.validate(), isFalse);
+    await tester.pump();
+    expect(find.text('Email is required'), findsOneWidget);
+
+    // Programmatic controller update syncs FormFieldState and keeps label visible.
+    controller.text = 'dev@example.com';
+    await tester.pump();
+    expect(find.text('Email'), findsOneWidget);
+    expect(formKey.currentState!.validate(), isTrue);
+
+    // Form reset clears controller too.
+    formKey.currentState!.reset();
+    await tester.pump();
+    expect(controller.text, isEmpty);
   });
-
-  testWidgets(
-    'NeumorphicTextField syncs controller, reset(), label, and error',
-    (tester) async {
-      final controller = TextEditingController();
-      final formKey = GlobalKey<FormState>();
-      addTearDown(controller.dispose);
-
-      await tester.pumpWidget(
-        _host(
-          Form(
-            key: formKey,
-            child: NeumorphicTextField(
-              controller: controller,
-              label: 'Email',
-              hint: 'you@example.com',
-              prefixIcon: Icons.mail_outline_rounded,
-              validator: (v) =>
-                  (v == null || v.isEmpty) ? 'Email is required' : null,
-            ),
-          ),
-        ),
-      );
-
-      // Persistent visible label exists both empty and filled.
-      expect(find.text('Email'), findsOneWidget);
-
-      // Validation error renders below well when empty.
-      expect(formKey.currentState!.validate(), isFalse);
-      await tester.pump();
-      expect(find.text('Email is required'), findsOneWidget);
-
-      // Programmatic controller update syncs FormFieldState and keeps label visible.
-      controller.text = 'dev@example.com';
-      await tester.pump();
-      expect(find.text('Email'), findsOneWidget);
-      expect(formKey.currentState!.validate(), isTrue);
-
-      // Form reset clears controller too.
-      formKey.currentState!.reset();
-      await tester.pump();
-      expect(controller.text, isEmpty);
-    },
-  );
 
   testWidgets('ShimmerButton fits narrow 320dp screen at 1.4x text scale', (
     tester,
@@ -205,36 +177,5 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Squircle NeumorphicEmblem with darkCore renders cleanly', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _host(
-        const NeumorphicEmblem(
-          outerSize: 72,
-          innerSize: 58,
-          circular: false,
-          darkCore: true,
-          onDarkSurface: true,
-          child: Icon(Icons.inventory_2_outlined, color: Colors.white),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    final outer = tester.widget<Container>(
-      find.descendant(
-        of: find.byType(NeumorphicEmblem),
-        matching: find.byType(Container),
-      ).first,
-    );
-    final decoration = outer.decoration! as BoxDecoration;
-    expect(decoration.color, const Color(0xFF0E141C));
-    expect(
-      decoration.boxShadow!.any((s) => s.color == const Color(0xE6FFFFFF)),
-      isFalse,
-    );
   });
 }

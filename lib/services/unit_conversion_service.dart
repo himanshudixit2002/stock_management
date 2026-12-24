@@ -143,7 +143,7 @@ class UnitConversionService {
       'rejected',
     ])) {
       final ref = safeString(doc.data()['referenceNumber']);
-      blockLines(doc.data(), 'lines', 'Requisition $ref');
+      blockLines(doc.data(), 'lines', 'Stock request $ref');
     }
     for (final doc in await open('shipments', ['draft', 'picking', 'packed'])) {
       final ref = safeString(doc.data()['shipmentNumber']);
@@ -185,7 +185,7 @@ class UnitConversionService {
     }
     for (final doc in await open('stockTakes', ['draft', 'inProgress'])) {
       final name = safeString(doc.data()['name']);
-      blockLines(doc.data(), 'items', 'Stock take $name');
+      blockLines(doc.data(), 'items', 'Count $name');
     }
     for (final doc in await open('landedCosts', ['draft'])) {
       // A draft allocates by quantity when applied, so converting one line of

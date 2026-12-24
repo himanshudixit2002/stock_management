@@ -8,9 +8,13 @@ import '../../providers/auth_provider.dart';
 import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/confirm_sign_out.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
 
 class CompanySwitcherScreen extends StatefulWidget {
@@ -54,11 +58,6 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     } catch (_) {
       if (mounted) setState(() => _loadingMeta = false);
     }
-  }
-
-  String _shortDocId(String id) {
-    if (id.length <= 10) return id;
-    return '${id.substring(0, 5)}…${id.substring(id.length - 4)}';
   }
 
   Future<void> _switchCompany(
@@ -131,6 +130,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('Invite code (7 days)'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -141,42 +141,48 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
               style: TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 20),
-            GestureDetector(
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: code));
-                showSuccessSnackBar(ctx, 'Code copied to clipboard');
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 16,
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      code,
-                      style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 6,
-                        color: AppTheme.primaryColor,
+            Material(
+              color: AppTheme.well(ctx),
+              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+              child: Tooltip(
+                message: 'Copy the code',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: code));
+                    showSuccessSnackBar(ctx, 'Code copied to clipboard');
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 16,
+                    ),
+                    // Smaller letters rather than half a code.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        children: [
+                          Text(
+                            code,
+                            style: TextStyle(
+                              fontFamily: AppTheme.displayFamily,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 6,
+                              color: AppTheme.primary(ctx),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Icon(
+                            Icons.copy_rounded,
+                            size: 20,
+                            color: AppTheme.primary(ctx),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    const Icon(
-                      Icons.copy_rounded,
-                      size: 20,
-                      color: AppTheme.primaryColor,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -265,7 +271,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               minimumSize: const Size(88, 44),
-              backgroundColor: AppTheme.dangerColor,
+              backgroundColor: AppTheme.danger(ctx),
             ),
             onPressed: () async {
               Navigator.pop(ctx);
@@ -299,6 +305,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final companyName = user?.companyName ?? 'Unknown Company';
     final memberships = user?.companyMemberships ?? [];
     final activeId = user?.companyId ?? '';
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.business_rounded,
@@ -326,15 +333,12 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                 maxWidth: Responsive.formMaxWidth(context),
               ),
               child: RefreshIndicator(
-                color: AppTheme.primaryColor,
+                color: AppTheme.primary(context),
                 onRefresh: _loadSwitcherMeta,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.all(
-                    Responsive.horizontalPadding(context),
-                  ),
+                  padding: EdgeInsets.fromLTRB(side, 4, side, 32),
                   children: [
-                    const SizedBox(height: 8),
                     if (activeId.isEmpty && user != null)
                       _buildNoWorkspaceBanner(
                         context,
@@ -342,18 +346,12 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                         hasOtherWorkspaces: memberships.isNotEmpty,
                       ),
                     if (activeId.isNotEmpty || memberships.isNotEmpty) ...[
-                      Text(
-                        memberships.length > 1 || activeId.isEmpty
-                            ? 'Your Companies'
-                            : 'Current Company',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textSec(context),
-                          letterSpacing: 0.5,
-                        ),
+                      SectionHeader(
+                        title: memberships.length > 1 || activeId.isEmpty
+                            ? 'Your companies'
+                            : 'Your company',
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 4),
                     ],
                     // A workspace-less account has no current company to show.
                     if (memberships.isEmpty &&
@@ -409,27 +407,29 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 24),
-                    OutlinedButton.icon(
-                      onPressed: () => _showCreateCompanyDialog(context),
-                      icon: const Icon(Icons.add_business_rounded, size: 20),
-                      label: const Text('Create New Company'),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: () => _showJoinCompanyDialog(context),
-                      icon: const Icon(Icons.group_add_rounded, size: 20),
-                      label: const Text('Join Another Company'),
-                    ),
                     const SizedBox(height: 16),
-                    Text(
-                      'You can manage the stock of many businesses with one account.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSec(context),
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
+                    const SectionHeader(
+                      title: 'More than one company?',
+                      subtitle: 'One account is enough for all of them.',
+                    ),
+                    const SizedBox(height: 4),
+                    RowPanel(
+                      children: [
+                        AppListRow(
+                          icon: Icons.add_business_rounded,
+                          accent: AppTheme.successColor,
+                          title: 'Create New Company',
+                          subtitle: 'It gets its own stock, bills and staff',
+                          onTap: () => _showCreateCompanyDialog(context),
+                        ),
+                        AppListRow(
+                          icon: Icons.group_add_rounded,
+                          accent: AppTheme.infoColor,
+                          title: 'Join Another Company',
+                          subtitle: 'With a code from the people there',
+                          onTap: () => _showJoinCompanyDialog(context),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -451,8 +451,8 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const CircularProgressIndicator(
-                          color: AppTheme.primaryColor,
+                        CircularProgressIndicator(
+                          color: AppTheme.primary(context),
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -488,32 +488,15 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
       padding: const EdgeInsets.only(bottom: 20),
       child: GlassPanel(
         useContentVariant: true,
-        borderRadius: 16,
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.domain_disabled_rounded,
-                  color: AppTheme.warningColor,
-                  size: 22,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    "You're not in a business",
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPri(context),
-                    ),
-                  ),
-                ),
-              ],
+            Text(
+              "You're not in a business",
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             if (notice != null) ...[
               Text(
                 notice,
@@ -571,45 +554,25 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
   }) {
     final code = permanentCode?.trim();
     final hasCode = code != null && code.isNotEmpty;
+    final quiet = TextStyle(
+      fontSize: 12.5,
+      height: 1.4,
+      color: AppTheme.textSec(context),
+    );
 
     return GlassPanel(
       useContentVariant: true,
-      borderRadius: 16,
-      padding: EdgeInsets.zero,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      gradient: isActive ? AppTheme.primaryGradient : null,
-                      color: isActive
-                          ? null
-                          : AppTheme.textSec(context).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Center(
-                      child: Text(
-                        name.isNotEmpty ? name[0].toUpperCase() : '?',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: isActive
-                              ? Colors.white
-                              : AppTheme.textPri(context),
-                        ),
-                      ),
-                    ),
-                  ),
+                  LetterBlock(name, size: 48),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -617,201 +580,123 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                       children: [
                         Text(
                           name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 17,
+                            height: 1.25,
                             fontWeight: FontWeight.w700,
                             color: AppTheme.textPri(context),
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          runSpacing: 5,
                           children: [
-                            if (isActive) ...[
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: const BoxDecoration(
-                                      color: AppTheme.successColor,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Text(
-                                    'Active',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.successColor,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
+                            if (isActive)
+                              const StatusBadge(
+                                'You are here',
+                                color: AppTheme.successColor,
                               ),
-                            ],
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: role == 'admin'
-                                    ? AppTheme.primaryColor.withValues(
-                                        alpha: 0.1,
-                                      )
-                                    : AppTheme.textSec(
-                                        context,
-                                      ).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                role == 'admin' ? 'Admin' : 'Staff',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: role == 'admin'
-                                      ? AppTheme.primaryColor
-                                      : AppTheme.textSec(context),
-                                ),
-                              ),
+                            StatusBadge(
+                              UserModel.labelOfRole(role),
+                              color: AppTheme.primaryColor,
                             ),
                           ],
                         ),
                       ],
                     ),
                   ),
-                  if (isActive)
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppTheme.primaryColor,
-                      size: 22,
-                    ),
-                  if (isCreator && isActive && hasCode)
-                    PopupMenuButton<String>(
-                      icon: Icon(
-                        Icons.more_vert_rounded,
-                        color: AppTheme.textSec(context),
-                        size: 22,
+                  PopupMenuButton<VoidCallback>(
+                    tooltip: 'More',
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onSelected: (run) => run(),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: () {
+                          Clipboard.setData(ClipboardData(text: companyId));
+                          showSuccessSnackBar(context, 'Company ID copied');
+                        },
+                        child: const Text('Copy the ID for support'),
                       ),
-                      onSelected: (v) {
-                        if (v == 'regen') {
-                          _confirmRegeneratePermanentCode(context);
-                        }
-                      },
-                      itemBuilder: (ctx) => [
-                        const PopupMenuItem(
-                          value: 'regen',
-                          child: Text('Make a new company code'),
+                      if (isCreator && isActive && hasCode)
+                        PopupMenuItem(
+                          value: () => _confirmRegeneratePermanentCode(context),
+                          child: const Text('Make a new company code'),
                         ),
-                      ],
-                    ),
-                  if (onLeave != null)
-                    IconButton(
-                      icon: Icon(
-                        Icons.logout_rounded,
-                        size: 20,
-                        color: AppTheme.textSec(context),
-                      ),
-                      tooltip: 'Leave company',
-                      onPressed: onLeave,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Support ID: ${_shortDocId(companyId)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSec(
-                          context,
-                        ).withValues(alpha: 0.85),
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: 'Copy full company ID',
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: companyId));
-                      showSuccessSnackBar(context, 'Company ID copied');
-                    },
-                    icon: Icon(
-                      Icons.copy_rounded,
-                      size: 18,
-                      color: AppTheme.textSec(context),
-                    ),
+                      if (onLeave != null)
+                        PopupMenuItem(
+                          value: onLeave,
+                          child: Text(
+                            'Leave company',
+                            style: TextStyle(color: AppTheme.danger(context)),
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),
+              const SizedBox(height: 14),
               if (hasCode) ...[
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Company code (always works): $code',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textPri(context),
-                          letterSpacing: 0.5,
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.well(context),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Company code', style: quiet),
+                            Text(
+                              code,
+                              style: AppTheme.display(
+                                22,
+                                height: 1.25,
+                                color: AppTheme.textPri(context),
+                              ).copyWith(letterSpacing: 2),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Copy company code',
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: code));
-                        showSuccessSnackBar(context, 'Company code copied');
-                      },
-                      icon: Icon(
-                        Icons.copy_rounded,
-                        size: 18,
-                        color: AppTheme.primaryColor,
+                      IconButton(
+                        tooltip: 'Copy company code',
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: code));
+                          showSuccessSnackBar(context, 'Company code copied');
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 20),
                       ),
-                    ),
-                  ],
-                ),
-              ] else if (isCreator) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => _ensureCodeForCompany(context, companyId),
-                    icon: const Icon(Icons.vpn_key_rounded, size: 18),
-                    label: const Text('Make company code'),
+                    ],
                   ),
                 ),
-              ] else ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
+                Text(
+                  'People who work here join with this code. It always works.',
+                  style: quiet,
+                ),
+              ] else if (isCreator)
+                OutlinedButton.icon(
+                  onPressed: () => _ensureCodeForCompany(context, companyId),
+                  icon: const Icon(Icons.vpn_key_rounded, size: 18),
+                  label: const Text('Make company code'),
+                )
+              else
                 Text(
                   'No company code yet. Ask the business owner to make one.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textSec(context),
-                  ),
+                  style: quiet,
+                ),
+              if (!isActive && onTap != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: onTap,
+                  child: const Text('Open this one'),
                 ),
               ],
-              if (!isActive && onTap != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Tap this card to switch business',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSec(context).withValues(alpha: 0.8),
-                    ),
-                  ),
-                ),
             ],
           ),
         ),

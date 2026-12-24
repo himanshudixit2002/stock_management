@@ -1,4 +1,6 @@
 const int kFirestoreBatchLimit = 450;
+
+/// Where a new product's low stock limit starts until the shop picks its own.
 const int kDefaultLowStockThreshold = 10;
 const int kSearchDebounceMs = 300;
 const String kDefaultUnit = 'pcs';

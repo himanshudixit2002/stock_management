@@ -15,7 +15,7 @@ const _reply = {
   'business_type': 'pharmacy',
   'business_label': 'Medical store',
   'summary': 'You run a medical store in Pune.',
-  'details': {'business_name': 'Sharma Medical', 'gstin': '27ABCDE1234F1Z5'},
+  'details': {'business_name': 'Sharma Medical', 'gstin': '27ABCDE1234F1Z0'},
   'tax_rate': 12,
   'needs': ['billing', 'expiry', 'gst', 'from_the_future'],
   'unsure': ['credit', 'expiry'],
@@ -125,7 +125,7 @@ void main() {
         'categories': ['Tablets', 'Syrups', 'Devices'],
         'details': {
           'business_name': 'Sharma Medical',
-          'gstin': '27ABCDE1234F1Z5',
+          'gstin': '27ABCDE1234F1Z0',
           'phone': '9876543210',
         },
       }).carryingEdits(proposed: plan, edited: edited);
@@ -164,7 +164,7 @@ void main() {
         const BillingSettings(businessPhone: '111', invoicePrefix: 'SM'),
       )!;
       expect(next.businessName, 'Sharma Medical');
-      expect(next.taxId, '27ABCDE1234F1Z5');
+      expect(next.taxId, '27ABCDE1234F1Z0');
       expect(next.businessState, 'Maharashtra');
       expect(next.defaultTaxRate, 12);
       expect(next.enableTax, isTrue);
@@ -175,11 +175,27 @@ void main() {
     test('never turns a saved GST number or rate into nothing', () {
       final next = WorkspaceSetupApplier.billingFor(
         WorkspaceSetupPlan.fromPreset(_preset('kirana')),
-        const BillingSettings(taxId: '27ABCDE1234F1Z5', defaultTaxRate: 18),
+        const BillingSettings(taxId: '27ABCDE1234F1Z0', defaultTaxRate: 18),
       )!;
-      expect(next.taxId, '27ABCDE1234F1Z5');
+      expect(next.taxId, '27ABCDE1234F1Z0');
       expect(next.defaultTaxRate, 18);
       expect(next.enableTax, isFalse);
+    });
+
+    test('a wrong GST number or UPI ID is never saved', () {
+      final next = WorkspaceSetupApplier.billingFor(
+        WorkspaceSetupPlan.fromAi(_reply).copyWith(
+          details: const SetupDetails(
+            businessName: 'Sharma Medical',
+            gstin: '27ABCDE1234F1',
+            upiId: 'sharma@gmail.com',
+          ),
+        ),
+        const BillingSettings(taxId: '27AAPFU0939F1ZV'),
+      )!;
+      expect(next.businessName, 'Sharma Medical');
+      expect(next.taxId, '27AAPFU0939F1ZV');
+      expect(next.upiId, isEmpty);
     });
 
     test('says nothing changed when nothing did', () {
@@ -206,6 +222,17 @@ void main() {
     ]);
     expect(
       WorkspaceSetupApplier.stepsFor(WorkspaceSetupPlan.fromAi(_reply)),
+      isNot(contains(SetupStep.settings)),
+    );
+    expect(
+      WorkspaceSetupApplier.stepsFor(
+        WorkspaceSetupPlan.fromAi({
+          ..._reply,
+          'settings': [
+            {'id': 'sell.creditDays', 'value': '15 days'},
+          ],
+        }),
+      ),
       SetupStep.values,
     );
   });

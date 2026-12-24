@@ -55,9 +55,11 @@ for (const p of catalog.plans) {
 }
 if (catalog.promo) say(`promo    "${catalog.promo.headline}" is live, granting ${catalog.promo.grantPlanId}`);
 
-const [home, features, tools, blog1, blog2, misc, glossary, compare] = (
+const [home, day, price, features, tools, blog1, blog2, misc, glossary, compare, faq] = (
   await Promise.all([
     import('./pages/home.mjs'),
+    import('./pages/day.mjs'),
+    import('./pages/price.mjs'),
     import('./pages/features.mjs'),
     import('./pages/tools.mjs'),
     import('./pages/blog.mjs'),
@@ -65,10 +67,11 @@ const [home, features, tools, blog1, blog2, misc, glossary, compare] = (
     import('./pages/misc.mjs'),
     import('./pages/glossary.mjs'),
     import('./pages/compare.mjs'),
+    import('./pages/faq.mjs'),
   ])
 ).map((m) => m.default);
 
-const pages = [...home, ...features, ...tools, ...blog1, ...blog2, ...misc, ...glossary, ...compare];
+const pages = [...home, ...day, ...price, ...features, ...tools, ...blog1, ...blog2, ...misc, ...glossary, ...compare, ...faq];
 
 /* Hand-written static pages that Flutter copies from web/. They are not
    generated here, but they are real URLs: the sitemap and the link checker
@@ -227,6 +230,16 @@ for (const f of fs.readdirSync(assetsDir)) {
 }
 say(`logos    ${copied} logo sizes copied to /static/`);
 
+/* The site's own lettering. Served from here and not from Google, so a visitor
+   is not made to talk to a third party before the first word appears. The names
+   carry a number because firebase.json lets a browser keep fonts for a year:
+   change a font, change its number. */
+const fontsSrc = path.join(assetsDir, 'fonts');
+fs.mkdirSync(path.join(staticDir, 'fonts'), { recursive: true });
+for (const f of fs.readdirSync(fontsSrc)) {
+  if (f.endsWith('.woff2')) fs.copyFileSync(path.join(fontsSrc, f), path.join(staticDir, 'fonts', f));
+}
+
 /* Social cards are rendered by seo/og.mjs into seo/assets/og (it needs a
    browser canvas to draw text, which a build step cannot). They are copied in
    here so an ordinary deploy never depends on that. */
@@ -350,48 +363,36 @@ const LEGAL_META = {
   },
 };
 
-let patchedLegal = 0;
+/* The words stay in web/, where the app and the white-label builds find them
+   too. Here they only get the site's own header, footer and lettering: these
+   pages are one tap from the app's first screen and looked like another site. */
+let dressed = 0;
 for (const [file, meta] of Object.entries(LEGAL_META)) {
-  const p = path.join(OUT, file);
-  if (!fs.existsSync(p)) { hard(`${file} not found in build/web`); continue; }
-  let html = fs.readFileSync(p, 'utf8');
-  if (html.includes('<!--seo-head-->')) { patchedLegal++; continue; }
-
-  const head = `<!--seo-head-->
-  <meta name="description" content="${meta.desc}">
-  <link rel="canonical" href="${site.origin}${meta.path}">
-  <meta name="robots" content="index, follow, max-image-preview:large">
-  <meta name="theme-color" content="${site.themeColor}">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="${site.name}">
-  <meta property="og:title" content="${meta.title}">
-  <meta property="og:description" content="${meta.desc}">
-  <meta property="og:url" content="${site.origin}${meta.path}">
-  <meta property="og:image" content="${site.origin}/static/og/default.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta name="twitter:image" content="${site.origin}/static/og/default.jpg">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="/favicon.png" type="image/png">
-  <link rel="sitemap" type="application/xml" href="/sitemap.xml">`;
-
-  // Rewrite the title too — several of these said only "Privacy Policy".
-  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${meta.title}</title>`);
-  html = html.replace(/<\/head>/i, head + '\n</head>');
-
-  // A back-link home, so these pages are not crawl dead ends.
-  html = html.replace(
-    /<div class="footer">|<body>/i,
-    (m) =>
-      m.toLowerCase() === '<body>'
-        ? `<body>\n<p style="max-width:800px;margin:12px auto 0;padding:0 20px;font-size:14px"><a href="/" style="color:#00897B">&larr; SmartShelfKart home</a> &middot; <a href="/features" style="color:#00897B">Features</a> &middot; <a href="/pricing" style="color:#00897B">Pricing</a> &middot; <a href="/support" style="color:#00897B">Support</a></p>`
-        : m
-  );
-
-  fs.writeFileSync(p, html);
-  patchedLegal++;
+  const source = [path.join(ROOT, 'web', file), path.join(OUT, file)].find((f) => fs.existsSync(f));
+  if (!source) { hard(`${file} not found in web/ or build/web`); continue; }
+  const html = fs.readFileSync(source, 'utf8');
+  if (html.includes('class="legal prose"')) { dressed++; continue; }
+  const heading = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1];
+  const words = html.match(/<div class="container">([\s\S]*)<\/div>\s*<div class="footer">/i)?.[1];
+  if (!heading || !words) { hard(`${file}: could not find its heading and text`); continue; }
+  const page = {
+    path: meta.path,
+    file,
+    title: meta.title,
+    description: meta.desc,
+    image: '/static/og/default.jpg',
+    trail: [{ href: '/', label: 'Home' }, { href: meta.path, label: meta.title.split(' — ')[0] }],
+    body: `<section class="sec sec--tight"><div class="wrap wrap--narrow"><h1>${heading}</h1><div class="legal prose">${words
+      .replace(/ style="[^"]*"/g, '')
+      .replace(/href="(\/[a-z-]+)\.html"/g, 'href="$1"')}</div></div></section>`,
+  };
+  const out = renderPage({ ...page, cssHref });
+  write(file, out);
+  /* Checked with the rest for dead links and long titles; the sitemap has them already. */
+  rendered.push({ ...page, html: out, bytes: out.length, skipSitemap: true });
+  dressed++;
 }
-say(`legal    ${patchedLegal}/${Object.keys(LEGAL_META).length} static pages given canonical + description + home link`);
+say(`legal    ${dressed}/${Object.keys(LEGAL_META).length} static pages dressed like the site`);
 
 /* ------------------------------------------------------------------ */
 /* 7. sitemap.xml                                                       */
@@ -512,7 +513,7 @@ write(
   'llms.txt',
   `# ${site.name}
 
-> ${site.tagline}. Stock control, purchase and sales orders, billing and reports for small and growing businesses, on web, Android and iOS. Every plan tier is free during the current launch period.
+> ${site.tagline}. Stock control, purchase and sales orders, billing and reports for small and growing businesses, in the browser and on Android. Every plan tier is free during the current launch period.
 
 The application itself is a Flutter CanvasKit app at ${site.origin}/app and renders to a canvas, so it contains no readable text. Everything below is the readable documentation.
 
@@ -520,6 +521,7 @@ The application itself is a Flutter CanvasKit app at ${site.origin}/app and rend
 - [Home](${site.origin}/): what the product is and who it is for.
 - [Features](${site.origin}/features): the complete feature list, mirrored from the app's own catalogue.
 - [Pricing](${site.origin}/pricing): four tiers, their real limits, all currently free.
+- [Questions](${site.origin}/faq): short answers on price, GST, moving from another app and data.
 - [Glossary](${site.origin}/glossary): defined terms used across inventory management.
 - [About](${site.origin}/about): what the product deliberately does not do.
 
@@ -534,7 +536,7 @@ ${group('Comparisons', '/compare')}
 - The Nova AI assistant is included on ${catalog.plans.filter((p) => p.hasAi).map((p) => p.label).join(' and ')} only.${catalog.promo ? `\n- ${catalog.promo.headline}: ${catalog.promo.subtext}` : ''}
 - SmartShelfKart puts GSTIN, per-line tax, HSN and a CGST/SGST or IGST split on the invoice. Tax Summary can export GSTR-1 and GSTR-3B Excel workbooks and Tally XML for TallyPrime or Tally.ERP 9. An invoice can export e-invoice JSON (v1.1) and e-way bill JSON. It does not file the return on the GST or IRP portal, and it does not sync live with Tally.
 - Credit Control tracks customer limits and overdue balances. Ageing splits receivables and payables into Not due, 1–30, 31–60, 61–90 and 90+ day buckets. Customer and vendor statements export as PDFs.
-- Excel import reads .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Columns can be remapped. A party list creates customers and suppliers; opening balances from that list are saved in notes. Update from Excel uses .xlsx. Catalogue export writes .xlsx or .csv. These screens are not gated by plan. There is no per-device fee; plans limit team members, products and monthly documents.
+- Excel import reads .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Columns can be remapped. A party list creates customers and suppliers; opening balances from that list are saved in notes. Update from Excel uses .xlsx. Catalogue export writes .xlsx or .csv. These screens are not gated by plan. There is no per-device fee; plans limit how many team members, products, invoices, sales orders and purchase orders a business has.
 - SmartShelfKart does not import a proprietary backup file or historical invoices from another billing app. Switch by exporting the item and party lists to Excel or CSV and importing them.
 - Invoices and purchase orders can be shared on WhatsApp. A supplier bill can be photographed or uploaded as a PDF; lines are reviewed before stock is written.
 - Nova answers in English or Hinglish from the live workspace data.
@@ -574,7 +576,7 @@ const knownPaths = new Set([
 /* Generated files that pages legitimately reference but that are not pages:
    the logo set, the social cards, and the app's own icons. */
 const knownAsset = (h) =>
-  /^\/static\/(logo-\d+\.png|og\/[a-z0-9-]+\.jpg|site\.[a-z0-9]+\.css)$/.test(h) ||
+  /^\/static\/(logo-\d+\.png|og\/[a-z0-9-]+\.jpg|fonts\/[a-z0-9-]+\.woff2|site\.[a-z0-9]+\.css)$/.test(h) ||
   h.startsWith('/icons/');
 
 const linkErrors = [];

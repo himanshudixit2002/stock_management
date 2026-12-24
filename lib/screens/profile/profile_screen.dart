@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/confirm_sign_out.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
 import '../../config/app_navigation.dart';
+import '../customers/form_check.dart';
 import '../settings/settings_focus.dart';
+import '../../utils/date_formats.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.focusId});
@@ -43,18 +47,6 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     super.dispose();
-  }
-
-  String _initials(String name) {
-    if (name.trim().isEmpty) return '?';
-    return name
-        .trim()
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .map((w) => w[0])
-        .take(2)
-        .join()
-        .toUpperCase();
   }
 
   @override
@@ -94,7 +86,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                   child: _buildAvatarHeader(context, user),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               KeyedSubtree(
                 key: keyFor('account.info'),
                 child: FadeSlideIn(
@@ -103,20 +95,51 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                 ),
               ),
               if (!inspecting) ...[
-                const SizedBox(height: 16),
-                KeyedSubtree(
-                  key: keyFor('account.security'),
-                  child: FadeSlideIn(
-                    index: 2,
-                    child: _buildSecuritySection(context),
-                  ),
+                const SizedBox(height: 12),
+                RowPanel(
+                  children: [
+                    KeyedSubtree(
+                      key: keyFor('account.security'),
+                      child: AppListRow(
+                        icon: Icons.lock_rounded,
+                        accent: AppTheme.indigoColor,
+                        title: 'Change password',
+                        subtitle: 'Choose a new one for this account',
+                        index: 2,
+                        highlighted: isFlashing('account.security'),
+                        onTap: () => _showChangePasswordSheet(context),
+                      ),
+                    ),
+                    KeyedSubtree(
+                      key: keyFor('account.danger'),
+                      child: AppListRow(
+                        icon: Icons.delete_forever_rounded,
+                        accent: AppTheme.dangerColor,
+                        title: 'Delete account',
+                        subtitle: 'Removes your account and data forever',
+                        index: 3,
+                        highlighted: isFlashing('account.danger'),
+                        onTap: () => _showDeleteAccountSheet(context),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                KeyedSubtree(
-                  key: keyFor('account.danger'),
-                  child: FadeSlideIn(
-                    index: 3,
-                    child: _buildDangerZone(context),
+                const SizedBox(height: 20),
+                Align(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: Responsive.isMobile(context)
+                          ? double.infinity
+                          : 320,
+                    ),
+                    child: OutlinedButton.icon(
+                      onPressed: () => _confirmLogout(context),
+                      icon: const Icon(Icons.logout_rounded, size: 20),
+                      label: const Text('Log out'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.danger(context),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -128,94 +151,57 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
   }
 
   Widget _buildAvatarHeader(BuildContext context, dynamic user) {
-    final initials = _initials(user.name);
-
     return Column(
       children: [
-        Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: AppTheme.heroGrad(context),
-            boxShadow: AppTheme.coloredShadow(AppTheme.primaryColor),
-          ),
-          child: CircleAvatar(
-            radius: 48,
-            backgroundColor: Colors.transparent,
-            child: Text(
-              initials,
-              style: const TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
+        LetterBlock(user.name, size: 84),
+        const SizedBox(height: 14),
         if (_isEditingName)
           _buildNameEditor(context)
         else
-          GestureDetector(
-            onTap: () => setState(() {
-              _nameCtrl.text = user.name;
-              _isEditingName = true;
-            }),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    user.name,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPri(context),
+          Tooltip(
+            message: 'Change your name',
+            // An InkWell, so that the keyboard of a computer gets there too.
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+              onTap: () => setState(() {
+                _nameCtrl.text = user.name;
+                _isEditingName = true;
+              }),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        user.name,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
                     ),
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.edit_rounded,
+                      size: 18,
+                      color: AppTheme.primary(context),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                Icon(
-                  Icons.edit_rounded,
-                  size: 16,
-                  color: AppTheme.textMute(context),
-                ),
-              ],
+              ),
             ),
           ),
         const SizedBox(height: 4),
-        Text(
-          user.email,
-          style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
-        ),
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-          decoration: BoxDecoration(
-            gradient: user.isAdmin
-                ? AppTheme.heroGradient
-                : AppTheme.indigoGradient,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Text(
-            user.isAdmin ? 'ADMIN' : 'STAFF',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-              letterSpacing: 1.0,
-            ),
-          ),
-        ),
+        StatusBadge(user.roleLabel, color: AppTheme.primaryColor),
       ],
     );
   }
 
   Widget _buildNameEditor(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
       child: Row(
         children: [
           Expanded(
@@ -229,14 +215,11 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textPri(context),
               ),
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
+                contentPadding: EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 10,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
               onSubmitted: (_) => _saveName(),
@@ -244,7 +227,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
           ),
           const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(Icons.check_rounded, color: AppTheme.successColor),
+            icon: Icon(Icons.check_rounded, color: AppTheme.success(context)),
             onPressed: _saveName,
             tooltip: 'Save',
           ),
@@ -280,155 +263,22 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
   }
 
   Widget _buildAccountInfoSection(BuildContext context, dynamic user) {
-    final memberSince = DateFormat.yMMMd().format(user.createdAt);
-
     return GlassSectionCard(
-      title: 'Account Info',
-      icon: Icons.info_outline_rounded,
+      title: 'About you',
       child: Column(
         children: [
+          _InfoRow(label: 'Email', value: user.email),
           _InfoRow(
-            icon: Icons.calendar_today_rounded,
-            label: 'Member since',
-            value: memberSince,
-          ),
-          Divider(height: 1, color: AppTheme.dividerC(context)),
-          _InfoRow(
-            icon: Icons.business_rounded,
-            label: 'Company',
-            value: user.companyName.isNotEmpty ? user.companyName : '—',
-          ),
-          Divider(height: 1, color: AppTheme.dividerC(context)),
-          _InfoRow(
-            icon: Icons.phone_rounded,
             label: 'Phone',
-            value: user.phone.isNotEmpty ? user.phone : '—',
+            value: user.phone.isNotEmpty ? user.phone : 'Not added',
           ),
-          Divider(height: 1, color: AppTheme.dividerC(context)),
           _InfoRow(
-            icon: Icons.email_rounded,
-            label: 'Email',
-            value: user.email,
+            label: 'Company',
+            value: user.companyName.isNotEmpty ? user.companyName : 'None',
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSecuritySection(BuildContext context) {
-    return GlassSectionCard(
-      title: 'Security',
-      icon: Icons.shield_rounded,
-      iconColor: AppTheme.indigoColor,
-      child: Material(
-        color: Colors.transparent,
-        child: ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppTheme.indigoColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.lock_reset_rounded,
-              color: AppTheme.indigoColor,
-              size: 20,
-            ),
-          ),
-          title: Text(
-            'Change Password',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-          subtitle: Text(
-            'Update your account password',
-            style: TextStyle(fontSize: 12, color: AppTheme.textTer(context)),
-          ),
-          trailing: Icon(
-            Icons.arrow_forward_ios_rounded,
-            size: 14,
-            color: AppTheme.iconMute(context),
-          ),
-          onTap: () => _showChangePasswordSheet(context),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDangerZone(BuildContext context) {
-    return GlassSectionCard(
-      title: 'Danger Zone',
-      icon: Icons.warning_amber_rounded,
-      iconColor: AppTheme.dangerColor,
-      child: Column(
-        children: [
-          Material(
-            color: Colors.transparent,
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppTheme.dangerColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.delete_forever_rounded,
-                  color: AppTheme.dangerColor,
-                  size: 20,
-                ),
-              ),
-              title: const Text(
-                'Delete Account',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppTheme.dangerColor,
-                ),
-              ),
-              subtitle: Text(
-                'Delete your account and data forever',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textTer(context),
-                ),
-              ),
-              trailing: Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 14,
-                color: AppTheme.iconMute(context),
-              ),
-              onTap: () => _showDeleteAccountSheet(context),
-            ),
-          ),
-          Divider(height: 1, color: AppTheme.dividerC(context)),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: AppTheme.dangerGrad(context),
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: AppTheme.coloredShadow(AppTheme.dangerColor),
-              ),
-              child: ElevatedButton.icon(
-                onPressed: () => _confirmLogout(context),
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Logout'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                  shadowColor: Colors.transparent,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 48),
-                ),
-              ),
-            ),
+          _InfoRow(
+            label: 'Member since',
+            value: AppDates.day.format(user.createdAt),
           ),
         ],
       ),
@@ -446,215 +296,97 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppTheme.surface(context),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      builder: (sheetCtx) => DisposeWith(
+        these: [currentPw, newPw, confirmPw],
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 10, bottom: 4),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.dividerStrongC(context),
-                      borderRadius: BorderRadius.circular(2),
+          child: SlideUpSheet(
+            title: 'Change password',
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Form(
+                key: formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: currentPw,
+                      decoration: const InputDecoration(
+                        labelText: 'Current Password',
+                      ),
+                      obscureText: true,
+                      validator: (v) =>
+                          (v == null || v.isEmpty) ? 'Required' : null,
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.indigoColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.lock_reset_rounded,
-                          color: AppTheme.indigoColor,
-                          size: 22,
-                        ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: newPw,
+                      decoration: const InputDecoration(
+                        labelText: 'New Password',
                       ),
-                      const SizedBox(width: 14),
-                      Text(
-                        'Change Password',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => Navigator.pop(sheetCtx),
-                        icon: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: AppTheme.dividerC(context),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                  child: Form(
-                    key: formKey,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    child: Column(
-                      children: [
-                        TextFormField(
-                          controller: currentPw,
-                          decoration: const InputDecoration(
-                            labelText: 'Current Password',
-                            prefixIcon: Icon(Icons.lock_outline),
-                          ),
-                          obscureText: true,
-                          validator: (v) =>
-                              (v == null || v.isEmpty) ? 'Required' : null,
-                        ),
-                        const SizedBox(height: 16),
-                        TextFormField(
-                          controller: newPw,
-                          decoration: const InputDecoration(
-                            labelText: 'New Password',
-                            prefixIcon: Icon(Icons.lock),
-                          ),
-                          obscureText: true,
-                          onChanged: (_) => formKey.currentState?.validate(),
-                          validator: (v) {
-                            if (v == null || v.isEmpty) return 'Required';
-                            if (v.length < 6) return 'Min 6 characters';
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        TextFormField(
-                          controller: confirmPw,
-                          decoration: const InputDecoration(
-                            labelText: 'Confirm New Password',
-                            prefixIcon: Icon(Icons.lock),
-                          ),
-                          obscureText: true,
-                          validator: (v) {
-                            if (v == null || v.isEmpty) {
-                              return 'Please confirm your password';
-                            }
-                            if (v != newPw.text) {
-                              return 'Passwords do not match';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.pop(sheetCtx),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 14,
-                                  ),
-                                  side: BorderSide(
-                                    color: AppTheme.dividerStrongC(context),
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: Text(
-                                  'Cancel',
-                                  style: TextStyle(
-                                    color: AppTheme.textSec(context),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Consumer<AuthProvider>(
-                                builder: (context, auth, _) => ElevatedButton(
-                                  onPressed: auth.isLoading
-                                      ? null
-                                      : () async {
-                                          if (!formKey.currentState!
-                                              .validate()) {
-                                            return;
-                                          }
-                                          final ok = await auth.changePassword(
-                                            currentPw.text,
-                                            newPw.text,
-                                          );
-                                          if (sheetCtx.mounted) {
-                                            Navigator.pop(sheetCtx);
-                                            HapticFeedback.mediumImpact();
-                                            if (ok) {
-                                              showSuccessSnackBar(
-                                                context,
-                                                'Password changed!',
-                                              );
-                                            } else {
-                                              showErrorSnackBar(
-                                                context,
-                                                auth.errorMessage ?? 'Failed',
-                                              );
-                                            }
-                                            auth.clearError();
-                                          }
-                                        },
-                                  style: ElevatedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    elevation: 0,
-                                  ),
-                                  child: auth.isLoading
-                                      ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Text(
-                                          'Change',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                      obscureText: true,
+                      onChanged: (_) => formKey.currentState?.validate(),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'Required';
+                        if (v.length < 6) return 'At least 6 characters';
+                        return null;
+                      },
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: confirmPw,
+                      decoration: const InputDecoration(
+                        labelText: 'New password again',
+                      ),
+                      obscureText: true,
+                      validator: (v) {
+                        if (v == null || v.isEmpty) {
+                          return 'Type the new password again';
+                        }
+                        if (v != newPw.text) {
+                          return 'Passwords do not match';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    Consumer<AuthProvider>(
+                      builder: (context, auth, _) => ShimmerButton(
+                        label: auth.isLoading ? 'Saving…' : 'Save password',
+                        onPressed: auth.isLoading
+                            ? null
+                            : () async {
+                                if (!formKey.currentState!.validate()) {
+                                  return;
+                                }
+                                final ok = await auth.changePassword(
+                                  currentPw.text,
+                                  newPw.text,
+                                );
+                                if (sheetCtx.mounted) {
+                                  Navigator.pop(sheetCtx);
+                                  HapticFeedback.mediumImpact();
+                                  if (ok) {
+                                    showSuccessSnackBar(
+                                      context,
+                                      'Password changed!',
+                                    );
+                                  } else {
+                                    showErrorSnackBar(
+                                      context,
+                                      auth.errorMessage ?? 'Failed',
+                                    );
+                                  }
+                                  auth.clearError();
+                                }
+                              },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -673,240 +405,114 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppTheme.surface(context),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      builder: (sheetCtx) => DisposeWith(
+        these: [passwordCtrl],
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 10, bottom: 4),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.dividerStrongC(context),
-                      borderRadius: BorderRadius.circular(2),
+          child: SlideUpSheet(
+            title: 'Delete account',
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'You cannot undo this',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.danger(context),
+                        fontSize: 15,
+                      ),
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.dangerColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.delete_forever_rounded,
-                          color: AppTheme.dangerColor,
-                          size: 22,
-                        ),
+                    const SizedBox(height: 4),
+                    Text(
+                      user.isAdmin
+                          ? 'Your account and ALL company data (products, history, categories, '
+                                'staff accounts) will be deleted forever.'
+                          : 'Your account will be deleted forever. You will not see any '
+                                'company data again.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppTheme.textPri(context),
+                        height: 1.45,
                       ),
-                      const SizedBox(width: 14),
-                      const Text(
-                        'Delete Account',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.dangerColor,
-                        ),
+                    ),
+                    const SizedBox(height: 20),
+                    TextFormField(
+                      controller: passwordCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Your password',
+                        helperText: 'So that we know it is you',
                       ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => Navigator.pop(sheetCtx),
-                        icon: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: AppTheme.dividerC(context),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      obscureText: true,
+                      validator: (v) => (v == null || v.isEmpty)
+                          ? 'Password is required'
+                          : null,
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppTheme.dangerColor.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppTheme.dangerColor.withValues(
-                                alpha: 0.15,
-                              ),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                children: [
-                                  Icon(
-                                    Icons.warning_amber_rounded,
-                                    color: AppTheme.dangerColor,
-                                    size: 20,
-                                  ),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'You cannot undo this',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.dangerColor,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                user.isAdmin
-                                    ? 'Your account and ALL company data (products, history, categories, '
-                                          'staff accounts) will be deleted forever.'
-                                    : 'Your account will be deleted forever. You will not see any '
-                                          'company data again.',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppTheme.textPri(context),
-                                  height: 1.5,
-                                ),
-                              ),
-                            ],
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.pop(sheetCtx),
+                            child: const Text('Cancel'),
                           ),
                         ),
-                        const SizedBox(height: 22),
-                        const Text(
-                          'Enter your password to confirm:',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextFormField(
-                          controller: passwordCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Password',
-                            prefixIcon: Icon(Icons.lock_rounded),
-                          ),
-                          obscureText: true,
-                          validator: (v) => (v == null || v.isEmpty)
-                              ? 'Password is required'
-                              : null,
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.pop(sheetCtx),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 14,
-                                  ),
-                                  side: BorderSide(
-                                    color: AppTheme.dividerStrongC(context),
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: Text(
-                                  'Cancel',
-                                  style: TextStyle(
-                                    color: AppTheme.textSec(context),
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Consumer<AuthProvider>(
+                            builder: (context, auth, _) => OutlinedButton(
+                              onPressed: auth.isLoading
+                                  ? null
+                                  : () async {
+                                      if (!formKey.currentState!.validate()) {
+                                        return;
+                                      }
+                                      final ok = await auth.deleteAccount(
+                                        passwordCtrl.text,
+                                      );
+                                      if (sheetCtx.mounted) {
+                                        Navigator.pop(sheetCtx);
+                                      }
+                                      if (ok && context.mounted) {
+                                        Navigator.of(
+                                          context,
+                                        ).popUntil((route) => route.isFirst);
+                                      } else if (context.mounted) {
+                                        showErrorSnackBar(
+                                          context,
+                                          auth.errorMessage ??
+                                              'Could not delete account',
+                                        );
+                                        auth.clearError();
+                                      }
+                                    },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppTheme.danger(context),
+                                side: BorderSide(
+                                  color: AppTheme.danger(context),
                                 ),
                               ),
+                              child: auth.isLoading
+                                  ? const SizedBox.square(
+                                      dimension: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('Delete'),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Consumer<AuthProvider>(
-                                builder: (context, auth, _) => ElevatedButton(
-                                  onPressed: auth.isLoading
-                                      ? null
-                                      : () async {
-                                          if (!formKey.currentState!
-                                              .validate()) {
-                                            return;
-                                          }
-                                          final ok = await auth.deleteAccount(
-                                            passwordCtrl.text,
-                                          );
-                                          if (sheetCtx.mounted) {
-                                            Navigator.pop(sheetCtx);
-                                          }
-                                          if (ok && context.mounted) {
-                                            Navigator.of(context).popUntil(
-                                              (route) => route.isFirst,
-                                            );
-                                          } else if (context.mounted) {
-                                            showErrorSnackBar(
-                                              context,
-                                              auth.errorMessage ??
-                                                  'Could not delete account',
-                                            );
-                                            auth.clearError();
-                                          }
-                                        },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.dangerColor,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    elevation: 0,
-                                  ),
-                                  child: auth.isLoading
-                                      ? SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: AppTheme.surface(context),
-                                          ),
-                                        )
-                                      : const Text(
-                                          'Delete Account',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -926,39 +532,35 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
 }
 
 class _InfoRow extends StatelessWidget {
-  final IconData icon;
   final String label;
   final String value;
 
-  const _InfoRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  const _InfoRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: AppTheme.iconMute(context)),
-          const SizedBox(width: 12),
-          Text(
-            label,
-            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 14, color: AppTheme.textTer(context)),
+            ),
           ),
-          const Spacer(),
-          Flexible(
+          Expanded(
+            flex: 3,
             child: Text(
               value,
+              textAlign: TextAlign.end,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.textPri(context),
               ),
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
             ),
           ),
         ],

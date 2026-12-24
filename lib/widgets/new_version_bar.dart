@@ -35,7 +35,7 @@ class _NewVersionBarState extends State<NewVersionBar> {
             padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
             child: Row(
               children: [
-                Icon(Icons.auto_awesome_rounded, size: 18, color: color),
+                Icon(Icons.system_update_alt_rounded, size: 18, color: color),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
