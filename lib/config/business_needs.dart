@@ -81,6 +81,7 @@ class BusinessNeeds {
     'transactionHistory',
     'dashboard',
     'shopScan',
+    'productTidy',
   };
 
   static const List<BusinessNeed> all = [

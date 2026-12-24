@@ -28,7 +28,7 @@ Future<ProductModel?> showProductPicker({
         icon: Icons.inventory_2_rounded,
         iconColor: AppTheme.stockColorFor(
           context,
-          p.quantity,
+          p.availableQuantity,
           threshold: p.lowStockThreshold,
         ),
       );

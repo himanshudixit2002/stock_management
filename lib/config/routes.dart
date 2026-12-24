@@ -26,6 +26,9 @@ class AppRoutes {
   static const String addProduct = '/products/add';
   static const String editProduct = '/products/edit';
   static const String productDetail = '/products/detail';
+
+  /// Missing prices and categories, one product at a time.
+  static const String productTidy = '/products/fix';
   static const String shopScan = '/products/shop-scan';
   static const String categories = '/categories';
   static const String stockIn = '/stock/in';

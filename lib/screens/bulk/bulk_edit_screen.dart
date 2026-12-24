@@ -25,7 +25,10 @@ import '../../services/unit_conversion_planner.dart';
 import 'bulk_edit_validation.dart';
 
 class BulkEditScreen extends StatefulWidget {
-  const BulkEditScreen({super.key});
+  const BulkEditScreen({super.key, this.initialIds = const {}});
+
+  /// Already picked in the product list, so the picking step is skipped.
+  final Set<String> initialIds;
 
   @override
   State<BulkEditScreen> createState() => _BulkEditScreenState();
@@ -48,6 +51,10 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialIds.isNotEmpty) {
+      _selectedProductIds.addAll(widget.initialIds);
+      _currentStep = 1;
+    }
     // Without this the selection list is one 200-item page, so products past
     // that could not be picked for a bulk edit at all.
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -6,7 +6,19 @@ import '../models/product_model.dart';
 import '../services/database_service.dart';
 import '../services/stats_cache.dart';
 import '../utils/error_helpers.dart';
+import '../utils/name_order.dart';
 import '../utils/product_search.dart';
+
+/// The orders a product list can be shown in.
+abstract final class ProductSort {
+  static const name = 'name';
+  static const stockLow = 'quantity';
+  static const stockHigh = 'quantity_desc';
+  static const priceLow = 'price';
+  static const priceHigh = 'price_desc';
+  static const newest = 'newest';
+  static const sellsMost = 'sells_most';
+}
 
 class ProductProvider extends ChangeNotifier {
   final DatabaseService _databaseService = DatabaseService();
@@ -49,7 +61,10 @@ class ProductProvider extends ChangeNotifier {
   String? _selectedSize;
   String? _selectedStockStatus;
   String? _selectedVendorId;
-  String _sortBy = 'name';
+  String _sortBy = ProductSort.name;
+
+  /// How much of each product went out lately, for [ProductSort.sellsMost].
+  Map<String, int> _soldLately = const {};
   DateTime? _filterStartDate;
   DateTime? _filterEndDate;
 
@@ -112,6 +127,7 @@ class ProductProvider extends ChangeNotifier {
   int? _cachedOutOfStockCount;
   int? _cachedLowStockCount;
   Map<String, List<ProductModel>>? _cachedProductsByVendor;
+  Map<String, int>? _cachedCountByCategoryId;
 
   void _invalidateAnalytics() {
     _facetCache.clear();
@@ -127,6 +143,7 @@ class ProductProvider extends ChangeNotifier {
     _cachedOutOfStockCount = null;
     _cachedLowStockCount = null;
     _cachedProductsByVendor = null;
+    _cachedCountByCategoryId = null;
   }
 
   List<ProductModel> get products => _searchResults ?? _filteredProducts;
@@ -168,6 +185,7 @@ class ProductProvider extends ChangeNotifier {
   String? get selectedSize => _selectedSize;
   String? get selectedStockStatus => _selectedStockStatus;
   String? get selectedVendorId => _selectedVendorId;
+  String get sortBy => _sortBy;
   DateTime? get filterStartDate => _filterStartDate;
   DateTime? get filterEndDate => _filterEndDate;
 
@@ -277,7 +295,7 @@ class ProductProvider extends ChangeNotifier {
     _selectedSize = null;
     _selectedStockStatus = null;
     _selectedVendorId = null;
-    _sortBy = 'name';
+    _sortBy = ProductSort.name;
     _filterStartDate = null;
     _filterEndDate = null;
     _lastDoc = null;
@@ -295,6 +313,17 @@ class ProductProvider extends ChangeNotifier {
     _seedOutOfStock = null;
     _invalidateAnalytics();
     notifyListeners();
+  }
+
+  /// Puts [products] in place as if the whole catalogue had just arrived, so
+  /// tests go through the real filtering, sorting and counting.
+  @visibleForTesting
+  void debugLoad(List<ProductModel> products) {
+    _products = products;
+    _analyticsProducts = products;
+    _hasMoreProducts = false;
+    _isLoading = false;
+    _afterLocalCatalogChange();
   }
 
   /// Loads the first product page quickly.
@@ -633,7 +662,13 @@ class ProductProvider extends ChangeNotifier {
         if (_searchGeneration != generation) return;
 
         final catalog = analyticsProducts;
-        final ranked = searchProductsRanked(catalog, _searchQuery, limit: 150);
+        // All of them. It used to stop at 150 without a word: filters then
+        // looked only among those, and "pick all" left the rest out.
+        final ranked = searchProductsRanked(
+          catalog,
+          _searchQuery,
+          limit: catalog.length,
+        );
         if (_searchGeneration != generation) return;
 
         final results = ranked.map((r) => r.product).toList();
@@ -716,24 +751,40 @@ class ProductProvider extends ChangeNotifier {
     return result.toList();
   }
 
+  static int _byName(ProductModel a, ProductModel b) =>
+      compareNames(a.name, b.name);
+
+  /// [order], with names deciding between equals so rows never swap places.
+  static Comparator<ProductModel> _then(Comparator<ProductModel> order) =>
+      (a, b) {
+        final first = order(a, b);
+        return first != 0 ? first : _byName(a, b);
+      };
+
   void _sortProductList(List<ProductModel> list) {
     switch (_sortBy) {
-      case 'name':
-        list.sort((a, b) => a.name.compareTo(b.name));
-        break;
-      case 'quantity':
-        list.sort((a, b) => a.quantity.compareTo(b.quantity));
-        break;
-      case 'quantity_desc':
-        list.sort((a, b) => b.quantity.compareTo(a.quantity));
-        break;
+      case ProductSort.stockLow:
+        list.sort(_then((a, b) => a.availableQuantity - b.availableQuantity));
+      case ProductSort.stockHigh:
+        list.sort(_then((a, b) => b.availableQuantity - a.availableQuantity));
+      case ProductSort.priceLow:
+        list.sort(_then((a, b) => a.sellingPrice.compareTo(b.sellingPrice)));
+      case ProductSort.priceHigh:
+        list.sort(_then((a, b) => b.sellingPrice.compareTo(a.sellingPrice)));
+      case ProductSort.newest:
+        list.sort(_then((a, b) => b.createdAt.compareTo(a.createdAt)));
+      case ProductSort.sellsMost:
+        int sold(ProductModel p) => _soldLately[p.id] ?? 0;
+        list.sort(_then((a, b) => sold(b) - sold(a)));
+      default:
+        list.sort(_byName);
     }
   }
 
   /// Search results are ranked by relevance when sort is [name]; other sorts reorder hits.
   void _applySortToSearchResultsIfNeeded() {
     if (_searchResults == null || _searchResults!.isEmpty) return;
-    if (_sortBy != 'name') {
+    if (_sortBy != ProductSort.name) {
       _sortProductList(_searchResults!);
     }
   }
@@ -795,9 +846,11 @@ class ProductProvider extends ChangeNotifier {
     return map;
   }
 
-  void sortProducts(String sortBy) {
-    if (_sortBy == sortBy) return;
+  /// [soldLately] is only read for [ProductSort.sellsMost].
+  void sortProducts(String sortBy, {Map<String, int> soldLately = const {}}) {
+    if (_sortBy == sortBy && sortBy != ProductSort.sellsMost) return;
     _sortBy = sortBy;
+    _soldLately = soldLately;
     _applyFilters();
     notifyListeners();
   }
@@ -812,7 +865,6 @@ class ProductProvider extends ChangeNotifier {
     _selectedLocation = null;
     _selectedStockStatus = null;
     _selectedVendorId = null;
-    _sortBy = 'name';
     _filterStartDate = null;
     _filterEndDate = null;
     _applyFilters();
@@ -851,19 +903,30 @@ class ProductProvider extends ChangeNotifier {
     _filteredProducts = filtered;
   }
 
-  Future<bool> addProduct(ProductModel product) async {
+  Future<bool> addProduct(ProductModel product) async =>
+      await createProduct(product) != null;
+
+  /// Adds [product] and returns its id, or null when it could not be saved.
+  /// See [DatabaseService.addProduct] for [recordOpeningStock].
+  Future<String?> createProduct(
+    ProductModel product, {
+    bool recordOpeningStock = false,
+  }) async {
     try {
       _errorMessage = null;
-      final id = await _databaseService.addProduct(product);
+      final id = await _databaseService.addProduct(
+        product,
+        recordOpeningStock: recordOpeningStock,
+      );
       // A new product is not in any loaded list yet, so pull just this one in
       // rather than re-fetching the whole catalog (which drops pagination and
       // flashes the list empty).
       await _insertProductById(id);
-      return true;
+      return id;
     } catch (e) {
       _errorMessage = friendlyError(e, fallback: 'Could not add product.');
       notifyListeners();
-      return false;
+      return null;
     }
   }
 
@@ -1008,6 +1071,30 @@ class ProductProvider extends ChangeNotifier {
         .length;
     return _cachedOutOfStockCount!;
   }
+
+  /// The product with [id] as last loaded, or null.
+  ///
+  /// Looks through everything in memory. [allProducts] alone is one page until
+  /// the whole catalogue has arrived, and the product page called anything past
+  /// it "not found".
+  ProductModel? productById(String id) {
+    if (id.isEmpty) return null;
+    for (final list in [_analyticsSource, _products, ?_searchResultsRaw]) {
+      for (final p in list) {
+        if (p.id == id) return p;
+      }
+    }
+    return null;
+  }
+
+  /// How many products are in each category, by category id.
+  Map<String, int> get countByCategoryId => _cachedCountByCategoryId ??= () {
+    final counts = <String, int>{};
+    for (final p in _analyticsSource) {
+      counts[p.categoryId] = (counts[p.categoryId] ?? 0) + 1;
+    }
+    return counts;
+  }();
 
   // --- Category analytics (cached) ---
 

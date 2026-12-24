@@ -405,6 +405,18 @@ class FeatureMap {
       sortOrder: 2,
     ),
 
+    FeatureEntry(
+      id: 'productTidy',
+      label: 'Fix your list',
+      subtitle: 'Missing prices and categories, one at a time',
+      icon: Icons.task_alt_rounded,
+      route: AppRoutes.productTidy,
+      category: FeatureCategory.inventory,
+      placement: FeaturePlacement.tabShortcut,
+      permissionKey: AppPermissions.editProducts,
+      sortOrder: 3,
+    ),
+
     // ---------------- Reports tab shortcuts ----------------
     FeatureEntry(
       id: 'dashboard',

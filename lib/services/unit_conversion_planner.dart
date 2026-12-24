@@ -186,6 +186,7 @@ Map<String, Object?> convertedProductFields(
     'lowStockThreshold': product.lowStockThreshold * factor,
     'costPrice': perUnitPrice(product.costPrice, factor),
     'sellingPrice': perUnitPrice(product.sellingPrice, factor),
+    'mrp': perUnitPrice(product.mrp, factor),
     'vendorPrices': {
       for (final entry in product.vendorPrices.entries)
         entry.key: perUnitPrice(entry.value, factor),

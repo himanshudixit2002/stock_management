@@ -127,6 +127,7 @@ class FeatureVisibility {
   /// as well: someone who learned "Ageing" should not have to learn it again.
   static const Map<String, String> _alsoCalled = {
     'shopScan': 'list my shop film scan shelf bulk add saamaan jodo',
+    'productTidy': 'missing price daam bharo complete incomplete',
     'stockIn': 'maal aaya receive',
     'stockOut': 'maal gaya issue',
     'stockForecast': 'stock forecast demand prediction',

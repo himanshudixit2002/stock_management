@@ -59,10 +59,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               onUnfavorite: () {
                 context.read<FavoritesProvider>().toggle(product.id);
               },
-              onTap: () => context.pushAppRoute(
-                AppRoutes.productDetail,
-                extra: product,
-              ),
+              onTap: () =>
+                  context.pushAppRoute(AppRoutes.productDetail, extra: product),
             );
             // Cap entrance animations to the first items for long lists.
             return index < 15
@@ -90,11 +88,11 @@ class _FavoriteProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final stockColor = AppTheme.stockColorFor(
       context,
-      product.quantity,
+      product.availableQuantity,
       threshold: product.lowStockThreshold,
     );
     final stockLabel = AppTheme.getStockLabel(
-      product.quantity,
+      product.availableQuantity,
       threshold: product.lowStockThreshold,
     );
 

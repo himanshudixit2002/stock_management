@@ -672,7 +672,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final product = item.product;
     final stockColor = AppTheme.stockColorFor(
       context,
-      product.quantity,
+      product.availableQuantity,
       threshold: product.lowStockThreshold,
     );
     final baseLine =

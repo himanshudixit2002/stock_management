@@ -71,6 +71,22 @@ class StockTransactionModel {
     this.unitCostAtSale,
   });
 
+  /// How a change that takes back the one before it is written. History keeps
+  /// both, because it is never rewritten.
+  static const undoReason = 'Undo';
+
+  /// Takes back a slip of the finger. Nothing was sold or bought by it. The
+  /// Stock In screen writes "Undo stock-in".
+  bool get isUndo => reason.startsWith(undoReason);
+
+  /// How much this row says went to customers: less than nothing when it takes
+  /// back a stock out, and nothing when it takes back a stock in.
+  int get wentOut => switch (type) {
+    TransactionType.stockOut => isUndo ? 0 : quantity,
+    TransactionType.stockIn => isUndo ? -quantity : 0,
+    _ => 0,
+  };
+
   /// Signed effect of this row on stock, or null when it cannot be determined
   /// (a legacy adjustment with no [quantityDelta] recorded).
   int? get signedEffect => switch (type) {
