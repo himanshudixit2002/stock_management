@@ -94,6 +94,15 @@ def test_a_number_that_was_not_found_is_only_asked_about():
     assert got["answer"] is None and got["maybe"] == []
 
 
+def test_none_at_all_is_an_answer():
+    for given in ("None", 0, "0%", False):
+        reply(reply="", answer=given)
+        assert ask("ladke ko koi haq nahi", asking="sell.helperDiscount")["answer"] == "None"
+    # Where there is no such choice a nought is a number like others, to be said first.
+    reply(reply="", answer=0)
+    assert ask("kabhi bhi", asking="sell.creditDays")["answer"] is None
+
+
 def test_rupees_are_no_percent():
     reply(reply="", answer="10%")
     assert ask("das rupaye se zyada nahi", asking="sell.helperDiscount")["answer"] is None

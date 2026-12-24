@@ -87,11 +87,12 @@
       "kind": "choice",
       "about": "Most a helper can take off. At the counter. You can always give more yourself.",
       "choices": [
-        "No limit",
+        "None",
         "2%",
         "5%",
         "10%",
-        "20%"
+        "20%",
+        "No limit"
       ],
       "any_number": true
     },

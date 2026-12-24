@@ -54,6 +54,15 @@ void main() {
     expect(shop.now.hasNeed('gst'), isFalse);
     expect(shop.billing.settings.defaultTaxRate, 0);
 
+    // A card says "no limit" in words, for the 0 it is saved as means "none" when
+    // somebody says it.
+    await shop.now.needs.set('counter', true);
+    await shop.now.changeBill((b) => b.copyWith(posMaxDiscountPercent: 5));
+    final free = NovaSettings.cardFor(context, 'helper discount no limit')!;
+    final again = jsonDecode(jsonEncode(free)) as Map<String, dynamic>;
+    expect((await NovaSettings.run(context, again)).ok, isTrue);
+    expect(shop.billing.settings.posMaxDiscountPercent, 0);
+
     // What goes along with the next question: the wish for GST, and not the
     // UPI ID the phone has read by itself.
     ChatMessage said(String text) =>

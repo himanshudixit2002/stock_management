@@ -405,6 +405,9 @@ class PosController extends ChangeNotifier {
     final limit = settings().posMaxDiscountPercent;
     if (isAdmin || limit <= 0) return null;
     if (_cart.reductionPercent <= limit + 0.01) return null;
+    if (settings().helpersMayNotDiscount) {
+      return 'You cannot give a discount. Ask an admin.';
+    }
     final shown = limit == limit.roundToDouble()
         ? limit.toStringAsFixed(0)
         : limit.toStringAsFixed(1);

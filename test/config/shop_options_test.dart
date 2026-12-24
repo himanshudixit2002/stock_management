@@ -182,6 +182,8 @@ void main() {
       ('stock.lowLimit', '1 dozen', 12),
       ('stock.lowLimit', '15 pieces', 15),
       ('gst.rate', '18 percent', 18.0),
+      // None at all, which is kept as next to nothing.
+      ('sell.helperDiscount', '0', BillingSettings.noHelperDiscount),
       ('gst.rate', 'atharah percent', 18.0),
     ]) {
       expect(read(id, text).value, value, reason: '$id: $text');
@@ -191,7 +193,6 @@ void main() {
       ('sell.helperDiscount', '20 rupees'),
       ('sell.helperDiscount', '₹20'),
       ('sell.creditDays', '5%'),
-      ('sell.helperDiscount', '0'),
       ('numbers.bill.next', '24-25/241'),
       ('numbers.bill.next', 'INV/24-25/0241'),
     ]) {

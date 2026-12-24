@@ -210,6 +210,10 @@ class SetupTalk {
     }
 
     if (asking != null && _saysNone(low, asking)) return const HeardNone();
+    if (asking is ChoiceOption) {
+      // Word for word one of the answers. "No discount" is one, and else an order.
+      if (asking.named(low) case final value?) return HeardAnswer(value);
+    }
     final changes = changesIn(said);
     if (asking == null) {
       return changes.isEmpty
@@ -229,10 +233,15 @@ class SetupTalk {
     if (novaSaidNo(said)) {
       // "Wait", "wrong", "leave it for now" are a no to being asked just now,
       // and not to the thing itself.
-      if (asking is SwitchOption) {
+      final no = switch (asking) {
+        SwitchOption() => false,
+        ChoiceOption(:final forNo) => forNo,
+        _ => null,
+      };
+      if (no != null) {
         final words = low.split(' ');
         return _plainNos.any(words.contains) && !_now.any(words.contains)
-            ? const HeardAnswer(false)
+            ? HeardAnswer(no)
             : const HeardSkip();
       }
       return asking.none.isNotEmpty ? const HeardNone() : const HeardSkip();
@@ -695,6 +704,10 @@ class SetupTalk {
     if (option == null || raw == null || !option.fits(shop)) return null;
     final Object? value = switch (option) {
       SwitchOption() => raw is bool ? raw : option.read('$raw', shop).value,
+      // A number is one that was said: "0" for a helper's discount is none at
+      // all, though the shop keeps a 0 for "no limit".
+      ChoiceOption() when raw is num =>
+        option.read(ChoiceOption.plain(raw), shop).value,
       ChoiceOption() =>
         option.choices.keys.where((k) => k == raw).firstOrNull ??
             option.read('$raw', shop).value,

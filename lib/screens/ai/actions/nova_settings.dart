@@ -89,7 +89,13 @@ class NovaSettings {
       'args': {
         'changes': [
           for (final change in changes)
-            {'id': change.option.id, 'value': change.value},
+            {
+              'id': change.option.id,
+              // In words: 0 is "no limit" in the books, and "none" to people.
+              'value': change.option is ChoiceOption
+                  ? change.option.say(change.value, shop)
+                  : change.value,
+            },
         ],
       },
     };

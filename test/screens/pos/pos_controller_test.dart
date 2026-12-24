@@ -253,4 +253,17 @@ void main() {
     owner.setDiscount(const PosDiscount.percent(50));
     expect(owner.discountProblem, isNull);
   });
+
+  test('a helper who may give none gives none, and the owner any', () {
+    settings = const BillingSettings(
+      posMaxDiscountPercent: BillingSettings.noHelperDiscount,
+    );
+    final helper = make()..add(products['tea']!);
+    expect(helper.discountProblem, isNull);
+    helper.setDiscount(const PosDiscount.percent(1));
+    expect(helper.discountProblem, 'You cannot give a discount. Ask an admin.');
+    final owner = make(admin: true)..add(products['tea']!);
+    owner.setDiscount(const PosDiscount.percent(50));
+    expect(owner.discountProblem, isNull);
+  });
 }

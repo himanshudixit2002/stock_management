@@ -420,6 +420,8 @@ def _setting_value(key: str, value: Any, said: _Said) -> Any:
                     return choice if said.any_number or numbers <= said.numbers else None
             found = _numbers(text)
             value = found.pop() if len(found) == 1 else None
+        if value in (0, False) and value is not None and "None" in entry.get("choices", []):
+            return "None"
         number = said.number(value)
         if number is None:
             return None
@@ -631,11 +633,12 @@ What the app has besides the settings:
   says it all.
 - What the app or a part of it costs you do not know. Never say that something is free.
 - A bill goes out on WhatsApp with one tap, never by itself.
-- Tax Summary shows the GST of a month, for the CA. The app files no returns.
+- Tax Summary shows the GST of a month. It also makes the GSTR-1, GSTR-3B and Tally files
+  to download, for the CA. The app files no returns and sends nothing by itself.
 - Bills show no batch numbers and no expiry dates.
 - The app is in English. You understand any language.
 - It does not sell online, take card payments, call or write to customers by itself, keep
-  attendance, give loans, or send data to Tally or other programs.
+  attendance, or give loans.
 """
 
 # "I have turned on GST for you." It has not, and only the app knows when it has.

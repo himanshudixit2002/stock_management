@@ -317,6 +317,7 @@ class ChoiceOption extends ShopOption {
     super.covers,
     this.settled,
     this.typed,
+    this.forNo,
     this.also = const {},
     this.clear,
     this.other,
@@ -335,8 +336,17 @@ class ChoiceOption extends ShopOption {
   /// typed it than it does among [choices].
   final OptionRead? Function(num number)? typed;
 
+  /// What a plain no means, when it does not mean "not now".
+  final Object? forNo;
+
   /// Other words people have for a choice, in small letters.
   final Map<Object, List<String>> also;
+
+  /// The choice that [said] is a name of, and nothing but a name.
+  Object? named(String said) => also.entries
+      .where((e) => e.value.contains(said))
+      .map((e) => e.key)
+      .firstOrNull;
 
   /// Goes back to nobody having chosen, for one that starts that way.
   final Future<bool> Function(ShopSettings s)? clear;
@@ -1180,7 +1190,9 @@ class ShopOptions {
         RegExp(
           r'^(?:(?:my|our|the)\s+)?(?:shop\s+)?(?:address\s+(?:is\s+)?|'
           r"shop\s+is\s+(?:in|at)\s+|(?:it\s+is|it's|its)\s+(?:in|at)\s+)|"
-          r'^(?:(?:meri|hamari)\s+)?(?:dukaan|dukan)\s+(?:ka\s+pata\s+)?',
+          r'^(?:(?:meri|hamari)\s+)?(?:dukaan|dukan)\s+(?:ka\s+pata\s+)?|'
+          // "Wo station road pe hai", as it is said.
+          r'^(?:wo|woh|voh|ye|yeh)\s+|\s+(?:hai|hain)[.!]*$',
           caseSensitive: false,
         ),
         t,
@@ -1233,20 +1245,26 @@ class ShopOptions {
       why: 'At the counter. You can always give more yourself.',
       icon: Icons.shield_rounded,
       picture: OptionPicture.discount,
+      // "None" is what an owner says to this more than anything else.
       choices: {
-        0.0: 'No limit',
+        BillingSettings.noHelperDiscount: 'None',
         2.0: '2%',
         5.0: '5%',
         10.0: '10%',
         20.0: '20%',
+        0.0: 'No limit',
       },
       unit: '%',
-      typed: (n) => n == 0
-          ? const OptionRead.wrong(
-              '0 means no limit here. If nobody may give a discount, write: '
-              'no discounts.',
-            )
-          : null,
+      typed: (n) =>
+          n == 0 ? const OptionRead(BillingSettings.noHelperDiscount) : null,
+      forNo: BillingSettings.noHelperDiscount,
+      also: {
+        BillingSettings.noHelperDiscount: const [
+          'none', 'nothing', 'zero', 'nil', 'no discount', 'no discounts', //
+          'kuch nahi', 'bilkul nahi', 'ek paisa nahi', 'ek rupaya nahi',
+          'कुछ नहीं', 'बिल्कुल नहीं',
+        ],
+      },
       other: _percent,
       otherHint: 'Another number, like 8',
       covers: const ['posMaxDiscountPercent'],

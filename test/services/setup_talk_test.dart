@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/shop_options.dart';
+import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/services/setup_talk.dart';
 
 import '../helpers/firebase_test_setup.dart';
@@ -287,10 +288,14 @@ void main() {
     });
 
     test('0 for a helper is none at all, which is not "no limit"', () {
-      for (final line in ['0', '0%', 'only 0 percent']) {
+      const none = BillingSettings.noHelperDiscount;
+      for (final line in [
+        '0', '0%', 'only 0 percent', 'none', 'no', 'nahi', 'no discounts', //
+        'bilkul nahi',
+      ]) {
         expect(
-          hear(line, 'sell.helperDiscount'),
-          isA<HeardWrong>(),
+          (hear(line, 'sell.helperDiscount') as HeardAnswer).value,
+          none,
           reason: line,
         );
       }
@@ -298,8 +303,20 @@ void main() {
         (hear('no limit', 'sell.helperDiscount') as HeardAnswer).value,
         0.0,
       );
-      final none = hear('no discounts', 'sell.helperDiscount') as HeardChanges;
-      expect('${none.changes}', '[sell.discounts = false]');
+      expect(hear('abhi nahi', 'sell.helperDiscount'), isA<HeardSkip>());
+      // Asked for out of the blue it is the discounts of the whole shop.
+      expect(changes('no discounts'), {'sell.discounts': false});
+
+      // From the assistant a 0 is what somebody said, and not what is saved for
+      // "no limit". It once turned "the boy may give none" into just that.
+      Object? sent(Object raw) => SetupTalk.changeOf(
+        'sell.helperDiscount',
+        raw,
+        shop.now,
+        same: true,
+      )?.value;
+      expect([sent(0), sent('0%'), sent('None')], [none, none, none]);
+      expect([sent('No limit'), sent(5), sent('8%')], [0.0, 5.0, 8.0]);
     });
 
     test('a wrong one says what is wrong', () {
@@ -416,6 +433,20 @@ void main() {
             .value,
         'Write to us: 98200 12345',
       );
+    });
+
+    test('an address is written the way it is, not the way it is said', () {
+      for (final said in [
+        'wo birhana road pe shiv mandir ke saamne hai',
+        'birhana road pe shiv mandir ke saamne',
+        'hamari dukaan birhana road pe shiv mandir ke saamne hai',
+      ]) {
+        expect(
+          (hear(said, 'shop.address') as HeardAnswer).value,
+          'birhana road pe shiv mandir ke saamne',
+          reason: said,
+        );
+      }
     });
 
     test('a bill number may be said in words', () {

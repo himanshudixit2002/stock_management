@@ -546,6 +546,8 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
             title: 'Most a helper can take off',
             value: bs.posMaxDiscountPercent <= 0
                 ? 'No limit'
+                : bs.helpersMayNotDiscount
+                ? 'None'
                 : '${plainNumber(bs.posMaxDiscountPercent)}%',
             onTap: tap(
               () => showChoiceSetting<double>(
@@ -555,6 +557,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                 selected: bs.posMaxDiscountPercent,
                 choices: {
                   0: 'No limit',
+                  BillingSettings.noHelperDiscount: 'None',
                   for (final d in {
                     2.0,
                     5.0,
@@ -563,7 +566,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                     20.0,
                     bs.posMaxDiscountPercent,
                   })
-                    if (d > 0) d: '${plainNumber(d)}%',
+                    if (d >= 0.1) d: '${plainNumber(d)}%',
                 },
                 onSave: (v) =>
                     _change((now) => now.copyWith(posMaxDiscountPercent: v)),
