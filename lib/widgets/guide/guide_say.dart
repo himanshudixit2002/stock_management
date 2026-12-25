@@ -1,0 +1,245 @@
+import 'package:flutter/material.dart';
+
+import '../../config/theme.dart';
+import '../../guide/ways.dart';
+
+/// Chiku's speech bubble.
+///
+/// The only thing of him that takes a touch while he works. It never covers what
+/// it is about.
+class GuideSay extends StatelessWidget {
+  const GuideSay({
+    super.key,
+    required this.text,
+    this.it = '',
+    this.more,
+    this.count,
+    this.stop,
+    this.onStop,
+    this.action,
+    this.onAction,
+    this.target,
+  });
+
+  /// `{it}` in it is written bold: the words that are on the button.
+  final String text;
+  final String it;
+
+  /// A smaller line under it.
+  final String? more;
+
+  /// "2 of 5".
+  final String? count;
+  final String? stop;
+  final VoidCallback? onStop;
+  final String? action;
+  final VoidCallback? onAction;
+
+  /// What it is about, on the whole screen. It has a point towards it.
+  final Rect? target;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = TextStyle(
+      fontSize: 16,
+      height: 1.35,
+      color: AppTheme.textPri(context),
+    );
+    final small = TextStyle(
+      fontSize: 13.5,
+      height: 1.35,
+      color: AppTheme.textSec(context),
+    );
+    final parts = text.split('{it}');
+    final row = count != null || onStop != null || action != null;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      explicitChildNodes: true,
+      // A tap on it is no tap away from the box somebody writes in.
+      child: TextFieldTapRegion(
+        child: Builder(
+          builder: (context) => CustomPaint(
+            painter: _Bubble(
+              AppTheme.card(context),
+              shadow: !AppTheme.isDark(context),
+              edge: AppTheme.isDark(context)
+                  ? AppTheme.dividerStrongC(context)
+                  : null,
+              target: target,
+              box: () => context.findRenderObject() as RenderBox?,
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, row ? 4 : 13),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          for (final (i, part) in parts.indexed) ...[
+                            if (i > 0)
+                              TextSpan(
+                                text: it,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            TextSpan(text: part),
+                          ],
+                        ],
+                      ),
+                      style: words,
+                    ),
+                    if (more case final more?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(more, style: small),
+                      ),
+                    if (row)
+                      Row(
+                        children: [
+                          if (count case final count?)
+                            Text(count, style: small),
+                          const Spacer(),
+                          if (onStop != null)
+                            _Quiet(stop ?? '', onTap: onStop!),
+                          if (onAction != null) ...[
+                            const SizedBox(width: 6),
+                            _Quiet(
+                              action ?? '',
+                              onTap: onAction!,
+                              strong: true,
+                            ),
+                          ],
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A button that leaves the cursor where it is.
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.label, {required this.onTap, this.strong = false});
+
+  final String label;
+  final VoidCallback onTap;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => ExcludeFocus(
+    child: strong
+        ? FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(64, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              backgroundColor: AppTheme.marigold,
+              foregroundColor: AppTheme.toyInk,
+            ),
+            onPressed: onTap,
+            child: Text(label),
+          )
+        : TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(56, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              foregroundColor: AppTheme.textSec(context),
+            ),
+            onPressed: onTap,
+            child: Text(label),
+          ),
+  );
+}
+
+/// Round, flat, and with a point towards what it is about.
+class _Bubble extends CustomPainter {
+  _Bubble(
+    this.color, {
+    required this.shadow,
+    required this.edge,
+    required this.target,
+    required this.box,
+  });
+
+  final Color color;
+  final bool shadow;
+  final Color? edge;
+  final Rect? target;
+  final RenderBox? Function() box;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final body = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(18)),
+      );
+    var shape = body;
+    if ((target, box()) case (final to?, final box?) when box.attached) {
+      final here = box.localToGlobal(Offset.zero) & size;
+      final below = here.center.dy > to.center.dy;
+      final x = to.center.dx.clamp(here.left + 22, here.right - 22) - here.left;
+      final y = below ? 0.0 : size.height, out = below ? -9.0 : 9.0;
+      shape = Path.combine(
+        PathOperation.union,
+        body,
+        Path()
+          ..moveTo(x - 10, y)
+          ..quadraticBezierTo(x - 1, y + out * .4, x, y + out)
+          ..quadraticBezierTo(x + 1, y + out * .4, x + 10, y)
+          ..close(),
+      );
+    }
+    if (shadow) canvas.drawShadow(shape, const Color(0x8007333F), 5, true);
+    canvas.drawPath(shape, Paint()..color = color);
+    if (edge case final edge?) {
+      canvas.drawPath(
+        shape,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = edge,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Bubble old) =>
+      old.color != color || old.target != target || old.edge != edge;
+}
+
+/// Puts the bubble where [placeSay] says.
+class SayPlace extends SingleChildLayoutDelegate {
+  const SayPlace({required this.target, required this.pet, required this.room});
+
+  final Rect target;
+  final Rect pet;
+  final Rect room;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxWidth: (room.width - 16).clamp(120, 300),
+        maxHeight: room.height,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => placeSay(
+    target: target,
+    say: childSize,
+    pet: pet,
+    room: room,
+  ).box.topLeft;
+
+  @override
+  bool shouldRelayout(SayPlace old) =>
+      old.target != target || old.pet != pet || old.room != room;
+}

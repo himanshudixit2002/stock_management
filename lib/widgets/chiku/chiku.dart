@@ -121,6 +121,9 @@ class Chiku extends ChangeNotifier {
   double _vx = 0, _vy = 0;
 
   Move? get move => _move;
+
+  /// Seconds he has lived, for what moves along with him.
+  double get time => _t;
   bool get walking => _way != null;
   Offset get head => at + Offset(flip * pose[B.hx] * size, -_high - 116 * size);
   double _any(double a, double b) => a + _chance() * (b - a);

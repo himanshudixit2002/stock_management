@@ -1,0 +1,811 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../config/motion.dart';
+import '../../config/routes.dart';
+import '../../config/theme.dart';
+import '../../guide/eyes.dart';
+import '../../guide/guide.dart';
+import '../../guide/guide_book.dart';
+import '../../guide/guide_runner.dart';
+import '../../guide/stock_watch.dart';
+import '../../guide/target.dart';
+import '../../guide/ways.dart';
+import '../chiku/chiku.dart';
+import '../chiku/chiku_door.dart';
+import '../chiku/chiku_touch.dart';
+import '../desk/desk_nav.dart';
+import 'guide_say.dart';
+import 'how_it_works.dart' deferred as story;
+
+/// Chiku over the whole app: he walks on its pages, points at their buttons and
+/// says what to do.
+///
+/// It stands around the navigator, in the `builder` of the `MaterialApp`, so that
+/// he can sit on a sheet and stand on the menu of a computer. A finger goes
+/// through him to the page: only his bubble takes a touch, and he himself where
+/// he sits on a sheet of his own.
+class GuideLayer extends StatefulWidget {
+  const GuideLayer({
+    super.key,
+    required this.navigatorKey,
+    required this.child,
+    this.products,
+  });
+
+  final GlobalKey<NavigatorState> navigatorKey;
+  final Widget child;
+
+  /// Every product with its number, for "28 is now 48".
+  final Map<String, ({String name, int quantity})> Function()? products;
+
+  /// His round door has this key, in whichever bar it is.
+  static const door = ValueKey('chiku-door');
+
+  /// The layer this page is under. Null where he does not live: on the pages before
+  /// signing in, and in a test that is about something else.
+  static GuideLayerState? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_GuideScope>()?.layer;
+
+  /// Pages he stays away from: a camera, a counter with a customer in front of it,
+  /// and the ones where Nova talks.
+  static const quietPages = {
+    AppRoutes.fastPos,
+    AppRoutes.barcodeScanner,
+    AppRoutes.shopScan,
+    AppRoutes.onboarding,
+    AppRoutes.setupTalk,
+    AppRoutes.superAdmin,
+    AppRoutes.superAdminCompany,
+  };
+
+  @override
+  State<GuideLayer> createState() => GuideLayerState();
+}
+
+class _GuideScope extends InheritedWidget {
+  const _GuideScope({required this.layer, required super.child});
+
+  final GuideLayerState layer;
+
+  @override
+  bool updateShouldNotify(_GuideScope old) => false;
+}
+
+class GuideLayerState extends State<GuideLayer>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver
+    implements GuideStage {
+  final _nav = DeskNav.instance;
+  final Chiku him = Chiku(whims: false);
+  late final Ticker _ticker = createTicker(_tick);
+  late final Eyes _eyes = Eyes(_roots);
+  late final GuideRunner runner = GuideRunner(
+    this,
+    stock: widget.products == null ? null : StockWatch(widget.products!),
+  );
+
+  /// The language he speaks. Hindi at first where the device does.
+  final ValueNotifier<GuideTongue> tongue = ValueNotifier(GuideTongue.english);
+  static const _tongueKey = 'guide_tongue';
+
+  bool _out = false;
+  Duration _last = Duration.zero;
+
+  /// 0 is as small as in his door, 1 as large as at work.
+  double _grown = 1, _growTo = 1, _doorSize = .28;
+
+  /// What he sits on, when that is a sheet or his own bubble.
+  GlobalKey? _perch;
+  bool _onPerch = false;
+
+  /// What he shows now, to follow it when the page moves.
+  Seen? _shown;
+  final Map<Target, Seen> _lastSeen = {};
+  final ValueNotifier<Rect?> _ring = ValueNotifier(null);
+  double _sinceSat = 0;
+  String _written = '';
+  double _counting = 0;
+
+  final _sayKey = GlobalKey();
+  Rect? _pet;
+
+  bool get isOut => _out;
+
+  /// False while he is in the moving picture himself. There is only one of him.
+  bool _showsHimself = true;
+  set showsHimself(bool shows) {
+    if (_showsHimself == shows) return;
+    _showsHimself = shows;
+    _afterThis(() => setState(() {}));
+  }
+
+  /// Cards of his open and close in the middle of a build, where nothing may be
+  /// changed or looked for.
+  void _afterThis(VoidCallback then) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) then();
+      })
+      ..ensureVisualUpdate();
+  }
+
+  // --------------------------------------------------------------------- life
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    runner.addListener(_onRunner);
+    _nav.addListener(_onPages);
+    HardwareKeyboard.instance.addHandler(_onKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    final spoken = WidgetsBinding.instance.platformDispatcher.locale;
+    if (spoken.languageCode == 'hi') tongue.value = GuideTongue.hindi;
+    SharedPreferences.getInstance().then((prefs) {
+      final kept = prefs.getString(_tongueKey);
+      if (!mounted || kept == null) return;
+      tongue.value = kept == 'hi' ? GuideTongue.hindi : GuideTongue.english;
+    });
+    tongue.addListener(_onTongue);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _nav.removeListener(_onPages);
+    runner
+      ..removeListener(_onRunner)
+      ..dispose();
+    him.halt();
+    _ticker.dispose();
+    him.dispose();
+    tongue.dispose();
+    _ring.dispose();
+    if (_out) ChikuDoor.out.value = false;
+    super.dispose();
+  }
+
+  void speak(GuideTongue language) => tongue.value = language;
+
+  void _onTongue() {
+    setState(() {});
+    final said = tongue.value == GuideTongue.hindi ? 'hi' : 'en';
+    SharedPreferences.getInstance().then((p) => p.setString(_tongueKey, said));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      state == AppLifecycleState.resumed ? runner.resume() : runner.pause();
+
+  /// The shop was left, or a page came where he does not go.
+  void _onPages() {
+    if (runner.at == GuideAt.home) return;
+    if (!_nav.inShop || GuideLayer.quietPages.contains(_nav.page)) {
+      runner.stop();
+    }
+  }
+
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || runner.at == GuideAt.home) return false;
+    if (event.logicalKey != LogicalKeyboardKey.escape) return false;
+    // A question over the page is closed first, as everywhere.
+    if (_nav.cover != null) return false;
+    runner.stop();
+    return true;
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (event is! PointerDownEvent || runner.at == GuideAt.home) return;
+    if (_rectOf(_sayKey)?.contains(event.position) ?? false) return;
+    final ring = _ring.value;
+    if (runner.at == GuideAt.step &&
+        (ring?.inflate(8).contains(event.position) ?? false)) {
+      him
+        ..point = null
+        ..play(Move.yes);
+    }
+    runner.tapped(event.position);
+  }
+
+  static Rect? _rectOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+  }
+
+  // -------------------------------------------------------------- what is there
+
+  /// The page on top, and the menu beside it.
+  Iterable<Element> _roots() sync* {
+    final top = _nav.top;
+    final page = top is ModalRoute ? top.subtreeContext : null;
+    if (page case final Element page when page.mounted) yield page;
+    if (_nav.menuShown && top is! PopupRoute) {
+      Element? menu;
+      void look(Element e) {
+        if (menu != null || e.widget is Navigator) return;
+        if (e.widget.key == const ValueKey('desk-menu')) {
+          menu = e;
+          return;
+        }
+        e.visitChildElements(look);
+      }
+
+      context.visitChildElements(look);
+      if (menu case final menu?) yield menu;
+    }
+  }
+
+  @override
+  bool get isDesk => _nav.menuShown;
+  @override
+  bool get isCovered => _nav.cover != null;
+
+  @override
+  Spot? find(Target target) {
+    final seen = _eyes.find(target);
+    if (seen == null) {
+      _lastSeen.remove(target);
+      return null;
+    }
+    _lastSeen[target] = seen;
+    return (rect: seen.rect, words: seen.words, written: seen.written);
+  }
+
+  @override
+  Future<void> bring(Target target) => _eyes.bring(
+    target,
+    ride: reduceMotion(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 260),
+  );
+
+  @override
+  bool isOpen(Topic topic) {
+    if (topic.tab case final tab?) return _nav.page == null && _nav.tab == tab;
+    final page = _nav.page, route = topic.route;
+    if (page == null || route == null) return false;
+    return page == route ||
+        page.startsWith('$route/') ||
+        (topic.guide?.alsoOn.contains(page) ?? false);
+  }
+
+  @override
+  Future<bool> open(Topic topic) async {
+    if (_out && _shown == null) _runOff();
+    for (var i = 0; i < 3 && _nav.cover != null; i++) {
+      await _nav.go(route: topic.route, tab: topic.tab);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+    await _nav.go(
+      route: topic.tab == null ? topic.route : null,
+      arguments: topic.arguments,
+      tab: topic.tab,
+    );
+    for (var i = 0; i < 24 && mounted && !isOpen(topic); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    if (!mounted || !isOpen(topic)) return false;
+    // It slides in, and may have to be loaded first.
+    await Future<void>.delayed(kSlideTransitionDuration * 1.6);
+    return mounted;
+  }
+
+  @override
+  Future<bool> tellStory(Topic topic) async {
+    try {
+      await story.loadLibrary();
+    } catch (_) {
+      // No line, or an older app is still open. He leads without the picture.
+      return topic.guide != null;
+    }
+    final over = widget.navigatorKey.currentContext;
+    if (over == null || !over.mounted) return false;
+    return await story.showHowItWorks(over, topic, this) ?? false;
+  }
+
+  // ------------------------------------------------------------------ his place
+
+  Size get _page => (context.findRenderObject()! as RenderBox).size;
+  double get _size => _page.width > 700 ? .6 : .46;
+  double get _tall => 168 * _size;
+
+  /// What is left of the screen between the edges and the keyboard.
+  Rect get _room {
+    final media = MediaQuery.of(context);
+    return Rect.fromLTRB(
+      0,
+      media.padding.top,
+      _page.width,
+      _page.height - math.max(media.viewInsets.bottom, media.padding.bottom),
+    );
+  }
+
+  Rect? get _doorRect => _eyes.find(const Target.key(GuideLayer.door))?.rect;
+
+  void _tick(Duration now) {
+    final seconds = (now - _last).inMicroseconds / 1e6;
+    _last = now;
+    if (seconds <= 0) return;
+    _grown +=
+        (_growTo - _grown) * math.min(1, seconds * (_growTo == 1 ? 6 : 9));
+    him.size = _size * _grown + _doorSize * (1 - _grown);
+    _follow(seconds);
+    him.step(seconds);
+  }
+
+  /// The page scrolls, a sheet rises with the keyboard: he goes along.
+  void _follow(double seconds) {
+    if (_perch case final perch?) {
+      final edge = _rectOf(perch);
+      if (_onPerch && edge != null && !him.walking) him.at = _seatOn(edge);
+      return;
+    }
+    final shown = _shown;
+    if (shown == null) return;
+    final target = runner.way?.target;
+    final now = target == null ? shown : _lastSeen[target] ?? shown;
+    if (!now.isThere) return;
+    final rect = now.rect;
+    if (rect != _ring.value) _ring.value = rect;
+    if (him.walking) return;
+    him.at = seatFor(rect, _room, _tall).at;
+    _sinceSat += seconds;
+    // At the thing, and then at the person.
+    final there = _sinceSat % 3.4 < 2.1;
+    him.look = there ? rect.center : him.head;
+    if (him.move == null) him.point = there ? rect.center : null;
+    if (runner.way?.by == Doing.typing) _countAlong(now.written, seconds);
+  }
+
+  /// He counts while a number is typed.
+  void _countAlong(String written, double seconds) {
+    if (written != _written) {
+      _written = written;
+      _counting = 1.2;
+      him.point = null;
+      if (him.move != Move.count) him.play(Move.count);
+    } else if (_counting > 0) {
+      _counting -= seconds;
+      if (_counting <= 0) him.stop(Move.count);
+    }
+  }
+
+  /// Out of his round door, small at first.
+  void _comeOut() {
+    _growTo = 1;
+    if (_out) return;
+    final door = _doorRect ?? Rect.fromLTWH(_page.width - 46, 8, 40, 40);
+    _doorSize = door.width / 2 / 64;
+    _grown = reduceMotion(context) ? 1 : 0;
+    him
+      ..at = door.bottomCenter
+      ..size = _grown == 1 ? _size : _doorSize
+      ..sitting = false
+      ..still = false
+      ..flip = 1;
+    _last = Duration.zero;
+    if (!reduceMotion(context) && !_ticker.isActive) _ticker.start();
+    ChikuDoor.out.value = true;
+    setState(() => _out = true);
+  }
+
+  Future<void> _goHome() async {
+    if (!_out) return;
+    _shown = null;
+    _perch = null;
+    _onPerch = false;
+    _ring.value = null;
+    him
+      ..point = null
+      ..look = null
+      ..stop();
+    if (!reduceMotion(context)) {
+      final door = _doorRect;
+      final room = _room;
+      if (door == null) {
+        // This page has no door. He runs off it.
+        await him.go([
+          Leg(Offset(room.right + 90, him.at.dy), Gait.hop, top: 60),
+        ]);
+      } else {
+        final way = wayTo(him.at, door.bottomCenter, room);
+        final speed = speedFor(him.at, way, room);
+        if (way.length > 1 &&
+            !await him.go(way.sublist(0, way.length - 1), speed: speed)) {
+          return;
+        }
+        _growTo = 0;
+        if (!await him.go([way.last])) return;
+      }
+      if (!mounted) return;
+    }
+    // Called again in the meantime.
+    if (runner.at != GuideAt.home || _perch != null) return;
+    _ticker.stop();
+    ChikuDoor.out.value = false;
+    setState(() => _out = false);
+  }
+
+  /// Off this page. He comes in on the next one.
+  void _runOff() {
+    if (reduceMotion(context)) return;
+    final room = _room;
+    unawaited(
+      him.go([
+        Leg(Offset(him.at.dx + 60, room.bottom), Gait.hop, top: 50),
+        Leg(Offset(room.right + 90, room.bottom), Gait.run),
+      ], speed: math.max(620, room.width * 1.4)),
+    );
+  }
+
+  @override
+  Future<bool> walkTo(Rect target) async {
+    _comeOut();
+    _perch = null;
+    _onPerch = false;
+    final way = runner.way;
+    _shown = way == null ? _eyes.find(_nameOf(runner.topic)) : null;
+    if (way != null) _shown = _lastSeen[way.target];
+    _written = _shown?.written ?? '';
+    _counting = 0;
+    _sinceSat = 0;
+    him
+      ..point = null
+      ..look = null;
+    final room = _room, seat = seatFor(target, _room, _tall);
+    final facing = target.center.dx < seat.at.dx ? 1.0 : -1.0;
+    if (reduceMotion(context)) {
+      _put(seat.at, sit: seat.sit, facing: facing);
+      return true;
+    }
+    final legs = wayTo(him.at, seat.at, room, sit: seat.sit);
+    final came = await him.go(legs, speed: speedFor(him.at, legs, room));
+    if (!came || !mounted) return false;
+    him.flip = facing;
+    return true;
+  }
+
+  static Target _nameOf(Topic? topic) => Target.words(topic?.name ?? '');
+
+  /// With less movement he does not run. He is simply there.
+  void _put(Offset at, {required bool sit, double facing = 1}) {
+    him
+      ..halt()
+      ..at = at
+      ..size = _size
+      ..sitting = sit
+      ..flip = facing;
+    for (var i = 0; i < 40; i++) {
+      him.step(.034);
+    }
+    setState(() {});
+  }
+
+  /// Away from the cross in the corner.
+  static Offset _seatOn(Rect edge) =>
+      Offset(edge.right - math.min(96, edge.width * .28), edge.top + 1);
+
+  /// On the upper edge of something of his own: the sheet he listens on, the card
+  /// with the moving picture, his bubble at the bottom of the page.
+  Future<void> sitOn(GlobalKey edge) async {
+    _shown = null;
+    _ring.value = null;
+    him
+      ..point = null
+      ..look = null;
+    _perch = edge;
+    _onPerch = false;
+    _comeOut();
+    // It slides up first.
+    Rect? was;
+    for (var i = 0; i < 40; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      if (!mounted || !identical(_perch, edge)) return;
+      final now = _rectOf(edge);
+      if (now != null && now == was) break;
+      was = now;
+    }
+    if (was == null) return;
+    if (reduceMotion(context)) {
+      _onPerch = true;
+      _put(_seatOn(was), sit: true);
+      return;
+    }
+    final legs = wayTo(him.at, _seatOn(was), _room, sit: true);
+    // Straight there: it is a sheet of his own, and near.
+    final came = await him.go(
+      legs.length > 1 ? [Leg(_seatOn(was), Gait.hop, sit: true)] : legs,
+    );
+    if (!came || !mounted || !identical(_perch, edge)) return;
+    him.flip = 1;
+    _onPerch = true;
+  }
+
+  /// The sheet closes. He goes home, unless there is something to do.
+  void leave(GlobalKey edge) {
+    if (!identical(_perch, edge)) return;
+    _perch = null;
+    _onPerch = false;
+    him.sitting = false;
+    _afterThis(() {
+      if (runner.at == GuideAt.home && _perch == null) unawaited(_goHome());
+    });
+  }
+
+  // ------------------------------------------------------------ as the job goes
+
+  GuideAt _was = GuideAt.home;
+
+  /// The same joy twice in a row is none.
+  static const _joys = [Move.flip, Move.dance, Move.clap, Move.hop];
+  int _joy = math.Random().nextInt(4);
+
+  void _onRunner() {
+    final now = runner.at;
+    if (now != _was) {
+      _was = now;
+      switch (now) {
+        case GuideAt.home:
+          unawaited(_goHome());
+        case GuideAt.walking:
+          _comeOut();
+        case GuideAt.lost || GuideAt.done:
+          _sayBelow(now);
+        case GuideAt.tells when runner.spot == null:
+          _sayBelow(now);
+        default:
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// His bubble stands at the bottom of the page, and he sits on it.
+  void _sayBelow(GuideAt at) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || runner.at != at) return;
+      await sitOn(_sayKey);
+      if (!mounted || runner.at != at) return;
+      switch (at) {
+        case GuideAt.done:
+          _joy = (_joy + 1 + math.Random().nextInt(2)) % _joys.length;
+          him.play(_joys[_joy]);
+        case GuideAt.lost:
+          him.play(Move.peek);
+        default:
+          him.play(Move.hello);
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ the picture
+
+  static const _okay = Say('Okay', 'Theek hai');
+  static const _stopIt = Say('Stop', 'Bas');
+  static const _goOnAsk = Say('Shall we go on?', 'Aage karein?');
+  static const _goOn = Say('Go on', 'Haan, aage');
+  static const _didIt = Say('Done!', 'Ho gaya!');
+  static const _changed = Say(
+    '{name}: {before} is now {after}.',
+    '{name}: {before} se {after}.',
+  );
+
+  @override
+  Widget build(BuildContext context) => _GuideScope(
+    layer: this,
+    child: Stack(
+      children: [
+        KeyedSubtree(key: const ValueKey('app'), child: widget.child),
+        if (_out) ..._over(context),
+      ],
+    ),
+  );
+
+  List<Widget> _over(BuildContext context) {
+    final at = runner.at;
+    final shows =
+        runner.spot != null &&
+        const {GuideAt.here, GuideAt.step, GuideAt.tells}.contains(at);
+    if (shows) {
+      final rect = _ring.value ?? runner.spot!.rect;
+      final seat = seatFor(rect, _room, _tall);
+      _pet = petAt(
+        seat.at,
+        _tall,
+        facing: rect.center.dx < seat.at.dx ? 1 : -1,
+      );
+    }
+    return [
+      if (shows)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: CustomPaint(
+                painter: _Light(
+                  _ring,
+                  runner.spot!.rect,
+                  him,
+                  still: reduceMotion(context),
+                  night: AppTheme.isDark(context),
+                ),
+              ),
+            ),
+          ),
+        ),
+      if (_say(context) case final say?)
+        if (shows)
+          Positioned.fill(
+            child: ListenableBuilder(
+              listenable: _ring,
+              builder: (context, child) => CustomSingleChildLayout(
+                delegate: SayPlace(
+                  target: _ring.value ?? runner.spot?.rect ?? Rect.zero,
+                  pet: _pet!,
+                  room: _room,
+                ),
+                child: child,
+              ),
+              child: say,
+            ),
+          )
+        else
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: _page.height - _room.bottom + 14,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: say,
+              ),
+            ),
+          ),
+      if (_showsHimself)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: RepaintBoundary(child: CustomPaint(painter: _Him(him))),
+            ),
+          ),
+        ),
+      // On a sheet of his own he can be touched. At work the finger goes through
+      // him to the page.
+      if (_perch != null && runner.at == GuideAt.home)
+        Positioned.fill(child: ChikuTouch(him)),
+    ];
+  }
+
+  Widget? _say(BuildContext context) {
+    final language = tongue.value;
+    final topic = runner.topic;
+    if (topic == null) return null;
+    final spot = runner.spot, way = runner.way;
+    final next = topic.nextTime(language, onDesk: isDesk, onHome: _onHome);
+    return switch (runner.at) {
+      GuideAt.here || GuideAt.step when way != null && spot != null => GuideSay(
+        key: _sayKey,
+        text: way.say.of(language),
+        it: spot.words,
+        target: spot.rect,
+        count: runner.at == GuideAt.here
+            ? null
+            : language == GuideTongue.hindi
+            ? '${runner.of} mein se ${runner.number}'
+            : '${runner.number} of ${runner.of}',
+        stop: _stopIt.of(language),
+        onStop: runner.stop,
+      ),
+      GuideAt.tells => GuideSay(
+        key: _sayKey,
+        text: (way?.say ?? topic.what).of(language),
+        more: next,
+        target: spot?.rect,
+        action: _okay.of(language),
+        onAction: runner.stop,
+      ),
+      GuideAt.lost => GuideSay(
+        key: _sayKey,
+        text: _goOnAsk.of(language),
+        stop: _stopIt.of(language),
+        onStop: runner.stop,
+        action: _goOn.of(language),
+        onAction: runner.goOn,
+      ),
+      GuideAt.done => GuideSay(
+        key: _sayKey,
+        text: [
+          (topic.guide?.said ?? _didIt).of(language),
+          if (runner.news case final news?)
+            _changed.of(
+              language,
+              put: {
+                'name': news.name,
+                'before': '${news.before}',
+                'after': '${news.after}',
+              },
+            ),
+        ].join(' '),
+        more: next,
+      ),
+      _ => null,
+    };
+  }
+
+  /// Which shortcuts stand on Home, told by the page that has them.
+  Set<String> _onHome = const {};
+  set onHome(Set<String> ids) => _onHome = ids;
+}
+
+class _Him extends CustomPainter {
+  _Him(this.him) : super(repaint: him);
+
+  final Chiku him;
+
+  @override
+  void paint(Canvas canvas, Size size) => him.paint(canvas);
+
+  @override
+  bool shouldRepaint(_Him old) => old.him != him;
+}
+
+/// The page goes a little darker, except for the one thing to press.
+class _Light extends CustomPainter {
+  _Light(
+    this.ring,
+    this.first,
+    this.him, {
+    required this.still,
+    required this.night,
+  }) : super(repaint: Listenable.merge([ring, if (!still) him]));
+
+  final ValueNotifier<Rect?> ring;
+  final Rect first;
+  final Chiku him;
+  final bool still;
+  final bool night;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final it = RRect.fromRectAndRadius(
+      (ring.value ?? first).inflate(5),
+      const Radius.circular(16),
+    );
+    canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(Offset.zero & size)
+        ..addRRect(it),
+      Paint()..color = AppTheme.toyInk.withValues(alpha: night ? .62 : .48),
+    );
+    if (!still) {
+      final beat = math.sin(him.time * 5.6) * .5 + .5;
+      canvas.drawRRect(
+        it.inflate(3.5 * beat),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7 * beat
+          ..color = AppTheme.marigold.withValues(alpha: .28),
+      );
+    }
+    canvas.drawRRect(
+      it,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = AppTheme.marigold,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Light old) =>
+      old.first != first || old.still != still || old.night != night;
+}

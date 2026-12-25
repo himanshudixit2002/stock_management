@@ -17,6 +17,9 @@ class Seen {
   /// It can be pressed or written in. Otherwise it is only there to be read.
   final bool canPress;
 
+  /// False once its page has gone, or has been built anew without it.
+  bool get isThere => _element.mounted && Eyes._isDrawn(_element);
+
   Rect get rect => _rectOf(_element.renderObject! as RenderBox);
 
   /// What somebody has written in it.

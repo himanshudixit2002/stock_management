@@ -48,7 +48,12 @@ class GuideStep {
 
 /// A job, from its page to its end, step by step.
 class Guide {
-  const Guide({required this.steps, required this.done, this.said});
+  const Guide({
+    required this.steps,
+    required this.done,
+    this.said,
+    this.alsoOn = const {},
+  });
 
   final List<GuideStep> steps;
 
@@ -57,6 +62,9 @@ class Guide {
 
   /// What he says then, when "Done!" is not enough.
   final Say? said;
+
+  /// Other pages that belong to the job, by their routes.
+  final Set<String> alsoOn;
 
   List<GuideStep> stepsFor({required bool desk}) => [
     for (final step in steps)

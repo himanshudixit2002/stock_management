@@ -53,6 +53,9 @@ class DeskNav extends ChangeNotifier {
     return null;
   }
 
+  /// The page on top, or what lies over it.
+  Route<dynamic>? get top => _stack.lastOrNull;
+
   /// What lies over the page: a question, a list of choices.
   PopupRoute<dynamic>? get cover => switch (_stack.lastOrNull) {
     final PopupRoute<dynamic> route => route,
