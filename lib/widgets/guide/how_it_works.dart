@@ -134,76 +134,84 @@ class _HowItWorksState extends State<HowItWorks> {
     final topic = widget.topic, language = widget.layer.tongue.value;
     final lines = _isGoods ? _goods : topic.steps;
     final leads = topic.guide != null;
-    return SafeArea(
+    return ConstrainedBox(
       key: _edge,
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      topic.name,
-                      style: Theme.of(context).textTheme.headlineSmall,
+      constraints: BoxConstraints(maxHeight: widget.layer.roomForSheet),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        topic.name,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.pop(context, false),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            KeyedSubtree(key: ValueKey(_round), child: _picture(language)),
-            const SizedBox(height: 14),
-            for (final (i, line) in lines.indexed)
-              _Line(i + 1, line.of(language), now: i == _line, past: i < _line),
-            if (!leads)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  topic.nextTime(language, onDesk: widget.layer.isDesk),
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppTheme.textSec(context),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(context, false),
+                    icon: const Icon(Icons.close_rounded),
                   ),
-                ),
+                ],
               ),
-            const SizedBox(height: 14),
-            Row(
-              spacing: 10,
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 50),
+              const SizedBox(height: 6),
+              KeyedSubtree(key: ValueKey(_round), child: _picture(language)),
+              const SizedBox(height: 14),
+              for (final (i, line) in lines.indexed)
+                _Line(
+                  i + 1,
+                  line.of(language),
+                  now: i == _line,
+                  past: i < _line,
+                ),
+              if (!leads)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    topic.nextTime(language, onDesk: widget.layer.isDesk),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppTheme.textSec(context),
                     ),
-                    onPressed: _showAgain,
-                    child: Text(_again.of(language)),
                   ),
                 ),
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 50),
-                      backgroundColor: AppTheme.marigold,
-                      foregroundColor: AppTheme.toyInk,
+              const SizedBox(height: 14),
+              Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 50),
+                      ),
+                      onPressed: _showAgain,
+                      child: Text(_again.of(language)),
                     ),
-                    onPressed: () => Navigator.pop(context, leads),
-                    child: Text((leads ? _together : _okay).of(language)),
                   ),
-                ),
-              ],
-            ),
-          ],
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 50),
+                        backgroundColor: AppTheme.marigold,
+                        foregroundColor: AppTheme.toyInk,
+                      ),
+                      onPressed: () => Navigator.pop(context, leads),
+                      child: Text((leads ? _together : _okay).of(language)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

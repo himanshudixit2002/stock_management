@@ -93,6 +93,7 @@ class Topic {
     required bool onDesk,
     Set<String> onHome = const {},
   }) {
+    if (id == 'firstProducts') return ['Products', 'the plus'];
     if (tab != null) return [name];
     if (feature case final feature?) {
       if (onDesk && !DeskMenu.elsewhere.contains(feature.id)) return [name];
@@ -227,6 +228,13 @@ abstract final class GuideBook {
         AppPermissions.viewReports,
       ),
       ('settings', 'Settings', FloatingNavTabKind.settings, null),
+      // Not one form, but the four ways to begin.
+      (
+        'firstProducts',
+        'Add products',
+        FloatingNavTabKind.products,
+        AppPermissions.addProducts,
+      ),
     ])
       Topic(
         id: id,

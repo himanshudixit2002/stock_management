@@ -25,6 +25,7 @@ import '../../utils/signup_defaults.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/guide/guide_face.dart';
 import '../../widgets/neumorphic.dart';
 import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'day_list_card.dart';
@@ -463,6 +464,7 @@ class HomeTab extends StatelessWidget {
               );
             },
           ),
+          const GuideFace(margin: EdgeInsets.only(left: 4)),
         ],
       ),
     );

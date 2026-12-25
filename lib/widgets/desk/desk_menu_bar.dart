@@ -17,8 +17,10 @@ import '../../providers/theme_provider.dart';
 import '../../screens/ai/ask_ai_launcher.dart';
 import '../../screens/ai/widgets/nova_orb.dart';
 import '../branded_splash.dart' show BrandLogo;
+import '../chiku/chiku_door.dart';
 import '../confirm_sign_out.dart';
 import '../floating_bottom_nav.dart' show FloatingNavTabKind;
+import '../guide/guide_layer.dart';
 import 'desk_nav.dart';
 
 /// `Ctrl` or `⌘`, as it is written on this keyboard.
@@ -221,6 +223,16 @@ class DeskMenuBarState extends State<DeskMenuBar> {
                             label: 'Ask Nova',
                             small: small,
                             onTap: _askNova,
+                          ),
+                        if (GuideLayer.of(context) case final guide?)
+                          MenuLine(
+                            picture: const ChikuDoor(
+                              key: GuideLayer.door,
+                              size: 24,
+                            ),
+                            label: 'Show me how',
+                            small: small,
+                            onTap: guide.call,
                           ),
                         MenuLine(
                           icon: Icons.notifications_rounded,

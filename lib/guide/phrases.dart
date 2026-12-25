@@ -653,6 +653,15 @@ const Map<String, List<String>> phrases = {
     'I am new, where do I start',
     'पहली बार है, कैसे शुरू करूँ',
   ],
+  'firstProducts': [
+    'Fill my shop',
+    'put all my goods in the app',
+    'my list is empty',
+    'sab saamaan app mein daalna hai',
+    'bahut saara maal ek saath jodna hai',
+    'shuru mein products kaise daalu',
+    'सारा सामान ऐप में डालना है',
+  ],
   'goodsCame': [
     'Show me earlier deliveries',
     'What came last week from Metro',

@@ -5,6 +5,7 @@ import '../config/feature_map.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
 import '../utils/responsive.dart';
+import 'guide/guide_face.dart';
 
 /// A single, compact primary header for a tab shell. Replaces the older stacked
 /// "app bar + contextual header + toolbar" model with one ~52px row:
@@ -164,6 +165,7 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
             ),
           ),
           ...widget.actions,
+          const GuideFace(margin: EdgeInsets.zero),
           if (widget._canExpand)
             IconButton(
               onPressed: _toggle,

@@ -21,6 +21,7 @@ import '../chiku/chiku.dart';
 import '../chiku/chiku_door.dart';
 import '../chiku/chiku_touch.dart';
 import '../desk/desk_nav.dart';
+import 'ask_chiku.dart' deferred as asking;
 import 'guide_say.dart';
 import 'how_it_works.dart' deferred as story;
 
@@ -319,6 +320,13 @@ class GuideLayerState extends State<GuideLayer>
   double get _size => _page.width > 700 ? .6 : .46;
   double get _tall => 168 * _size;
 
+  /// As high as a sheet of his own may be, with him on its upper edge. One in the
+  /// middle of a computer's window has as much room under it as over it.
+  double get roomForSheet {
+    final free = _page.height - MediaQuery.paddingOf(context).top - _tall - 10;
+    return _nav.menuShown || _page.width >= 1100 ? free - _tall : free;
+  }
+
   /// What is left of the screen between the edges and the keyboard.
   Rect get _room {
     final media = MediaQuery.of(context);
@@ -434,6 +442,48 @@ class GuideLayerState extends State<GuideLayer>
     _ticker.stop();
     ChikuDoor.out.value = false;
     setState(() => _out = false);
+  }
+
+  // -------------------------------------------------------------------- called
+
+  /// He may be called here.
+  bool get isOffered =>
+      _nav.inShop && !GuideLayer.quietPages.contains(_nav.page);
+
+  bool _isAsking = false;
+
+  /// Somebody tapped his door, or [said] something to him elsewhere.
+  Future<void> call([String? said]) async {
+    if (_isAsking || !isOffered) return;
+    if (runner.at != GuideAt.home) runner.stop();
+    final over = widget.navigatorKey.currentContext;
+    if (over == null) return;
+    _isAsking = true;
+    unawaited(HapticFeedback.selectionClick());
+    try {
+      await asking.loadLibrary();
+      if (!mounted || !over.mounted) return;
+      final topic = await asking.askChiku(
+        over,
+        this,
+        page: _topicOfPage(),
+        said: said,
+      );
+      if (topic != null && mounted) unawaited(runner.start(topic));
+    } catch (_) {
+      // No line, or an older app is still open. The page stays as it is.
+    } finally {
+      _isAsking = false;
+    }
+  }
+
+  /// The page that is open, for "What is this?".
+  Topic? _topicOfPage() {
+    final page = _nav.page;
+    if (page == null) return null;
+    return GuideBook.all
+        .where((t) => t.route == page && t.setting == null)
+        .firstOrNull;
   }
 
   /// Off this page. He comes in on the next one.

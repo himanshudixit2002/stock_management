@@ -24,6 +24,7 @@ import '../../utils/responsive.dart';
 import '../../utils/stock_worth.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/floating_nav_padding.dart';
+import '../../widgets/guide/guide_face.dart';
 import '../../widgets/khata/khata_data.dart';
 import '../../widgets/page_scaffold.dart';
 import '../../widgets/permission_gate.dart';
@@ -260,6 +261,7 @@ class _Header extends StatelessWidget {
             ),
             const HideAmountsButton(),
             const _ShareButton(),
+            const GuideFace(margin: EdgeInsets.only(right: 8)),
           ],
         ),
       ),

@@ -124,6 +124,10 @@ const Map<String, (String?, String)> aboutPages = {
     'Everything you sell, and how much is left.',
     'Jo bhi aap bechte ho, aur kitna bacha hai.',
   ),
+  'firstProducts': (
+    'By video, by photo, from your list, or typed in.',
+    'Video se, photo se, apni list se, ya likh kar.',
+  ),
   'addProduct': (
     'One new thing for your shop.',
     'Dukaan ke liye ek nayi cheez.',

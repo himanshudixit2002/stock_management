@@ -87,6 +87,7 @@ import 'widgets/branded_splash.dart';
 import 'widgets/deferred_screen_loader.dart';
 import 'widgets/desk/desk_nav.dart';
 import 'widgets/desk/desk_shell.dart';
+import 'widgets/guide/guide_layer.dart';
 
 /// App-wide scroll behavior tuned for a soft, "cloudy" feel that is identical
 /// on every platform: iOS-style bouncy overscroll everywhere (mobile, web and
@@ -273,9 +274,16 @@ class StockManagementApp extends StatelessWidget {
               // workspace read-only, the banner must not be navigable away.
               child: InspectionBanner(
                 navigatorKey: navigatorKey,
-                child: DeskShell(
+                child: GuideLayer(
                   navigatorKey: navigatorKey,
-                  child: child ?? const SizedBox(),
+                  products: () => {
+                    for (final p in context.read<ProductProvider>().allProducts)
+                      p.id: (name: p.name, quantity: p.quantity),
+                  },
+                  child: DeskShell(
+                    navigatorKey: navigatorKey,
+                    child: child ?? const SizedBox(),
+                  ),
                 ),
               ),
             );

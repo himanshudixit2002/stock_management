@@ -6,6 +6,7 @@ import '../config/theme.dart';
 import '../utils/desk.dart';
 import '../utils/responsive.dart';
 import 'desk/desk_nav.dart';
+import 'guide/guide_face.dart';
 import 'scroll_to_top_button.dart';
 
 /// A `Scaffold` whose head stands in line with its page on a computer.
@@ -52,7 +53,7 @@ class PageScaffold extends StatelessWidget {
     if (!Desk.of(context) || bar == null) {
       return Scaffold(
         backgroundColor: backgroundColor ?? AppTheme.bg(context),
-        appBar: bar,
+        appBar: GuideFace.inBar(context, bar),
         body: body,
         floatingActionButton: toTop == null
             ? floatingActionButton

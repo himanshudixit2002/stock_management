@@ -30,6 +30,7 @@ import '../../widgets/animations.dart';
 import '../../widgets/desk/desk_nav.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/floating_nav_padding.dart';
+import '../../widgets/guide/guide_face.dart';
 import '../../widgets/page_scaffold.dart' show PageHead;
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
@@ -664,6 +665,7 @@ class _ProductListScreenState extends State<ProductListScreen>
                     ),
                 ],
               ),
+              if (!desk) const GuideFace(),
               SizedBox(width: desk ? 24 : (wide ? 12 : 0)),
             ],
       bottom: PreferredSize(

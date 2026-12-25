@@ -1,0 +1,338 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/permissions.dart';
+import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/config/theme.dart';
+import 'package:stock_management/guide/guide.dart';
+import 'package:stock_management/guide/guide_runner.dart';
+import 'package:stock_management/widgets/chiku/chiku.dart';
+import 'package:stock_management/widgets/chiku/chiku_door.dart';
+import 'package:stock_management/widgets/desk/desk_nav.dart';
+import 'package:stock_management/widgets/desk/desk_shell.dart';
+import 'package:stock_management/widgets/floating_bottom_nav.dart'
+    show FloatingNavTabKind;
+import 'package:stock_management/widgets/guide/ask_chiku.dart';
+import 'package:stock_management/widgets/guide/guide_layer.dart';
+import 'package:stock_management/widgets/page_scaffold.dart';
+
+import '../helpers/firebase_test_setup.dart';
+import '../helpers/screen_shots.dart';
+import '../screens/inside/people_test_app.dart';
+
+final _pages = GlobalKey<NavigatorState>();
+
+class _App extends StatelessWidget {
+  const _App({this.still = false, this.letters = 1, this.dark = false});
+
+  final bool still;
+  final double letters;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: _pages,
+    theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+    navigatorObservers: [DeskNav.instance.observer],
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        disableAnimations: still,
+        textScaler: TextScaler.linear(letters),
+      ),
+      child: GuideLayer(
+        navigatorKey: _pages,
+        child: DeskShell(navigatorKey: _pages, child: child!),
+      ),
+    ),
+    onGenerateRoute: (settings) => MaterialPageRoute<void>(
+      settings: settings,
+      builder: (_) => _Page(settings.name!),
+    ),
+  );
+}
+
+class _Page extends StatefulWidget {
+  const _Page(this.name);
+
+  final String name;
+
+  @override
+  State<_Page> createState() => _PageState();
+}
+
+class _PageState extends State<_Page> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.name == '/') {
+      DeskNav.instance.enterShop(this, FloatingNavTabKind.home, (_) {});
+    }
+  }
+
+  @override
+  void dispose() {
+    DeskNav.instance.leaveShop(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    appBar: AppBar(title: Text('page ${widget.name}')),
+    body: const SizedBox.expand(),
+  );
+}
+
+void main() {
+  setUpAll(() async {
+    await setupFirebaseForTests();
+    await loadAppFonts();
+  });
+
+  Future<void> pass(WidgetTester tester, double seconds) async {
+    for (var i = 0; i < seconds * 60; i++) {
+      await tester.pump(const Duration(microseconds: 16667));
+    }
+  }
+
+  Future<GuideLayerState> open(
+    WidgetTester tester, {
+    PeopleShop? shop,
+    double width = 360,
+    double height = 760,
+    bool still = false,
+    double letters = 1,
+    bool dark = false,
+    bool calls = true,
+  }) async {
+    await (shop ?? PeopleShop()).show(
+      tester,
+      const SizedBox(),
+      app: _App(still: still, letters: letters, dark: dark),
+      width: width,
+      height: height,
+    );
+    addTearDown(() => ChikuDoor.out.value = false);
+    final layer = tester.state<GuideLayerState>(find.byType(GuideLayer));
+    if (calls) {
+      await tester.tap(find.byType(ChikuDoor));
+      await pass(tester, 1.6);
+      expect(find.byType(AskChiku), findsOneWidget);
+    }
+    return layer;
+  }
+
+  Future<void> ask(WidgetTester tester, String words) async {
+    await tester.enterText(find.byKey(const Key('talk-box')), words);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('talk-send')));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+  }
+
+  testWidgets('a tap on his door: he sits on the sheet and can be stroked', (
+    tester,
+  ) async {
+    final layer = await open(tester);
+    expect(find.text('What happened?'), findsOneWidget);
+    expect(ChikuDoor.out.value, isTrue);
+    final sheet = tester.getRect(find.byType(AskChiku));
+    expect(layer.him.at.dy, closeTo(sheet.top, 3));
+    expect(layer.him.sitting, isTrue);
+    // On his belly: he laughs, and the sheet stays.
+    await tester.tapAt(layer.him.at - Offset(0, 34 * layer.him.size));
+    await tester.pump();
+    expect(layer.him.move, Move.tickle);
+    expect(find.byType(AskChiku), findsOneWidget);
+    // Beside him is the page: a tap there closes the sheet.
+    await tester.tapAt(const Offset(30, 120));
+    await pass(tester, 3);
+    expect(find.byType(AskChiku), findsNothing);
+    expect(layer.isOut, isFalse, reason: 'he went home');
+    await close(tester);
+  });
+
+  testWidgets('he listens, thinks, and goes there', (tester) async {
+    final layer = await open(tester);
+    await tester.enterText(find.byKey(const Key('talk-box')), 'aaj maal');
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(layer.him.move, Move.listen);
+    await ask(tester, 'Goods came in');
+    expect(layer.him.move, Move.think);
+    expect(find.textContaining('let me think'), findsOneWidget);
+    await pass(tester, 1.2);
+    expect(
+      find.textContaining('Come, I show you', findRichText: true),
+      findsOneWidget,
+    );
+    await pass(tester, 2.6);
+    expect(find.byType(AskChiku), findsNothing);
+    expect(DeskNav.instance.page, AppRoutes.goodsIn);
+    expect(layer.runner.topic!.id, 'stockIn');
+    await close(tester);
+  });
+
+  testWidgets('"No, something else" stops him before he goes', (tester) async {
+    final layer = await open(tester);
+    await ask(tester, 'Damage');
+    await pass(tester, 1.4);
+    await tester.tap(find.text('No, something else'));
+    await pass(tester, 3);
+    expect(find.byType(AskChiku), findsOneWidget);
+    expect(layer.runner.at, GuideAt.home);
+    expect(find.text('Or choose'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('not sure: he asks which', (tester) async {
+    final layer = await open(tester);
+    await ask(tester, 'mujhe apne samaan ka hisaab dekhna hai');
+    await pass(tester, 1.6);
+    expect(find.text('Is it one of these?'), findsOneWidget);
+    expect(find.text('None of these'), findsOneWidget);
+    expect(layer.runner.at, GuideAt.home);
+    await tester.tap(find.text('None of these'));
+    await tester.pump();
+    expect(find.text('Or choose'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('he does not know: he says so', (tester) async {
+    final layer = await open(tester);
+    await ask(tester, 'my cycle has a flat tyre');
+    await pass(tester, 1.3);
+    expect(layer.him.move, Move.shrug);
+    expect(find.textContaining('I do not guess'), findsOneWidget);
+    expect(find.text('Write to us'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a question words answer', (tester) async {
+    await open(tester);
+    await ask(tester, 'galti ho gayi, wapas karna hai');
+    await pass(tester, 1.6);
+    final card = find.text('I made a mistake. Can I put it back?');
+    if (card.evaluate().isNotEmpty) {
+      await tester.tap(card);
+      await tester.pump();
+    }
+    expect(find.textContaining('Undo', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('Okay'));
+    await pass(tester, 3);
+    expect(find.byType(AskChiku), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('what somebody may not open stays shut, with a reason', (
+    tester,
+  ) async {
+    final helper = testOwner().copyWith(
+      role: 'staff',
+      roleId: 'staff',
+      permissions: {
+        ...AppPermissions.allTrue(),
+        AppPermissions.manageUsers: false,
+        AppPermissions.manageCompanySettings: false,
+      },
+    );
+    final layer = await open(tester, shop: PeopleShop(user: helper));
+    expect(find.text('Add a helper'), findsNothing);
+    await ask(tester, 'People');
+    await pass(tester, 1.6);
+    expect(
+      find.textContaining('Only the owner', findRichText: true),
+      findsOneWidget,
+    );
+    await pass(tester, 3);
+    expect(layer.runner.at, GuideAt.home);
+    expect(DeskNav.instance.page, isNull);
+    await close(tester);
+  });
+
+  testWidgets('Hindi, and he remembers it', (tester) async {
+    final layer = await open(tester);
+    await tester.tap(find.text('Hindi'));
+    await tester.pump();
+    expect(find.text('Kya hua?'), findsOneWidget);
+    expect(find.text('Naya maal aaya'), findsOneWidget);
+    expect(layer.tongue.value, GuideTongue.hindi);
+    await close(tester);
+  });
+
+  testWidgets('a choice is enough', (tester) async {
+    final layer = await open(tester);
+    await tester.tap(find.text('New goods came'));
+    await pass(tester, 4);
+    expect(DeskNav.instance.page, AppRoutes.goodsIn);
+    expect(layer.runner.topic!.id, 'stockIn');
+    await close(tester);
+  });
+
+  testWidgets('on a page he offers that page first', (tester) async {
+    await open(tester, calls: false);
+    _pages.currentState!.pushNamed(AppRoutes.returns);
+    await pass(tester, 1);
+    await tester.tap(find.byType(ChikuDoor).last);
+    await pass(tester, 1.6);
+    expect(find.text('What is "Returns"?'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('it fits: small, large letters, keyboard, night, wide', (
+    tester,
+  ) async {
+    for (final (width, height, letters, keyboard, dark) in const [
+      (360.0, 640.0, 1.4, 0.0, false),
+      (360.0, 640.0, 1.4, 280.0, true),
+      (390.0, 844.0, 1.0, 320.0, false),
+      (800.0, 1100.0, 1.0, 0.0, true),
+      (1366.0, 768.0, 1.0, 0.0, false),
+    ]) {
+      final why = '$width x $height, $letters, keyboard $keyboard';
+      final layer = await open(
+        tester,
+        width: width,
+        height: height,
+        letters: letters,
+        dark: dark,
+      );
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      addTearDown(tester.view.resetViewInsets);
+      await pass(tester, .6);
+      expect(tester.takeException(), isNull, reason: why);
+      expect(
+        tester.getRect(find.byKey(const Key('talk-box'))).bottom,
+        lessThanOrEqualTo(height - keyboard),
+        reason: why,
+      );
+      expect(layer.him.at.dy, greaterThan(60), reason: why);
+      await ask(tester, 'mujhe apne samaan ka hisaab dekhna hai');
+      await pass(tester, 1.6);
+      expect(tester.takeException(), isNull, reason: why);
+      tester.view.resetViewInsets();
+      await close(tester);
+    }
+  });
+
+  testWidgets('with less movement he is there and answers', (tester) async {
+    final layer = await open(tester, still: true, calls: false);
+    unawaited(layer.call());
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AskChiku), findsOneWidget);
+    await ask(tester, 'Damage');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      find.textContaining('Come, I show you', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 2));
+    await close(tester);
+  });
+}
