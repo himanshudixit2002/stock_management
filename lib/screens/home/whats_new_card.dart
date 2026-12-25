@@ -13,6 +13,7 @@ import '../../widgets/app_list_row.dart';
 import '../../widgets/glass_panel.dart';
 import '../ai/ask_ai_launcher.dart';
 import 'getting_started_card.dart';
+import 'new_names_sheet.dart';
 
 /// Shows a shop that is already up and running what the app has learned to do.
 ///
@@ -35,6 +36,7 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
   static const _edition = '2026_12';
   static const _video = 'video';
   static const _sales = 'sales';
+  static const _names = 'names';
 
   /// Null until the saved choice has been read.
   Set<String>? _seen;
@@ -70,19 +72,29 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
       // started" above already says to add them.
       (p) => p.totalProducts >= GettingStartedCard.enoughProducts,
     );
-    if (seen == null || !running) return const SizedBox.shrink();
+    // Who came later has never known the old names.
+    final knowsOldNames = context.select<ProductProvider, bool>(
+      (p) => p.allProducts.any((x) => x.createdAt.isBefore(namesChanged)),
+    );
+    if (seen == null) return const SizedBox.shrink();
     final vis = FeatureVisibility.watch(context);
+    final names =
+        knowsOldNames &&
+        !seen.contains(_names) &&
+        pagesWithNewNames(vis).isNotEmpty;
     // Not news to somebody who has just used it, however they got there.
     final video =
+        running &&
         !seen.contains(_video) &&
         !FeatureUsage.instance.hasOpened('shopScan') &&
         vis.allowsId('shopScan');
     final sales =
+        running &&
         !seen.contains(_sales) &&
         vis.allowsId('aiAssistant') &&
         vis.has(AppPermissions.viewReports) &&
         vis.has(AppPermissions.viewInvoices);
-    if (!video && !sales) return const SizedBox.shrink();
+    if (!names && !video && !sales) return const SizedBox.shrink();
 
     return Padding(
       padding: EdgeInsets.only(top: widget.topGap),
@@ -108,7 +120,7 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
                   ),
                   IconButton(
                     tooltip: 'Close',
-                    onPressed: () => _done(const [_video, _sales]),
+                    onPressed: () => _done(const [_names, _video, _sales]),
                     icon: Icon(
                       Icons.close_rounded,
                       size: 18,
@@ -118,6 +130,17 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
                 ],
               ),
             ),
+            if (names)
+              AppListRow(
+                inPanel: true,
+                icon: Icons.signpost_rounded,
+                title: 'Some pages have new names',
+                subtitle: '"Stock In" is now "Goods came in". See them all',
+                onTap: () {
+                  showNewNames(context);
+                  _done(const [_names]);
+                },
+              ),
             if (video)
               AppListRow(
                 inPanel: true,
