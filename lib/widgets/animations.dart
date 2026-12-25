@@ -6,6 +6,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
 import 'brand/toy_block.dart';
+import 'desk/marigold_key.dart';
+import 'show_sheet.dart';
 
 /// Fades + slides a widget in on first build. Pass [index] to stagger many of
 /// them (lists/grids). Honors reduce-motion: renders the final state instantly.
@@ -250,9 +252,42 @@ class ShimmerButton extends StatefulWidget {
   State<ShimmerButton> createState() => _ShimmerButtonState();
 }
 
-class _ShimmerButtonState extends State<ShimmerButton> {
+class _ShimmerButtonState extends State<ShimmerButton>
+    implements MarigoldTarget {
   static const double _foot = 4;
   bool _down = false;
+
+  @override
+  ModalRoute<dynamic>? route;
+
+  @override
+  bool get canPress =>
+      mounted &&
+      widget.onPressed != null &&
+      (route?.isCurrent ?? true) &&
+      // Not on a tab that is behind another one.
+      TickerMode.valuesOf(context).enabled;
+
+  @override
+  void press() => widget.onPressed?.call();
+
+  @override
+  void initState() {
+    super.initState();
+    MarigoldKey.add(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    route = ModalRoute.of(context);
+  }
+
+  @override
+  void dispose() {
+    MarigoldKey.remove(this);
+    super.dispose();
+  }
 
   void _press(bool down) {
     if (_down != down) setState(() => _down = down);
@@ -520,17 +555,23 @@ class SlideUpSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
     final borderColor = AppTheme.dividerC(context);
+    final inMiddle = SheetInMiddle.isHere(context);
     final surface = Container(
       decoration: BoxDecoration(
         color: AppTheme.surface(context),
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppTheme.radiusXL),
-        ),
-        border: Border.all(
-          color: borderColor.withValues(alpha: isDark ? 0.95 : 0.65),
-          width: isDark ? 1 : 0.8,
-        ),
-        boxShadow: isDark
+        // In the middle of a computer's window the window has an edge already.
+        borderRadius: inMiddle
+            ? null
+            : const BorderRadius.vertical(
+                top: Radius.circular(AppTheme.radiusXL),
+              ),
+        border: inMiddle
+            ? null
+            : Border.all(
+                color: borderColor.withValues(alpha: isDark ? 0.95 : 0.65),
+                width: isDark ? 1 : 0.8,
+              ),
+        boxShadow: isDark || inMiddle
             ? const []
             : [
                 BoxShadow(
@@ -547,16 +588,7 @@ class SlideUpSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 10),
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.dividerStrongC(context),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
+            const Center(child: SheetHandle()),
             if (title != null) ...[
               Padding(
                 padding: EdgeInsets.fromLTRB(

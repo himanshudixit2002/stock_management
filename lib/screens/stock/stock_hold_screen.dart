@@ -18,21 +18,29 @@ import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/goods_table.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/quantity_stepper.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
+import 'widgets/stock_desk.dart';
 
 /// A single editable line in the hold batch (one product + quantity).
 class _HoldLine {
   final ProductModel product;
   final TextEditingController qtyController;
+  final qtyFocus = FocusNode(debugLabel: 'how many to keep aside');
 
   _HoldLine({required this.product})
     : qtyController = TextEditingController(text: '1');
 
-  void dispose() => qtyController.dispose();
+  void dispose() {
+    qtyController.dispose();
+    qtyFocus.dispose();
+  }
 }
 
 class StockHoldScreen extends StatefulWidget {
@@ -43,7 +51,7 @@ class StockHoldScreen extends StatefulWidget {
   State<StockHoldScreen> createState() => _StockHoldScreenState();
 }
 
-class _StockHoldScreenState extends State<StockHoldScreen> {
+class _StockHoldScreenState extends State<StockHoldScreen> with StockByKeys {
   final _formKey = GlobalKey<FormState>();
   final _challanController = TextEditingController();
   final _reasonController = TextEditingController();
@@ -77,7 +85,7 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
 
   /// Latest version of a product from the provider (stock can change live).
   ProductModel _liveProduct(ProductModel product) {
-    final products = context.read<ProductProvider>().allProducts;
+    final products = context.read<ProductProvider>().analyticsProducts;
     return products.firstWhere(
       (p) => p.id == product.id,
       orElse: () => product,
@@ -100,6 +108,17 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
     );
     if (product == null || !mounted) return;
     setState(() => _lines.add(_HoldLine(product: product)));
+  }
+
+  /// Typed or scanned right in the page, on a computer. What is there already is
+  /// not put there twice.
+  void _typedProduct(ProductModel product) {
+    var line = _lines.where((l) => l.product.id == product.id).firstOrNull;
+    if (line == null) {
+      line = _HoldLine(product: product);
+      setState(() => _lines.add(line!));
+    }
+    cursorTo(line.qtyFocus);
   }
 
   void _removeLine(_HoldLine line) {
@@ -155,12 +174,16 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
         items.map((e) => e.productId),
       );
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(
-        context,
-        message: items.length == 1
-            ? 'Kept aside'
-            : '${items.length} products kept aside',
-      );
+      final done = items.length == 1
+          ? 'Kept aside'
+          : '${items.length} products kept aside';
+      if (widget.product == null && tableFitsBeside(context)) {
+        // On a computer it is ready for the next challan at once.
+        showSaved(context, done);
+        cursorTo(searchFocus);
+      } else {
+        showSuccessOverlay(context, message: done);
+      }
       _challanController.clear();
       _reasonController.clear();
       _notesController.clear();
@@ -210,9 +233,9 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
 
   Widget _buildContent(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
-    final products = productProvider.allProducts;
+    final products = productProvider.analyticsProducts;
     if (products.isEmpty && !productProvider.isLoading) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(
           title: const AppBarTitleRow(
             icon: Icons.pause_circle_rounded,
@@ -267,34 +290,35 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
         ],
       ],
     );
+    final paperFields = [
+      TextFormField(
+        controller: _challanController,
+        textCapitalization: TextCapitalization.characters,
+        decoration: const InputDecoration(
+          labelText: 'Challan No. *',
+          hintText: 'One number for all of these products',
+        ),
+        validator: (value) => (value == null || value.trim().isEmpty)
+            ? 'Challan number is required'
+            : null,
+      ),
+      _buildUntilField(context),
+      TextFormField(
+        controller: _reasonController,
+        decoration: const InputDecoration(labelText: 'Reason (optional)'),
+      ),
+      TextFormField(
+        controller: _notesController,
+        maxLines: 2,
+        decoration: const InputDecoration(labelText: 'Notes (optional)'),
+      ),
+    ];
     final paper = FormSection(
       title: 'Challan and notes',
       icon: Icons.receipt_long_rounded,
       accent: AppTheme.warningColor,
       index: 1,
-      children: [
-        TextFormField(
-          controller: _challanController,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            labelText: 'Challan No. *',
-            hintText: 'One number for all of these products',
-          ),
-          validator: (value) => (value == null || value.trim().isEmpty)
-              ? 'Challan number is required'
-              : null,
-        ),
-        _buildUntilField(context),
-        TextFormField(
-          controller: _reasonController,
-          decoration: const InputDecoration(labelText: 'Reason (optional)'),
-        ),
-        TextFormField(
-          controller: _notesController,
-          maxLines: 2,
-          decoration: const InputDecoration(labelText: 'Notes (optional)'),
-        ),
-      ],
+      children: [...paperFields],
     );
     final actions = [
       ShimmerButton(
@@ -317,8 +341,8 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
     // must stand clear of them.
     final phoneBar = MediaQuery.paddingOf(context).bottom;
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    return PageScaffold(
+      maxWidth: FormSides.widest,
       appBar: AppBar(
         title: const AppBarTitleRow(
           icon: Icons.pause_circle_rounded,
@@ -326,42 +350,152 @@ class _StockHoldScreenState extends State<StockHoldScreen> {
           title: 'Keep stock aside',
         ),
         actions: [
-          IconButton(
-            tooltip: 'See what is kept aside',
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.stockHolds),
-            icon: const Icon(Icons.lock_clock_rounded),
-          ),
+          if (tableFitsBeside(context))
+            TextButton.icon(
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.stockHolds),
+              icon: const Icon(Icons.lock_clock_rounded, size: 20),
+              label: const Text('See what is kept aside'),
+            )
+          else
+            IconButton(
+              tooltip: 'See what is kept aside',
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.stockHolds),
+              icon: const Icon(Icons.lock_clock_rounded),
+            ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
+      body: tableFitsBeside(context)
+          ? _buildDesk(
+              context,
+              lastKnown(products),
+              paperFields: paperFields,
+              actions: actions,
+            )
+          : SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    // Side by side the whole job is in view on a laptop.
+                    child: Responsive.isDesktop(context)
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 16,
+                            children: [
+                              Expanded(child: items),
+                              Expanded(
+                                child: Column(children: [paper, ...actions]),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [items, paper, ...actions],
+                          ),
+                  ),
+                ),
+              ),
             ),
-            child: Form(
-              key: _formKey,
-              // Side by side the whole job is in view on a laptop.
-              child: Responsive.isDesktop(context)
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 16,
-                      children: [
-                        Expanded(child: items),
-                        Expanded(child: Column(children: [paper, ...actions])),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [items, paper, ...actions],
-                    ),
-            ),
-          ),
-        ),
-      ),
     );
   }
+
+  /// On a computer the goods are a table to type in, with the paper beside it.
+  Widget _buildDesk(
+    BuildContext context,
+    List<ProductModel> products, {
+    required List<Widget> paperFields,
+    required List<Widget> actions,
+  }) => Form(
+    key: _formKey,
+    child: FormSides(
+      main: [
+        DeskPanel(
+          title: 'What to keep aside',
+          gap: 14,
+          children: [
+            Text(
+              'You choose the place later, when you send it.',
+              style: TextStyle(
+                fontSize: 13.5,
+                color: AppTheme.textTer(context),
+              ),
+            ),
+            GoodsTable(
+              columns: [
+                const GoodsColumn('Product'),
+                const GoodsColumn('Can be kept aside', width: 130, end: true),
+                GoodsColumn(
+                  'How many',
+                  width: LineHowMany.widthFor(_lines.map((l) => l.product)),
+                  end: true,
+                ),
+              ],
+              count: _lines.length,
+              keyOf: (i) => ObjectKey(_lines[i]),
+              onRemove: (i) => _removeLine(_lines[i]),
+              cells: (context, i) {
+                final line = _lines[i];
+                final product = _liveProduct(line.product);
+                final free = product.availableQuantity;
+                final asked = int.tryParse(line.qtyController.text) ?? 0;
+                final wrong = free <= 0
+                    ? 'Nothing left to keep aside'
+                    : asked > free
+                    ? 'More than what you have ($free)'
+                    : null;
+                return [
+                  GoodsName(
+                    product.name,
+                    line: wrong ?? product.kindLabel,
+                    lineColor: wrong == null ? null : AppTheme.danger(context),
+                  ),
+                  Text(
+                    product.formatQuantity(free),
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+                  LineHowMany(
+                    controller: line.qtyController,
+                    focusNode: line.qtyFocus,
+                    product: product,
+                    onChanged: () => setState(() {}),
+                    onDone: searchFocus.requestFocus,
+                    validator: (_) => asked <= 0 || asked > free ? '' : null,
+                  ),
+                ];
+              },
+              empty: 'Nothing here yet. Type a name below.',
+              foot: DeskGoodsSearch(
+                products: products,
+                focusNode: searchFocus,
+                autofocus: _lines.isEmpty,
+                onPicked: _typedProduct,
+              ),
+            ),
+            if (_lines.length > 1)
+              Text(
+                '${_lines.length} products, $_totalQty in all',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+          ],
+        ),
+      ],
+      side: [
+        DeskPanel(title: 'Challan and notes', gap: 14, children: paperFields),
+        const SizedBox(height: 14),
+        ...actions,
+      ],
+    ),
+  );
 
   Widget _buildUntilField(BuildContext context) {
     final until = _expiresAt;

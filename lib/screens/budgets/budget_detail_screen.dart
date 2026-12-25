@@ -15,6 +15,7 @@ import '../../services/budget_variance_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/not_found_state.dart';
@@ -82,6 +83,31 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
           a.currentUser?.hasPermission(AppPermissions.manageBudgets) ?? false,
     );
 
+    final parts = GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(_verdict(report), style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          for (final (i, line) in report.lines.indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            _LineRow(line: line, symbol: symbol, elapsed: report.elapsedShare),
+          ],
+        ],
+      ),
+    );
+    final hint = Text(
+      'The bar shows the money and the thin mark shows today. Spending '
+      'past the mark is too fast. Sales before the mark are behind.',
+      style: TextStyle(
+        fontSize: 12.5,
+        height: 1.4,
+        color: AppTheme.textSec(context),
+      ),
+    );
+
     return AppScreenScaffold(
       icon: Icons.donut_small_rounded,
       title: budget.name.isEmpty ? budget.periodLabel : budget.name,
@@ -100,90 +126,71 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
             icon: const Icon(Icons.edit_rounded),
           ),
       ],
-      body: ResponsiveCenter(
-        maxWidth: 720,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            // One height for both, also when one amount is so long that it is
-            // drawn smaller.
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      maxWidth: FormSides.widest,
+      body: FormSides.fitsIn(context)
+          ? FormSides(
+              main: [parts],
+              side: [
+                _PlanAndReal(report: report, symbol: symbol),
+                const SizedBox(height: 12),
+                hint,
+              ],
+            )
+          : ResponsiveCenter(
+              maxWidth: 720,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
-                  Expanded(
-                    child: MetricCard(
-                      label: 'Planned result',
-                      value: Money.withSymbol(
-                        symbol,
-                        report.plannedNet,
-                        decimals: 0,
-                      ),
-                      icon: Icons.flag_rounded,
-                      caption: 'sales less spending',
-                      index: 0,
+                  // One height for both, also when one amount is so long that it is
+                  // drawn smaller.
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: MetricCard(
+                            label: 'Planned result',
+                            value: Money.withSymbol(
+                              symbol,
+                              report.plannedNet,
+                              decimals: 0,
+                            ),
+                            icon: Icons.flag_rounded,
+                            caption: 'sales less spending',
+                            index: 0,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: MetricCard(
+                            label: 'Result so far',
+                            value: Money.withSymbol(
+                              symbol,
+                              report.actualNet,
+                              decimals: 0,
+                            ),
+                            icon: report.netVariance >= 0
+                                ? Icons.trending_up_rounded
+                                : Icons.trending_down_rounded,
+                            color: report.netVariance >= 0
+                                ? AppTheme.successColor
+                                : AppTheme.dangerColor,
+                            caption:
+                                '${report.netVariance >= 0 ? 'better' : 'worse'} by '
+                                '${Money.withSymbol(symbol, report.netVariance.abs(), decimals: 0)}',
+                            index: 1,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: MetricCard(
-                      label: 'Result so far',
-                      value: Money.withSymbol(
-                        symbol,
-                        report.actualNet,
-                        decimals: 0,
-                      ),
-                      icon: report.netVariance >= 0
-                          ? Icons.trending_up_rounded
-                          : Icons.trending_down_rounded,
-                      color: report.netVariance >= 0
-                          ? AppTheme.successColor
-                          : AppTheme.dangerColor,
-                      caption:
-                          '${report.netVariance >= 0 ? 'better' : 'worse'} by '
-                          '${Money.withSymbol(symbol, report.netVariance.abs(), decimals: 0)}',
-                      index: 1,
-                    ),
-                  ),
+                  const SizedBox(height: 12),
+                  parts,
+                  const SizedBox(height: 12),
+                  hint,
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            GlassPanel(
-              useContentVariant: true,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    _verdict(report),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 4),
-                  for (final (i, line) in report.lines.indexed) ...[
-                    if (i > 0) const Divider(height: 1),
-                    _LineRow(
-                      line: line,
-                      symbol: symbol,
-                      elapsed: report.elapsedShare,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'The bar shows the money and the thin mark shows today. Spending '
-              'past the mark is too fast. Sales before the mark are behind.',
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.4,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -195,6 +202,116 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
       if (over > 0) '$over over the plan',
       if (tooFast > 0) '$tooFast too fast',
     ].join(', ');
+  }
+}
+
+/// Sales, spending and the result: as planned, and as they are now.
+class _PlanAndReal extends StatelessWidget {
+  const _PlanAndReal({required this.report, required this.symbol});
+
+  final BudgetVarianceReport report;
+  final String symbol;
+
+  String _money(double amount) => Money.withSymbol(symbol, amount, decimals: 0);
+
+  @override
+  Widget build(BuildContext context) {
+    final better = report.netVariance >= 0;
+    final color = better ? AppTheme.success(context) : AppTheme.danger(context);
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Result so far', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _money(report.actualNet),
+              style: AppTheme.display(30, color: color),
+            ),
+          ),
+          Text(
+            '${better ? 'better' : 'worse'} than the plan by '
+            '${_money(report.netVariance.abs())}',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+          Divider(height: 25, color: AppTheme.dividerC(context)),
+          _row(context, '', 'Planned', 'So far', head: true),
+          _row(
+            context,
+            'Sales',
+            _money(report.revenueBudget),
+            _money(report.revenueActual),
+          ),
+          _row(
+            context,
+            'Spending',
+            _money(report.spendBudget),
+            _money(report.spendActual),
+          ),
+          _row(
+            context,
+            'Result',
+            _money(report.plannedNet),
+            _money(report.actualNet),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    String label,
+    String planned,
+    String real, {
+    bool head = false,
+  }) {
+    final style = head
+        ? TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textTer(context),
+          )
+        : TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            fontFeatures: AppTheme.tabular,
+            color: AppTheme.textPri(context),
+          );
+    Widget figure(String text) => Expanded(
+      flex: 4,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: Text(text, style: style),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+            ),
+          ),
+          figure(planned),
+          const SizedBox(width: 12),
+          figure(real),
+        ],
+      ),
+    );
   }
 }
 

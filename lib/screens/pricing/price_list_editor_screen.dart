@@ -18,10 +18,14 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../utils/date_formats.dart';
+import '../billing/widgets/desk_tools.dart';
 
 /// Creates or edits a price list, including who is on it.
 class PriceListEditorScreen extends StatefulWidget {
@@ -47,6 +51,11 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
   /// typed into it when the one above is taken away. The product alone will not
   /// do, it can have a second price from ten pieces on.
   final List<Key> _rows = [];
+
+  /// On a computer, for the box with the price of each row.
+  final Map<Key, FocusNode> _priceFocus = {};
+  final _goodsFocus = FocusNode(debugLabel: 'goods search');
+  String _customerSearch = '';
   Set<String> _customerIds = {};
 
   bool get _isEditing => widget.list != null;
@@ -74,8 +83,15 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
     _name.dispose();
     _description.dispose();
     _defaultDiscount.dispose();
+    _goodsFocus.dispose();
+    for (final focus in _priceFocus.values) {
+      focus.dispose();
+    }
     super.dispose();
   }
+
+  FocusNode _focusOf(Key row) =>
+      _priceFocus.putIfAbsent(row, () => FocusNode(debugLabel: 'price'));
 
   Future<void> _addEntry() async {
     final products = context.read<ProductProvider>().analyticsProducts;
@@ -85,19 +101,33 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
       title: 'Price a product',
     );
     if (picked == null || !mounted) return;
-    setState(() {
-      _rows.add(UniqueKey());
-      _entries = [
-        ..._entries,
-        PriceListEntry(
-          productId: picked.id,
-          productName: picked.name,
-          mode: PriceListMode.discountPercent,
-          value: 0,
-        ),
-      ];
-    });
+    _addProduct(picked, PriceListMode.discountPercent);
   }
+
+  void _addProduct(ProductModel picked, PriceListMode mode) => setState(() {
+    _rows.add(UniqueKey());
+    _entries = [
+      ..._entries,
+      PriceListEntry(
+        productId: picked.id,
+        productName: picked.name,
+        mode: mode,
+        value: 0,
+      ),
+    ];
+  });
+
+  void _change(int i, PriceListEntry entry) => setState(() {
+    final next = [..._entries];
+    next[i] = entry;
+    _entries = next;
+  });
+
+  void _remove(int i) => setState(() {
+    final next = [..._entries]..removeAt(i);
+    _entries = next;
+    _priceFocus.remove(_rows.removeAt(i))?.dispose();
+  });
 
   Future<void> _pickValidUntil() async {
     final now = DateTime.now();
@@ -192,6 +222,138 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
     final products = context.watch<ProductProvider>().analyticsProducts;
     final symbol = Money.symbolOf(context);
 
+    final wide = FormSides.fitsIn(context);
+    final shown = !wide || _customerSearch.isEmpty
+        ? customers
+        : [
+            for (final c in customers)
+              if (deskFinds(_customerSearch, [c.name, c.phone])) c,
+          ];
+    final name = TextFormField(
+      controller: _name,
+      decoration: const InputDecoration(
+        labelText: 'Name',
+        hintText: 'e.g. Shopkeeper rate',
+      ),
+      validator: (value) =>
+          (value ?? '').trim().isEmpty ? 'Name the list' : null,
+    );
+    final description = TextFormField(
+      controller: _description,
+      decoration: const InputDecoration(
+        labelText: 'Description (optional)',
+        alignLabelWithHint: true,
+      ),
+      maxLines: 2,
+    );
+    final discount = TextFormField(
+      controller: _defaultDiscount,
+      decoration: const InputDecoration(
+        labelText: 'Discount on all products, in %',
+        helperText: 'Not for products with a price of their own below',
+      ),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+      ],
+    );
+    final until = InkWell(
+      onTap: _pickValidUntil,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'Valid until',
+          suffixIcon: _validUntil == null
+              ? const Icon(Icons.calendar_today_rounded, size: 18)
+              : IconButton(
+                  tooltip: 'No end date',
+                  onPressed: () => setState(() => _validUntil = null),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+        ),
+        child: Text(
+          _validUntil == null
+              ? 'No end date'
+              : AppDates.day.format(_validUntil!),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ),
+    );
+    final active = SwitchListTile.adaptive(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Active'),
+      subtitle: const Text('When this is off, everyone pays the normal price'),
+      value: _isActive,
+      onChanged: (value) => setState(() => _isActive = value),
+    );
+    final people = FormSection(
+      title: 'Customers',
+      subtitle: switch (_customerIds.length) {
+        0 => 'Nobody is on this list yet',
+        1 => '1 customer is on this list',
+        final count => '$count customers are on this list',
+      },
+      icon: Icons.people_rounded,
+      index: 2,
+      children: [
+        if (customers.isEmpty)
+          Text(
+            'You have no customers yet.',
+            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+          )
+        else ...[
+          if (wide)
+            DeskSearch(
+              hint: 'Search name or phone',
+              onChanged: (words) => setState(() => _customerSearch = words),
+            ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 300),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: shown.length,
+              itemBuilder: (context, i) {
+                final customer = shown[i];
+                return CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _customerIds.contains(customer.id),
+                  secondary: LetterBlock(customer.name, size: 38),
+                  title: Text(customer.name),
+                  subtitle: customer.phone.isEmpty
+                      ? null
+                      : Text(customer.phone),
+                  onChanged: (checked) => setState(() {
+                    if (checked ?? false) {
+                      _customerIds.add(customer.id);
+                    } else {
+                      _customerIds.remove(customer.id);
+                    }
+                  }),
+                );
+              },
+            ),
+          ),
+        ],
+        Text(
+          'Put a customer in only one list. If they are in two, the '
+          'bigger discount is used.',
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.4,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+      ],
+    );
+    final save = ShimmerButton(
+      label: busy
+          ? 'Saving…'
+          : _isEditing
+          ? 'Save changes'
+          : 'Create price list',
+      onPressed: busy ? null : _save,
+    );
+
     return AppScreenScaffold(
       icon: Icons.sell_rounded,
       title: _isEditing ? 'Edit Price List' : 'New Price List',
@@ -203,191 +365,213 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
             tooltip: 'Delete',
           ),
       ],
-      body: ResponsiveCenter(
-        maxWidth: 720,
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              FormSection(
-                title: 'The list',
-                icon: Icons.sell_rounded,
-                index: 0,
-                gap: 14,
-                children: [
-                  TextFormField(
-                    controller: _name,
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'e.g. Shopkeeper rate',
-                    ),
-                    validator: (value) =>
-                        (value ?? '').trim().isEmpty ? 'Name the list' : null,
-                  ),
-                  TextFormField(
-                    controller: _description,
-                    decoration: const InputDecoration(
-                      labelText: 'Description (optional)',
-                      alignLabelWithHint: true,
-                    ),
-                    maxLines: 2,
-                  ),
-                  TextFormField(
-                    controller: _defaultDiscount,
-                    decoration: const InputDecoration(
-                      labelText: 'Discount on all products, in %',
-                      helperText:
-                          'Not for products with a price of their own below',
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+      maxWidth: _widest,
+      body: Form(
+        key: _formKey,
+        child: wide
+            ? FormSides(
+                maxWidth: _widest,
+                sideWidth: 340,
+                // One child, so that the name at the top is still asked for when
+                // there are many prices under it.
+                main: [
+                  Column(
+                    children: [
+                      FormSection(
+                        title: 'The list',
+                        icon: Icons.sell_rounded,
+                        children: [
+                          ResponsiveFormRow(children: [name, discount]),
+                        ],
+                      ),
+                      FormSection(
+                        title: 'Product prices',
+                        subtitle: 'Products with a price of their own',
+                        icon: Icons.inventory_2_rounded,
+                        index: 1,
+                        children: [_buildPriceTable(products, symbol)],
+                      ),
                     ],
                   ),
-                  InkWell(
-                    onTap: _pickValidUntil,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                    child: InputDecorator(
-                      decoration: InputDecoration(
-                        labelText: 'Valid until',
-                        suffixIcon: _validUntil == null
-                            ? const Icon(Icons.calendar_today_rounded, size: 18)
-                            : IconButton(
-                                tooltip: 'No end date',
-                                onPressed: () =>
-                                    setState(() => _validUntil = null),
-                                icon: const Icon(Icons.close_rounded, size: 18),
-                              ),
-                      ),
-                      child: Text(
-                        _validUntil == null
-                            ? 'No end date'
-                            : AppDates.day.format(_validUntil!),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                  ),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Active'),
-                    subtitle: const Text(
-                      'When this is off, everyone pays the normal price',
-                    ),
-                    value: _isActive,
-                    onChanged: (value) => setState(() => _isActive = value),
+                ],
+                side: [
+                  save,
+                  const SizedBox(height: 16),
+                  people,
+                  FormSection(
+                    title: 'How long',
+                    gap: 14,
+                    children: [until, active, description],
                   ),
                 ],
-              ),
-              FormSection(
-                title: 'Product prices',
-                subtitle: 'Products with a price of their own',
-                icon: Icons.inventory_2_rounded,
-                index: 1,
-                gap: 14,
-                children: [
-                  for (var i = 0; i < _entries.length; i++) ...[
-                    if (i > 0) const Divider(height: 1),
-                    _EntryEditor(
-                      key: _rows[i],
-                      entry: _entries[i],
-                      symbol: symbol,
-                      product: products
-                          .where((p) => p.id == _entries[i].productId)
-                          .firstOrNull,
-                      onChanged: (entry) => setState(() {
-                        final next = [..._entries];
-                        next[i] = entry;
-                        _entries = next;
-                      }),
-                      onRemove: () => setState(() {
-                        final next = [..._entries]..removeAt(i);
-                        _entries = next;
-                        _rows.removeAt(i);
-                      }),
+              )
+            : ResponsiveCenter(
+                maxWidth: 720,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  children: [
+                    FormSection(
+                      title: 'The list',
+                      icon: Icons.sell_rounded,
+                      index: 0,
+                      gap: 14,
+                      children: [name, description, discount, until, active],
                     ),
+                    FormSection(
+                      title: 'Product prices',
+                      subtitle: 'Products with a price of their own',
+                      icon: Icons.inventory_2_rounded,
+                      index: 1,
+                      gap: 14,
+                      children: [
+                        for (var i = 0; i < _entries.length; i++) ...[
+                          if (i > 0) const Divider(height: 1),
+                          _EntryEditor(
+                            key: _rows[i],
+                            entry: _entries[i],
+                            symbol: symbol,
+                            product: products
+                                .where((p) => p.id == _entries[i].productId)
+                                .firstOrNull,
+                            onChanged: (entry) => _change(i, entry),
+                            onRemove: () => _remove(i),
+                          ),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed: _addEntry,
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: Text(
+                            _entries.isEmpty
+                                ? 'Add a product'
+                                : 'Add another product',
+                          ),
+                        ),
+                      ],
+                    ),
+                    people,
+                    const SizedBox(height: 4),
+                    save,
                   ],
-                  OutlinedButton.icon(
-                    onPressed: _addEntry,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text(
-                      _entries.isEmpty
-                          ? 'Add a product'
-                          : 'Add another product',
-                    ),
-                  ),
-                ],
+                ),
               ),
-              FormSection(
-                title: 'Customers',
-                subtitle: switch (_customerIds.length) {
-                  0 => 'Nobody is on this list yet',
-                  1 => '1 customer is on this list',
-                  final count => '$count customers are on this list',
-                },
-                icon: Icons.people_rounded,
-                index: 2,
-                children: [
-                  if (customers.isEmpty)
-                    Text(
-                      'You have no customers yet.',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.textSec(context),
-                      ),
-                    )
-                  else
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 300),
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: customers.length,
-                        itemBuilder: (context, i) {
-                          final customer = customers[i];
-                          return CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            value: _customerIds.contains(customer.id),
-                            secondary: LetterBlock(customer.name, size: 38),
-                            title: Text(customer.name),
-                            subtitle: customer.phone.isEmpty
-                                ? null
-                                : Text(customer.phone),
-                            onChanged: (checked) => setState(() {
-                              if (checked ?? false) {
-                                _customerIds.add(customer.id);
-                              } else {
-                                _customerIds.remove(customer.id);
-                              }
-                            }),
-                          );
-                        },
-                      ),
-                    ),
-                  Text(
-                    'Put a customer in only one list. If they are in two, the '
-                    'bigger discount is used.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.4,
-                      color: AppTheme.textSec(context),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ShimmerButton(
-                label: busy
-                    ? 'Saving…'
-                    : _isEditing
-                    ? 'Save changes'
-                    : 'Create price list',
-                onPressed: busy ? null : _save,
-              ),
-            ],
+      ),
+    );
+  }
+
+  /// The table of prices has more columns than most forms.
+  static const double _widest = 1400;
+
+  /// A price list to type on a computer: the price of a product, Enter, and the
+  /// cursor is on the price of the next. After the last one it waits for the name
+  /// of another product.
+  Widget _buildPriceTable(List<ProductModel> products, String symbol) {
+    void next(int i) => i + 1 < _rows.length
+        ? _focusOf(_rows[i + 1]).requestFocus()
+        : _goodsFocus.requestFocus();
+    return GoodsTable(
+      empty: 'No own prices yet. Type the name of a product below.',
+      columns: const [
+        GoodsColumn('Product'),
+        GoodsColumn('How', width: 168),
+        GoodsColumn('Price or %', width: 92, end: true),
+        GoodsColumn('From how many', width: 96, end: true),
+        GoodsColumn('They pay', width: 92, end: true),
+      ],
+      count: _entries.length,
+      keyOf: (i) => _rows[i],
+      onRemove: _remove,
+      cells: (context, i) {
+        final entry = _entries[i];
+        final product = products
+            .where((p) => p.id == entry.productId)
+            .firstOrNull;
+        final pays = product == null
+            ? null
+            : entry.priceFor(
+                sellingPrice: product.sellingPrice,
+                costPrice: product.costPrice,
+                quantity: entry.minQuantity > 0 ? entry.minQuantity : 1,
+              );
+        return [
+          GoodsName(
+            entry.productName,
+            line: product == null
+                ? null
+                : 'Normal price ${Money.withSymbol(symbol, product.sellingPrice)}',
           ),
-        ),
+          DropdownButtonFormField<PriceListMode>(
+            initialValue: entry.mode,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 11,
+              ),
+            ),
+            style: TextStyle(fontSize: 14, color: AppTheme.textPri(context)),
+            items: [
+              for (final mode in PriceListMode.values)
+                DropdownMenuItem(
+                  value: mode,
+                  child: Text(
+                    PriceListEntry.modeLabelOf(mode),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (mode) {
+              if (mode != null) _change(i, _entries[i].copyWith(mode: mode));
+            },
+          ),
+          DeskNumber(
+            initial: entry.value == 0 ? '' : '${entry.value}',
+            label: switch (entry.mode) {
+              PriceListMode.fixedPrice => 'Price',
+              PriceListMode.discountPercent => 'Discount %',
+              PriceListMode.marginOverCost => 'Margin %',
+            },
+            unit: entry.mode == PriceListMode.fixedPrice ? null : '%',
+            decimal: true,
+            focusNode: _focusOf(_rows[i]),
+            onChanged: (value) => _change(
+              i,
+              _entries[i].copyWith(value: double.tryParse(value) ?? 0),
+            ),
+            onDone: () => next(i),
+          ),
+          DeskNumber(
+            initial: entry.minQuantity == 0 ? '' : '${entry.minQuantity}',
+            label: 'From how many',
+            onChanged: (value) => _change(
+              i,
+              _entries[i].copyWith(minQuantity: int.tryParse(value) ?? 0),
+            ),
+            onDone: () => next(i),
+          ),
+          FigureCell(
+            pays == null ? null : Money.withSymbol(symbol, pays),
+            color: pays != null && pays > product!.sellingPrice
+                ? AppTheme.warning(context)
+                : null,
+          ),
+        ];
+      },
+      foot: GoodsSearch(
+        focusNode: _goodsFocus,
+        products: products,
+        onPicked: (picked) {
+          // Mostly a whole list is written in one way.
+          _addProduct(
+            picked,
+            _entries.lastOrNull?.mode ?? PriceListMode.discountPercent,
+          );
+          final row = _rows.last;
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _focusOf(row).requestFocus(),
+          );
+        },
       ),
     );
   }

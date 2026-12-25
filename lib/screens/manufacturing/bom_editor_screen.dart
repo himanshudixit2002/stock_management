@@ -17,9 +17,15 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
+import '../../widgets/records.dart' show FigureCell;
+import '../billing/widgets/desk_tools.dart';
+import 'build_assembly_sheet.dart' show runsFrom;
 import 'widgets/field_pair.dart';
 
 /// One part on the form, told apart by itself and not by its product: an old
@@ -28,6 +34,9 @@ class _Line {
   _Line(this.part);
 
   BomComponent part;
+
+  /// Where the cursor goes when the part has been picked on a computer.
+  final focus = FocusNode(debugLabel: 'how many');
 }
 
 /// Creates or edits an assembly recipe.
@@ -45,6 +54,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
   final _name = TextEditingController();
   final _outputQuantity = TextEditingController(text: '1');
   final _notes = TextEditingController();
+  final _goodsFocus = FocusNode(debugLabel: 'goods search');
 
   String _outputProductId = '';
   String _outputProductName = '';
@@ -73,6 +83,10 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
     _name.dispose();
     _outputQuantity.dispose();
     _notes.dispose();
+    _goodsFocus.dispose();
+    for (final line in _lines) {
+      line.focus.dispose();
+    }
     super.dispose();
   }
 
@@ -100,6 +114,10 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       title: 'Add a part',
     );
     if (picked == null || !mounted) return;
+    _addPart(picked);
+  }
+
+  void _addPart(ProductModel picked) {
     if (picked.id == _outputProductId) {
       showErrorSnackBar(context, 'A product cannot be a part of itself.');
       return;
@@ -122,6 +140,11 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       ];
     });
   }
+
+  void _removeLine(_Line line) => setState(() {
+    line.focus.dispose();
+    _lines = [..._lines]..remove(line);
+  });
 
   Future<void> _save() async {
     final wrong = _formKey.currentState?.validateGranularly() ?? const {};
@@ -195,135 +218,297 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
     final busy = context.watch<BomProvider>().isBusy;
     final makes = int.tryParse(_outputQuantity.text.trim()) ?? 0;
 
+    final output = EntityPickerField(
+      label: 'Finished product',
+      icon: Icons.inventory_2_rounded,
+      leading: ProductAvatar(
+        look: ProductLook.named(_outputProductName),
+        size: 36,
+      ),
+      value: _outputProductName.isEmpty ? null : _outputProductName,
+      placeholder: 'Choose the product',
+      onTap: _pickOutput,
+    );
+    final name = CustomTextField(
+      controller: _name,
+      label: 'Name of the recipe',
+      hint: 'Gift hamper for Diwali',
+      validator: (value) =>
+          (value ?? '').trim().isEmpty ? 'Give this recipe a name' : null,
+    );
+    final howMany = CustomTextField(
+      controller: _outputQuantity,
+      label: 'How many you get each time',
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      onChanged: (_) => setState(() {}),
+      validator: (value) {
+        final parsed = int.tryParse((value ?? '').trim()) ?? 0;
+        return parsed <= 0 ? 'Must be at least 1' : null;
+      },
+    );
+    final status = _StatusChoice(
+      status: _status,
+      onChanged: (status) => setState(() => _status = status),
+    );
+    final notes = FormSection(
+      title: 'How to make it',
+      icon: Icons.sticky_note_2_rounded,
+      index: 2,
+      children: [
+        CustomTextField(
+          controller: _notes,
+          label: 'Notes (optional)',
+          hint: 'The steps, or anything useful',
+          maxLines: 3,
+        ),
+      ],
+    );
+    final save = ShimmerButton(
+      label: busy
+          ? 'Saving…'
+          : _isEditing
+          ? 'Save changes'
+          : 'Save recipe',
+      icon: busy ? null : Icons.check_rounded,
+      onPressed: busy ? null : _save,
+    );
+
     return AppScreenScaffold(
       icon: Icons.account_tree_rounded,
       title: _isEditing ? 'Edit recipe' : 'New recipe',
       iconColor: AppTheme.violetColor,
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: Form(
-            key: _formKey,
-            // Not a ListView: with many parts that lets go of the name at the
-            // top, and an empty one would no longer be noticed when saving.
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FormSection(
-                    title: 'What you make',
-                    icon: Icons.inventory_2_rounded,
-                    index: 0,
+      maxWidth: FormSides.widest,
+      body: Form(
+        key: _formKey,
+        child: FormSides.fitsIn(context)
+            ? FormSides(
+                // One child, so that the name at the top is still asked for when
+                // there are many parts under it.
+                main: [
+                  Column(
                     children: [
-                      EntityPickerField(
-                        label: 'Finished product',
+                      FormSection(
+                        title: 'What you make',
                         icon: Icons.inventory_2_rounded,
-                        leading: ProductAvatar(
-                          look: ProductLook.named(_outputProductName),
-                          size: 36,
-                        ),
-                        value: _outputProductName.isEmpty
-                            ? null
-                            : _outputProductName,
-                        placeholder: 'Choose the product',
-                        onTap: _pickOutput,
-                      ),
-                      CustomTextField(
-                        controller: _name,
-                        label: 'Name of the recipe',
-                        hint: 'Gift hamper for Diwali',
-                        validator: (value) => (value ?? '').trim().isEmpty
-                            ? 'Give this recipe a name'
-                            : null,
-                      ),
-                      CustomTextField(
-                        controller: _outputQuantity,
-                        label: 'How many you get each time',
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
+                        children: [
+                          output,
+                          ResponsiveFormRow(children: [name, howMany]),
                         ],
-                        onChanged: (_) => setState(() {}),
-                        validator: (value) {
-                          final parsed =
-                              int.tryParse((value ?? '').trim()) ?? 0;
-                          return parsed <= 0 ? 'Must be at least 1' : null;
-                        },
                       ),
-                      _StatusChoice(
-                        status: _status,
-                        onChanged: (status) => setState(() => _status = status),
+                      FormSection(
+                        title: 'Parts',
+                        subtitle: makes > 0 ? 'To make $makes' : null,
+                        icon: Icons.category_rounded,
+                        index: 1,
+                        children: [_buildPartsTable()],
                       ),
                     ],
                   ),
-                  FormSection(
-                    title: 'Parts',
-                    subtitle: makes > 0 ? 'To make $makes' : null,
-                    icon: Icons.category_rounded,
-                    index: 1,
-                    trailing: TextButton.icon(
-                      onPressed: _addComponent,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add', semanticsLabel: 'Add part'),
-                    ),
-                    children: [
-                      if (_lines.isEmpty)
-                        Text(
-                          'No parts yet. Add at least one.',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: AppTheme.textSec(context),
-                          ),
-                        )
-                      else
-                        for (final (i, line) in _lines.indexed) ...[
-                          if (i > 0) const Divider(),
-                          _ComponentEditor(
-                            // The number boxes keep what was typed, so each has
-                            // to stay with its own part when another is taken
-                            // out.
-                            key: ObjectKey(line),
-                            component: line.part,
-                            onChanged: (part) =>
-                                setState(() => line.part = part),
-                            onRemove: () => setState(
-                              () => _lines = [..._lines]..remove(line),
+                ],
+                side: [
+                  GlassPanel(
+                    useContentVariant: true,
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        status,
+                        if (_enoughFor() case final enough?) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            enough > 0
+                                ? 'You have enough parts for $enough now.'
+                                : 'Not enough parts to make it now.',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: enough > 0
+                                  ? AppTheme.success(context)
+                                  : AppTheme.danger(context),
                             ),
                           ),
                         ],
-                    ],
+                      ],
+                    ),
                   ),
-                  FormSection(
-                    title: 'How to make it',
-                    icon: Icons.sticky_note_2_rounded,
-                    index: 2,
-                    children: [
-                      CustomTextField(
-                        controller: _notes,
-                        label: 'Notes (optional)',
-                        hint: 'The steps, or anything useful',
-                        maxLines: 3,
-                      ),
-                    ],
-                  ),
-                  ShimmerButton(
-                    label: busy
-                        ? 'Saving…'
-                        : _isEditing
-                        ? 'Save changes'
-                        : 'Save recipe',
-                    icon: busy ? null : Icons.check_rounded,
-                    onPressed: busy ? null : _save,
-                  ),
+                  const SizedBox(height: 14),
+                  save,
+                  const SizedBox(height: 16),
+                  notes,
                 ],
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
+                  ),
+                  // Not a ListView: with many parts that lets go of the name at
+                  // the top, and an empty one would no longer be noticed when
+                  // saving.
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FormSection(
+                          title: 'What you make',
+                          icon: Icons.inventory_2_rounded,
+                          index: 0,
+                          children: [output, name, howMany, status],
+                        ),
+                        FormSection(
+                          title: 'Parts',
+                          subtitle: makes > 0 ? 'To make $makes' : null,
+                          icon: Icons.category_rounded,
+                          index: 1,
+                          trailing: TextButton.icon(
+                            onPressed: _addComponent,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text(
+                              'Add',
+                              semanticsLabel: 'Add part',
+                            ),
+                          ),
+                          children: [
+                            if (_lines.isEmpty)
+                              Text(
+                                'No parts yet. Add at least one.',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: AppTheme.textSec(context),
+                                ),
+                              )
+                            else
+                              for (final (i, line) in _lines.indexed) ...[
+                                if (i > 0) const Divider(),
+                                _ComponentEditor(
+                                  // The number boxes keep what was typed, so each has
+                                  // to stay with its own part when another is taken
+                                  // out.
+                                  key: ObjectKey(line),
+                                  component: line.part,
+                                  onChanged: (part) =>
+                                      setState(() => line.part = part),
+                                  onRemove: () => _removeLine(line),
+                                ),
+                              ],
+                          ],
+                        ),
+                        notes,
+                        save,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  /// How many can be made of the stock there is, while the recipe is written.
+  /// Null while it says nothing yet.
+  int? _enoughFor() {
+    final each = int.tryParse(_outputQuantity.text.trim()) ?? 0;
+    final parts = [
+      for (final line in _lines)
+        if (line.part.quantity > 0) line.part,
+    ];
+    if (each <= 0 || parts.isEmpty) return null;
+    final now = DateTime.now();
+    final recipe = BomModel(
+      id: '',
+      name: '',
+      outputProductId: _outputProductId,
+      outputProductName: _outputProductName,
+      outputQuantity: each,
+      components: parts,
+      createdAt: now,
+      updatedAt: now,
+    );
+    return recipe.outputFor(
+      runsFrom(recipe, {
+        for (final p in context.watch<ProductProvider>().analyticsProducts)
+          p.id: p.quantity,
+      }),
+    );
+  }
+
+  /// The parts to type on a computer: a name, Enter, how many, Enter, and the
+  /// next.
+  Widget _buildPartsTable() {
+    final products = context.watch<ProductProvider>().analyticsProducts;
+    // Without waste it uses just what is typed.
+    final waste = _lines.any((line) => line.part.wastagePercent > 0);
+    return GoodsTable(
+      empty: 'No parts yet. Type a name below.',
+      columns: [
+        const GoodsColumn('Part'),
+        const GoodsColumn('How many', width: 116, end: true),
+        const GoodsColumn('Waste %', width: 84, end: true),
+        if (waste) const GoodsColumn('Uses', width: 96, end: true),
+        const GoodsColumn('You have', width: 84, end: true),
+      ],
+      count: _lines.length,
+      keyOf: (i) => ObjectKey(_lines[i]),
+      onRemove: (i) => _removeLine(_lines[i]),
+      cells: (context, i) {
+        final line = _lines[i];
+        final part = line.part;
+        final uses = part.consumptionFor(1);
+        final have = products
+            .where((p) => p.id == part.productId)
+            .firstOrNull
+            ?.quantity;
+        final short = have != null && uses > have;
+        return [
+          GoodsName(part.productName),
+          DeskNumber(
+            initial: '${part.quantity}',
+            label: 'How many',
+            unit: part.unit,
+            focusNode: line.focus,
+            onChanged: (value) => setState(
+              () => line.part = line.part.copyWith(
+                quantity: int.tryParse(value) ?? 0,
               ),
             ),
+            onDone: _goodsFocus.requestFocus,
           ),
-        ),
+          DeskNumber(
+            initial: part.wastagePercent == 0 ? '' : '${part.wastagePercent}',
+            label: 'Waste %',
+            decimal: true,
+            onChanged: (value) => setState(
+              () => line.part = line.part.copyWith(
+                wastagePercent: double.tryParse(value) ?? 0,
+              ),
+            ),
+            onDone: _goodsFocus.requestFocus,
+          ),
+          if (waste) FigureCell('$uses ${part.unit}'.trim()),
+          FigureCell(
+            have == null ? null : '$have',
+            strong: short,
+            color: short ? AppTheme.danger(context) : null,
+          ),
+        ];
+      },
+      foot: GoodsSearch(
+        focusNode: _goodsFocus,
+        products: products,
+        showPrice: false,
+        hint: 'Add a part: type its name, or scan it',
+        onPicked: (picked) {
+          _addPart(picked);
+          final line = _lines
+              .where((l) => l.part.productId == picked.id)
+              .firstOrNull;
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => line?.focus.requestFocus(),
+          );
+        },
       ),
     );
   }

@@ -4,16 +4,21 @@ import 'package:flutter/services.dart';
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
 import '../../../utils/date_formats.dart';
+import '../../../utils/desk.dart';
 import '../../../utils/product_look.dart';
 import '../../../utils/responsive.dart';
 import '../../../widgets/animations.dart';
 import '../../../widgets/app_screen_scaffold.dart';
 import '../../../widgets/bottom_action_bar.dart';
 import '../../../widgets/brand/toy_block.dart';
+import '../../../widgets/form_sides.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../../widgets/pack_quantity_field.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../../widgets/searchable_picker.dart';
+import 'order_desk.dart';
+
+export 'order_desk.dart';
 
 // What the pages of orders, returns, quotations, shipments, transfers, stock
 // requests and landed costs are put together from. No other page uses it.
@@ -87,8 +92,8 @@ class OrderChips extends StatelessWidget {
 
 /// The page of one record: who and how much, the goods, then the small facts.
 ///
-/// On a phone the next step waits under the thumb, however long the list of
-/// goods is. On a wide screen it stands beside them.
+/// On a phone and in a pane the next step waits under the thumb, however long the
+/// list of goods is. On a computer it stands beside them.
 class OrderPage extends StatelessWidget {
   const OrderPage({
     super.key,
@@ -126,7 +131,7 @@ class OrderPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final side = Responsive.horizontalPadding(context);
-    final wide = Responsive.isDesktop(context);
+    final wide = FormSides.fitsIn(context);
     final facts = this.facts.where((f) => f.$2.trim().isNotEmpty).toList();
     final small = [if (facts.isNotEmpty) OrderFacts(facts), ...more];
 
@@ -135,6 +140,7 @@ class OrderPage extends StatelessWidget {
       title: title,
       subtitle: number.isEmpty ? null : number,
       actions: actions,
+      maxWidth: FormSides.widest,
       bottomNavigationBar: wide || next == null
           ? null
           : BottomActionBar(
@@ -142,28 +148,16 @@ class OrderPage extends StatelessWidget {
               minimum: EdgeInsets.fromLTRB(side, 8, side, 12),
               child: next!,
             ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: wide ? 1080 : Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            children: [
-              if (wide)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 20,
-                  children: [
-                    Expanded(flex: 5, child: _column([head, ?next, ...small])),
-                    Expanded(flex: 6, child: goods),
-                  ],
-                )
-              else
-                _column([head, goods, ...small]),
-            ],
-          ),
-        ),
+      body: FormSides(
+        sideWidth: orderSideWidth(context),
+        padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+        main: [goods],
+        side: [
+          _column([head, ?next, ...small]),
+        ],
+        narrow: [
+          _column([head, goods, ...small]),
+        ],
       ),
     );
   }
@@ -307,15 +301,24 @@ class OrderProgress extends StatelessWidget {
 }
 
 /// The goods on it, with a thin line between them, and what they come to.
+///
+/// On a computer it is a table, so that figures stand under figures: [columns]
+/// are its headings and [rows] what each of the goods says under them.
 class OrderGoods extends StatelessWidget {
   const OrderGoods({
     super.key,
     required this.lines,
+    this.columns = const [],
+    this.rows = const [],
     this.sums = const [],
     this.note,
   });
 
   final List<Widget> lines;
+  final List<OrderColumn> columns;
+
+  /// Mostly an [OrderName], then one cell for each of the other [columns].
+  final List<List<Widget>> rows;
   final List<Widget> sums;
 
   /// Something to know about all of them, in small words at the end.
@@ -327,12 +330,30 @@ class OrderGoods extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (i, line) in lines.indexed) ...[
-          // From where the words begin, past the toy.
-          if (i > 0) const Divider(height: 21, indent: 56),
-          line,
+        if (rows.isNotEmpty && FormSides.fitsIn(context)) ...[
+          OrderTable(
+            columns: columns,
+            count: rows.length,
+            cells: (_, i) => rows[i],
+          ),
+          if (sums.isNotEmpty)
+            // Under the amounts, and not with the words at the other end.
+            Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 380),
+                padding: const EdgeInsets.only(top: 12),
+                child: Column(children: sums),
+              ),
+            ),
+        ] else ...[
+          for (final (i, line) in lines.indexed) ...[
+            // From where the words begin, past the toy.
+            if (i > 0) const Divider(height: 21, indent: 56),
+            line,
+          ],
+          if (sums.isNotEmpty) ...[const Divider(height: 25), ...sums],
         ],
-        if (sums.isNotEmpty) ...[const Divider(height: 25), ...sums],
         if (note case final note?) ...[
           const SizedBox(height: 12),
           Text(
@@ -484,6 +505,17 @@ class OrderSum extends StatelessWidget {
         ),
       ),
     );
+    // A long amount gets smaller, not cut.
+    Widget beside(double width) => Row(
+      children: [
+        Expanded(child: name),
+        const SizedBox(width: 12),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width),
+          child: figure,
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: orderTight(context, under: 300)
@@ -494,19 +526,10 @@ class OrderSum extends StatelessWidget {
                 Align(alignment: Alignment.centerRight, child: figure),
               ],
             )
-          : Row(
-              children: [
-                Expanded(child: name),
-                const SizedBox(width: 12),
-                ConstrainedBox(
-                  // A long amount gets smaller, not cut.
-                  constraints: BoxConstraints(
-                    maxWidth: MediaQuery.sizeOf(context).width * 0.55,
-                  ),
-                  child: figure,
-                ),
-              ],
-            ),
+          // On a computer its panel is only a part of the page.
+          : Desk.of(context)
+          ? LayoutBuilder(builder: (_, box) => beside(box.maxWidth * .66))
+          : beside(MediaQuery.sizeOf(context).width * .55),
     );
   }
 }
@@ -900,6 +923,7 @@ class OrderQuantityFields extends StatelessWidget {
 }
 
 /// The place goods leave from or go to: a field that opens the list of places.
+/// On a computer a few of them stand there to be clicked.
 class OrderPlaceField extends StatelessWidget {
   const OrderPlaceField({
     super.key,
@@ -913,7 +937,38 @@ class OrderPlaceField extends StatelessWidget {
   final ValueChanged<String> onPicked;
 
   @override
-  Widget build(BuildContext context) => OrderPickField(
+  Widget build(BuildContext context) => Desk.of(context) && places.length <= 6
+      ? _chips(context)
+      : _field(context);
+
+  Widget _chips(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [
+      Text(
+        'Location',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.textSec(context),
+        ),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final name in places)
+            ChoiceChip(
+              label: Text(name),
+              selected: name == place,
+              onSelected: (_) => onPicked(name),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _field(BuildContext context) => OrderPickField(
     label: 'Location',
     icon: Icons.location_on_rounded,
     picture: const Icon(Icons.location_on_rounded),

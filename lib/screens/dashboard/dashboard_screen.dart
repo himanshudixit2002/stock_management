@@ -15,10 +15,13 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/vendor_provider.dart';
+import '../../utils/desk.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/permission_gate.dart';
 import 'stock_moves.dart';
 import 'widgets/actions_menu.dart';
@@ -103,13 +106,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final places = context.select<ProductProvider, bool>(
       (p) => p.quantityByLocation.length > 1,
     );
+    final page = MediaQuery.sizeOf(context).width;
     final wide = Responsive.isDesktop(context);
+    // On a big screen three beside each other, on a laptop two.
+    final three = Desk.of(context) && page >= 1500;
     final gap = wide ? 16.0 : 12.0;
-    final side = math.max(
-      Responsive.horizontalPadding(context),
-      (MediaQuery.sizeOf(context).width - Responsive.contentMaxWidth(context)) /
-          2,
-    );
+    final room = Responsive.horizontalPadding(context);
+    final spare = (page - Responsive.contentMaxWidth(context)) / 2;
+    // On a computer the head has the room at its sides inside its width, and the
+    // panels stand under it.
+    final side = Desk.of(context)
+        ? math.max(0.0, spare) + room
+        : math.max(room, spare);
 
     Widget column(List<Widget> children) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,8 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final moved = _Moved(days: _days);
     final most = _MovesMost(days: _days, few: wide ? null : 5);
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    return PageScaffold(
       appBar: AppBar(
         // Smaller, not cut off, on a small phone with big letters.
         title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Dashboard')),
@@ -144,6 +151,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: column([
             if (nothing)
               _NoGoods(failed: goods == _Goods.failed, onRetry: _refresh)
+            else if (wide && Desk.of(context))
+              // What stands on the shelves, and beside it what to buy.
+              inside(
+                0,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: gap,
+                  children: [
+                    Expanded(child: column(const [_Shelves(), _Health()])),
+                    SizedBox(
+                      width: three ? 460 : 372,
+                      child: const _RunningLow(),
+                    ),
+                  ],
+                ),
+              )
             else ...[
               inside(0, const _Shelves()),
               inside(1, const _Health()),
@@ -158,7 +181,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   onDays: (days) => setState(() => _days = days),
                 ),
               ),
-              if (wide)
+              if (three)
+                inside(
+                  3,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: gap,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: column([moved, if (places) const _Places()]),
+                      ),
+                      Expanded(flex: 4, child: most),
+                      const Expanded(flex: 4, child: _Recent()),
+                    ],
+                  ),
+                )
+              else if (wide)
                 inside(
                   3,
                   Row(
@@ -195,8 +234,25 @@ bool _stockIsComing(BuildContext context) =>
       (s) => s.isLoading && s.allTransactions.isEmpty,
     );
 
-void _openProduct(BuildContext context, ProductModel product) =>
-    Navigator.pushNamed(context, AppRoutes.productDetail, arguments: product);
+void _openProduct(BuildContext context, ProductModel product) => openRecord(
+  context,
+  AppRoutes.productDetail,
+  arguments: product,
+  id: product.id,
+);
+
+void _showLow(BuildContext context) => showLowStock(
+  context,
+  onOpen: _maySeeProducts(context)
+      ? (product) => _openProduct(context, product)
+      : null,
+);
+
+bool _maySeeProducts(BuildContext context) =>
+    context.read<AuthProvider>().currentUser?.hasPermission(
+      AppPermissions.viewProducts,
+    ) ??
+    false;
 
 /// Opens the product list with only what [choose] asks for. What was searched or
 /// chosen there before would leave some of it out without saying why.
@@ -216,7 +272,6 @@ class _LowStockButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = context.select<ProductProvider, int>((p) => p.lowStockCount);
-    final sees = _seesProducts(context);
     return IconButton(
       tooltip: 'Low Stock',
       icon: Badge(
@@ -228,10 +283,52 @@ class _LowStockButton extends StatelessWidget {
         label: Text(count > 99 ? '99+' : '$count'),
         child: const Icon(Icons.warning_amber_rounded),
       ),
-      onPressed: () => showLowStock(
-        context,
-        onOpen: sees ? (product) => _openProduct(context, product) : null,
-      ),
+      onPressed: () => _showLow(context),
+    );
+  }
+}
+
+/// What is finished and what runs low, beside the shelves on a computer. On a
+/// phone it is behind the button on top.
+class _RunningLow extends StatelessWidget {
+  const _RunningLow();
+
+  static const _few = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final goods = context.select<ProductProvider, List<ProductModel>>(
+      (p) => p.lowStockProducts,
+    );
+    final sees = _seesProducts(context);
+    final least = [...goods]
+      ..sort((a, b) => a.availableQuantity.compareTo(b.availableQuantity));
+    return DashboardPanel(
+      title: 'Low stock',
+      trailing: goods.length <= _few
+          ? null
+          : TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.only(left: 16),
+                minimumSize: const Size(44, 44),
+              ),
+              onPressed: () => _showLow(context),
+              child: Text('Show all ${goods.length}'),
+            ),
+      child: goods.isEmpty
+          ? DashboardPanel.nothing(context, 'There is enough of everything.')
+          : Column(
+              children: [
+                for (final (i, product) in least.take(_few).indexed) ...[
+                  if (i > 0) DashboardRow.line,
+                  LowStockList.row(
+                    context,
+                    product,
+                    onTap: sees ? () => _openProduct(context, product) : null,
+                  ),
+                ],
+              ],
+            ),
     );
   }
 }
@@ -365,10 +462,7 @@ class _Health extends StatelessWidget {
       out: out,
       loading: total == 0,
       onFine: sees ? () => _openProducts(context) : null,
-      onLow: () => showLowStock(
-        context,
-        onOpen: sees ? (product) => _openProduct(context, product) : null,
-      ),
+      onLow: () => _showLow(context),
       onOut: sees
           ? () => _openProducts(
               context,

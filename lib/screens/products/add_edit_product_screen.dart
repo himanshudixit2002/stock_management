@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +20,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../services/unit_conversion_planner.dart';
+import '../../utils/desk.dart';
 import '../../utils/currency.dart';
 import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
@@ -30,7 +33,9 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/burst.dart';
 import '../../widgets/custom_text_field.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_tax_rate_field.dart';
 import '../../widgets/product_visuals.dart';
@@ -619,16 +624,24 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           if (leave && context.mounted) Navigator.of(context).pop();
         },
         child: CallbackShortcuts(
+          // Beside the menu of a computer these keys press the marigold button
+          // of any page, this one too.
           bindings: {
-            const SingleActivator(LogicalKeyboardKey.enter, control: true):
-                _save,
-            const SingleActivator(LogicalKeyboardKey.enter, meta: true): _save,
+            if (!Desk.hasMenu(context)) ...{
+              const SingleActivator(LogicalKeyboardKey.enter, control: true):
+                  _save,
+              const SingleActivator(LogicalKeyboardKey.enter, meta: true):
+                  _save,
+            },
           },
-          child: Scaffold(
+          child: PageScaffold(
+            maxWidth: FormSides.widest,
             appBar: AppBar(
               title: Text(isEditing ? 'Edit product' : 'Add product'),
             ),
-            bottomNavigationBar: _bottomBar(context),
+            bottomNavigationBar: FormSides.fitsIn(context)
+                ? null
+                : _bottomBar(context),
             body: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: AppTheme.scaffoldGrad(context),
@@ -665,6 +678,22 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _basics(context),
     ];
     final more = [_more(context), _units(context), ?_supplier(context)];
+    if (FormSides.fitsIn(context)) {
+      // What every product needs is on the left with the button right under it.
+      // The rest is beside it, and scrolls by itself.
+      const gap = SizedBox(height: 12);
+      return FormSides(
+        sideWidth: math.min(520, box.maxWidth * .45),
+        main: [
+          for (final card in basics) ...[card, gap],
+          const SizedBox(height: 4),
+          _buttons(),
+        ],
+        side: [
+          for (final (i, card) in more.indexed) ...[if (i > 0) gap, card],
+        ],
+      );
+    }
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(pad, 12, pad, 24),
@@ -1221,7 +1250,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     );
   }
 
-  Widget _bottomBar(BuildContext context) {
+  /// Save, and when adding, save and stay for the next one.
+  Widget _buttons() {
     final save = ShimmerButton(
       key: const Key('form-save'),
       label: _saving
@@ -1231,6 +1261,28 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           : 'Add product',
       onPressed: _saving ? null : _save,
     );
+    return isEditing
+        ? SizedBox(width: double.infinity, child: save)
+        : Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('form-save-next'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 52),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: _saving ? null : () => _save(another: true),
+                  child: const Text('Add, then next'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: save),
+            ],
+          );
+  }
+
+  Widget _bottomBar(BuildContext context) {
     return Material(
       color: AppTheme.surface(context),
       child: Container(
@@ -1249,29 +1301,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               constraints: const BoxConstraints(maxWidth: 640),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: isEditing
-                    ? SizedBox(width: double.infinity, child: save)
-                    : Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              key: const Key('form-save-next'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 52),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                ),
-                              ),
-                              onPressed: _saving
-                                  ? null
-                                  : () => _save(another: true),
-                              child: const Text('Add, then next'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(child: save),
-                        ],
-                      ),
+                child: _buttons(),
               ),
             ),
           ),

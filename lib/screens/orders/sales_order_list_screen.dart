@@ -11,12 +11,14 @@ import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
-import '../../widgets/record_list.dart';
 import '../../config/routes.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import 'widgets/order_kit.dart';
 
 class SalesOrderListScreen extends StatefulWidget {
@@ -105,29 +107,14 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
                 ),
               ),
             ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 12, side, 4),
-            child: TextField(
+          OrderListTools(
+            searchOnPhone: true,
+            search: OrderSearch(
               controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search orders...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        tooltip: 'Clear search',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-              ),
+              hint: 'Search orders...',
               onChanged: (v) => setState(() => _searchQuery = v),
             ),
-          ),
-          OrderChips(
-            children: [
+            chips: [
               _buildFilterChip('All', null),
               _buildFilterChip('Draft', SOStatus.draft),
               _buildFilterChip('Confirmed', SOStatus.confirmed),
@@ -170,18 +157,17 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
                         companyId: companyId,
                       );
                     },
-                    child: RecordList(
-                      count: filtered.length,
+                    child: Records<SalesOrderModel>(
+                      records: filtered,
+                      columns: _columns(symbol, holdCountByOrder),
+                      idOf: (order) => order.id,
+                      onOpen: _open,
                       top: 4,
-                      card: (_, index) => SalesOrderCard(
-                        order: filtered[index],
+                      card: (_, order) => SalesOrderCard(
+                        order: order,
                         symbol: symbol,
-                        keptAside: holdCountByOrder[filtered[index].id] ?? 0,
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.salesOrderDetail,
-                          arguments: filtered[index].id,
-                        ),
+                        keptAside: holdCountByOrder[order.id] ?? 0,
+                        onTap: () => _open(order),
                       ),
                     ),
                   ),
@@ -198,6 +184,107 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
           : null,
     );
   }
+
+  void _open(SalesOrderModel order) => openRecord(
+    context,
+    AppRoutes.salesOrderDetail,
+    arguments: order.id,
+    id: order.id,
+  );
+
+  List<RecordColumn<SalesOrderModel>> _columns(
+    String symbol,
+    Map<String, int> keptAside,
+  ) => [
+    RecordColumn(
+      'Customer',
+      flex: 3,
+      by: (o) => SalesOrderCard.nameOf(o).toLowerCase(),
+      cell: (context, o) => NameCell(
+        SalesOrderCard.nameOf(o),
+        picture: LetterBlock(SalesOrderCard.nameOf(o), size: 36),
+        line: [
+          if (!Records.roomFor(context, 740)) orderNumber('SO', o.id),
+          if (!Records.roomFor(context, 840) && o.isPartiallyDispatched)
+            '${o.dispatchedUnits} of ${o.totalUnits} sent'
+          else if (!Records.roomFor(context, 960) && (keptAside[o.id] ?? 0) > 0)
+            '${keptAside[o.id]} kept aside',
+        ].join(', '),
+      ),
+    ),
+    RecordColumn(
+      'Number',
+      width: 104,
+      from: 740,
+      by: (o) => orderNumber('SO', o.id),
+      cell: (_, o) => TextCell(orderNumber('SO', o.id)),
+    ),
+    RecordColumn(
+      'Ordered',
+      width: 100,
+      from: 600,
+      by: (o) => o.createdAt,
+      cell: (_, o) => TextCell(AppDates.day.format(o.createdAt)),
+    ),
+    RecordColumn(
+      'Sent',
+      width: 100,
+      from: 840,
+      by: (o) => OrderProgressCell.part(
+        o.dispatchedUnits,
+        o.totalUnits,
+        waiting: _isWaiting(o),
+      ),
+      cell: (_, o) => OrderProgressCell(
+        done: o.dispatchedUnits,
+        of: o.totalUnits,
+        waiting: _isWaiting(o),
+      ),
+    ),
+    RecordColumn(
+      'Made by',
+      width: 130,
+      from: 1400,
+      by: (o) => o.createdByName.toLowerCase(),
+      cell: (_, o) => TextCell(o.createdByName),
+    ),
+    RecordColumn(
+      'State',
+      width: 110,
+      by: (o) => o.status.index,
+      cell: (context, o) => SalesOrderCard.badgesOf(context, o, 0).first,
+    ),
+    RecordColumn(
+      'Kept aside',
+      width: 82,
+      end: true,
+      from: 960,
+      by: (o) => keptAside[o.id],
+      cell: (context, o) => FigureCell(
+        keptAside[o.id]?.toString(),
+        color: AppTheme.warning(context),
+      ),
+    ),
+    RecordColumn(
+      'Items',
+      width: 56,
+      end: true,
+      from: 1100,
+      by: (o) => o.items.length,
+      cell: (_, o) => FigureCell('${o.items.length}', strong: false),
+    ),
+    RecordColumn(
+      'Amount',
+      width: 112,
+      end: true,
+      by: (o) => o.totalAmount,
+      cell: (_, o) => FigureCell(Money.withSymbol(symbol, o.totalAmount)),
+    ),
+  ];
+
+  /// Whether goods of it should still go out.
+  static bool _isWaiting(SalesOrderModel order) =>
+      order.status == SOStatus.confirmed || order.status == SOStatus.dispatched;
 
   Widget _buildFilterChip(String label, SOStatus? status) => FilterChip(
     label: Text(label),

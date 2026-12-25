@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'desk.dart';
+import '../widgets/show_sheet.dart';
+
 enum ScreenType { mobile, tablet, desktop }
 
 class Responsive {
@@ -34,11 +37,14 @@ class Responsive {
       case ScreenType.tablet:
         return 24;
       case ScreenType.desktop:
-        return 48;
+        return 32;
     }
   }
 
   static double contentMaxWidth(BuildContext context) {
+    // Beside the menu of a computer, with Nova open too, a page can be as narrow
+    // as a tablet. It needs all of that and no more empty room at its sides.
+    if (Desk.hasMenu(context)) return 1600;
     switch (screenType(context)) {
       case ScreenType.mobile:
         return double.infinity;
@@ -237,7 +243,7 @@ Future<T?> showResponsiveBottomSheet<T>({
   double? maxHeightFactor,
 }) {
   final isMobile = Responsive.isMobile(context);
-  return showModalBottomSheet<T>(
+  return showSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     useSafeArea: useSafeArea,

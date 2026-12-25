@@ -21,7 +21,8 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/not_found_state.dart';
-import '../../widgets/success_overlay.dart';
+import '../../widgets/page_scaffold.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import 'sales_order_list_screen.dart' show SalesOrderCard;
@@ -37,7 +38,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
     final order = context.watch<SalesOrderProvider>().getOrderById(orderId);
     final user = context.watch<AuthProvider>().currentUser;
     if (order == null) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(title: const Text('Sales order')),
         body: NotFoundState(
           icon: Icons.receipt_long_rounded,
@@ -81,6 +82,18 @@ class SalesOrderDetailScreen extends StatelessWidget {
             order.status == SOStatus.dispatched) &&
         order.remainingUnits > 0;
     final total = Money.withSymbol(symbol, order.totalAmount);
+
+    // For the table of a computer. Whether it can be sent is asked before it is.
+    final open =
+        order.status == SOStatus.draft || order.status == SOStatus.confirmed;
+    final stock = {
+      if (open)
+        for (final p in context.watch<ProductProvider>().analyticsProducts)
+          p.id: p.quantity,
+    };
+    final sent =
+        order.dispatchedUnits > 0 || order.status == SOStatus.confirmed;
+    final cameBack = order.items.any((i) => i.returnedQuantity > 0);
 
     return OrderPage(
       icon: Icons.receipt_long_rounded,
@@ -136,6 +149,46 @@ class SalesOrderDetailScreen extends StatelessWidget {
                   : AppTheme.warning(context),
               amount: Money.withSymbol(symbol, item.quantity * item.unitPrice),
             ),
+        ],
+        columns: [
+          const OrderColumn.name(),
+          const OrderColumn('Ordered', width: 76),
+          if (open) const OrderColumn('In stock', width: 76, from: 600),
+          if (sent) const OrderColumn('Sent', width: 76),
+          if (cameBack) const OrderColumn('Came back', width: 80, from: 660),
+          const OrderColumn('Price of 1', width: 100),
+          const OrderColumn('Amount', width: 120),
+        ],
+        rows: [
+          for (final item in order.items)
+            [
+              OrderName(item.productName),
+              FigureCell('${item.quantity}'),
+              if (open)
+                FigureCell(
+                  stock[item.productId]?.toString(),
+                  strong: false,
+                  color: (stock[item.productId] ?? 0) < item.remainingToDispatch
+                      ? AppTheme.danger(context)
+                      : null,
+                ),
+              if (sent)
+                FigureCell(
+                  '${item.dispatchedQuantity}',
+                  color: item.remainingToDispatch == 0
+                      ? AppTheme.success(context)
+                      : AppTheme.warning(context),
+                ),
+              if (cameBack)
+                FigureCell('${item.returnedQuantity}', strong: false),
+              FigureCell(
+                Money.withSymbol(symbol, item.unitPrice),
+                strong: false,
+              ),
+              FigureCell(
+                Money.withSymbol(symbol, item.quantity * item.unitPrice),
+              ),
+            ],
         ],
         sums: [OrderSum('Total', total, strong: true)],
       ),
@@ -265,7 +318,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
         order.items.map((e) => e.productId),
       );
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Order confirmed');
+      showOrderDone(context, message: 'Order confirmed');
     } else if (context.mounted) {
       _sayWhy(context);
     }
@@ -339,7 +392,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
       );
       HapticFeedback.mediumImpact();
       final updated = context.read<SalesOrderProvider>().getOrderById(order.id);
-      showSuccessOverlay(
+      showOrderDone(
         context,
         message: (updated?.isFullyDispatched ?? true)
             ? 'Order dispatched'
@@ -369,7 +422,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
     );
     if (context.mounted && success) {
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Order delivered');
+      showOrderDone(context, message: 'Order delivered');
     } else if (context.mounted) {
       _sayWhy(context);
     }
@@ -417,7 +470,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
         order.items.map((e) => e.productId),
       );
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Order cancelled');
+      showOrderDone(context, message: 'Order cancelled');
     } else if (context.mounted) {
       showErrorSnackBar(
         context,

@@ -8,14 +8,18 @@ import '../../models/return_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/return_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
-import '../../widgets/record_list.dart';
 import '../../config/app_navigation.dart';
 import '../orders/widgets/order_kit.dart';
 
@@ -92,7 +96,9 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
     final errorMessage = context.watch<ReturnProvider>().errorMessage;
     final side = Responsive.horizontalPadding(context);
 
-    return Scaffold(
+    final desk = Desk.of(context);
+
+    return PageScaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: const AppBarTitleRow(
@@ -102,8 +108,12 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
         ),
         bottom: TabBar(
           controller: _tabController,
+          // On a computer they stand over the first column, not each in the
+          // middle of half the window.
+          isScrollable: desk,
+          tabAlignment: desk ? TabAlignment.start : null,
           // "From customers" is wide for half a small phone.
-          labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+          labelPadding: EdgeInsets.symmetric(horizontal: desk ? 16 : 6),
           labelColor: AppTheme.primary(context),
           unselectedLabelColor: AppTheme.textSec(context),
           indicatorColor: AppTheme.primary(context),
@@ -135,29 +145,14 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
                     ),
                   ),
                 ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(side, 12, side, 4),
-                child: TextField(
+              OrderListTools(
+                searchOnPhone: true,
+                search: OrderSearch(
                   controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Search returns...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            tooltip: 'Clear search',
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                  ),
+                  hint: 'Search returns...',
                   onChanged: (v) => setState(() => _searchQuery = v),
                 ),
-              ),
-              OrderChips(
-                children: [
+                chips: [
                   _buildFilterChip('All', null),
                   _buildFilterChip('Waiting', ReturnStatus.pending),
                   _buildFilterChip('Approved', ReturnStatus.approved),
@@ -231,20 +226,110 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
         final companyId = context.read<AuthProvider>().currentUser!.companyId;
         context.read<ReturnProvider>().initialize(companyId: companyId);
       },
-      child: RecordList(
-        count: filtered.length,
+      child: Records<ReturnModel>(
+        records: filtered,
+        columns: _columns(symbol, type),
+        idOf: (ret) => ret.id,
+        onOpen: _open,
         top: 4,
-        card: (_, index) => ReturnCard(
-          ret: filtered[index],
-          symbol: symbol,
-          onTap: () => context.pushAppRoute(
-            AppRoutes.returnDetail,
-            extra: filtered[index].id,
-          ),
-        ),
+        card: (_, ret) =>
+            ReturnCard(ret: ret, symbol: symbol, onTap: () => _open(ret)),
       ),
     );
   }
+
+  void _open(ReturnModel ret) => openRecord(
+    context,
+    AppRoutes.returnDetail,
+    arguments: ret.id,
+    id: ret.id,
+  );
+
+  static int _units(ReturnModel ret) =>
+      ret.items.fold(0, (sum, i) => sum + i.quantity);
+
+  List<RecordColumn<ReturnModel>> _columns(String symbol, ReturnType type) => [
+    RecordColumn(
+      type == ReturnType.customerReturn ? 'Customer' : 'Supplier',
+      flex: 3,
+      by: (r) => ReturnCard.nameOf(r).toLowerCase(),
+      cell: (context, r) => NameCell(
+        ReturnCard.nameOf(r),
+        picture: LetterBlock(ReturnCard.nameOf(r), size: 36),
+        line: [
+          if (!Records.roomFor(context, 740)) orderNumber('RET', r.id),
+          if (!Records.roomFor(context, 900)) ReturnCard.goodsOf(r),
+        ].join(', '),
+      ),
+    ),
+    RecordColumn(
+      'Number',
+      width: 108,
+      from: 740,
+      by: (r) => orderNumber('RET', r.id),
+      cell: (_, r) => TextCell(orderNumber('RET', r.id)),
+    ),
+    RecordColumn(
+      'Items',
+      flex: 3,
+      from: 900,
+      by: (r) => ReturnCard.goodsOf(r).toLowerCase(),
+      cell: (_, r) => TextCell(ReturnCard.goodsOf(r)),
+    ),
+    RecordColumn(
+      'Reason',
+      from: 1300,
+      by: (r) => _reasonOf(r).toLowerCase(),
+      cell: (_, r) => TextCell(_reasonOf(r)),
+    ),
+    RecordColumn(
+      'Order',
+      width: 104,
+      from: 1000,
+      by: (r) => r.relatedOrderId.isEmpty ? null : ReturnCard.orderOf(r),
+      cell: (_, r) =>
+          TextCell(r.relatedOrderId.isEmpty ? '' : ReturnCard.orderOf(r)),
+    ),
+    RecordColumn(
+      'Date',
+      width: 100,
+      from: 600,
+      by: (r) => r.createdAt,
+      cell: (_, r) => TextCell(AppDates.day.format(r.createdAt)),
+    ),
+    RecordColumn(
+      'State',
+      width: 100,
+      by: (r) => r.status.index,
+      cell: (context, r) => StatusBadge(
+        r.statusLabel,
+        color: ReturnCard.statusColor(context, r.status),
+      ),
+    ),
+    RecordColumn(
+      'How many',
+      width: 72,
+      end: true,
+      from: 1100,
+      by: _units,
+      cell: (_, r) => FigureCell('${_units(r)}', strong: false),
+    ),
+    RecordColumn(
+      'Refund',
+      width: 104,
+      end: true,
+      from: 640,
+      by: (r) => r.refundAmount > 0 ? r.refundAmount : null,
+      cell: (_, r) => FigureCell(
+        r.refundAmount > 0 ? Money.withSymbol(symbol, r.refundAmount) : null,
+      ),
+    ),
+  ];
+
+  /// Why the first of the goods came back. Mostly it is the only one.
+  static String _reasonOf(ReturnModel ret) =>
+      ret.items.map((i) => i.reason).where((r) => r.isNotEmpty).firstOrNull ??
+      '';
 
   Widget _buildFilterChip(String label, ReturnStatus? status) => FilterChip(
     label: Text(label),
@@ -287,10 +372,14 @@ class ReturnCard extends StatelessWidget {
     ret.relatedOrderId,
   );
 
+  /// The product when it is only one, else how many there are.
+  static String goodsOf(ReturnModel ret) {
+    final only = ret.items.length == 1 ? ret.items.first.productName : '';
+    return only.isNotEmpty ? only : howMany(ret.items.length, 'item');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final only = ret.items.length == 1 ? ret.items.first.productName : '';
-    final what = only.isNotEmpty ? only : howMany(ret.items.length, 'item');
     return RecordCard(
       leading: LetterBlock(nameOf(ret)),
       title: nameOf(ret),
@@ -298,7 +387,7 @@ class ReturnCard extends StatelessWidget {
       subtitle: [
         orderNumber('RET', ret.id),
         shortDate(ret.createdAt),
-        what,
+        goodsOf(ret),
         if (ret.relatedOrderId.isNotEmpty) 'from ${orderOf(ret)}',
       ].join(', '),
       badges: [

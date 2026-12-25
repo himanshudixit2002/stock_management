@@ -95,7 +95,13 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
       title: 'Select Customer',
     );
     if (value == null || !mounted) return;
-    final c = customers.firstWhere((c) => c.id == value);
+    _pick(value);
+  }
+
+  void _pick(String id) {
+    final c = context.read<CustomerProvider>().activeCustomers.firstWhere(
+      (c) => c.id == id,
+    );
     setState(() {
       _selectedCustomerId = c.id;
       _selectedCustomerName = c.name;
@@ -125,7 +131,19 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
     // and the invoice cannot disagree about one customer's balance.
     final outstanding = invoices.fold<double>(0, (s, i) => s + i.outstanding);
 
+    final owes = <String, double>{};
+    for (final inv in billing.invoices) {
+      if (!inv.isSales) continue;
+      owes[inv.customerId] = (owes[inv.customerId] ?? 0) + inv.outstanding;
+    }
+
     return StatementView(
+      people: [
+        for (final c in parties.activeCustomers)
+          (id: c.id, name: c.name, phone: c.phone, owes: owes[c.id] ?? 0),
+      ],
+      chosenId: _selectedCustomerId,
+      onPick: _pick,
       title: 'Customer Statement',
       partyName: _selectedCustomerName,
       icon: Icons.people_alt_rounded,

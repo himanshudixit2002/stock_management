@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/landed_cost_model.dart';
+import '../../models/product_model.dart';
 import '../../models/purchase_order_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/landed_cost_provider.dart';
@@ -20,10 +21,13 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../widgets/searchable_picker.dart';
 import '../orders/purchase_order_list_screen.dart' show PurchaseOrderCard;
 import '../orders/widgets/order_kit.dart';
@@ -52,6 +56,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
   List<LandedCostCharge> _charges = [];
   List<LandedCostLine> _lines = [];
   LandedCostStatus _status = LandedCostStatus.draft;
+  final _cursor = OrderCursor();
 
   /// How often an order was chosen. Each time the fields of the goods start
   /// again from what the sheet holds, also for the same order.
@@ -82,6 +87,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
   void dispose() {
     _reference.dispose();
     _notes.dispose();
+    _cursor.dispose();
     super.dispose();
   }
 
@@ -115,24 +121,30 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
   /// Pulls the received lines off a purchase order, so a sheet does not have to
   /// be keyed in twice.
   Future<void> _pickPurchaseOrder() async {
-    final orders = context.read<PurchaseOrderProvider>().orders;
     final selected = await showSearchablePicker(
       context: context,
       title: 'Which purchase order?',
       selectedValue: _purchaseOrderId.isEmpty ? null : _purchaseOrderId,
-      items: [
-        for (final PurchaseOrderModel order in orders)
-          PickerItem(
-            value: order.id,
-            label: PurchaseOrderCard.nameOf(order),
-            subtitle:
-                '${orderNumber('PO', order.id)}, '
-                '${PurchaseOrderCard.lineOf(order)}',
-            leading: LetterBlock(PurchaseOrderCard.nameOf(order), size: 36),
-          ),
-      ],
+      items: _choices(context.read<PurchaseOrderProvider>().orders),
     );
     if (selected == null || !mounted) return;
+    _setPurchaseOrder(selected);
+  }
+
+  static List<PickerItem> _choices(List<PurchaseOrderModel> orders) => [
+    for (final order in orders)
+      PickerItem(
+        value: order.id,
+        label: PurchaseOrderCard.nameOf(order),
+        subtitle:
+            '${orderNumber('PO', order.id)}, '
+            '${PurchaseOrderCard.lineOf(order)}',
+        leading: LetterBlock(PurchaseOrderCard.nameOf(order), size: 36),
+      ),
+  ];
+
+  void _setPurchaseOrder(String selected) {
+    final orders = context.read<PurchaseOrderProvider>().orders;
     final order = orders.where((o) => o.id == selected).firstOrNull;
     if (order == null) return;
 
@@ -170,6 +182,11 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
       title: 'Which product came?',
     );
     if (picked == null || !mounted) return;
+    _add(picked);
+  }
+
+  /// A product may stand on it twice: it can come at two prices.
+  void _add(ProductModel picked) {
     setState(() {
       _lines = [
         ..._lines,
@@ -181,6 +198,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
         ),
       ];
     });
+    _cursor.toMany(('item', _lines.length - 1));
   }
 
   void _addCharge() {
@@ -190,7 +208,26 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
         const LandedCostCharge(label: 'Freight', amount: 0),
       ];
     });
+    _cursor.toMany(('charge', _charges.length - 1));
   }
+
+  void _setCharge(int at, LandedCostCharge charge) =>
+      setState(() => _charges = [..._charges]..[at] = charge);
+
+  void _takeCharge(int at) =>
+      setState(() => _charges = [..._charges]..removeAt(at));
+
+  /// [line] holds the shared charges as well, which are worked out and not typed.
+  void _setLine(int at, LandedCostLine line) => setState(() {
+    final next = [..._lines];
+    next[at] = next[at].copyWith(
+      quantity: line.quantity,
+      baseUnitCost: line.baseUnitCost,
+    );
+    _lines = next;
+  });
+
+  void _takeLine(int at) => setState(() => _lines = [..._lines]..removeAt(at));
 
   Future<void> _pickShipmentDate() async {
     final now = DateTime.now();
@@ -314,168 +351,316 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
     }
     final side = Responsive.horizontalPadding(context);
 
+    final supplier = _vendorName.isEmpty && _purchaseOrderId.isNotEmpty
+        ? 'Unknown supplier'
+        : _vendorName;
+    final number = _purchaseOrderId.isEmpty
+        ? ''
+        : orderNumber('PO', _purchaseOrderId);
+    final date = OrderDateField(
+      label: 'Came on',
+      date: _shipmentDate,
+      onTap: _pickShipmentDate,
+    );
+    final addCharge = OutlinedButton.icon(
+      focusNode: _cursor.many('add a charge'),
+      onPressed: _addCharge,
+      icon: const Icon(Icons.add_rounded, size: 18),
+      label: Text(_charges.isEmpty ? 'Add a charge' : 'Add another charge'),
+    );
+    final buttons = [
+      if (!_isEditing)
+        ShimmerButton(
+          onPressed: busy ? null : _save,
+          icon: Icons.save_rounded,
+          label: busy ? 'Saving…' : 'Create sheet',
+        )
+      else ...[
+        ShimmerButton(
+          onPressed: busy || !preview.canApply
+              ? null
+              : () => _apply(reverse: false),
+          icon: Icons.calculate_rounded,
+          label: busy ? 'Saving…' : 'Apply to cost prices',
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: busy ? null : _save,
+          icon: const Icon(Icons.save_outlined),
+          label: const Text('Save draft'),
+        ),
+      ],
+    ];
+    const about = OrderSmallPrint(
+      'This saves the new cost price on each product and in Price '
+      'History. Selling prices do not change.',
+    );
+
     return AppScreenScaffold(
       icon: Icons.local_shipping_rounded,
       title: _isEditing ? 'Landed cost sheet' : 'New landed cost',
+      maxWidth: FormSides.widest,
       body: Form(
         key: _formKey,
-        child: ResponsiveBody(
-          useFormWidth: true,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            children: [
-              FormSection(
-                title: 'What came',
-                icon: Icons.move_to_inbox_rounded,
-                index: 0,
-                children: [
-                  OrderPickField(
-                    label: 'Purchase order (optional)',
-                    icon: Icons.receipt_long_rounded,
-                    name: _vendorName.isEmpty && _purchaseOrderId.isNotEmpty
-                        ? 'Unknown supplier'
-                        : _vendorName,
-                    hint: 'Choose one to fill in its items',
-                    detail: _purchaseOrderId.isEmpty
-                        ? ''
-                        : orderNumber('PO', _purchaseOrderId),
-                    onTap: _pickPurchaseOrder,
-                  ),
-                  OrderDateField(
-                    label: 'Came on',
-                    date: _shipmentDate,
-                    onTap: _pickShipmentDate,
-                  ),
-                  CustomTextField(
-                    controller: _reference,
-                    label: 'Reference',
-                    hint: 'Bill of entry, AWB, invoice number',
-                  ),
-                ],
-              ),
-              FormSection(
-                title: 'Charges',
-                subtitle: 'Transport, duty, loading',
-                icon: Icons.receipt_rounded,
-                index: 1,
-                children: [
-                  for (var i = 0; i < _charges.length; i++) ...[
-                    if (i > 0) const Divider(height: 9),
-                    _ChargeEditor(
-                      key: ValueKey('${_charges.length}-$i'),
-                      charge: _charges[i],
-                      symbol: symbol,
-                      onChanged: (charge) => setState(() {
-                        final next = [..._charges];
-                        next[i] = charge;
-                        _charges = next;
-                      }),
-                      onRemove: () => setState(() {
-                        final next = [..._charges]..removeAt(i);
-                        _charges = next;
-                      }),
+        child: FormSides(
+          sideWidth: orderSideWidth(context),
+          main: orderApart([
+            OrderPanel(
+              children: [
+                OrderFieldRow(
+                  flex: const [5, 3],
+                  children: [
+                    OrderFindField(
+                      label: 'Purchase order (optional)',
+                      icon: Icons.receipt_long_rounded,
+                      hint: 'Choose one to fill in its items',
+                      items: _choices(
+                        context.watch<PurchaseOrderProvider>().orders,
+                      ),
+                      selected: _purchaseOrderId,
+                      name: supplier,
+                      detail: number,
+                      autofocus: !_isEditing,
+                      onPicked: (id) {
+                        _setPurchaseOrder(id);
+                        // Its goods are there now. What is missing is a charge.
+                        _cursor.toMany('add a charge');
+                      },
                     ),
+                    date,
                   ],
-                  OutlinedButton.icon(
-                    onPressed: _addCharge,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text(
-                      _charges.isEmpty ? 'Add a charge' : 'Add another charge',
-                    ),
-                  ),
-                ],
-              ),
-              FormSection(
-                title: 'Items',
-                subtitle: 'The new cost shows as you type',
-                icon: Icons.inventory_2_rounded,
-                index: 2,
-                children: [
-                  for (var i = 0; i < preview.lines.length; i++) ...[
-                    if (i > 0) const Divider(height: 9),
-                    _LineEditor(
-                      // Another order, or one line less: then the fields start
-                      // again from what the sheet holds.
-                      key: ValueKey('$_filled-${preview.lines.length}-$i'),
-                      line: preview.lines[i],
-                      symbol: symbol,
-                      onChanged: (line) => setState(() {
-                        final next = [..._lines];
-                        next[i] = next[i].copyWith(
-                          quantity: line.quantity,
-                          baseUnitCost: line.baseUnitCost,
-                        );
-                        _lines = next;
-                      }),
-                      onRemove: () => setState(() {
-                        final next = [..._lines]..removeAt(i);
-                        _lines = next;
-                      }),
-                    ),
-                  ],
-                  OutlinedButton.icon(
-                    onPressed: _addLine,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text(
-                      preview.lines.isEmpty
-                          ? 'Add a product'
-                          : 'Add another product',
-                    ),
-                  ),
-                ],
-              ),
-              _Totals(sheet: preview, symbol: symbol),
-              const SizedBox(height: 16),
-              FormSection(
-                title: 'Notes',
-                icon: Icons.notes_rounded,
-                index: 3,
-                children: [
-                  CustomTextField(
-                    controller: _notes,
-                    label: 'Notes',
-                    maxLines: 2,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              if (!_isEditing)
-                ShimmerButton(
-                  onPressed: busy ? null : _save,
-                  icon: Icons.save_rounded,
-                  label: busy ? 'Saving…' : 'Create sheet',
-                )
-              else ...[
-                ShimmerButton(
-                  onPressed: busy || !preview.canApply
-                      ? null
-                      : () => _apply(reverse: false),
-                  icon: Icons.calculate_rounded,
-                  label: busy ? 'Saving…' : 'Apply to cost prices',
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : _save,
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Save draft'),
                 ),
               ],
-              const SizedBox(height: 12),
-              Text(
-                'This saves the new cost price on each product and in Price '
-                'History. Selling prices do not change.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.4,
-                  color: AppTheme.textSec(context),
+            ),
+            OrderPanel(
+              title: 'Charges',
+              children: [_buildChargeTable(addCharge)],
+            ),
+            OrderPanel(
+              title: 'Items',
+              children: [_buildItemTable(preview, symbol)],
+            ),
+          ]),
+          side: [
+            _Totals(sheet: preview, symbol: symbol),
+            const SizedBox(height: 14),
+            ...buttons,
+            const SizedBox(height: 14),
+            about,
+            const SizedBox(height: 14),
+            OrderPanel(
+              children: [
+                TextField(
+                  controller: _reference,
+                  decoration: const InputDecoration(
+                    labelText: 'Reference',
+                    hintText: 'Bill of entry, AWB, invoice number',
+                  ),
                 ),
-              ),
-            ],
-          ),
+                TextField(
+                  controller: _notes,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes',
+                    alignLabelWithHint: true,
+                  ),
+                  maxLines: 3,
+                ),
+              ],
+            ),
+          ],
+          padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          narrow: [
+            FormSection(
+              title: 'What came',
+              icon: Icons.move_to_inbox_rounded,
+              index: 0,
+              children: [
+                OrderPickField(
+                  label: 'Purchase order (optional)',
+                  icon: Icons.receipt_long_rounded,
+                  name: supplier,
+                  hint: 'Choose one to fill in its items',
+                  detail: number,
+                  onTap: _pickPurchaseOrder,
+                ),
+                date,
+                CustomTextField(
+                  controller: _reference,
+                  label: 'Reference',
+                  hint: 'Bill of entry, AWB, invoice number',
+                ),
+              ],
+            ),
+            FormSection(
+              title: 'Charges',
+              subtitle: 'Transport, duty, loading',
+              icon: Icons.receipt_rounded,
+              index: 1,
+              children: [
+                for (var i = 0; i < _charges.length; i++) ...[
+                  if (i > 0) const Divider(height: 9),
+                  _ChargeEditor(
+                    key: ValueKey('${_charges.length}-$i'),
+                    charge: _charges[i],
+                    symbol: symbol,
+                    onChanged: (charge) => _setCharge(i, charge),
+                    onRemove: () => _takeCharge(i),
+                  ),
+                ],
+                addCharge,
+              ],
+            ),
+            FormSection(
+              title: 'Items',
+              subtitle: 'The new cost shows as you type',
+              icon: Icons.inventory_2_rounded,
+              index: 2,
+              children: [
+                for (var i = 0; i < preview.lines.length; i++) ...[
+                  if (i > 0) const Divider(height: 9),
+                  _LineEditor(
+                    // Another order, or one line less: then the fields start
+                    // again from what the sheet holds.
+                    key: ValueKey('$_filled-${preview.lines.length}-$i'),
+                    line: preview.lines[i],
+                    symbol: symbol,
+                    onChanged: (line) => _setLine(i, line),
+                    onRemove: () => _takeLine(i),
+                  ),
+                ],
+                OutlinedButton.icon(
+                  onPressed: _addLine,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(
+                    preview.lines.isEmpty
+                        ? 'Add a product'
+                        : 'Add another product',
+                  ),
+                ),
+              ],
+            ),
+            _Totals(sheet: preview, symbol: symbol),
+            const SizedBox(height: 16),
+            FormSection(
+              title: 'Notes',
+              icon: Icons.notes_rounded,
+              index: 3,
+              children: [
+                CustomTextField(
+                  controller: _notes,
+                  label: 'Notes',
+                  maxLines: 2,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            ...buttons,
+            const SizedBox(height: 12),
+            about,
+          ],
         ),
       ),
     );
   }
+
+  Widget _buildChargeTable(Widget addCharge) => OrderTable(
+    empty: 'Transport, duty, loading: what it cost to get the goods here.',
+    columns: const [
+      OrderColumn.name('What for'),
+      OrderColumn('Shared', width: 140, end: false),
+      OrderColumn('Amount', width: 112),
+    ],
+    count: _charges.length,
+    keyOf: (i) => ValueKey('${_charges.length}-$i'),
+    onRemove: _takeCharge,
+    cells: (context, i) {
+      final charge = _charges[i];
+      return [
+        OrderWordsCell(
+          label: 'What for',
+          value: charge.label,
+          focusNode: _cursor.many(('charge', i)),
+          onChanged: (words) => _setCharge(i, charge.copyWith(label: words)),
+          onDone: () => _cursor.toMany(('amount', i)),
+        ),
+        DropdownButtonFormField<AllocationBasis>(
+          initialValue: charge.basis,
+          isDense: true,
+          isExpanded: true,
+          decoration: orderCellField(),
+          items: [
+            for (final basis in AllocationBasis.values)
+              DropdownMenuItem(value: basis, child: Text(_shareWords(basis))),
+          ],
+          onChanged: (basis) {
+            if (basis != null) _setCharge(i, charge.copyWith(basis: basis));
+          },
+        ),
+        OrderNumberCell(
+          label: 'Amount',
+          value: charge.amount,
+          focusNode: _cursor.many(('amount', i)),
+          onChanged: (amount) => _setCharge(i, charge.copyWith(amount: amount)),
+          onDone: _cursor.toGoods,
+        ),
+      ];
+    },
+    foot: Align(
+      alignment: Alignment.centerLeft,
+      child: SizedBox(width: 220, child: addCharge),
+    ),
+  );
+
+  /// What came, and beside its price what one of it costs with its share of the
+  /// charges.
+  Widget _buildItemTable(LandedCostModel preview, String symbol) => OrderTable(
+    columns: const [
+      OrderColumn.name(),
+      OrderColumn('How many', width: 84),
+      OrderColumn('Supplier\'s price', width: 108),
+      OrderColumn('Full cost of 1', width: 104),
+      OrderColumn('More', width: 60, from: 560),
+    ],
+    count: preview.lines.length,
+    keyOf: (i) => ValueKey('$_filled-${preview.lines.length}-$i'),
+    onRemove: _takeLine,
+    cells: (context, i) {
+      final line = preview.lines[i];
+      final shares = line.allocatedAmount != 0;
+      return [
+        GoodsName(line.productName),
+        OrderCountCell(
+          quantity: line.quantity,
+          product: null,
+          unit: '',
+          besidePacks: false,
+          focusNode: _cursor.many(('item', i)),
+          onChanged: (many) => _setLine(i, line.copyWith(quantity: many)),
+          onDone: _cursor.toGoods,
+        ),
+        OrderNumberCell(
+          label: 'Supplier\'s price of one',
+          value: line.baseUnitCost,
+          onChanged: (cost) => _setLine(i, line.copyWith(baseUnitCost: cost)),
+          onDone: _cursor.toGoods,
+        ),
+        FigureCell(
+          shares ? Money.withSymbol(symbol, line.landedUnitCost) : null,
+        ),
+        FigureCell(
+          shares ? '${line.upliftPercent.toStringAsFixed(1)}%' : null,
+          strong: false,
+        ),
+      ];
+    },
+    foot: GoodsSearch(
+      focusNode: _cursor.goods,
+      products: context.watch<ProductProvider>().analyticsProducts,
+      showPrice: false,
+      hint: 'Add a product that came: type its name, or scan it',
+      onPicked: _add,
+    ),
+  );
 
   /// A sheet that was applied, or cancelled after that. Nothing on it can be
   /// typed any more, so it is a page to read and not a form.
@@ -517,6 +702,38 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
                       '${line.upliftPercent.toStringAsFixed(1)}% more',
             amount: Money.withSymbol(symbol, line.baseValue),
           ),
+      ],
+      columns: const [
+        OrderColumn.name(),
+        OrderColumn('How many', width: 76),
+        OrderColumn('Supplier\'s price', width: 108),
+        OrderColumn('Charges', width: 92, from: 600),
+        OrderColumn('Full cost of 1', width: 104),
+        OrderColumn('More', width: 60, from: 560),
+      ],
+      rows: [
+        for (final line in sheet.lines)
+          [
+            OrderName(line.productName),
+            FigureCell('${line.quantity}'),
+            FigureCell(
+              Money.withSymbol(symbol, line.baseUnitCost),
+              strong: false,
+            ),
+            FigureCell(
+              line.allocatedAmount == 0
+                  ? null
+                  : '+${Money.withSymbol(symbol, line.allocatedAmount)}',
+              strong: false,
+            ),
+            FigureCell(Money.withSymbol(symbol, line.landedUnitCost)),
+            FigureCell(
+              line.allocatedAmount == 0
+                  ? null
+                  : '${line.upliftPercent.toStringAsFixed(1)}%',
+              strong: false,
+            ),
+          ],
       ],
       sums: [
         OrderSum('Goods', Money.withSymbol(symbol, sheet.baseValue)),

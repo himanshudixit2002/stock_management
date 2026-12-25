@@ -88,91 +88,96 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       title: 'Alerts',
       subtitle: 'Only for this device',
       constrainWidth: false,
+      maxWidth: settingsWidth,
       body: SettingsPageBody(
         children: [
-          if (trayAvailable)
-            KeyedSubtree(
-              key: keyFor('notifications.delivery'),
-              child: SettingsGroup(
-                title: 'On this phone',
-                subtitle:
-                    'I look a few times a day, when you open the app. You '
-                    'always find the alerts under the bell, too.',
-                children: [
-                  AppSwitchRow(
-                    icon: Icons.phonelink_ring_rounded,
-                    title: 'Phone alerts',
-                    subtitle: 'They show at the top of the screen',
-                    value: prefs.systemEnabled,
-                    onChanged: (v) async {
-                      await provider.updatePrefs(
-                        prefs.copyWith(systemEnabled: v),
-                      );
-                      return true;
-                    },
-                  ),
-                  if (_checkedPermission &&
-                      prefs.systemEnabled &&
-                      !_systemPermitted)
-                    _PermissionNotice(onRetry: _checkPermission),
-                ],
-              ),
-            ),
-          KeyedSubtree(
-            key: keyFor('notifications.types'),
-            child: SettingsGroup(
-              title: 'Alert me about',
-              subtitle: prefs.enabledTypes.isEmpty
-                  ? 'All alerts are off, so nothing new will show.'
-                  : null,
-              children: [
-                // Only kinds this member can act on: "Overdue invoices" was
-                // listed with billing switched off.
-                for (final type in AlertType.all)
-                  if (provider.isTypeRelevant(type))
-                    AppSwitchRow(
-                      icon: _lookOf(type).$1,
-                      accent: _lookOf(type).$2,
-                      title: AlertType.label(type),
-                      subtitle: AlertType.description(type),
-                      value: prefs.isEnabled(type),
-                      onChanged: (v) async {
-                        final next = Set<String>.from(prefs.enabledTypes);
-                        if (v) {
-                          next.add(type);
-                        } else {
-                          next.remove(type);
-                        }
-                        await provider.updatePrefs(
-                          prefs.copyWith(enabledTypes: next),
-                        );
-                        return true;
-                      },
-                    ),
-              ],
-            ),
-          ),
-          KeyedSubtree(
-            key: keyFor('notifications.expiry'),
-            child: SettingsGroup(
-              title: 'How early to warn about expiry',
-              subtitle: 'So there is time to sell it.',
-              children: [
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final days in NotificationPrefs.expiryDayOptions)
-                      ChoiceChip(
-                        label: Text('$days days'),
-                        selected: prefs.expiryWarningDays == days,
-                        onSelected: (_) => provider.updatePrefs(
-                          prefs.copyWith(expiryWarningDays: days),
-                        ),
+          SettingsColumns(
+            children: [
+              if (trayAvailable)
+                KeyedSubtree(
+                  key: keyFor('notifications.delivery'),
+                  child: SettingsGroup(
+                    title: 'On this phone',
+                    subtitle:
+                        'I look a few times a day, when you open the app. You '
+                        'always find the alerts under the bell, too.',
+                    children: [
+                      AppSwitchRow(
+                        icon: Icons.phonelink_ring_rounded,
+                        title: 'Phone alerts',
+                        subtitle: 'They show at the top of the screen',
+                        value: prefs.systemEnabled,
+                        onChanged: (v) async {
+                          await provider.updatePrefs(
+                            prefs.copyWith(systemEnabled: v),
+                          );
+                          return true;
+                        },
                       ),
+                      if (_checkedPermission &&
+                          prefs.systemEnabled &&
+                          !_systemPermitted)
+                        _PermissionNotice(onRetry: _checkPermission),
+                    ],
+                  ),
+                ),
+              KeyedSubtree(
+                key: keyFor('notifications.types'),
+                child: SettingsGroup(
+                  title: 'Alert me about',
+                  subtitle: prefs.enabledTypes.isEmpty
+                      ? 'All alerts are off, so nothing new will show.'
+                      : null,
+                  children: [
+                    // Only kinds this member can act on: "Overdue invoices" was
+                    // listed with billing switched off.
+                    for (final type in AlertType.all)
+                      if (provider.isTypeRelevant(type))
+                        AppSwitchRow(
+                          icon: _lookOf(type).$1,
+                          accent: _lookOf(type).$2,
+                          title: AlertType.label(type),
+                          subtitle: AlertType.description(type),
+                          value: prefs.isEnabled(type),
+                          onChanged: (v) async {
+                            final next = Set<String>.from(prefs.enabledTypes);
+                            if (v) {
+                              next.add(type);
+                            } else {
+                              next.remove(type);
+                            }
+                            await provider.updatePrefs(
+                              prefs.copyWith(enabledTypes: next),
+                            );
+                            return true;
+                          },
+                        ),
                   ],
                 ),
-              ],
-            ),
+              ),
+              KeyedSubtree(
+                key: keyFor('notifications.expiry'),
+                child: SettingsGroup(
+                  title: 'How early to warn about expiry',
+                  subtitle: 'So there is time to sell it.',
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final days in NotificationPrefs.expiryDayOptions)
+                          ChoiceChip(
+                            label: Text('$days days'),
+                            selected: prefs.expiryWarningDays == days,
+                            onSelected: (_) => provider.updatePrefs(
+                              prefs.copyWith(expiryWarningDays: days),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),

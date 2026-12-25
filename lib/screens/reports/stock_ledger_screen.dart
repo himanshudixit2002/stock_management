@@ -8,12 +8,18 @@ import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/stock_calculations.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/product_search.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_visuals.dart';
 import '../../config/routes.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/product_picker.dart';
+import '../stock/stock_words.dart';
 import 'widgets/report_kit.dart';
 
 /// Per-product movement history with a running balance, so a discrepancy can
@@ -41,8 +47,11 @@ class _StockLedgerScreenState extends State<StockLedgerScreen> {
   @override
   Widget build(BuildContext context) {
     final product = _product;
+    if (ReportPage.onDesk(context) && FormSides.fitsIn(context)) {
+      return _desk(context, product);
+    }
 
-    return Scaffold(
+    return PageScaffold(
       appBar: AppBar(title: const Text('Stock history of an item')),
       body: SafeArea(
         child: Column(
@@ -57,9 +66,178 @@ class _StockLedgerScreenState extends State<StockLedgerScreen> {
             Expanded(
               child: product == null
                   ? _Recent(onPick: (p) => setState(() => _product = p))
-                  : _Ledger(product: product),
+                  : _Ledger(key: ValueKey(product.id), product: product),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// The items on the left, and every change of one of them beside them.
+  Widget _desk(BuildContext context, ProductModel? chosen) {
+    // Before one is chosen, what changed last: that is what one mostly comes for.
+    final inShop = context.watch<ProductProvider>().companyId.isNotEmpty;
+    final product =
+        chosen ??
+        (inShop ? _changedLately(context, most: 1).firstOrNull : null);
+    final width = ReportPage.widest + 2 * Responsive.horizontalPadding(context);
+    return PageScaffold(
+      maxWidth: width,
+      appBar: AppBar(title: const Text('Stock history of an item')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 316 + Responsive.horizontalPadding(context),
+                child: _Items(
+                  chosen: product?.id,
+                  onPick: (p) => setState(() => _product = p),
+                ),
+              ),
+              Expanded(
+                child: product == null
+                    ? const EmptyStateWidget(
+                        icon: Icons.history_rounded,
+                        title: 'Choose an item',
+                        subtitle:
+                            'You see every change, and what was left after it.',
+                      )
+                    : _Ledger(
+                        key: ValueKey(product.id),
+                        product: product,
+                        table: true,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The items that changed last, the newest first.
+List<ProductModel> _changedLately(BuildContext context, {int most = 12}) {
+  final byId = {
+    for (final p in context.watch<ProductProvider>().analyticsProducts) p.id: p,
+  };
+  final seen = <String>{};
+  final recent = <ProductModel>[];
+  for (final t in context.watch<StockProvider>().allTransactions) {
+    if (!seen.add(t.productId)) continue;
+    if (byId[t.productId] case final p?) recent.add(p);
+    if (recent.length == most) break;
+  }
+  return recent;
+}
+
+/// Every item to choose from, those that changed last first, with a search over
+/// them. On a phone they open over the page.
+class _Items extends StatefulWidget {
+  const _Items({required this.chosen, required this.onPick});
+
+  final String? chosen;
+  final ValueChanged<ProductModel> onPick;
+
+  @override
+  State<_Items> createState() => _ItemsState();
+}
+
+class _ItemsState extends State<_Items> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = context.watch<ProductProvider>().analyticsProducts;
+    final lately = _changedLately(context);
+    final ids = {for (final p in lately) p.id};
+    final found = _search.text.trim().isEmpty
+        ? [
+            ...lately,
+            ...[
+              for (final p in all)
+                if (!ids.contains(p.id)) p,
+            ]..sort(
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+            ),
+          ]
+        : productsMatchingBarcodeOrName(all, _search.text);
+    final room = Responsive.horizontalPadding(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(room, 4, 0, 8),
+          child: TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            // Enter takes the first one.
+            onSubmitted: (_) {
+              if (found.isNotEmpty) widget.onPick(found.first);
+            },
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Search ${all.length} items',
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () => setState(_search.clear),
+                    ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: found.isEmpty
+              ? NothingHere(
+                  icon: Icons.inventory_2_rounded,
+                  text: all.isEmpty
+                      ? 'There is nothing in the shop yet.'
+                      : 'Nothing with that name.',
+                )
+              : ListView.builder(
+                  primary: false,
+                  padding: EdgeInsets.fromLTRB(room - 10, 0, 0, 24),
+                  itemCount: found.length,
+                  itemBuilder: (context, i) => _item(context, found[i]),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _item(BuildContext context, ProductModel p) {
+    final chosen = p.id == widget.chosen;
+    return Semantics(
+      button: true,
+      selected: chosen,
+      child: Material(
+        color: chosen ? AppTheme.primaryTint(context) : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+          hoverColor: AppTheme.hoverTint(context),
+          onTap: () => widget.onPick(p),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: NameCell(
+              p.name,
+              picture: ProductAvatar.of(p, size: 36),
+              line: '${p.quantity} ${p.baseUnit} now',
+            ),
+          ),
         ),
       ),
     );
@@ -74,17 +252,7 @@ class _Recent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final byId = {
-      for (final p in context.watch<ProductProvider>().analyticsProducts)
-        p.id: p,
-    };
-    final seen = <String>{};
-    final recent = <ProductModel>[];
-    for (final t in context.watch<StockProvider>().allTransactions) {
-      if (!seen.add(t.productId)) continue;
-      if (byId[t.productId] case final p?) recent.add(p);
-      if (recent.length == 12) break;
-    }
+    final recent = _changedLately(context);
     if (recent.isEmpty) {
       return const EmptyStateWidget(
         icon: Icons.inventory_2_rounded,
@@ -164,13 +332,28 @@ class _ProductSelector extends StatelessWidget {
   }
 }
 
-class _Ledger extends StatelessWidget {
-  const _Ledger({required this.product});
+class _Ledger extends StatefulWidget {
+  const _Ledger({super.key, required this.product, this.table = false});
 
   final ProductModel product;
 
+  /// In columns, beside the items.
+  final bool table;
+
+  @override
+  State<_Ledger> createState() => _LedgerState();
+}
+
+class _LedgerState extends State<_Ledger> {
+  // Asked for once. Asked for in `build`, the list went away for a moment with
+  // every letter typed in the search beside it.
+  late final Stream<List<StockTransactionModel>> _changes = context
+      .read<StockProvider>()
+      .getProductTransactions(widget.product.id);
+
   @override
   Widget build(BuildContext context) {
+    final product = widget.product;
     // The catalogue copy can be stale relative to the stream; prefer the live
     // one so the closing balance matches what the rest of the app shows.
     final live = context.watch<ProductProvider>().analyticsProducts.where(
@@ -179,7 +362,7 @@ class _Ledger extends StatelessWidget {
     final current = live.isNotEmpty ? live.first : product;
 
     return StreamBuilder<List<StockTransactionModel>>(
-      stream: context.read<StockProvider>().getProductTransactions(product.id),
+      stream: _changes,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           // A skeleton of the ledger rather than a bare spinner — the shape of
@@ -230,6 +413,16 @@ class _Ledger extends StatelessWidget {
                 ?.fromUnit ??
             current.baseUnit;
 
+        if (widget.table) {
+          return _table(
+            context,
+            current,
+            rows,
+            opening: '$opening $openingUnit',
+            incomplete: incomplete,
+          );
+        }
+
         return ListView.builder(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           // header + rows + footer
@@ -258,6 +451,169 @@ class _Ledger extends StatelessWidget {
       },
     );
   }
+
+  Widget _table(
+    BuildContext context,
+    ProductModel product,
+    List<LedgerRow> rows, {
+    required String opening,
+    required bool incomplete,
+  }) {
+    final newest = rows.reversed.toList();
+    return Records<LedgerRow>(
+      records: newest,
+      idOf: (r) => r.transaction.id,
+      top: 4,
+      head: _Balances(
+        product: product,
+        opening: opening,
+        changes: rows.length,
+        incomplete: incomplete,
+      ),
+      card: (_, r) => _LedgerRowTile(row: r),
+      columns: [
+        RecordColumn(
+          'What',
+          flex: 3,
+          by: (r) => r.transaction.typeLabel,
+          cell: (context, r) => NameCell(
+            r.transaction.typeLabel,
+            line: [
+              if (r.transaction.conversionSummary.isNotEmpty)
+                r.transaction.conversionSummary,
+              r.transaction.plainReason,
+              if (!Records.roomFor(context, 700)) r.transaction.location,
+            ].where((w) => w.isNotEmpty).join(', '),
+          ),
+        ),
+        RecordColumn(
+          'When',
+          width: 172,
+          by: (r) => r.transaction.date,
+          cell: (_, r) => TextCell(AppDates.dayTime.format(r.transaction.date)),
+        ),
+        RecordColumn(
+          'Where',
+          width: 140,
+          from: 700,
+          by: (r) => r.transaction.location.toLowerCase(),
+          cell: (_, r) => TextCell(r.transaction.location),
+        ),
+        RecordColumn(
+          'Who',
+          width: 110,
+          from: 820,
+          by: (r) => r.transaction.userName.toLowerCase(),
+          cell: (_, r) => TextCell(r.transaction.userName),
+        ),
+        RecordColumn(
+          'In or out',
+          width: 72,
+          end: true,
+          by: (r) => r.effect,
+          cell: (context, r) => FigureCell(r.words, color: r.color(context)),
+        ),
+        RecordColumn(
+          'Left after',
+          width: 76,
+          end: true,
+          by: (r) => r.balanceAfter,
+          cell: (_, r) => FigureCell('${r.balanceAfter}'),
+        ),
+      ],
+    );
+  }
+}
+
+extension on LedgerRow {
+  /// "+12", "−3", "×10" for a new unit, and "?" where nobody wrote down which.
+  String get words => transaction.conversionSummary.isNotEmpty
+      ? '×${transaction.factor}'
+      : effect == null
+      ? '?'
+      : effect! > 0
+      ? '+$effect'
+      : '$effect';
+
+  Color color(BuildContext context) => switch (effect) {
+    null => AppTheme.warning(context),
+    > 0 => AppTheme.success(context),
+    < 0 => AppTheme.danger(context),
+    _ => AppTheme.textSec(context),
+  };
+}
+
+/// The item over its changes: how many there are now, and with how many the
+/// list begins.
+class _Balances extends StatelessWidget {
+  const _Balances({
+    required this.product,
+    required this.opening,
+    required this.changes,
+    required this.incomplete,
+  });
+
+  final ProductModel product;
+  final String opening;
+  final int changes;
+  final bool incomplete;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget fact(String label, String value, {Color? color}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+        ),
+        Text(
+          value,
+          style: AppTheme.display(
+            19,
+            weight: FontWeight.w700,
+            height: 1.3,
+            color: color ?? AppTheme.textPri(context),
+          ),
+        ),
+      ],
+    );
+    return ReportCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            spacing: 24,
+            children: [
+              Expanded(
+                child: NameCell(
+                  product.name,
+                  picture: ProductAvatar.of(product, size: 44),
+                  line: changes == 1 ? '1 change' : '$changes changes',
+                ),
+              ),
+              fact('Opening balance', opening),
+              fact(
+                'Closing balance',
+                '${product.quantity} ${product.baseUnit}',
+                color: AppTheme.primaryText(context),
+              ),
+            ],
+          ),
+          if (incomplete) ...[
+            const SizedBox(height: 8),
+            Text(
+              _BalanceCard.unsure,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppTheme.warning(context),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _BalanceCard extends StatelessWidget {
@@ -274,6 +630,10 @@ class _BalanceCard extends StatelessWidget {
   final String unit;
   final bool emphasise;
   final bool incomplete;
+
+  static const unsure =
+      'Some old corrections do not say in or out, so the opening number '
+      'may not be exact.';
 
   @override
   Widget build(BuildContext context) {
@@ -309,8 +669,7 @@ class _BalanceCard extends StatelessWidget {
               if (incomplete) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Some old corrections do not say in or out, so the opening number '
-                  'may not be exact.',
+                  unsure,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppTheme.warning(context),
                   ),
@@ -331,20 +690,7 @@ class _LedgerRowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effect = row.effect;
-    final color = effect == null
-        ? AppTheme.warning(context)
-        : (effect > 0
-              ? AppTheme.success(context)
-              : (effect < 0
-                    ? AppTheme.danger(context)
-                    : AppTheme.textSec(context)));
     final conversion = row.transaction.conversionSummary;
-    final effectLabel = conversion.isNotEmpty
-        ? '×${row.transaction.factor}'
-        : effect == null
-        ? '?'
-        : (effect > 0 ? '+$effect' : '$effect');
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -391,10 +737,10 @@ class _LedgerRowTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                effectLabel,
+                row.words,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: color,
+                  color: row.color(context),
                 ),
               ),
               Text(

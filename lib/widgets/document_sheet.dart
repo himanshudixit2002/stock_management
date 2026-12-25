@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../config/theme.dart';
 import '../utils/date_formats.dart';
 import '../utils/responsive.dart';
+import 'show_sheet.dart';
 
 /// Shows any Firestore document as a readable key/value sheet.
 ///
@@ -21,11 +22,8 @@ Future<void> showDocumentSheet(
   return showResponsiveBottomSheet(
     context: context,
     maxHeightFactor: 0.85,
-    builder: (_) => _DocumentSheet(
-      title: title,
-      subtitle: subtitle,
-      data: data,
-    ),
+    builder: (_) =>
+        _DocumentSheet(title: title, subtitle: subtitle, data: data),
   );
 }
 
@@ -55,14 +53,7 @@ class _DocumentSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 10),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppTheme.dividerStrongC(context),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+          const SheetHandle(width: 40),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 8, 8),
             child: Row(
@@ -95,10 +86,8 @@ class _DocumentSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               shrinkWrap: true,
               itemCount: keys.length,
-              separatorBuilder: (_, _) => Divider(
-                height: 16,
-                color: AppTheme.dividerC(context),
-              ),
+              separatorBuilder: (_, _) =>
+                  Divider(height: 16, color: AppTheme.dividerC(context)),
               itemBuilder: (_, i) =>
                   _FieldRow(label: keys[i], value: data[keys[i]]),
             ),

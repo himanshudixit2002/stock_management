@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
-import '../../config/theme.dart';
 import '../../models/customer_model.dart';
+import '../../models/product_model.dart';
 import '../../models/quotation_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
@@ -20,10 +20,13 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/pack_quantity_field.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../widgets/searchable_picker.dart';
 import '../orders/widgets/order_kit.dart';
 
@@ -48,6 +51,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
   String _customerPhone = '';
   DateTime? _validUntil;
   List<QuotationLine> _lines = [];
+  final _cursor = OrderCursor();
 
   bool get _isEditing => widget.quotation != null;
 
@@ -81,26 +85,33 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
     _quoteNumber.dispose();
     _notes.dispose();
     _terms.dispose();
+    _cursor.dispose();
     super.dispose();
   }
 
+  static List<PickerItem> _choices(List<CustomerModel> customers) => [
+    for (final c in customers)
+      PickerItem(
+        value: c.id,
+        label: c.name,
+        subtitle: c.phone.isEmpty ? c.company : c.phone,
+        leading: LetterBlock(c.name, size: 36),
+      ),
+  ];
+
   Future<void> _pickCustomer() async {
-    final customers = context.read<CustomerProvider>().customers;
     final selected = await showSearchablePicker(
       context: context,
       title: 'Choose a customer',
       selectedValue: _customerId.isEmpty ? null : _customerId,
-      items: [
-        for (final c in customers)
-          PickerItem(
-            value: c.id,
-            label: c.name,
-            subtitle: c.phone.isEmpty ? c.company : c.phone,
-            leading: LetterBlock(c.name, size: 36),
-          ),
-      ],
+      items: _choices(context.read<CustomerProvider>().customers),
     );
     if (selected == null || !mounted) return;
+    _setCustomer(selected);
+  }
+
+  void _setCustomer(String selected) {
+    final customers = context.read<CustomerProvider>().customers;
     final customer = customers.firstWhere(
       (c) => c.id == selected,
       orElse: () => CustomerModel(
@@ -116,6 +127,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
       _customerPhone = customer.phone;
       _repriceLines();
     });
+    _cursor.toGoods();
   }
 
   /// Re-applies the customer's price list to every line.
@@ -153,6 +165,10 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
       showInfoSnackBar(context, '${picked.name} is already on this quote.');
       return;
     }
+    _add(picked);
+  }
+
+  void _add(ProductModel picked) {
     final bs = context.read<BillingSettingsProvider>().settings;
     final priced = context.read<PriceListProvider>().priceFor(
       product: picked,
@@ -172,6 +188,24 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
         ),
       ];
     });
+  }
+
+  void _setLine(int at, QuotationLine line) =>
+      setState(() => _lines = [..._lines]..[at] = line);
+
+  void _takeLine(int at) => setState(() => _lines = [..._lines]..removeAt(at));
+
+  /// Found by typing on a computer: a new line with one of it, or one more where
+  /// it is on the quote already. Then the cursor stands in how many.
+  void _put(ProductModel product) {
+    var at = _lines.indexWhere((l) => l.productId == product.id);
+    if (at == -1) {
+      _add(product);
+      at = _lines.length - 1;
+    } else {
+      _setLine(at, _lines[at].copyWith(quantity: _lines[at].quantity + 1));
+    }
+    _cursor.toMany(at);
   }
 
   Future<void> _pickValidUntil() async {
@@ -263,144 +297,250 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
     final total = _lines.fold(0.0, (acc, l) => acc + l.total);
     final side = Responsive.horizontalPadding(context);
 
+    final date = OrderDateField(
+      label: _validUntil == null ? 'Valid until (optional)' : 'Valid until',
+      date: _validUntil,
+      onTap: _pickValidUntil,
+      onClear: () => setState(() => _validUntil = null),
+    );
+    final sums = GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      child: Column(
+        children: [
+          if (discount > 0 || tax > 0)
+            OrderSum(
+              'Before tax and discount',
+              Money.withSymbol(symbol, subtotal),
+            ),
+          if (discount > 0)
+            OrderSum('Discount', '-${Money.withSymbol(symbol, discount)}'),
+          if (tax > 0) OrderSum('Tax', Money.withSymbol(symbol, tax)),
+          if (discount > 0 || tax > 0) const Divider(height: 17),
+          OrderSum('Total', Money.withSymbol(symbol, total), strong: true),
+        ],
+      ),
+    );
+    final save = ShimmerButton(
+      onPressed: busy ? null : _save,
+      icon: Icons.save_rounded,
+      label: busy
+          ? 'Saving…'
+          : _isEditing
+          ? 'Save changes'
+          : 'Save draft',
+    );
+    const about = OrderSmallPrint(
+      'A quotation does not touch your stock. It becomes an order only '
+      'when the customer says yes and you make it one.',
+    );
+
     return AppScreenScaffold(
       icon: Icons.request_quote_rounded,
       title: _isEditing ? 'Edit quotation' : 'New quotation',
+      maxWidth: FormSides.widest,
       body: Form(
         key: _formKey,
-        child: ResponsiveBody(
-          useFormWidth: true,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            children: [
-              FormSection(
-                title: 'Who is it for?',
-                icon: Icons.person_rounded,
-                index: 0,
-                children: [
-                  OrderPickField(
-                    label: 'Customer',
-                    icon: Icons.person_rounded,
-                    name: _customerName,
-                    detail: _customerPhone,
-                    hint: 'Choose a customer',
-                    onTap: _pickCustomer,
-                  ),
-                  OrderDateField(
-                    label: _validUntil == null
-                        ? 'Valid until (optional)'
-                        : 'Valid until',
-                    date: _validUntil,
-                    onTap: _pickValidUntil,
-                    onClear: () => setState(() => _validUntil = null),
-                  ),
-                  CustomTextField(
-                    controller: _quoteNumber,
-                    label: 'Quote number (optional)',
-                    hint: 'Your own reference',
-                  ),
-                ],
-              ),
-              FormSection(
-                title: 'Items',
-                icon: Icons.inventory_2_rounded,
-                index: 1,
-                children: [
-                  for (var i = 0; i < _lines.length; i++) ...[
-                    if (i > 0) const Divider(height: 9),
-                    _QuotationLineEditor(
-                      key: ValueKey(_lines[i].productId),
-                      line: _lines[i],
-                      symbol: symbol,
-                      onChanged: (line) => setState(() {
-                        final next = [..._lines];
-                        next[i] = line;
-                        _lines = next;
-                      }),
-                      onRemove: () => setState(() {
-                        final next = [..._lines]..removeAt(i);
-                        _lines = next;
-                      }),
-                    ),
-                  ],
-                  OutlinedButton.icon(
-                    onPressed: _addLine,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text(
-                      _lines.isEmpty ? 'Add a product' : 'Add another product',
-                    ),
-                  ),
-                ],
-              ),
-              GlassPanel(
-                useContentVariant: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 12,
-                ),
-                child: Column(
+        child: FormSides(
+          sideWidth: orderSideWidth(context),
+          main: orderApart([
+            OrderPanel(
+              children: [
+                OrderFieldRow(
+                  flex: const [5, 3],
                   children: [
-                    if (discount > 0 || tax > 0)
-                      OrderSum(
-                        'Before tax and discount',
-                        Money.withSymbol(symbol, subtotal),
+                    OrderFindField(
+                      label: 'Customer',
+                      icon: Icons.person_rounded,
+                      hint: 'Type a name or a phone number',
+                      items: _choices(
+                        context.watch<CustomerProvider>().customers,
                       ),
-                    if (discount > 0)
-                      OrderSum(
-                        'Discount',
-                        '-${Money.withSymbol(symbol, discount)}',
-                      ),
-                    if (tax > 0) OrderSum('Tax', Money.withSymbol(symbol, tax)),
-                    if (discount > 0 || tax > 0) const Divider(height: 17),
-                    OrderSum(
-                      'Total',
-                      Money.withSymbol(symbol, total),
-                      strong: true,
+                      selected: _customerId,
+                      name: _customerName,
+                      detail: _customerPhone,
+                      autofocus: !_isEditing,
+                      onPicked: _setCustomer,
                     ),
+                    date,
                   ],
                 ),
-              ),
-              const SizedBox(height: 16),
-              FormSection(
-                title: 'Notes and terms',
-                icon: Icons.notes_rounded,
-                index: 2,
-                children: [
-                  CustomTextField(
-                    controller: _notes,
-                    label: 'Notes',
-                    maxLines: 3,
+              ],
+            ),
+            OrderPanel(title: 'Items', children: [_buildTable(symbol)]),
+          ]),
+          side: orderApart([
+            sums,
+            save,
+            about,
+            OrderPanel(
+              title: 'Notes and terms',
+              children: [
+                TextField(
+                  controller: _quoteNumber,
+                  decoration: const InputDecoration(
+                    labelText: 'Quote number (optional)',
+                    hintText: 'Your own reference',
                   ),
-                  CustomTextField(
-                    controller: _terms,
-                    label: 'Terms shown on the quote',
-                    maxLines: 3,
+                ),
+                TextField(
+                  controller: _notes,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes',
+                    alignLabelWithHint: true,
+                  ),
+                  maxLines: 3,
+                ),
+                TextField(
+                  controller: _terms,
+                  decoration: const InputDecoration(
+                    labelText: 'Terms shown on the quote',
+                    alignLabelWithHint: true,
+                  ),
+                  maxLines: 3,
+                ),
+              ],
+            ),
+          ]),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          narrow: [
+            FormSection(
+              title: 'Who is it for?',
+              icon: Icons.person_rounded,
+              index: 0,
+              children: [
+                OrderPickField(
+                  label: 'Customer',
+                  icon: Icons.person_rounded,
+                  name: _customerName,
+                  detail: _customerPhone,
+                  hint: 'Choose a customer',
+                  onTap: _pickCustomer,
+                ),
+                date,
+                CustomTextField(
+                  controller: _quoteNumber,
+                  label: 'Quote number (optional)',
+                  hint: 'Your own reference',
+                ),
+              ],
+            ),
+            FormSection(
+              title: 'Items',
+              icon: Icons.inventory_2_rounded,
+              index: 1,
+              children: [
+                for (var i = 0; i < _lines.length; i++) ...[
+                  if (i > 0) const Divider(height: 9),
+                  _QuotationLineEditor(
+                    key: ValueKey(_lines[i].productId),
+                    line: _lines[i],
+                    symbol: symbol,
+                    onChanged: (line) => _setLine(i, line),
+                    onRemove: () => _takeLine(i),
                   ),
                 ],
-              ),
-              const SizedBox(height: 4),
-              ShimmerButton(
-                onPressed: busy ? null : _save,
-                icon: Icons.save_rounded,
-                label: busy
-                    ? 'Saving…'
-                    : _isEditing
-                    ? 'Save changes'
-                    : 'Save draft',
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'A quotation does not touch your stock. It becomes an order only '
-                'when the customer says yes and you make it one.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.4,
-                  color: AppTheme.textSec(context),
+                OutlinedButton.icon(
+                  onPressed: _addLine,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(
+                    _lines.isEmpty ? 'Add a product' : 'Add another product',
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+            sums,
+            const SizedBox(height: 16),
+            FormSection(
+              title: 'Notes and terms',
+              icon: Icons.notes_rounded,
+              index: 2,
+              children: [
+                CustomTextField(
+                  controller: _notes,
+                  label: 'Notes',
+                  maxLines: 3,
+                ),
+                CustomTextField(
+                  controller: _terms,
+                  label: 'Terms shown on the quote',
+                  maxLines: 3,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            save,
+            const SizedBox(height: 12),
+            about,
+          ],
         ),
+      ),
+    );
+  }
+
+  /// The goods as a table: a product by its name or its code, how many, Enter,
+  /// and the next one.
+  Widget _buildTable(String symbol) {
+    final products = context.watch<ProductProvider>().analyticsProducts;
+    final byId = {for (final p in products) p.id: p};
+    final packed = _lines.any((l) => byId[l.productId]?.hasPackUnit ?? false);
+    final taxed = _lines.any((l) => l.taxRate > 0);
+    return OrderTable(
+      columns: [
+        const OrderColumn.name(),
+        OrderCountFields.column(packed: packed),
+        const OrderColumn('Price of 1', width: 96),
+        const OrderColumn('Disc %', width: 64),
+        if (taxed) const OrderColumn('Tax', width: 44, from: 640),
+        const OrderColumn('Amount', width: 104, from: 600),
+      ],
+      count: _lines.length,
+      keyOf: (i) => ValueKey('${_lines[i].productId}-$i'),
+      onRemove: _takeLine,
+      cells: (context, i) {
+        final line = _lines[i];
+        final product = byId[line.productId];
+        return [
+          GoodsName(
+            line.productName,
+            line: product == null
+                ? null
+                : '${product.formatQuantity(product.quantity)} in stock',
+          ),
+          OrderCountCell(
+            quantity: line.quantity,
+            product: product,
+            unit: line.unit,
+            besidePacks: packed,
+            focusNode: _cursor.many(i),
+            onChanged: (many) => _setLine(i, line.copyWith(quantity: many)),
+            onDone: _cursor.toGoods,
+          ),
+          OrderNumberCell(
+            label: 'Price of 1 ${line.unit}'.trim(),
+            value: line.unitPrice,
+            onChanged: (price) => _setLine(i, line.copyWith(unitPrice: price)),
+            onDone: _cursor.toGoods,
+          ),
+          OrderNumberCell(
+            label: 'Discount %',
+            value: line.discountPercent,
+            onChanged: (less) =>
+                _setLine(i, line.copyWith(discountPercent: less)),
+            onDone: _cursor.toGoods,
+          ),
+          if (taxed)
+            FigureCell(
+              line.taxRate > 0 ? '${plainNumber(line.taxRate)}%' : null,
+              strong: false,
+            ),
+          FigureCell(Money.withSymbol(symbol, line.total)),
+        ];
+      },
+      foot: GoodsSearch(
+        focusNode: _cursor.goods,
+        products: products,
+        onPicked: _put,
       ),
     );
   }

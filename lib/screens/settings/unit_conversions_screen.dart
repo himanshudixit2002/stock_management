@@ -15,6 +15,7 @@ import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/unit_conversion_planner.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
@@ -26,7 +27,9 @@ import '../../widgets/empty_state_widget.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/searchable_picker.dart';
+import '../../widgets/show_sheet.dart';
 import 'settings_context.dart';
 import 'settings_page_shell.dart';
 import 'unit_conversion_review_sheet.dart';
@@ -96,7 +99,7 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
   Future<void> _editRule(UnitConversionRule? rule) async {
     final catalog = _catalog;
     if (catalog == null) return;
-    final saved = await showModalBottomSheet<UnitConversionRule>(
+    final saved = await showSheet<UnitConversionRule>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
@@ -176,6 +179,8 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
       title: 'Unit conversions',
       subtitle: 'Say "1 box = 10 pcs" once',
       iconColor: AppTheme.violetColor,
+      maxWidth: settingsWidth,
+      constrainWidth: !Desk.of(context),
       isLoading: catalog == null,
       isEmpty: rules.isEmpty,
       emptyState: EmptyStateWidget(
@@ -195,42 +200,161 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add conversion'),
             ),
-      body: SettingsPageBody(
-        children: [
-          if (readOnly)
-            const SettingsNote(
-              text: kInspectionReadOnlyNote,
-              icon: Icons.visibility_rounded,
-              color: AppTheme.warningColor,
+      body: Desk.of(context)
+          ? _table(
+              rules: rules,
+              categories: categories,
+              covers: covers,
+              pending: pending,
+              readOnly: readOnly,
+            )
+          : SettingsPageBody(
+              children: [
+                if (readOnly) _readOnlyNote,
+                if (pending > 0)
+                  _PendingBanner(
+                    count: pending,
+                    onReview: readOnly ? null : _review,
+                  ),
+                SettingsGroup(
+                  title: 'Conversions',
+                  subtitle: _whichWins,
+                  children: [
+                    for (final rule in rules)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: AppTheme.spacingSM,
+                        ),
+                        child: _card(rule, categories, covers, readOnly),
+                      ),
+                  ],
+                ),
+              ],
             ),
+    );
+  }
+
+  static const _readOnlyNote = SettingsNote(
+    text: kInspectionReadOnlyNote,
+    icon: Icons.visibility_rounded,
+    color: AppTheme.warningColor,
+  );
+
+  static const _whichWins =
+      'If two conversions fit one product, the more exact one is used. '
+      'Sub-category comes first, then brand, then category.';
+
+  static bool _categoryMissing(
+    UnitConversionRule rule,
+    List<CategoryModel> categories,
+  ) =>
+      rule.categoryId.isNotEmpty &&
+      !categories.any((c) => c.id == rule.categoryId);
+
+  Widget _card(
+    UnitConversionRule rule,
+    List<CategoryModel> categories,
+    Map<String, int> covers,
+    bool readOnly,
+  ) => _RuleCard(
+    rule: rule,
+    scope: _scopeLabel(rule, categories),
+    categoryMissing: _categoryMissing(rule, categories),
+    covers: covers[rule.id] ?? 0,
+    onEdit: readOnly ? null : () => _editRule(rule),
+    onDelete: readOnly
+        ? null
+        : () => _deleteRule(rule, _scopeLabel(rule, categories)),
+  );
+
+  Widget _table({
+    required List<UnitConversionRule> rules,
+    required List<CategoryModel> categories,
+    required Map<String, int> covers,
+    required int pending,
+    required bool readOnly,
+  }) => PageWidth(
+    child: Records<UnitConversionRule>(
+      records: rules,
+      idOf: (rule) => rule.id,
+      onOpen: readOnly ? null : _editRule,
+      card: (context, rule) => _card(rule, categories, covers, readOnly),
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (readOnly) _readOnlyNote,
           if (pending > 0)
             _PendingBanner(count: pending, onReview: readOnly ? null : _review),
-          SettingsGroup(
-            title: 'Conversions',
-            subtitle:
-                'If two conversions fit one product, the more exact one is used. '
-                'Sub-category comes first, then brand, then category.',
-            children: [
-              for (final rule in rules)
-                _RuleCard(
-                  rule: rule,
-                  scope: _scopeLabel(rule, categories),
-                  categoryMissing:
-                      rule.categoryId.isNotEmpty &&
-                      !categories.any((c) => c.id == rule.categoryId),
-                  covers: covers[rule.id] ?? 0,
-                  onEdit: readOnly ? null : () => _editRule(rule),
-                  onDelete: readOnly
-                      ? null
-                      : () => _deleteRule(rule, _scopeLabel(rule, categories)),
-                ),
-            ],
+          Text(
+            _whichWins,
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
         ],
       ),
-    );
-  }
+      columns: [
+        RecordColumn(
+          'Conversion',
+          by: (rule) => rule.unitsPerPack,
+          cell: (context, rule) => NameCell(
+            rule.label,
+            picture: _ruleLook(
+              context,
+              rule,
+              _scopeLabel(rule, categories),
+              36,
+            ),
+          ),
+        ),
+        RecordColumn(
+          'For',
+          flex: 3,
+          by: (rule) => _scopeLabel(rule, categories).toLowerCase(),
+          cell: (context, rule) => Row(
+            spacing: 10,
+            children: [
+              Flexible(child: TextCell(_scopeLabel(rule, categories))),
+              if (_categoryMissing(rule, categories))
+                StatusBadge(
+                  'Its category was deleted',
+                  color: AppTheme.warning(context),
+                ),
+            ],
+          ),
+        ),
+        RecordColumn(
+          'Products',
+          width: 90,
+          end: true,
+          by: (rule) => covers[rule.id] ?? 0,
+          cell: (_, rule) => FigureCell('${covers[rule.id] ?? 0}'),
+        ),
+        if (!readOnly)
+          RecordColumn(
+            '',
+            width: 44,
+            cell: (_, rule) => _RuleMenu(
+              onEdit: () => _editRule(rule),
+              onDelete: () => _deleteRule(rule, _scopeLabel(rule, categories)),
+            ),
+          ),
+      ],
+    ),
+  );
 }
+
+/// The toy of what a conversion is for: a cup for tea, a bottle for cold drinks.
+Widget _ruleLook(
+  BuildContext context,
+  UnitConversionRule rule,
+  String scope, [
+  double size = 44,
+]) => rule.coversEverything
+    ? ToyBlock(
+        icon: Icons.autorenew_rounded,
+        color: AppTheme.violet(context),
+        size: size,
+      )
+    : ProductAvatar(look: ProductLook.named(scope), size: size);
 
 int _mostSpecificFirst(UnitConversionRule a, UnitConversionRule b) {
   final bySpecificity = b.specificity.compareTo(a.specificity);
@@ -296,50 +420,47 @@ class _RuleCard extends StatelessWidget {
   final VoidCallback? onDelete;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
-    child: RecordCard(
-      // The toy of what it is for: a cup for tea, a bottle for cold drinks.
-      leading: rule.coversEverything
-          ? ToyBlock(
-              icon: Icons.autorenew_rounded,
-              color: AppTheme.violet(context),
-              size: 44,
-            )
-          : ProductAvatar(look: ProductLook.named(scope)),
-      title: rule.label,
-      subtitle: scope,
-      badges: [
-        if (categoryMissing)
-          StatusBadge(
-            'Its category was deleted',
-            color: AppTheme.warning(context),
-          ),
-      ],
-      note: covers == 1 ? '1 product' : '$covers products',
-      trailing: onEdit == null && onDelete == null
-          ? null
-          : PopupMenuButton<String>(
-              tooltip: 'More',
-              icon: Icon(
-                Icons.more_vert_rounded,
-                color: AppTheme.iconMute(context),
-              ),
-              onSelected: (value) =>
-                  value == 'delete' ? onDelete?.call() : onEdit?.call(),
-              itemBuilder: (context) => [
-                const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: Text(
-                    'Delete',
-                    style: TextStyle(color: AppTheme.danger(context)),
-                  ),
-                ),
-              ],
-            ),
-      onTap: onEdit,
-    ),
+  Widget build(BuildContext context) => RecordCard(
+    leading: _ruleLook(context, rule, scope),
+    title: rule.label,
+    subtitle: scope,
+    badges: [
+      if (categoryMissing)
+        StatusBadge(
+          'Its category was deleted',
+          color: AppTheme.warning(context),
+        ),
+    ],
+    note: covers == 1 ? '1 product' : '$covers products',
+    trailing: onEdit == null && onDelete == null
+        ? null
+        : _RuleMenu(onEdit: onEdit, onDelete: onDelete),
+    onTap: onEdit,
+  );
+}
+
+class _RuleMenu extends StatelessWidget {
+  const _RuleMenu({required this.onEdit, required this.onDelete});
+
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: 'More',
+    icon: Icon(Icons.more_vert_rounded, color: AppTheme.iconMute(context)),
+    onSelected: (value) =>
+        value == 'delete' ? onDelete?.call() : onEdit?.call(),
+    itemBuilder: (context) => [
+      const PopupMenuItem(value: 'edit', child: Text('Edit')),
+      PopupMenuItem(
+        value: 'delete',
+        child: Text(
+          'Delete',
+          style: TextStyle(color: AppTheme.danger(context)),
+        ),
+      ),
+    ],
   );
 }
 
@@ -536,16 +657,7 @@ class _RuleSheetState extends State<_RuleSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.emptyIcon(context),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            Center(child: const SheetHandle(width: 40)),
             const SizedBox(height: 16),
             Text(
               widget.rule == null ? 'Add conversion' : 'Edit conversion',

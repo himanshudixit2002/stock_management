@@ -8,6 +8,7 @@ import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../models/invoice_model.dart';
 import '../../models/product_model.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/product_provider.dart';
@@ -15,9 +16,14 @@ import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/desk/record_pane.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/product_visuals.dart';
+import '../../widgets/records.dart';
 import 'report_data.dart';
-import 'reports_screen.dart' show RankRow;
+import 'reports_screen.dart' show RankRow, SoldCard;
 import 'widgets/report_kit.dart';
 import 'widgets/share_day_sheet.dart';
 
@@ -82,9 +88,19 @@ class _SalesByScreenState extends State<SalesByScreen> {
       _By.hours || _By.weekdays => const <ReportRow>[],
     };
     final q = _search.text.trim().toLowerCase();
+    // A bill is looked for by who bought, too: that is the name in the list.
+    final buyers = q.isEmpty || _by != _By.bills
+        ? const <String, String>{}
+        : {
+            for (final i in context.read<BillingProvider>().invoices)
+              i.id: i.customerName.toLowerCase(),
+          };
     return [
       for (final r in all)
-        if (q.isEmpty || r.name.toLowerCase().contains(q)) r,
+        if (q.isEmpty ||
+            r.name.toLowerCase().contains(q) ||
+            (buyers[r.id] ?? '').contains(q))
+          r,
     ]..sort(
       (a, b) => switch (_sort) {
         _Sort.money => b.sold.compareTo(a.sold),
@@ -101,12 +117,28 @@ class _SalesByScreenState extends State<SalesByScreen> {
     child: ReportScope(builder: _page),
   );
 
+  bool get _byTime => _by == _By.hours || _by == _By.weekdays;
+
   Widget _page(BuildContext context) {
-    final report = watchReports(context).report;
+    final book = watchReports(context);
+    final report = book.report;
+    final desk = ReportPage.onDesk(context);
+    final sides = [
+      for (final b in _By.values)
+        _SideChip(
+          by: b,
+          selected: b == _by,
+          onTap: () => setState(() {
+            _by = b;
+            _shown = 40;
+            _search.clear();
+          }),
+        ),
+    ];
     return ReportPage(
       title:
           'Sales by ${_by == _By.helpers ? 'person' : _by.label.toLowerCase()}',
-      maxWidth: 980,
+      maxWidth: desk ? ReportPage.widest : 980,
       actions: [
         const HideAmountsButton(),
         IconButton(
@@ -115,49 +147,290 @@ class _SalesByScreenState extends State<SalesByScreen> {
           onPressed: () => showShareDay(context),
         ),
       ],
+      tools: desk
+          ? ListTools(
+              chips: sides,
+              end: report.isEmpty || _byTime
+                  ? null
+                  : SizedBox(width: 250, child: _searchBox(report)),
+            )
+          : null,
+      table: !desk || report.isEmpty || _byTime
+          ? null
+          : (context, foot) => _table(context, report, foot),
+      side: [
+        SoldCard(book: book),
+        _earned(context, report),
+      ],
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            spacing: 8,
-            children: [
-              for (final b in _By.values)
-                _SideChip(
-                  by: b,
-                  selected: b == _by,
-                  onTap: () => setState(() {
-                    _by = b;
-                    _shown = 40;
-                    _search.clear();
-                  }),
-                ),
-            ],
+        if (!desk)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(spacing: 8, children: sides),
           ),
-        ),
         if (report.isEmpty)
           const ReportCard(
             child: NothingHere(text: 'Nothing was sold in these days.'),
           )
-        else if (_by == _By.hours || _by == _By.weekdays)
+        else if (_byTime)
           _when(context, report)
-        else
+        else if (!desk)
           ..._list(context, report),
       ],
     );
   }
 
+  int _many(ShopReport report) => switch (_by) {
+    _By.products => report.products.length,
+    _By.kinds => report.kinds.length,
+    _By.brands => report.brands.length,
+    _By.customers => report.customers.length,
+    _By.helpers => report.helpers.length,
+    _ => report.byBill.length,
+  };
+
+  double _total(ShopReport report) =>
+      report.sold + (_by == _By.products ? report.withoutBill : 0);
+
+  Widget _searchBox(ShopReport report) => TextField(
+    key: const Key('sales-search'),
+    controller: _search,
+    onChanged: (_) => setState(() => _shown = 40),
+    decoration: InputDecoration(
+      isDense: true,
+      hintText: 'Search ${_many(report)} ${_by.many}',
+      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+      suffixIcon: _search.text.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Clear',
+              icon: const Icon(Icons.close_rounded, size: 18),
+              onPressed: () => setState(_search.clear),
+            ),
+    ),
+  );
+
+  /// What the shop earned with these sales, beside the list on a computer.
+  Widget _earned(BuildContext context, ShopReport report) {
+    final symbol = Money.symbolOf(context);
+    final vis = FeatureVisibility.watch(context);
+    return TileGrid(
+      minWidth: 150,
+      tiles: [
+        FigureTile(
+          icon: Icons.savings_rounded,
+          label: 'You earned',
+          value: reportMoney(symbol, report.grossProfit),
+          color: report.grossProfit < 0
+              ? AppTheme.danger(context)
+              : AppTheme.success(context),
+          hint: report.profitIsRough
+              ? 'At most. Some buying prices are missing'
+              : '${report.margin.toStringAsFixed(1)}% of sales',
+          onTap: vis.allowsId('profitLoss')
+              ? () => Navigator.pushNamed(context, AppRoutes.profitLoss)
+              : null,
+        ),
+        FigureTile(
+          icon: Icons.receipt_long_rounded,
+          label: 'Bills',
+          value: '${report.bills}',
+          hint: report.bills == 0
+              ? null
+              : 'About ${reportMoney(symbol, report.averageBill)} each',
+          onTap: _by == _By.bills
+              ? null
+              : () => setState(() {
+                  _by = _By.bills;
+                  _search.clear();
+                }),
+        ),
+      ],
+    );
+  }
+
+  Widget _table(BuildContext context, ShopReport report, Widget? foot) {
+    final rows = _rows(report);
+    final symbol = Money.symbolOf(context);
+    final total = _total(report);
+    final top = rows.fold(0.0, (m, r) => math.max(m, r.sold));
+    final products = {
+      for (final p in context.watch<ProductProvider>().analyticsProducts)
+        p.id: p,
+    };
+    final bills = _by != _By.bills
+        ? const <String, InvoiceModel>{}
+        : {for (final i in context.watch<BillingProvider>().invoices) i.id: i};
+    if (rows.isEmpty) {
+      return ListView(
+        padding: EdgeInsets.fromLTRB(
+          Responsive.horizontalPadding(context),
+          4,
+          Responsive.horizontalPadding(context),
+          24,
+        ),
+        children: const [
+          ReportCard(
+            child: NothingHere(
+              icon: Icons.search_off_rounded,
+              text: 'Nothing with that name.',
+            ),
+          ),
+        ],
+      );
+    }
+    final opens = switch (_by) {
+      _By.products || _By.customers || _By.bills => true,
+      _ => false,
+    };
+    final byPeople = _by == _By.customers || _by == _By.helpers;
+    return Records<ReportRow>(
+      // Another side has other columns: its own order, and its own top.
+      key: ValueKey(_by),
+      records: rows,
+      idOf: (r) => r.id.isEmpty ? r.name : r.id,
+      top: 4,
+      foot: foot,
+      onOpen: opens ? (r) => _open(context, r, products[r.id])?.call() : null,
+      card: (context, r) => ReportCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: RankRow(
+          look: _lookOf(r, products[r.id]),
+          name: _nameOf(r),
+          share: top <= 0 ? 0 : r.sold / top,
+          value: reportMoney(symbol, r.sold),
+          hint: _hint(r, symbol, total),
+          onTap: _open(context, r, products[r.id]),
+        ),
+      ),
+      columns: [
+        RecordColumn(
+          _by == _By.bills ? 'Customer' : _by.label,
+          flex: 3,
+          by: (r) => _firstName(r, bills[r.id]).toLowerCase(),
+          cell: (context, r) => NameCell(
+            _firstName(r, bills[r.id]),
+            picture: ProductAvatar(
+              look: _by == _By.bills
+                  ? ProductLook.letterOf(_firstName(r, bills[r.id]))
+                  : _lookOf(r, products[r.id]),
+              size: 36,
+            ),
+            line: _by == _By.bills
+                ? [
+                    r.name,
+                    if (bills[r.id] case final bill?
+                        when !Records.roomFor(context, 620))
+                      AppDates.of('d MMM').format(bill.invoiceDate),
+                  ].join(', ')
+                : r.costMissing
+                ? 'Buying price missing'
+                : null,
+          ),
+        ),
+        if (_by == _By.bills) ...[
+          RecordColumn(
+            'Date',
+            width: 116,
+            from: 620,
+            by: (r) => bills[r.id]?.invoiceDate,
+            cell: (_, r) => TextCell(
+              bills[r.id] == null
+                  ? ''
+                  : AppDates.of(
+                      'd MMM, h:mm a',
+                    ).format(bills[r.id]!.invoiceDate),
+            ),
+          ),
+          RecordColumn(
+            'Who sold',
+            width: 120,
+            from: 860,
+            by: (r) => bills[r.id]?.createdByName.toLowerCase(),
+            cell: (_, r) => TextCell(bills[r.id]?.createdByName ?? ''),
+          ),
+        ] else if (byPeople)
+          RecordColumn(
+            'Bills',
+            width: 56,
+            end: true,
+            by: (r) => r.bills,
+            cell: (_, r) => FigureCell('${r.bills}', strong: false),
+          ),
+        RecordColumn(
+          'Pieces',
+          width: 64,
+          end: true,
+          from: byPeople || _by == _By.bills ? 760 : 0,
+          by: (r) => r.count,
+          cell: (_, r) => FigureCell('${r.count}', strong: false),
+        ),
+        if (_by == _By.products)
+          RecordColumn(
+            'Left',
+            width: 64,
+            end: true,
+            from: 860,
+            by: (r) => products[r.id]?.quantity,
+            cell: (context, r) => switch (products[r.id]) {
+              null => const FigureCell(null),
+              final p => FigureCell(
+                '${p.quantity}',
+                strong: false,
+                color: p.needsReorder ? p.stockLevel.color(context) : null,
+              ),
+            },
+          ),
+        RecordColumn(
+          'Sold',
+          width: 100,
+          end: true,
+          by: (r) => r.sold,
+          cell: (_, r) => FigureCell(reportMoney(symbol, r.sold)),
+        ),
+        RecordColumn(
+          'Earned',
+          width: 100,
+          end: true,
+          by: (r) => r.costMissing ? null : r.profit,
+          cell: (context, r) => FigureCell(
+            r.costMissing ? null : reportMoney(symbol, r.profit),
+            color: r.profit < -0.5
+                ? AppTheme.danger(context)
+                : AppTheme.success(context),
+          ),
+        ),
+        if (_by != _By.bills)
+          RecordColumn(
+            'Of all sales',
+            width: 150,
+            from: 700,
+            cell: (_, r) => ShareCell(
+              top <= 0 ? 0 : r.sold / top,
+              text: total <= 0
+                  ? ''
+                  : r.sold / total < .01
+                  ? '<1%'
+                  : '${(r.sold / total * 100).round()}%',
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The name a person knows. A bill has only its number, which stands under
+  /// the customer.
+  String _firstName(ReportRow r, InvoiceModel? bill) {
+    if (_by != _By.bills) return r.name;
+    final who = bill?.customerName.trim() ?? '';
+    return who.isEmpty ? 'Walk-in customer' : who;
+  }
+
   List<Widget> _list(BuildContext context, ShopReport report) {
     final rows = _rows(report);
     final symbol = Money.symbolOf(context);
-    final total = report.sold + (_by == _By.products ? report.withoutBill : 0);
-    final many = switch (_by) {
-      _By.products => report.products.length,
-      _By.kinds => report.kinds.length,
-      _By.brands => report.brands.length,
-      _By.customers => report.customers.length,
-      _By.helpers => report.helpers.length,
-      _ => report.byBill.length,
-    };
+    final total = _total(report);
+    final many = _many(report);
     final top = rows.fold(
       0.0,
       (m, r) => math.max(m, switch (_sort) {
@@ -174,25 +447,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
       Row(
         children: [
           if (many > 8)
-            Expanded(
-              child: TextField(
-                key: const Key('sales-search'),
-                controller: _search,
-                onChanged: (_) => setState(() => _shown = 40),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Search $many ${_by.many}',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Clear',
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                          onPressed: () => setState(_search.clear),
-                        ),
-                ),
-              ),
-            )
+            Expanded(child: _searchBox(report))
           else
             Expanded(
               child: Text(
@@ -331,21 +586,24 @@ class _SalesByScreenState extends State<SalesByScreen> {
   VoidCallback? _open(BuildContext context, ReportRow r, ProductModel? p) {
     final vis = FeatureVisibility.read(context);
     return switch (_by) {
-      _By.products when p != null => () => Navigator.pushNamed(
+      _By.products when p != null => () => openRecord(
         context,
         AppRoutes.productDetail,
         arguments: p,
+        id: r.id,
       ),
       _By.customers when r.id.isNotEmpty && vis.allowsId('customers') =>
-        () => Navigator.pushNamed(
+        () => openRecord(
           context,
           AppRoutes.customerDetail,
           arguments: r.id,
+          id: r.id,
         ),
-      _By.bills when vis.allowsId('invoices') => () => Navigator.pushNamed(
+      _By.bills when vis.allowsId('invoices') => () => openRecord(
         context,
         AppRoutes.invoiceDetail,
         arguments: r.id,
+        id: r.id,
       ),
       _ => null,
     };
@@ -443,19 +701,45 @@ class _SalesByScreenState extends State<SalesByScreen> {
   }) {
     final values = [for (final b in bars) b.value];
     final top = values.reduce(math.max);
+    Widget strip(double height) => BarStrip(
+      symbol: symbol,
+      bars: bars,
+      height: height,
+      strong: values.indexOf(top),
+      resting: 'Touch a bar to see it',
+    );
+    if (ReportPage.onDesk(context) && FormSides.fitsIn(context)) {
+      // The bars, and beside them the same in figures.
+      return ReportColumns(
+        shares: const [5, 3],
+        [
+          [ReportCard(title: title, hint: hint, child: strip(300))],
+          [
+            ReportCard(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Column(
+                children: [
+                  for (final b in bars)
+                    if (b.value > 0)
+                      AnswerLine(
+                        b.name,
+                        reportMoney(symbol, b.value),
+                        strong: b.value == top,
+                      ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    }
     return ReportCard(
       title: title,
       hint: hint,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BarStrip(
-            symbol: symbol,
-            bars: bars,
-            height: 150,
-            strong: values.indexOf(top),
-            resting: 'Touch a bar to see it',
-          ),
+          strip(150),
           const SizedBox(height: 12),
           for (final b in bars)
             if (b.value > 0)

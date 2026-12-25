@@ -10,12 +10,14 @@ import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
-import '../../widgets/record_list.dart';
 import '../../config/routes.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import 'widgets/order_kit.dart';
 
 class PurchaseOrderListScreen extends StatefulWidget {
@@ -98,29 +100,14 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                 ),
               ),
             ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 12, side, 4),
-            child: TextField(
+          OrderListTools(
+            searchOnPhone: true,
+            search: OrderSearch(
               controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search orders...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        tooltip: 'Clear search',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-              ),
+              hint: 'Search orders...',
               onChanged: (v) => setState(() => _searchQuery = v),
             ),
-          ),
-          OrderChips(
-            children: [
+            chips: [
               _buildFilterChip('All', null),
               _buildFilterChip('Draft', POStatus.draft),
               _buildFilterChip('Sent', POStatus.sent),
@@ -163,17 +150,16 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                         companyId: companyId,
                       );
                     },
-                    child: RecordList(
-                      count: filtered.length,
+                    child: Records<PurchaseOrderModel>(
+                      records: filtered,
+                      columns: _columns(symbol),
+                      idOf: (order) => order.id,
+                      onOpen: _open,
                       top: 4,
-                      card: (_, index) => PurchaseOrderCard(
-                        order: filtered[index],
+                      card: (_, order) => PurchaseOrderCard(
+                        order: order,
                         symbol: symbol,
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.purchaseOrderDetail,
-                          arguments: filtered[index].id,
-                        ),
+                        onTap: () => _open(order),
                       ),
                     ),
                   ),
@@ -190,6 +176,110 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
           : null,
     );
   }
+
+  void _open(PurchaseOrderModel order) => openRecord(
+    context,
+    AppRoutes.purchaseOrderDetail,
+    arguments: order.id,
+    id: order.id,
+  );
+
+  List<RecordColumn<PurchaseOrderModel>> _columns(String symbol) => [
+    RecordColumn(
+      'Supplier',
+      flex: 3,
+      by: (o) => PurchaseOrderCard.nameOf(o).toLowerCase(),
+      cell: (context, o) => NameCell(
+        PurchaseOrderCard.nameOf(o),
+        picture: LetterBlock(PurchaseOrderCard.nameOf(o), size: 36),
+        line: [
+          if (!Records.roomFor(context, 740)) orderNumber('PO', o.id),
+          if (!Records.roomFor(context, 900) && o.status == POStatus.partial)
+            '${_came(o)} of ${_asked(o)} came',
+        ].join(', '),
+      ),
+    ),
+    RecordColumn(
+      'Number',
+      width: 104,
+      from: 740,
+      by: (o) => orderNumber('PO', o.id),
+      cell: (_, o) => TextCell(orderNumber('PO', o.id)),
+    ),
+    RecordColumn(
+      'Ordered',
+      width: 100,
+      from: 1180,
+      by: (o) => o.createdAt,
+      cell: (_, o) => TextCell(AppDates.day.format(o.createdAt)),
+    ),
+    RecordColumn(
+      'Expected',
+      width: 100,
+      from: 600,
+      by: (o) => o.expectedDate,
+      // Red when it should be here and is not.
+      cell: (context, o) => TextCell(
+        AppDates.day.format(o.expectedDate),
+        color:
+            PurchaseOrderCard.isAwaited(o) &&
+                AppDates.daysUntil(o.expectedDate) < 0
+            ? AppTheme.danger(context)
+            : null,
+      ),
+    ),
+    RecordColumn(
+      'Came',
+      width: 100,
+      from: 900,
+      by: (o) => OrderProgressCell.part(
+        _came(o),
+        _asked(o),
+        waiting: PurchaseOrderCard.isAwaited(o),
+      ),
+      cell: (_, o) => OrderProgressCell(
+        done: _came(o),
+        of: _asked(o),
+        waiting: PurchaseOrderCard.isAwaited(o),
+      ),
+    ),
+    RecordColumn(
+      'Made by',
+      width: 130,
+      from: 1400,
+      by: (o) => o.createdByName.toLowerCase(),
+      cell: (_, o) => TextCell(o.createdByName),
+    ),
+    RecordColumn(
+      'State',
+      width: 126,
+      by: (o) => o.status.index,
+      cell: (context, o) => StatusBadge(
+        o.statusLabel,
+        color: PurchaseOrderCard.statusColor(context, o.status),
+      ),
+    ),
+    RecordColumn(
+      'Items',
+      width: 56,
+      end: true,
+      from: 1040,
+      by: (o) => o.items.length,
+      cell: (_, o) => FigureCell('${o.items.length}', strong: false),
+    ),
+    RecordColumn(
+      'Amount',
+      width: 112,
+      end: true,
+      by: (o) => o.totalAmount,
+      cell: (_, o) => FigureCell(Money.withSymbol(symbol, o.totalAmount)),
+    ),
+  ];
+
+  static int _asked(PurchaseOrderModel order) =>
+      order.items.fold(0, (sum, i) => sum + i.quantity);
+  static int _came(PurchaseOrderModel order) =>
+      order.items.fold(0, (sum, i) => sum + i.receivedQuantity);
 
   Widget _buildFilterChip(String label, POStatus? status) => FilterChip(
     label: Text(label),
@@ -226,6 +316,10 @@ class PurchaseOrderCard extends StatelessWidget {
 
   static String nameOf(PurchaseOrderModel order) =>
       order.vendorName.isNotEmpty ? order.vendorName : 'Unknown supplier';
+
+  /// Whether goods of it should still come.
+  static bool isAwaited(PurchaseOrderModel order) =>
+      order.status == POStatus.sent || order.status == POStatus.partial;
 
   /// "due 30 Dec". When there is nothing left to wait for, the day it came or
   /// was ordered.

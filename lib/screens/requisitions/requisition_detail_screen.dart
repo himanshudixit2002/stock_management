@@ -7,14 +7,17 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/requisition_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/product_provider.dart';
 import '../../providers/requisition_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../orders/widgets/order_kit.dart';
 import 'requisition_list_screen.dart' show RequisitionCard;
 
@@ -62,6 +65,14 @@ class RequisitionDetailScreen extends StatelessWidget {
     final rejected = requisition.status == RequisitionStatus.rejected;
     final units = howMany(requisition.totalQuantity, 'unit');
     final time = AppDates.dayTime;
+    // Whoever says yes or no asks first how much there still is.
+    final open = requisition.canEdit || requisition.canDecide;
+    final stock = {
+      if (open)
+        for (final p in context.watch<ProductProvider>().analyticsProducts)
+          p.id: p.quantity,
+    };
+    final priced = requisition.estimatedTotal > 0;
 
     return OrderPage(
       icon: Icons.assignment_rounded,
@@ -123,10 +134,15 @@ class RequisitionDetailScreen extends StatelessWidget {
           for (final line in requisition.lines)
             OrderLine(
               name: line.productName,
-              words: line.estimatedTotal > 0
-                  ? '${amountOf(line.quantity, line.unit)}, about '
-                        '${Money.short(symbol, line.estimatedUnitCost)} each'
-                  : line.note,
+              words: [
+                if (line.estimatedTotal > 0)
+                  '${amountOf(line.quantity, line.unit)}, about '
+                      '${Money.short(symbol, line.estimatedUnitCost)} each'
+                else if (line.note.isNotEmpty)
+                  line.note,
+                if (Desk.of(context) && stock[line.productId] != null)
+                  '${stock[line.productId]} in stock',
+              ].join(', '),
               note: line.estimatedTotal > 0 && line.note.isNotEmpty
                   ? line.note
                   : null,
@@ -134,6 +150,37 @@ class RequisitionDetailScreen extends StatelessWidget {
                   ? Money.withSymbol(symbol, line.estimatedTotal)
                   : amountOf(line.quantity, line.unit),
             ),
+        ],
+        columns: [
+          const OrderColumn.name(),
+          if (open) const OrderColumn('In stock', width: 80),
+          const OrderColumn('How many', width: 96),
+          if (priced) ...[
+            const OrderColumn('Cost of 1', width: 100),
+            const OrderColumn('About', width: 116),
+          ],
+        ],
+        rows: [
+          for (final line in requisition.lines)
+            [
+              OrderName(line.productName, line: line.note),
+              if (open)
+                FigureCell(stock[line.productId]?.toString(), strong: false),
+              FigureCell(amountOf(line.quantity, line.unit)),
+              if (priced) ...[
+                FigureCell(
+                  line.estimatedUnitCost > 0
+                      ? Money.withSymbol(symbol, line.estimatedUnitCost)
+                      : null,
+                  strong: false,
+                ),
+                FigureCell(
+                  line.estimatedTotal > 0
+                      ? Money.withSymbol(symbol, line.estimatedTotal)
+                      : null,
+                ),
+              ],
+            ],
         ],
       ),
       facts: [

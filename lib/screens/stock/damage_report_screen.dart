@@ -17,6 +17,8 @@ import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/quantity_stepper.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/searchable_picker.dart';
@@ -28,6 +30,7 @@ import '../../widgets/permission_gate.dart';
 import '../../utils/validators.dart';
 import '../pos/widgets/pos_ui.dart';
 import 'stock_words.dart';
+import 'widgets/stock_desk.dart';
 
 class DamageReportScreen extends StatefulWidget {
   final ProductModel? product;
@@ -38,7 +41,8 @@ class DamageReportScreen extends StatefulWidget {
   State<DamageReportScreen> createState() => _DamageReportScreenState();
 }
 
-class _DamageReportScreenState extends State<DamageReportScreen> {
+class _DamageReportScreenState extends State<DamageReportScreen>
+    with StockByKeys {
   var _formKey = GlobalKey<FormState>();
   bool _submitted = false;
   final _quantityController = TextEditingController();
@@ -60,6 +64,10 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
 
   ProductModel? _selectedProduct;
   String _selectedLocation = '';
+
+  /// Where the last one was, on a computer. It is chosen again when the next
+  /// product is there too.
+  String? _keptPlace;
   bool _isLoading = false;
   bool get _hasUnsavedChanges =>
       _quantityController.text.trim().isNotEmpty ||
@@ -91,6 +99,9 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     super.initState();
     _selectedProduct = widget.product;
     _selectedLocation = _onlyPlaceOf(_selectedProduct);
+    if (_selectedProduct != null) {
+      cursorAfterProduct(() => _selectedLocation.isEmpty);
+    }
   }
 
   @override
@@ -139,8 +150,13 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
 
     final qty = int.tryParse(_quantityController.text);
     if (qty == null || qty <= 0) return;
-    if (!await _confirmDamage(qty) || !mounted) return;
-    if (!await _confirmLargeQuantity(qty) || !mounted) return;
+    if (!await yesByEnter(context, () => _confirmDamage(qty)) || !mounted) {
+      return;
+    }
+    if (!await yesByEnter(context, () => _confirmLargeQuantity(qty)) ||
+        !mounted) {
+      return;
+    }
 
     setState(() => _isLoading = true);
 
@@ -172,6 +188,9 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
       final product = _selectedProduct!;
       // Left to sell, which is what "low" means in the lists too.
       final left = product.availableQuantity - qty;
+      // On a computer it is ready for the next product at once.
+      final next = widget.product == null && FormSides.fitsIn(context);
+      _keptPlace = next ? _selectedLocation : null;
       _quantityController.clear();
       _reasonController.clear();
       _locationController.clear();
@@ -183,7 +202,17 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
         _submitted = false;
         _formKey = GlobalKey<FormState>();
       });
-      showSuccessOverlay(context, message: 'Damage reported');
+      if (next) {
+        showSaved(
+          context,
+          'Damaged: ${product.formatQuantity(qty)} of ${product.name}.',
+        );
+        // The note about the last one is about the last one.
+        ScaffoldMessenger.of(context).clearMaterialBanners();
+        cursorTo(searchFocus);
+      } else {
+        showSuccessOverlay(context, message: 'Damage reported');
+      }
       if (left <= product.lowStockThreshold) {
         _showLowStockBanner(context, product, left);
       }
@@ -235,11 +264,32 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
       selectedProductId: _selectedProduct?.id,
     );
     if (p == null || !mounted) return;
+    _take(p);
+  }
+
+  void _take(ProductModel p) => setState(() {
+    _selectedProduct = p;
+    // The place of the one chosen before may not even have this one.
+    _selectedLocation = _onlyPlaceOf(p);
+    if (_keptPlace case final kept?
+        when _selectedLocation.isEmpty &&
+            (p.locationQuantities[kept] ?? 0) > 0) {
+      _selectedLocation = kept;
+    }
+  });
+
+  /// Typed or scanned right in the page, on a computer.
+  void _typedProduct(ProductModel p) {
+    _take(p);
+    cursorAfterProduct(() => _selectedLocation.isEmpty);
+  }
+
+  void _otherProduct() {
     setState(() {
-      _selectedProduct = p;
-      // The place of the one chosen before may not even have this one.
-      _selectedLocation = _onlyPlaceOf(p);
+      _selectedProduct = null;
+      _selectedLocation = '';
     });
+    cursorTo(searchFocus);
   }
 
   /// The product was converted to count in another unit while this form was
@@ -268,7 +318,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
 
   Widget _buildContent(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
-    final allProducts = productProvider.allProducts;
+    final allProducts = productProvider.analyticsProducts;
 
     // Keep _selectedProduct in sync with provider data
     if (_selectedProduct != null) {
@@ -302,7 +352,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     final loading = allProducts.isEmpty && productProvider.isLoading;
 
     if (allProducts.isEmpty && !loading) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.broken_image_rounded,
@@ -323,7 +373,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
     }
 
     if (products.isEmpty && !loading) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.broken_image_rounded,
@@ -410,64 +460,56 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
           unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
           packUnit: _selectedProduct?.packUnit ?? 'box',
           baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
-          validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'Enter quantity';
-            }
-            final qty = int.tryParse(value);
-            if (qty == null || qty <= 0) {
-              return 'Enter a valid quantity';
-            }
-            return qty > _availableAtLocation ? _tooMany(product) : null;
-          },
+          validator: _quantityError,
         ),
       ],
     );
+    final reasons = [
+      Wrap(
+        spacing: 8,
+        children: _damageReasons.map((r) {
+          final selected = _selectedReason == r;
+          return ChoiceChip(
+            label: Text(r),
+            selected: selected,
+            onSelected: (_) {
+              setState(() {
+                _selectedReason = selected ? null : r;
+                if (r == 'Other') {
+                  _reasonController.clear();
+                  _reasonFocusNode.requestFocus();
+                } else if (!selected) {
+                  _reasonController.text = r;
+                } else {
+                  _reasonController.clear();
+                }
+              });
+            },
+          );
+        }).toList(),
+      ),
+      TextFormField(
+        controller: _reasonController,
+        focusNode: _reasonFocusNode,
+        decoration: const InputDecoration(
+          hintText: 'Tap one above, or write it here',
+        ),
+        maxLines: 2,
+        textCapitalization: TextCapitalization.sentences,
+        validator: (value) {
+          if (value == null || value.trim().isEmpty) {
+            return 'Write what happened';
+          }
+          return null;
+        },
+      ),
+    ];
     final why = FormSection(
       title: 'What happened',
       icon: Icons.broken_image_rounded,
       accent: AppTheme.warningColor,
       index: 3,
-      children: [
-        Wrap(
-          spacing: 8,
-          children: _damageReasons.map((r) {
-            final selected = _selectedReason == r;
-            return ChoiceChip(
-              label: Text(r),
-              selected: selected,
-              onSelected: (_) {
-                setState(() {
-                  _selectedReason = selected ? null : r;
-                  if (r == 'Other') {
-                    _reasonController.clear();
-                    _reasonFocusNode.requestFocus();
-                  } else if (!selected) {
-                    _reasonController.text = r;
-                  } else {
-                    _reasonController.clear();
-                  }
-                });
-              },
-            );
-          }).toList(),
-        ),
-        TextFormField(
-          controller: _reasonController,
-          focusNode: _reasonFocusNode,
-          decoration: const InputDecoration(
-            hintText: 'Tap one above, or write it here',
-          ),
-          maxLines: 2,
-          textCapitalization: TextCapitalization.sentences,
-          validator: (value) {
-            if (value == null || value.trim().isEmpty) {
-              return 'Write what happened';
-            }
-            return null;
-          },
-        ),
-      ],
+      children: [...reasons],
     );
     final save = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _quantityController,
@@ -516,8 +558,8 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
             setState(() => _submitted = false);
           }
         },
-        child: Scaffold(
-          backgroundColor: AppTheme.bg(context),
+        child: PageScaffold(
+          maxWidth: FormSides.widest,
           appBar: AppBar(
             title: AppBarTitleRow(
               icon: Icons.broken_image_rounded,
@@ -525,41 +567,177 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
               title: 'Damage',
             ),
           ),
-          body: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.formMaxWidth(context),
+          body: FormSides.fitsIn(context)
+              ? _buildDesk(
+                  context,
+                  lastKnown(products),
+                  productLocations,
+                  reasons: reasons,
+                  save: save,
+                )
+              : SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: Responsive.formMaxWidth(context),
+                      ),
+                      child: Form(
+                        key: _formKey,
+                        autovalidateMode: _submitted
+                            ? AutovalidateMode.onUserInteraction
+                            : AutovalidateMode.disabled,
+                        // Side by side the whole job is in view on a laptop.
+                        child: Responsive.isDesktop(context)
+                            ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 16,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      children: [what, where, howMany],
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Column(children: [why, save]),
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [what, where, howMany, why, save],
+                              ),
+                      ),
+                    ),
+                  ),
                 ),
-                child: Form(
-                  key: _formKey,
-                  autovalidateMode: _submitted
-                      ? AutovalidateMode.onUserInteraction
-                      : AutovalidateMode.disabled,
-                  // Side by side the whole job is in view on a laptop.
-                  child: Responsive.isDesktop(context)
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 16,
-                          children: [
-                            Expanded(
-                              child: Column(children: [what, where, howMany]),
-                            ),
-                            Expanded(child: Column(children: [why, save])),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [what, where, howMany, why, save],
-                        ),
-                ),
-              ),
-            ),
-          ),
         ),
       ),
+    );
+  }
+
+  /// On a computer: type the product, how many, what happened, and the next one.
+  Widget _buildDesk(
+    BuildContext context,
+    List<ProductModel> products,
+    List<String> places, {
+    required List<Widget> reasons,
+    required Widget save,
+  }) {
+    const gap = SizedBox(height: 14);
+    final product = _selectedProduct;
+    return Form(
+      key: _formKey,
+      autovalidateMode: _submitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
+      child: FormSides(
+        main: [
+          DeskPanel(
+            title: 'What is damaged',
+            children: [
+              StockProductField(
+                product: product,
+                products: products,
+                focusNode: searchFocus,
+                onPicked: _typedProduct,
+                onClear: _otherProduct,
+                error: _submitted ? 'Choose the product that is damaged' : null,
+              ),
+              if (product == null || places.isEmpty)
+                DeskLabel(
+                  'Where it is *',
+                  child: Text(
+                    product?.noPlaceLine ?? 'Choose the product first.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: product == null ? null : AppTheme.danger(context),
+                    ),
+                  ),
+                )
+              else
+                StockPlaces(
+                  label: 'Where it is *',
+                  places: places,
+                  chosen: _selectedLocation,
+                  focusNode: placeFocus,
+                  line: (place) =>
+                      product.formatQuantity(product.freeAt(place)),
+                  onChosen: (place) {
+                    setState(() => _selectedLocation = place ?? '');
+                    if (place != null) quantityFocus.requestFocus();
+                  },
+                  onNew: () async {
+                    final place = await _newPlace();
+                    if (place == null || !mounted) return;
+                    setState(() => _selectedLocation = place);
+                  },
+                  help: _selectedLocation.isEmpty
+                      ? null
+                      : '${product.formatQuantity(_availableAtLocation)} '
+                            'can leave here',
+                  error: _submitted && _selectedLocation.isEmpty
+                      ? 'Choose the place'
+                      : null,
+                  many: _buildLocationField(context, product, places),
+                ),
+              StockHowMany(
+                controller: _quantityController,
+                focusNode: quantityFocus,
+                product: product,
+                validator: _quantityError,
+                onDone: () => _reasonController.text.trim().isEmpty
+                    ? _reasonFocusNode.requestFocus()
+                    : _reportDamage(),
+              ),
+            ],
+          ),
+          gap,
+          DeskPanel(title: 'What happened', gap: 14, children: reasons),
+        ],
+        side: [
+          ListenableBuilder(
+            listenable: _quantityController,
+            builder: (context, _) => StockAhead(
+              product: product,
+              change: {
+                if (_selectedLocation.isNotEmpty)
+                  _selectedLocation:
+                      -(int.tryParse(_quantityController.text) ?? 0),
+              },
+            ),
+          ),
+          gap,
+          save,
+          gap,
+          StockChanges(product: product),
+        ],
+      ),
+    );
+  }
+
+  String? _quantityError(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Enter quantity';
+    }
+    final qty = int.tryParse(value);
+    if (qty == null || qty <= 0) {
+      return 'Enter a valid quantity';
+    }
+    return qty > _availableAtLocation ? _tooMany(_selectedProduct) : null;
+  }
+
+  /// The name of a place that was just added, or null.
+  Future<String?> _newPlace() {
+    final settings = context.read<SettingsProvider>();
+    return showAddNameDialog(
+      context,
+      title: 'Add new location',
+      labelText: 'Location name',
+      hint: 'e.g. Main Warehouse',
+      validator: validateLocationName,
+      onAdd: (name) => settings.addLocation(name),
     );
   }
 
@@ -579,7 +757,6 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
   ) {
     return GestureDetector(
       onTap: () async {
-        final settingsProvider = context.read<SettingsProvider>();
         final result = await showSearchablePicker(
           context: context,
           title: 'Location',
@@ -601,14 +778,7 @@ class _DamageReportScreenState extends State<DamageReportScreen> {
         );
         if (result == null || !context.mounted) return;
         if (result == '__create_new__') {
-          final newName = await showAddNameDialog(
-            context,
-            title: 'Add new location',
-            labelText: 'Location name',
-            hint: 'e.g. Main Warehouse',
-            validator: validateLocationName,
-            onAdd: (name) => settingsProvider.addLocation(name),
-          );
+          final newName = await _newPlace();
           if (newName != null && mounted) {
             setState(() => _selectedLocation = newName);
           }

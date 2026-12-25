@@ -17,11 +17,14 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
+import '../../utils/desk.dart';
 import '../../utils/product_look.dart';
 import '../../utils/report_range.dart';
 import '../../utils/responsive.dart';
 import '../../utils/stock_worth.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/floating_nav_padding.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
@@ -61,9 +64,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Column(
         children: [
           SizedBox(height: MediaQuery.paddingOf(context).top),
-          _Header(isTab: widget.isTab),
-          const ReportRangeBar(maxWidth: 1180),
-          const SizedBox(height: 4),
+          if (Desk.of(context))
+            _deskHead(context)
+          else ...[
+            _Header(isTab: widget.isTab),
+            const ReportRangeBar(maxWidth: 1180),
+            const SizedBox(height: 4),
+          ],
           Expanded(child: ReportScope(builder: _body)),
         ],
       ),
@@ -77,6 +84,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     );
   }
+
+  /// In line with the cards below, like the head of every other page there.
+  Widget _deskHead(BuildContext context) => SizedBox(
+    height: PageHead.height + 56,
+    child: PageHead(
+      maxWidth: Responsive.contentMaxWidth(context),
+      bar: AppBar(
+        title: const Text('Reports'),
+        actions: const [HideAmountsButton(), _ShareButton()],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(56),
+          child: Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: ReportRangeBar(inHead: true),
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _body(BuildContext context) {
     final billing = context.watch<BillingProvider>();
@@ -92,7 +118,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 900;
-        final hero = _Hero(book: book, showMoney: showMoney);
+        final desk = ReportPage.onDesk(context);
+        // On a big screen every report by name stands beside the numbers. One
+        // had to scroll past them all to get to it.
+        final three = desk && box.maxWidth >= 1400;
+        final hero = SoldCard(book: book, showMoney: showMoney);
         final tiles = _Tiles(book: book);
         final notes = _stack([
           if (showMoney && GstQuestion.isOpen(context, book.report))
@@ -102,6 +132,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final best = _BestSellers(report: book.report, showMoney: showMoney);
         final paid = _Paid(report: book.report);
         final busy = _BusyHours(report: book.report);
+        final reports = _AllReports(
+          book: book,
+          showMoney: showMoney,
+          heading: !three,
+        );
         return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             side,
@@ -111,15 +146,42 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1180),
+              constraints: BoxConstraints(
+                maxWidth: desk
+                    ? Responsive.contentMaxWidth(context) - 2 * side
+                    : 1180,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
+                spacing: desk ? 16 : 12,
                 children: [
                   if (billing.errorMessage != null)
                     ProviderErrorBanner(message: billing.errorMessage!),
                   if (waiting)
                     const ShimmerLoading(itemCount: 4)
+                  else if (three)
+                    ReportColumns(
+                      shares: const [5, 4, 4],
+                      [
+                        [hero, if (showMoney) tiles, best],
+                        [
+                          notes,
+                          if (showMoney) ...[paid, busy],
+                        ],
+                        [reports],
+                      ],
+                    )
+                  else if (desk && wide)
+                    ReportColumns(
+                      shares: const [6, 5],
+                      [
+                        [hero, if (showMoney) tiles, best],
+                        [
+                          notes,
+                          if (showMoney) ...[paid, busy],
+                        ],
+                      ],
+                    )
                   else if (wide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,7 +208,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       best,
                       if (showMoney) ...[paid, busy],
                     ]),
-                  _AllReports(book: book, showMoney: showMoney),
+                  if (!three || waiting) reports,
                 ],
               ),
             ),
@@ -193,16 +255,7 @@ class _Header extends StatelessWidget {
               ),
             ),
             const HideAmountsButton(),
-            IconButton(
-              key: const Key('share-report'),
-              tooltip: 'Share these numbers',
-              icon: Icon(
-                Icons.ios_share_rounded,
-                size: 21,
-                color: AppTheme.textSec(context),
-              ),
-              onPressed: () => showShareDay(context),
-            ),
+            const _ShareButton(),
           ],
         ),
       ),
@@ -210,9 +263,25 @@ class _Header extends StatelessWidget {
   }
 }
 
+class _ShareButton extends StatelessWidget {
+  const _ShareButton();
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    key: const Key('share-report'),
+    tooltip: 'Share these numbers',
+    icon: Icon(
+      Icons.ios_share_rounded,
+      size: 21,
+      color: AppTheme.textSec(context),
+    ),
+    onPressed: () => showShareDay(context),
+  );
+}
+
 /// The sale, whether it went up, and every day of it.
-class _Hero extends StatelessWidget {
-  const _Hero({required this.book, required this.showMoney});
+class SoldCard extends StatelessWidget {
+  const SoldCard({super.key, required this.book, this.showMoney = true});
 
   final ReportBook book;
   final bool showMoney;
@@ -498,7 +567,12 @@ class _Notes extends StatelessWidget {
       ReportNoteKind.up || ReportNoteKind.down =>
         byId[note.productId] == null
             ? null
-            : () => open(AppRoutes.productDetail, byId[note.productId]),
+            : () => openRecord(
+                context,
+                AppRoutes.productDetail,
+                arguments: byId[note.productId],
+                id: note.productId,
+              ),
       _ => null,
     };
     final rows = [
@@ -681,10 +755,11 @@ class _BestSellersState extends State<_BestSellers> {
               },
               onTap: products[r.id] == null
                   ? null
-                  : () => Navigator.pushNamed(
+                  : () => openRecord(
                       context,
                       AppRoutes.productDetail,
                       arguments: products[r.id],
+                      id: r.id,
                     ),
             ),
         ],
@@ -932,10 +1007,15 @@ class _BusyHours extends StatelessWidget {
 
 /// Every report by name, with its number where it has one.
 class _AllReports extends StatelessWidget {
-  const _AllReports({required this.book, required this.showMoney});
+  const _AllReports({
+    required this.book,
+    required this.showMoney,
+    this.heading = true,
+  });
 
   final ReportBook book;
   final bool showMoney;
+  final bool heading;
 
   @override
   Widget build(BuildContext context) {
@@ -986,20 +1066,21 @@ class _AllReports extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
-          child: Semantics(
-            header: true,
-            child: Text(
-              'All reports',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPri(context),
+        if (heading)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+            child: Semantics(
+              header: true,
+              child: Text(
+                'All reports',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPri(context),
+                ),
               ),
             ),
           ),
-        ),
         LayoutBuilder(
           builder: (context, box) {
             final across = box.maxWidth >= 1000
