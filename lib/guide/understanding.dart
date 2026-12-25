@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import '../config/feature_visibility.dart';
 import '../config/need_guides.dart';
 import '../config/settings_catalog.dart';
+import 'guide.dart';
 import 'guide_book.dart';
 import 'guide_words.dart';
+import 'more_phrases.dart';
 import 'phrases.dart';
 
 /// What somebody wants of him.
@@ -36,10 +38,14 @@ class Understood {
 ///
 /// It compares the words, and parts of words, with sentences whose topic is known,
 /// and with groups of words that mean the same. That is no real understanding, so
-/// it is careful: [Understood.sure] only when the first is far ahead of the second.
+/// it is careful: [Understood.sure] only when the first is far ahead of the second, or
+/// when it is a sentence he knows, almost word for word.
 abstract final class Understanding {
-  /// So far ahead must the first one be, and so close to a known sentence.
-  static const _ahead = 1.6, _close = .55;
+  /// So far ahead must the first one be, and so much must it have in common.
+  static const _ahead = 1.5, _close = .8;
+
+  /// So like a known sentence that it is the same one, and like no other.
+  static const _same = .9, _noOther = 1.1;
 
   /// Less than this in common is chance.
   static const _least = .35;
@@ -55,7 +61,7 @@ abstract final class Understanding {
       said.length > 300 ? said.substring(0, 300) : said,
     );
     final good = [
-      for (final (topic, score) in ranked)
+      for (final (topic, score, _) in ranked)
         // How much was sold stands on a page. A switch has no numbers, so it has to
         // be the very thing they mean.
         if (score >= _least &&
@@ -65,17 +71,53 @@ abstract final class Understanding {
           (topic, score),
     ];
     if (good.isEmpty) return Understood(const [], sure: false, wants: wants);
-    final (_, first) = good.first;
-    final second = good.length < 2 ? 0.0 : good[1].$2;
+    final (_, first, near) = ranked.first;
+    final (_, second, nextNear) = ranked.elementAtOrNull(1) ?? (null, 0.0, 0.0);
     return Understood(
       [for (final (topic, _) in good.take(3)) topic],
-      sure: first >= _close && first >= second * _ahead,
+      sure:
+          identical(good.first.$1, ranked.first.$1) &&
+          (first >= _close && first >= second * _ahead ||
+              near >= _same && near >= nextNear * _noOther),
       wants: wants,
     );
   }
 
   /// Gets the index ready, so that the first answer does not wait for it.
   static void warm() => _Index.instance;
+
+  /// The language somebody speaks, when the small words give it away. "Stock report"
+  /// may be either: null.
+  static GuideTongue? tongueOf(String said) {
+    if (RegExp(r'[\u0900-\u097f]').hasMatch(said)) return GuideTongue.hindi;
+    final words = _Index._wordsOf(said).toList();
+    final hindi = words.where(_hindi.contains).length;
+    final english = words.where(_english.contains).length;
+    if (hindi == 0 && english == 0) return null;
+    return hindi >= english ? GuideTongue.hindi : GuideTongue.english;
+  }
+
+  /// Not those that are words of the other language as well: "to", "is", "main".
+  static final Set<String> _hindi =
+      'hai hain ka ki ke ko se mein mera meri mere mujhe hum humein humare apna '
+              'apni apne aap kya kyun kyon kaise kaisa kaisi kahan kaha kidhar kab '
+              'kaun kaunsa konsa kitna kitne kitni nahi nahin aaya aayi aaye gaya '
+              'gayi gaye karna karni karne karo karu karun kare karein raha rahi '
+              'rahe hua hui hue ho chahiye wala wali wale aur bhi toh yeh ye woh wo '
+              'isko usko iska uska jab agar lekin dena dene dijiye lena lene '
+              'dikhao dikhaiye batao bataiye bhejna bhejo banao banani banaye '
+              'daalna dalna daalu dalu daalo dukaan dukan maal saaman samaan saman '
+              'paisa paise udhaar udhar bikri galat khatam toot toota naya nayi '
+              'naye khareed becha bechna ginti grahak thoda zyada jyada sab kuch '
+              'koi hoon thi tha'
+          .split(' ')
+          .toSet();
+  static final Set<String> _english =
+      'the an are was were my i we you your it this that what where when why how '
+              'who which does did can could should would of in for from with and '
+              'not want need'
+          .split(' ')
+          .toSet();
 
   static final RegExp _how = RegExp(
     r'\b(how (do|to|can|does|should)|where|kaise|kaisey|kese|kahan|kaha|kidhar|'
@@ -127,6 +169,11 @@ abstract final class Understanding {
         add(old, topic);
       }
     }
+    for (final id in smallTalk) {
+      for (final said in morePhrases[id]!.split('|')) {
+        add(said, GuideBook.byId(id)!);
+      }
+    }
     // A row in Settings that leads to a page has a name of its own.
     for (final leaf in SettingsCatalog.leaves) {
       if (GuideBook.ofSetting(leaf.id) case final topic?)
@@ -145,7 +192,11 @@ class _Index {
     }
 
     for (final topic in GuideBook.all) {
-      for (final said in phrases[topic.id] ?? const <String>[]) {
+      if (smallTalk.contains(topic.id)) continue;
+      for (final said in [
+        ...?phrases[topic.id],
+        ...?morePhrases[topic.id]?.split('|'),
+      ]) {
         add(topic, said);
       }
       add(topic, '${topic.name} ${topic.what.en}');
@@ -187,8 +238,8 @@ class _Index {
   final Map<String, Map<String, double>> _middle = {};
   final Map<String, double> _length = {};
 
-  /// How close [said] is to each topic, best first.
-  List<(Topic, double)> rank(String said) {
+  /// How close [said] is to each topic, and to the nearest sentence of it. Best first.
+  List<(Topic, double, double)> rank(String said) {
     final asked = _weigh(_pieces(said));
     final score = <int, double>{};
     asked.forEach((piece, x) {
@@ -198,7 +249,7 @@ class _Index {
     });
     final by = <Topic, List<double>>{};
     score.forEach((i, x) => (by[_docs[i].$1] ??= []).add(x));
-    final ranked = <(Topic, double)>[];
+    final ranked = <(Topic, double, double)>[];
     by.forEach((topic, near) {
       near.sort((a, b) => b.compareTo(a));
       final middle = _middle[topic.id]!;
@@ -210,6 +261,7 @@ class _Index {
             (near.length > 1 ? near[1] * .35 : 0) +
             (near.length > 2 ? near[2] * .2 : 0) +
             common / _length[topic.id]!,
+        near.first,
       ));
     });
     return ranked..sort((a, b) => b.$2.compareTo(a.$2));
@@ -241,12 +293,12 @@ class _Index {
       final soft = _soften(word);
       meant.addAll(_ideas[soft] ?? const []);
       if (_empty.contains(word)) continue;
-      final m = _weak.contains(soft) ? .25 : 1.0;
+      final m = _weak.contains(soft) ? .5 : 1.0;
       add('w:$soft', 3 * m);
       final letters = '<$soft>'.runes.map(String.fromCharCode).toList();
       for (final n in const [3, 4]) {
         for (var i = 0; i + n <= letters.length; i++) {
-          add(letters.sublist(i, i + n).join(), .35 * m);
+          add(letters.sublist(i, i + n).join(), .5 * m);
         }
       }
     }
@@ -254,7 +306,7 @@ class _Index {
     for (final (i, idea) in all.indexed) {
       add('i:$idea', 7);
       for (final other in all.skip(i + 1)) {
-        add('p:$idea+$other', 3);
+        add('p:$idea+$other', 7);
       }
     }
     return out;

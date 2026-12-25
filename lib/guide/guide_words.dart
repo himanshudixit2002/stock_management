@@ -517,7 +517,26 @@ const Map<String, (String, List<String>, List<String>)> answers = {
       'Main khud kuch dabata ya save nahi karta.',
     ],
   ),
+  'answer.hello': (
+    'Hello!',
+    ['Hello! Good that you are here.', 'What do you want to do?'],
+    ['Namaste! Achha laga aap aaye.', 'Aaj kya karna hai?'],
+  ),
+  'answer.fine': (
+    'How are you?',
+    ['Very well! I just ate an almond.', 'And you? What shall we do?'],
+    ['Bahut badhiya! Abhi ek badaam khaya.', 'Aap bataiye, kya karein?'],
+  ),
+  'answer.thanks': (
+    'Thank you!',
+    ['Happy to help! Call me any time.'],
+    ['Mujhe khushi hui! Jab chahiye, bulaiye.'],
+  ),
 };
+
+/// Words between friends. He knows them only as they are, and offers his choices
+/// again right after: nobody comes to him for that alone.
+const Set<String> smallTalk = {'answer.hello', 'answer.fine', 'answer.thanks'};
 
 /// What stands on the line of a setting, where that is not its name in the search.
 const Map<String, String> onTheLine = {

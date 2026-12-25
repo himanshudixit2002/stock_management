@@ -305,8 +305,15 @@ class GuideLayerState extends State<GuideLayer>
   bool get isCovered => _nav.cover != null;
 
   @override
+  bool get hasFound => _eyes.found != null;
+
+  @override
   Spot? find(Target target) {
-    _found.value = runner.way?.by == Doing.typing ? _eyes.found : null;
+    _found.value = switch (runner.way) {
+      Way(:final reads?) => _eyes.find(reads)?.rect,
+      Way(by: Doing.typing) => _eyes.found,
+      _ => null,
+    };
     final seen = _eyes.find(target);
     if (seen == null) {
       _lastSeen.remove(target);
@@ -346,12 +353,11 @@ class GuideLayerState extends State<GuideLayer>
 
   @override
   bool isOpen(Topic topic) {
-    if (topic.tab case final tab?) return _nav.page == null && _nav.tab == tab;
     final page = _nav.page, route = topic.route;
+    if (topic.guide?.alsoOn.contains(page) ?? false) return true;
+    if (topic.tab case final tab?) return page == null && _nav.tab == tab;
     if (page == null || route == null) return false;
-    return page == route ||
-        page.startsWith('$route/') ||
-        (topic.guide?.alsoOn.contains(page) ?? false);
+    return page == route || page.startsWith('$route/');
   }
 
   @override
@@ -400,11 +406,14 @@ class GuideLayerState extends State<GuideLayer>
   ///
   /// On a phone that lies on its side the keyboard leaves no room for both. Then the
   /// box to write in is more important than his ears.
-  double get roomForSheet {
+  ///
+  /// [sheet] is built anew when the window changes.
+  double roomForSheet(BuildContext sheet) {
+    final page = MediaQuery.sizeOf(sheet);
     final media = MediaQuery.of(context);
-    final all = _page.height - media.padding.top;
+    final all = page.height - media.padding.top;
     final free = all - _tall - 10;
-    if (_nav.menuShown || _page.width >= 1100) return free - _tall;
+    if (_nav.menuShown || page.width >= 1100) return free - _tall;
     return math.min(all, math.max(free, media.viewInsets.bottom + 200));
   }
 
@@ -437,7 +446,7 @@ class GuideLayerState extends State<GuideLayer>
     if (_perch case final perch?) {
       final edge = _rectOf(perch);
       if (_onPerch && edge != null && !him.walking) him.at = _seatOn(edge);
-      if (identical(perch, _sayKey) && (_sinceFoot += seconds) > .2) {
+      if (identical(perch, _sayKey) && (_sinceFoot += seconds) > .4) {
         _sinceFoot = 0;
         _lookAtFoot();
       }
@@ -465,12 +474,38 @@ class GuideLayerState extends State<GuideLayer>
   double _sinceFoot = 0;
 
   void _lookAtFoot() {
-    final foot = _eyes.foot;
+    final foot = _overButtons(_eyes.foot);
     if (foot != _foot) setState(() => _foot = foot);
   }
 
-  /// The list the app opened under the box somebody writes in.
+  /// Higher than [foot] when a button lies under his words: "Next bill". A page that
+  /// is full of lines to press has no better place, and he stays at its end.
+  double? _overButtons(double? foot) {
+    final say = _rectOf(_sayKey);
+    if (say == null || isCovered) return foot;
+    final end = math.min(_room.bottom, foot ?? double.infinity);
+    final buttons = _eyes.free();
+    var top = end;
+    while (true) {
+      final place = Rect.fromLTWH(
+        say.left,
+        top - 14 - say.height,
+        say.width,
+        say.height,
+      );
+      final under = buttons.where(place.overlaps);
+      if (under.isEmpty) return top == end ? foot : top;
+      top = under.fold(top, (y, it) => math.min(y, it.top));
+      if (top < _page.height * .62) return foot;
+    }
+  }
+
+  /// What his words may not cover: the list the app opened under the box somebody
+  /// writes in, or the place where a number appears that is typed on a pad.
   final ValueNotifier<Rect?> _found = ValueNotifier(null);
+
+  /// And what they leave free when they can.
+  List<Rect> _others = const [];
 
   /// He counts while a number is typed.
   void _countAlong(String written, double seconds) {
@@ -794,6 +829,10 @@ class GuideLayerState extends State<GuideLayer>
 
   void _onRunner() {
     final now = runner.at;
+    final it = runner.spot?.rect;
+    _others = now == GuideAt.step && it != null
+        ? _eyes.free(but: it)
+        : const [];
     if (now != _was) {
       _was = now;
       switch (now) {
@@ -837,6 +876,10 @@ class GuideLayerState extends State<GuideLayer>
   static const _goOnAsk = Say('Shall we go on?', 'Aage karein?');
   static const _goOn = Say('Go on', 'Haan, aage');
   static const _didIt = Say('Done!', 'Ho gaya!');
+  static const _notInList = Say(
+    'That is not in your list. Try another name.',
+    'Yeh list mein nahi hai. Doosra naam likhiye.',
+  );
   static const _changed = Say(
     '{name}: {before} is now {after}.',
     '{name}: {before} se {after}.',
@@ -916,6 +959,7 @@ class GuideLayerState extends State<GuideLayer>
                     room: _room,
                     over: runner.way?.by == Doing.typing,
                     found: _found.value,
+                    others: _others,
                   ),
                   child: child,
                 );
@@ -961,10 +1005,10 @@ class GuideLayerState extends State<GuideLayer>
     return switch (runner.at) {
       GuideAt.here || GuideAt.step when way != null && spot != null => GuideSay(
         key: _sayKey,
-        text: way.say.of(language),
+        text: (runner.finds ? way.say : _notInList).of(language),
         it: spot.words,
         target: spot.rect,
-        count: runner.at == GuideAt.here
+        count: runner.at == GuideAt.here || runner.of < 2
             ? null
             : language == GuideTongue.hindi
             ? '${runner.of} mein se ${runner.number}'

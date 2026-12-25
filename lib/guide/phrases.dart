@@ -1384,96 +1384,118 @@ const Map<String, List<String>> phrases = {
 
 /// Words that mean the same, in three ways of writing. The sentence may use any of
 /// them.
+///
+/// Only words that say something by themselves: "dukaan", "list" or "diya" stand in
+/// half of all sentences, and would pull them all to one page.
 const Map<String, String> ideas = {
   'IN':
-      'came come arrived arrive received receive reached delivered truck unloaded aaya aaye aayi aya aye aagaya pahucha pahuncha utra mila आया आए आयी पहुंचा उतरा',
+      'came come arrived arrive received receive reached delivered delivery truck van tempo gaadi unloaded aaya aaye aayi aya aye aagaya pahucha pahuncha utra utri आया आए आयी आई पहुंचा उतरा गाड़ी',
   'GOODS':
-      'goods stock item items product products thing things maal mal saman samaan saamaan cheez cheezein cheeze carton cartons box boxes packet packets pieces माल सामान चीज चीजें स्टॉक पेटी डिब्बा',
+      'goods stock item items product products thing things maal mal saman samaan saamaan cheez cheezein cheeze carton cartons box boxes packet packets pieces peti dabba माल सामान चीज चीज़ चीजें चीज़ें स्टॉक पेटी डिब्बा प्रोडक्ट आइटम',
+  'UP':
+      'increase fill refill badhana badhani badhaye badhao badha chadhana chadhani chadhaye chadha chadhao barhana entry बढ़ाना बढ़ानी चढ़ाना चढ़ाएं एंट्री',
+  'DOWN':
+      'reduce remove decrease ghatana ghatani ghata ghate hatana hatao nikalna nikala consumed used use istemal घटाना हटाना निकालना इस्तेमाल',
+  'GIFT': 'free gift muft sample samples khud मुफ्त खुद',
   'BACK':
-      'return returned returns back gave wapas waapas vapas lautaya lauta exchange badalna replace refund वापस लौटाया लौटाना बदलना',
+      'return returned returns back gave wapas waapas vapas lautaya lauta lautana lautane exchange badalna replace refund वापस लौटाया लौटाना लौटाने बदलना',
   'BROKEN':
-      'broken broke damaged damage torn spoiled spoilt rotten leaked leak leaking wet rats chuha chuhe toot tut toota tooti tute phat phata kharab gal sad sada tapka bhig टूट टूटा टूटी टूटे फट खराब सड़ चूहे गिर',
+      'broken broke damaged damage torn spoiled spoilt rotten leaked leak leaking wet rats ruined cracked bad chuha chuhe toot tut toota tuta tooti tute phat phata phoot phoota kharab gal sad sada sadi tapka bhig bheeg phenkna phenka stolen lost chori gum टूट टूटा टूटी टूटे फट फूट खराब सड़ चूहा चूहे गिर भीग फेंकना चोरी',
   'WRONG':
-      'wrong mismatch different incorrect galat galti gadbad farak fark differ match गलत गलती गड़बड़ फर्क',
+      'wrong mismatch incorrect mistake galat galti gadbad farak fark differ match गलत गलती गड़बड़ फर्क',
   'FIX':
-      'correct correction fix right theek thik sahi sudhar sudharna ठीक सही सुधार',
+      'correct correction fix right theek thik sahi sudhar sudharna update ठीक सही सुधार',
   'COUNT':
-      'count counting counted ginti gin ginna ginna gina physical गिनती गिनना गिन',
+      'count counting counted ginti gin ginna ginni gina physical गिनती गिनना गिननी गिन',
   'MOVE':
-      'move shift transfer send bhejna bhej bheja le jana shift भेजना भेज शिफ्ट',
+      'move moving shift transfer send bhejna bhejni bhej bheja bheji le jana bring lana भेजना भेजनी भेज शिफ्ट लाना',
   'GODOWN':
-      'godown warehouse store room branch godaam godam doosri dusri गोदाम ब्रांच दूसरी',
+      'godown warehouse store storage room branch godaam godam doosri dusri गोदाम ब्रांच दूसरी',
   'ASIDE':
-      'aside hold reserve reserved book booking keep separate alag side rakh rakho rakhna rakhva अलग रख रखो रखना बुक',
+      'aside hold reserve reserved book booked booking keep separate alag side rakh rakho rakha rakhna rakhva अलग रख रखो रखा रखना बुक',
   'FREE':
-      'release cancel cancelled free chhod chod chhodo nahi aaya kholo छोड़ कैंसल',
+      'release cancel cancelled chhod chod chhodo chhodna mana छोड़ कैंसल मना',
   'SELL':
-      'sell sold selling sale sales counter customer standing queue line jaldi bech becha bechna bikri bika bikta bik बेच बेचा बिक्री बिक बिका बिकता',
+      'sell sold selling sale sales bech becha bechna bikri bika biki bikta bik बेच बेचा बेचना बिक्री बिक बिका बिकता',
+  'COUNTER':
+      'counter queue line standing waiting hurry quick quickly fast jaldi fatafat turant jhatpat bheed till pos checkout काउंटर लाइन जल्दी तुरंत भीड़',
   'BILL':
-      'bill bills invoice receipt parchi rasid raseed bil challan बिल पर्ची रसीद',
+      'bill bills billing invoice invoices receipt parchi parchiyan rasid raseed bil बिल पर्ची रसीद',
+  'MAKE':
+      'make create write banana banani banaye banao bana likhna likhni likhu likho kaatna kaat बनाना बनानी बनाएं बनाओ लिखना लिखनी लिखो',
+  'SEE':
+      'see show look view find dekhna dekhni dekhu dikhao dikhaiye dikha dikhana dhundhna देखना देखनी दिखाओ ढूंढना',
   'PRINT':
-      'print printer printing chapna chhapna nikalna nikalo sticker stickers label labels प्रिंट छापना स्टीकर लेबल',
-  'BARCODE': 'barcode bar code scan scanner qr lines बारकोड स्कैन',
+      'print printer printing prints chapna chhapna chhapni sticker stickers label labels tag प्रिंट प्रिंटर छापना स्टीकर स्टिकर लेबल',
+  'BARCODE': 'barcode bar code scan scanner scanning qr बारकोड स्कैन कोड',
   'CREDIT':
-      'credit udhaar udhar khata later unpaid owe owes due dues baaki baki pending limit yaad reminder remind उधार खाता बाकी बकाया याद',
-  'LATE':
-      'late overdue since long months mahine purana kab se din ho gaye देर कब से',
+      'credit udhaar udhar udhaari khata khaata unpaid owe owes due dues baaki baki pending limit yaad reminder remind vasooli collect उधार उधारी खाता बाकी बकाया याद वसूली',
+  'LATE': 'late overdue since months mahino der purani देर महीनों',
   'PAID':
-      'paid pay payment payments paisa paise money cash upi online gpay phonepe diya jama received mila भुगतान पैसा पैसे पेमेंट नकद जमा',
+      'paid pay payment payments paisa paisay paise money cash upi online gpay phonepe paytm jama rupaye भुगतान पैसा पैसे पेमेंट नकद जमा',
   'CUSTOMER':
-      'customer customers client grahak gahak party buyer ग्राहक पार्टी',
+      'customer customers client grahak gahak party buyer ग्राहक पार्टी खरीदार',
   'SUPPLIER':
-      'supplier suppliers distributor wholesaler dealer vendor company agent salesman सप्लायर डीलर कंपनी डिस्ट्रीब्यूटर',
+      'supplier suppliers distributor wholesaler dealer vendor company agency agent सप्लायर डीलर कंपनी डिस्ट्रीब्यूटर',
   'ORDER':
-      'order orders mangwana mangana mangao mangwao manga lana ऑर्डर मंगवाना मंगाना मंगा',
+      'order orders mangwana mangana mangani mangao mangwao manga khareedna kharidna kharidari kharid khareed buy buying purchase shopping mandi ऑर्डर मंगवाना मंगाना मंगा खरीदना खरीदारी खरीद',
   'LOW':
-      'low less finish finishing finished khatam kam khali empty bacha shortage running out खत्म कम बचा खाली',
-  'FORECAST': 'last long days chalega kitne din tak kab khatam चलेगा कितने दिन',
+      'low less finish finishing finished khatam kam kami khali empty bacha bache shortage short running out खत्म ख़त्म कम कमी बचा खाली',
+  'FORECAST': 'last chalega chalegi days din tak चलेगा दिन',
   'EXPIRY':
-      'expiry expire expired expiring expires date batch old taareekh tarikh tareekh एक्सपायरी तारीख बैच',
+      'expiry expire expired expiring expires batch lot taareekh tarikh tareekh एक्सपायरी एक्सपायर तारीख बैच',
   'PROFIT':
-      'profit loss earn earned earning margin kamai munafa fayda nuksan bachat मुनाफा कमाई फायदा नुकसान',
+      'profit loss earn earned earning earnings margin kamai kamaya munafa nafa fayda nuksan nuksaan bachat मुनाफा कमाई कमाया फायदा नफा नुकसान',
   'REPORT':
-      'report total month monthly today aaj hisab hisaab kitna kitni mahine week hafta रिपोर्ट हिसाब महीने कितना कितनी',
-  'BEST': 'best most top zyada sabse popular fast ज्यादा सबसे',
+      'report reports total month monthly hisab hisaab kitna kitni kitne mahine week hafta रिपोर्ट हिसाब महीने कितना कितनी कितने',
+  'BEST': 'best most top sabse popular ज्यादा ज़्यादा सबसे टॉप',
   'SLOW':
-      'dead slow not selling nahi bikta padha pada dhool dust months stuck पड़ा धूल',
-  'WORTH': 'worth value total stock kitne ka keemat laagat kul कीमत कुल',
-  'TAX': 'gst tax return ca accountant gstin hsn जीएसटी टैक्स सीए',
+      'dead slow stuck pada padha padi dhool dust phansa phasa पड़ा धूल फंसा',
+  'WORTH': 'worth value keemat kimat laagat kul कीमत कुल',
+  'TAX': 'gst tax ca accountant gstin gstr hsn जीएसटी टैक्स सीए',
   'PRICE':
-      'price prices rate rates daam bhav mrp cost mehnga sasta badh badha दाम रेट भाव कीमत महंगा सस्ता',
-  'OLDPRICE':
-      'old previous earlier pehle before pahle history purana पहले पुराना',
+      'price prices rate rates daam bhav mrp cost cheaper dearer mehnga sasta दाम रेट भाव महंगा सस्ता',
+  'OLD':
+      'old previous earlier yesterday pehle before pahle history purana purani pichla pichli pichle kal पहले पुराना पुरानी पिछला पिछली कल',
   'SPECIAL':
-      'special wholesale regular different discount chhoot kam thok thoke थोक छूट',
+      'special wholesale different discount chhoot thok thoke khaas थोक छूट खास',
   'QUOTE':
-      'quotation quote estimate andaza offer kotation कोटेशन अंदाजा एस्टीमेट',
+      'quotation quote estimate andaza offer kotation proforma कोटेशन अंदाजा एस्टीमेट',
   'HELPER':
-      'helper staff worker employee boy naukar ladka ladki karigar salesman munshi stafff स्टाफ हेल्पर लड़का नौकर कर्मचारी',
+      'helper staff worker employee boy brother son wife naukar ladka ladke ladki karigar bhai beta biwi munshi स्टाफ हेल्पर लड़का लड़के नौकर कर्मचारी भाई',
   'HIDE':
-      'hide see show allowed permission access allow dikhna dikhe dekh chhupana rok दिखना दिखे छुपाना देख',
+      'hide hidden allowed permission permissions access allow chhupana chhupani rok rokna छुपाना छुपानी रोक',
   'WHO': 'who changed deleted did kisne kaun kon किसने कौन',
   'SHIFT':
-      'shift drawer galla opening closing morning evening evening cashier subah shaam band गल्ला सुबह शाम कैश बंद',
+      'shift drawer galla galle opening morning evening cashier subah shaam गल्ला गल्ले सुबह शाम कैश',
+  'CLOSE': 'close closing shut shutter band raat night end बंद रात',
   'EXPENSE':
-      'rent electricity light bijli kiraya chai tea salary expense kharcha kharch petrol bhada tankhwah किराया बिजली खर्च तनख्वाह चाय',
+      'rent electricity light bijli kiraya chai tea salary wages expense expenses kharcha kharch petrol bhada tankhwah tankhwa किराया बिजली खर्च खर्चा तनख्वाह चाय',
   'REPAIR':
-      'repair repairing service mechanic thik karne mobile screen battery मरम्मत रिपेयर',
-  'SERIAL': 'imei serial warranty guarantee number वारंटी गारंटी सीरियल',
-  'SIZE': 'size sizes colour color colours small medium large xl rang साइज रंग',
-  'GROUP': 'category group groups type types sort alag section कैटेगरी ग्रुप',
+      'repair repairing repaired service servicing mechanic mobile screen battery मरम्मत रिपेयर',
+  'SERIAL': 'imei serial warranty guarantee वारंटी गारंटी सीरियल आईएमईआई',
+  'SIZE':
+      'size sizes colour color colours small medium large xl rang साइज साइज़ रंग',
+  'GROUP':
+      'category categories group groups type types sort section kind kinds कैटेगरी ग्रुप',
   'ADDNEW':
-      'new add naya nayi jodna jodu dalna enter create list नया नई जोड़ना',
-  'MANY': 'many all together lots bahut saare hundred ek saath sab सारे बहुत',
-  'VIDEO': 'video film camera record वीडियो कैमरा',
-  'EXCEL': 'excel sheet file computer list download export import एक्सेल फाइल',
+      'new add naya nayi naye jodna jodni jodu dalna daalna daalni daalu daale enter नया नई जोड़ना जोड़नी डालना डालनी',
+  'MANY':
+      'many all together lots bahut saare saara poori poora hundred saath sab सारे सारा बहुत सब पूरा पूरी',
+  'VIDEO': 'video film camera वीडियो कैमरा',
+  'EXCEL':
+      'excel sheet file download upload export import tally vyapar एक्सेल फाइल',
   'PARCEL':
-      'parcel courier pack packing dispatch deliver delivery ship home ghar पार्सल पैक डिलीवरी घर',
-  'REPEAT': 'every monthly same har mahine roz again हर',
+      'parcel courier pack packing dispatch deliver delivery ship shipping पार्सल पैक पैकिंग डिलीवरी',
+  'REPEAT': 'every monthly same har roz again हर',
   'RECIPE':
-      'make made making mix recipe raw kaccha banate banata banana ladoo masala बनाते कच्चा',
-  'SETUP':
-      'setting settings change dark mode letters font bada akshar logo address phone language bhasha सेटिंग अक्षर',
-  'SHOPSWITCH': 'second shop another other switch dukaan dono दूसरी दुकान',
+      'mix recipe raw kaccha kachha ladoo masala mithai assemble ingredients combo कच्चा रेसिपी',
+  'SETUP': 'setting settings setup set सेटिंग सेट',
+  'LOOKS':
+      'dark bright mode letters letter text font bada bade akshar likhai chashma screen अक्षर फॉन्ट स्क्रीन',
+  'LANGUAGE': 'language bhasha hindi english हिंदी भाषा',
+  'ADDRESS': 'logo address pata naam name नाम पता',
+  'SHOPSWITCH': 'second another other switch dono dusra doosra दूसरी दोनों',
   'PASSWORD': 'password login log otp forgot bhool पासवर्ड',
+  'PHONE': 'phone internet net network wifi offline फोन इंटरनेट नेट',
 };

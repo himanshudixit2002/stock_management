@@ -52,23 +52,24 @@ abstract final class Choices {
   );
 
   /// Up to six, for this person and this shop. [page] is the topic of the page that
-  /// is open; the shop is [empty] while it has only a few products. Somebody who
+  /// is open; the shop is [empty] while it has only a few products. What is done, a
+  /// first bill or the name on it, is not offered as new again. Somebody who
   /// [knewOldNames] may look for a page that is called something else by now.
   static List<Choice> now(
     FeatureVisibility vis, {
     required bool empty,
     bool namedOnBills = true,
+    bool hasBills = true,
     bool knewOldNames = false,
     Topic? page,
   }) {
     bool may(Choice choice) => GuideBook.whyNot(choice.topic, vis) == null;
-    final offered = [
-      if (empty) ..._firstDay,
-      if (!empty && !namedOnBills)
-        for (final c in _firstDay)
-          if (c.topicId == 'billing.businessProfile') c,
-      ..._everyDay,
-    ];
+    bool isNews(Choice choice) => switch (choice.topicId) {
+      'billing.businessProfile' => !namedOnBills,
+      'createInvoice' => empty && !hasBills,
+      _ => empty,
+    };
+    final offered = [..._firstDay.where(isNews), ..._everyDay];
     final seen = <String>{};
     final open = [
       for (final choice in offered)

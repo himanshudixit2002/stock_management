@@ -35,11 +35,21 @@ enum Doing {
 /// One way to do a step: what to look for, and what he says about it. `{it}` in
 /// it is what stands on the thing.
 class Way {
-  const Way(this.target, this.say, {this.by = Doing.tap, this.reads});
+  const Way(
+    this.target,
+    this.say, {
+    this.by = Doing.tap,
+    this.takes = false,
+    this.reads,
+  });
 
   final Target target;
   final Say say;
   final Doing by;
+
+  /// What is typed is only looked for. Enter takes it, and until then nothing has
+  /// happened, however long it stands there.
+  final bool takes;
 
   /// Where that appears which is typed, when it is not the thing itself.
   final Target? reads;
@@ -53,6 +63,7 @@ class GuideStep {
     this.onDesk = true,
     this.onPhone = true,
     this.asks = false,
+    this.maybe = false,
   });
 
   final List<Way> ways;
@@ -62,6 +73,10 @@ class GuideStep {
   /// Only in a question or a list that lies over the page. The page itself may have
   /// a button with the same words.
   final bool asks;
+
+  /// Only in some shops, or only sometimes: the price of something new. It is not
+  /// counted, so that a job does not look longer than it is.
+  final bool maybe;
 }
 
 /// A job, from its page to its end, step by step.

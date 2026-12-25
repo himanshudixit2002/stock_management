@@ -36,7 +36,7 @@ void main() {
           'Who brought it?': Newcomer.onWords(tester, 'Sharma Traders'),
           'What came? Tap it.': Newcomer.onWords(tester, 'Lux'),
           'Type its name': Newcomer.types(tester, 'Lux', enter: true),
-          'how many came': size == phone
+          'Type how many came': size == phone
               ? Newcomer.onPad(tester, '20')
               : (_) async => tester.testTextInput.enterText('20'),
         },
@@ -62,13 +62,39 @@ void main() {
           'Type the name of what came': Newcomer.types(tester, 'Salt'),
           'Tap the right one': Newcomer.onWords(tester, 'Salt'),
           'Type its name': Newcomer.types(tester, 'Salt', enter: true),
-          'how many came': size == phone
+          'Type how many came': size == phone
               ? Newcomer.onPad(tester, '12')
               : (_) async => tester.testTextInput.enterText('12'),
         },
       );
       await somebody.follow();
       expect((await shop.saved('salt'))['quantity'], 17);
+      await somebody.close();
+    });
+
+    testWidgets('nobody and nothing is known yet, $where', (tester) async {
+      final shop = GoodsApp(products: [], history: [], vendors: []);
+      await shop.pump(tester, app: page, size: size);
+      final somebody = Newcomer(
+        tester,
+        'stockIn',
+        does: {
+          'Type the name.': Newcomer.types(tester, 'Ravi Soap'),
+          'Type the name of what came': Newcomer.types(tester, 'Rin'),
+          'Type its name': Newcomer.types(tester, 'Rin', enter: true),
+          'What do you sell it for?': Newcomer.types(tester, '10'),
+          'Type how many came': size == phone
+              ? Newcomer.onPad(tester, '12')
+              : (_) async => tester.testTextInput.enterText('12'),
+        },
+      );
+      await somebody.follow();
+      expect(somebody.said.first, 'Who brought it? Tap here.');
+      final made = (await shop.company.collection('products').get()).docs;
+      expect(
+        [for (final p in made) (p['name'], p['sellingPrice'], p['quantity'])],
+        [('Rin', 10, 12)],
+      );
       await somebody.close();
     });
   }

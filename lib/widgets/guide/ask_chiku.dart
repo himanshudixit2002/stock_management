@@ -10,7 +10,9 @@ import '../../config/theme.dart';
 import '../../guide/choices.dart';
 import '../../guide/guide.dart';
 import '../../guide/guide_book.dart';
+import '../../guide/guide_words.dart' show smallTalk;
 import '../../guide/understanding.dart';
+import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../screens/ai/ask_ai_launcher.dart' show openAskAi;
@@ -156,6 +158,9 @@ class _AskChikuState extends State<AskChiku> {
       unawaited(widget.layer.sitOn(_edge));
       if (widget.said case final said? when said.trim().isNotEmpty) {
         unawaited(_ask(said));
+      } else if (widget.layer.isDesk) {
+        // On a phone the keyboard would lie over the choices.
+        _focus.requestFocus();
       }
     });
     // Ready before the first question, and after the sheet has come up.
@@ -197,6 +202,10 @@ class _AskChikuState extends State<AskChiku> {
     final mine = ++_asked;
     // The keyboard goes, so that the answer has room.
     if (!widget.layer.isDesk) _focus.unfocus();
+    // He answers in the language he is asked in.
+    if (Understanding.tongueOf(said) case final spoken?) {
+      widget.layer.speak(spoken);
+    }
     setState(() {
       _said = said.trim();
       _reply = const _Thinks();
@@ -235,7 +244,12 @@ class _AskChikuState extends State<AskChiku> {
     if (tapped) _said = '';
     _focus.unfocus();
     if (!topic.isPage) {
-      _him.play(Move.yes);
+      _him.play(switch (topic.id) {
+        'answer.hello' => Move.hello,
+        'answer.fine' => Move.eat,
+        'answer.thanks' => Move.love,
+        _ => Move.yes,
+      });
       return _say(_Answers(topic));
     }
     final why = GuideBook.whyNot(topic, FeatureVisibility.read(context));
@@ -286,7 +300,9 @@ class _AskChikuState extends State<AskChiku> {
     builder: (context, language, _) => Container(
       key: _edge,
       // He sits on its upper edge, so it never fills the screen.
-      constraints: BoxConstraints(maxHeight: widget.layer.roomForSheet),
+      constraints: BoxConstraints(
+        maxHeight: widget.layer.roomForSheet(context),
+      ),
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
         top: false,
@@ -381,6 +397,10 @@ class _AskChikuState extends State<AskChiku> {
       children: [_Link(_notThat.of(_language), onTap: _over)],
     ),
     _Asks(:final topics, :final wants) => _asks(topics, wants),
+    _Answers(:final topic) when smallTalk.contains(topic.id) => _Said(
+      topic.answer.map((line) => line.of(_language)).join('\n'),
+      children: [_choices(context)],
+    ),
     _Answers(:final topic) => _Said(
       topic.answer.map((line) => line.of(_language)).join('\n'),
       children: [
@@ -446,6 +466,9 @@ class _AskChikuState extends State<AskChiku> {
       ),
       namedOnBills: context.select<BillingSettingsProvider, bool>(
         (b) => b.settings.businessName.trim().isNotEmpty,
+      ),
+      hasBills: context.select<BillingProvider, bool>(
+        (b) => b.invoices.isNotEmpty,
       ),
       page: widget.page,
     );

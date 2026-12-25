@@ -198,7 +198,7 @@ void main() {
 
   testWidgets('not sure: he asks which', (tester) async {
     final layer = await open(tester);
-    await ask(tester, 'mujhe apne samaan ka hisaab dekhna hai');
+    await ask(tester, 'print price stickers');
     await pass(tester, 1.6);
     expect(find.text('Is it one of these?'), findsOneWidget);
     expect(find.text('None of these'), findsOneWidget);
@@ -221,7 +221,7 @@ void main() {
 
   testWidgets('a question words answer', (tester) async {
     await open(tester);
-    await ask(tester, 'galti ho gayi, wapas karna hai');
+    await ask(tester, 'I did it wrong, how do I put it back');
     await pass(tester, 1.6);
     final card = find.text('I made a mistake. Can I put it back?');
     if (card.evaluate().isNotEmpty) {
@@ -258,6 +258,67 @@ void main() {
     await pass(tester, 3);
     expect(layer.runner.at, GuideAt.home);
     expect(DeskNav.instance.page, isNull);
+    await close(tester);
+  });
+
+  testWidgets('hello and thank you: a friend answers, and goes on', (
+    tester,
+  ) async {
+    final layer = await open(tester);
+    for (final (said, answer) in const [
+      ('Hello', 'Good that you are here'),
+      ('kaise ho', 'badaam'),
+      ('Thank you', 'Happy to help'),
+    ]) {
+      layer.speak(GuideTongue.english);
+      await ask(tester, said);
+      await pass(tester, 1.4);
+      expect(find.textContaining(answer), findsOneWidget, reason: said);
+      // What he can do stands right below.
+      expect(
+        find.text('Add a helper').evaluate().length +
+            find.text('Naya helper jodna').evaluate().length,
+        1,
+      );
+    }
+    await close(tester);
+  });
+
+  testWidgets('he answers in the language he was asked in', (tester) async {
+    final layer = await open(tester);
+    await ask(tester, 'mujhe apne samaan ka hisaab dekhna hai');
+    await pass(tester, 1.6);
+    expect(find.text('In mein se kaunsa?'), findsOneWidget);
+    expect(layer.tongue.value, GuideTongue.hindi);
+    await ask(tester, 'where do I see what my things are worth');
+    await pass(tester, 1.6);
+    expect(find.text('What happened?'), findsOneWidget);
+    expect(layer.tongue.value, GuideTongue.english);
+    await close(tester);
+  });
+
+  testWidgets('on a computer the cursor is in his box at once', (tester) async {
+    for (final width in const [1366.0, 360.0]) {
+      await open(tester, width: width);
+      final box = tester.widget<TextField>(find.byKey(const Key('talk-box')));
+      // On a phone the keyboard would lie over the choices.
+      expect(box.focusNode!.hasFocus, width > 700, reason: '$width');
+      await close(tester);
+    }
+  });
+
+  testWidgets('the window grows, and his sheet with it', (tester) async {
+    await open(tester, width: 1366, height: 560);
+    await ask(tester, 'mujhe apne samaan ka hisaab dekhna hai');
+    await pass(tester, 2);
+    final before = tester.getSize(find.byType(AskChiku)).height;
+    tester.view.physicalSize =
+        const Size(1366, 900) * tester.view.devicePixelRatio;
+    await pass(tester, .5);
+    expect(
+      tester.getSize(find.byType(AskChiku)).height,
+      greaterThan(before + 40),
+    );
     await close(tester);
   });
 

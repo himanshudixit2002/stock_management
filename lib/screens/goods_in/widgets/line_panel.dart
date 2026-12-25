@@ -139,17 +139,20 @@ class _LinePanelState extends State<LinePanel> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(13, 6, 13, 0),
-                  child: NumberPad(
-                    key: GuidePart.pad,
-                    keyHeight: keyHeight,
-                    onFigure: _figure,
-                    onBack: () => widget.onKeys(keys.back()),
-                    corner: keys.slot == Slot.price
-                        ? '.'
-                        : keys.canAddLoose
-                        ? '+ ${line.unit}'
-                        : null,
-                    onCorner: _corner,
+                  child: GuideMark(
+                    part: GuidePart.pad,
+                    when: keys.slot == Slot.paid,
+                    child: NumberPad(
+                      keyHeight: keyHeight,
+                      onFigure: _figure,
+                      onBack: () => widget.onKeys(keys.back()),
+                      corner: keys.slot == Slot.price
+                          ? '.'
+                          : keys.canAddLoose
+                          ? '+ ${line.unit}'
+                          : null,
+                      onCorner: _corner,
+                    ),
                   ),
                 ),
                 Padding(

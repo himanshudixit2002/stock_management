@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -28,6 +29,9 @@ abstract interface class GuideStage {
 
   /// Scrolls to it.
   Future<void> bring(Target target);
+
+  /// The app has opened a list under the box, with what it found.
+  bool get hasFound;
 
   /// The last thing the app said was done, and how many there were.
   ({int number, String words}) get news;
@@ -82,7 +86,7 @@ class GuideRunner extends ChangeNotifier {
   static const _namesIt = Duration(milliseconds: 1700);
 
   /// In looks: written and then left alone; nothing there; cheering.
-  static const _quietLooks = 5, _lostLooks = 8, _cheerLooks = 40;
+  static const _quietLooks = 7, _lostLooks = 8, _cheerLooks = 40;
 
   /// Before he moves the page under somebody who may still be typing.
   static const _restLooks = 8;
@@ -110,8 +114,16 @@ class GuideRunner extends ChangeNotifier {
 
   List<GuideStep> _steps = const [];
   int _i = 0;
-  int get number => _i + 1;
-  int get of => _steps.length;
+
+  /// "2 of 4", without what only some shops need.
+  int get number => math.max(1, _counted(_steps.take(_i + 1)));
+  int get of => _counted(_steps);
+  static int _counted(Iterable<GuideStep> steps) =>
+      steps.where((step) => !step.maybe).length;
+
+  /// False when nothing in the shop has the name that was typed.
+  bool get finds => _finds;
+  bool _finds = true;
 
   /// Rises with every wish, so that what waits for an older one gives up.
   int _run = 0;
@@ -162,6 +174,10 @@ class GuideRunner extends ChangeNotifier {
         _spot = stage.find(button) ?? spot;
         _go(GuideAt.here);
         if (!await _wait(_namesIt)) return;
+        // The next page has something else in that place.
+        _way = null;
+        _spot = null;
+        _go(GuideAt.walking);
       }
       final opened = await stage.open(topic);
       if (run != _run) return;
@@ -303,8 +319,17 @@ class GuideRunner extends ChangeNotifier {
         // eye: then he sees only what came of it.
         Doing.typing =>
           (_wrote || next != null && !_there.contains(next)) &&
-              (written.isEmpty || _quiet >= _quietLooks),
+              (written.isEmpty || !way.takes && _quiet >= _quietLooks),
       };
+      final finds =
+          !way.takes ||
+          written.isEmpty ||
+          _quiet < _quietLooks ||
+          stage.hasFound;
+      if (finds != _finds) {
+        _finds = finds;
+        notifyListeners();
+      }
       if (finished) {
         final lower = _lowerFrom(_i + 1, before: next);
         if (lower == null) {
@@ -431,6 +456,7 @@ class GuideRunner extends ChangeNotifier {
     _way = way;
     _spot = spot;
     _pressed = _wrote = false;
+    _finds = true;
     _hadCursor = spot.hasCursor;
     _found = _last = spot.written;
     _quiet = _missing = 0;

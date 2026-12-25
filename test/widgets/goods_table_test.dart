@@ -12,7 +12,10 @@ final _tea = goods('2222222222', 'Tea');
 
 /// A bill, as small as it can be: the goods, how many of each, and the search.
 class _Bill extends StatefulWidget {
-  const _Bill();
+  const _Bill({this.takesNew = false});
+
+  /// A name that is in no list may be written on it as well.
+  final bool takesNew;
 
   @override
   State<_Bill> createState() => _BillState();
@@ -21,6 +24,7 @@ class _Bill extends StatefulWidget {
 class _BillState extends State<_Bill> {
   final search = FocusNode(debugLabel: 'search');
   final lines = <(ProductModel, TextEditingController, FocusNode)>[];
+  final names = <String>[];
 
   void _add(ProductModel product) {
     final line = (
@@ -58,13 +62,17 @@ class _BillState extends State<_Bill> {
         focusNode: search,
         onPicked: _add,
         autofocus: true,
+        onNew: widget.takesNew ? names.add : null,
+        newWords: widget.takesNew
+            ? (name) => ('Write "$name" on the bill', 'Next, its price')
+            : null,
       ),
     ),
   );
 }
 
-Future<_BillState> _show(WidgetTester tester) async {
-  await PeopleShop().show(tester, const _Bill(), width: 900);
+Future<_BillState> _show(WidgetTester tester, {bool takesNew = false}) async {
+  await PeopleShop().show(tester, _Bill(takesNew: takesNew), width: 900);
   return tester.state<_BillState>(find.byType(_Bill));
 }
 
@@ -105,6 +113,38 @@ void main() {
     expect(find.text('Only 99 left.'), findsNothing);
     expect(bill.lines.single.$2.text, '30');
     expect(bill.search.hasFocus, isTrue);
+  });
+
+  testWidgets('a name in no list: Enter hands it over, a code it does not', (
+    tester,
+  ) async {
+    final bill = await _show(tester, takesNew: true);
+    tester.testTextInput.enterText('Rin 500g');
+    await tester.pumpAndSettle();
+    expect(find.text('Write "Rin 500g" on the bill'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(bill.names, ['Rin 500g']);
+    expect(find.text('Rin 500g'), findsNothing, reason: 'the box is free');
+    // What is in the list is found, and a strange code is no name.
+    bill.search.requestFocus();
+    await tester.pumpAndSettle();
+    await _type(tester, 'soap');
+    expect(bill.lines.single.$1.name, 'Soap');
+    bill.search.requestFocus();
+    await tester.pumpAndSettle();
+    await _type(tester, '9999999999');
+    expect(bill.names, hasLength(1));
+    expect(find.text('9999999999'), findsOneWidget);
+  });
+
+  testWidgets('nowhere else is a name taken that is in no list', (
+    tester,
+  ) async {
+    final bill = await _show(tester);
+    await _type(tester, 'Rin 500g');
+    expect(find.text('Rin 500g'), findsOneWidget, reason: 'the words stay');
+    expect(bill.lines, isEmpty);
   });
 
   testWidgets('one scan after the other puts each on the bill', (tester) async {

@@ -107,7 +107,8 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
 /// him. [tail] is where the little point under or over them comes out.
 ///
 /// With [over] they stand over it when they can: under a box to write in the app
-/// opens a list of what it [found], which stays free as well.
+/// opens a list of what it [found], which stays free as well. So does what else can
+/// be pressed, [others], when there is a place for that near by.
 ({Rect box, double tail, bool above}) placeSay({
   required Rect target,
   required Size say,
@@ -115,6 +116,7 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
   required Rect room,
   bool over = false,
   Rect? found,
+  List<Rect> others = const [],
 }) {
   const gap = 14.0, edge = 8.0;
   final farLeft = room.left + edge;
@@ -153,6 +155,7 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
     at(farLeft, target.bottom + gap),
     at(farRight, target.bottom + gap),
     if (found != null) ...[
+      at(left, found.top - gap - say.height),
       at(left, found.bottom + gap),
       // Beside the box, under him.
       at(farLeft, pet.bottom + gap),
@@ -163,7 +166,17 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
   // and he cannot.
   final isLong = target.height > room.height * .55;
   final box =
-      places.where(fits).firstOrNull ??
+      _leastInTheWay(
+        places.where(fits).toList(),
+        [
+          for (final it in others) ...[
+            at(left, it.top - gap / 2 - say.height),
+            at(left, it.bottom + gap / 2),
+          ],
+        ].where(fits),
+        target,
+        others,
+      ) ??
       (isLong ? at(left, room.bottom - gap - say.height) : null) ??
       // Nowhere is room for all three. The thing itself stays free: whichever side
       // of it is larger, and over him if it has to be.
@@ -174,4 +187,37 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
             : math.max(room.top, target.top - gap - say.height),
       );
   return (box: box, tail: point(box), above: box.center.dy < target.center.dy);
+}
+
+/// The first of [near] that covers nothing of [others]. Else the one of [near] and
+/// [further] that covers clearly less than the first, and is not far away.
+Rect? _leastInTheWay(
+  List<Rect> near,
+  Iterable<Rect> further,
+  Rect target,
+  List<Rect> others,
+) {
+  final first = near.firstOrNull;
+  if (first == null || others.isEmpty) return first;
+  double covers(Rect box) => others.fold(0, (sum, it) {
+    final both = it.intersect(box);
+    return both.isEmpty || both.width < 0
+        ? sum
+        : sum + both.width * both.height;
+  });
+  double far(Rect box) =>
+      math.max(0, math.max(target.top - box.bottom, box.top - target.bottom));
+  for (final box in near) {
+    if (covers(box) < 1) return box;
+  }
+  var best = first, least = covers(first) * .5;
+  for (final box in [...near.skip(1), ...further]) {
+    if (far(box) > 280) continue;
+    final now = covers(box);
+    if (now < least - 1 || now <= least && far(box) < far(best)) {
+      best = box;
+      least = now;
+    }
+  }
+  return best;
 }

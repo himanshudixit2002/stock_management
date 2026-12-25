@@ -35,18 +35,23 @@ const _whichProduct = [
         'Naam likhiye. Phir Enter dabaiye.',
       ),
       by: Doing.typing,
+      takes: true,
     ),
   ], onPhone: false),
 ];
 
 /// Where it lies. A shop with one place is not asked.
 const _whichPlace = [
-  GuideStep([
-    Way(
-      Target.words('Choose the place'),
-      Say('Where is it? Tap here.', 'Kahan rakha hai? Yahan dabaiye.'),
-    ),
-  ], onDesk: false),
+  GuideStep(
+    [
+      Way(
+        Target.words('Choose the place'),
+        Say('Where is it? Tap here.', 'Kahan rakha hai? Yahan dabaiye.'),
+      ),
+    ],
+    onDesk: false,
+    maybe: true,
+  ),
   GuideStep(
     [
       Way(
@@ -56,13 +61,18 @@ const _whichPlace = [
     ],
     onDesk: false,
     asks: true,
+    maybe: true,
   ),
-  GuideStep([
-    Way(
-      Target.key(GuidePart.places),
-      Say('Where is it? Tap the place.', 'Kahan rakha hai? Jagah dabaiye.'),
-    ),
-  ], onPhone: false),
+  GuideStep(
+    [
+      Way(
+        Target.key(GuidePart.places),
+        Say('Where is it? Tap the place.', 'Kahan rakha hai? Jagah dabaiye.'),
+      ),
+    ],
+    onPhone: false,
+    maybe: true,
+  ),
 ];
 
 const _howMany = GuideStep([
@@ -74,6 +84,32 @@ const _howMany = GuideStep([
 ]);
 
 const _thenTap = Say('Then tap {it}.', 'Phir {it} dabaiye.');
+
+/// The form of a new product.
+const _newProduct = [
+  GuideStep([
+    Way(
+      Target.words('Product name'),
+      Say('What is it called? Type its name.', 'Naam kya hai? Likhiye.'),
+      by: Doing.typing,
+    ),
+  ]),
+  GuideStep([
+    Way(
+      Target.key(Key('form-price')),
+      Say('What do you sell it for?', 'Kitne mein bechte ho?'),
+      by: Doing.typing,
+    ),
+  ]),
+  GuideStep([
+    Way(
+      Target.key(Key('form-count')),
+      Say('How many are there now?', 'Abhi kitne hain?'),
+      by: Doing.typing,
+    ),
+  ]),
+  GuideStep([Way(Target.key(Key('form-save')), _thenTap)]),
+];
 
 /// The box of a setting, and its button.
 const _writeAndSave = [
@@ -92,33 +128,7 @@ const _writeAndSave = [
 /// The words are those on the buttons. A test does every job on the real page, on
 /// a phone and on a computer: when a button gets another name, it turns red.
 const Map<String, Guide> guides = {
-  'addProduct': Guide(
-    steps: [
-      GuideStep([
-        Way(
-          Target.words('Product name'),
-          Say('What is it called? Type its name.', 'Naam kya hai? Likhiye.'),
-          by: Doing.typing,
-        ),
-      ]),
-      GuideStep([
-        Way(
-          Target.key(Key('form-price')),
-          Say('What do you sell it for?', 'Kitne mein bechte ho?'),
-          by: Doing.typing,
-        ),
-      ]),
-      GuideStep([
-        Way(
-          Target.key(Key('form-count')),
-          Say('How many are there now?', 'Abhi kitne hain?'),
-          by: Doing.typing,
-        ),
-      ]),
-      GuideStep([Way(Target.key(Key('form-save')), _thenTap)]),
-    ],
-    told: r'added|product',
-  ),
+  'addProduct': Guide(steps: _newProduct, told: r'added|product'),
   'createInvoice': Guide(
     steps: [
       // A phone: tiles, and a pad for the numbers.
@@ -154,6 +164,12 @@ const Map<String, Guide> guides = {
       ], onDesk: false),
       GuideStep([
         Way(
+          Target.key(GuidePart.padPrice),
+          Say('What does one cost? Type it.', 'Ek kitne ka hai? Likhiye.'),
+          by: Doing.typing,
+          reads: Target.key(GuidePart.price),
+        ),
+        Way(
           Target.key(GuidePart.pad),
           Say('How many? Type it.', 'Kitne? Likhiye.'),
           by: Doing.typing,
@@ -176,6 +192,7 @@ const Map<String, Guide> guides = {
             'Kaun khareed raha hai? Naam likhiye, ya sirf Enter dabaiye.',
           ),
           by: Doing.typing,
+          takes: true,
         ),
       ], onPhone: false),
       GuideStep([
@@ -186,8 +203,26 @@ const Map<String, Guide> guides = {
             'Kya le rahe hain? Naam likhiye. Enter dabaiye.',
           ),
           by: Doing.typing,
+          takes: true,
         ),
       ], onPhone: false),
+      // It is in no list: then the bill wants to know its price.
+      GuideStep(
+        [
+          Way(
+            Target.key(Key('bill-other-price')),
+            Say('What does one cost? Type it.', 'Ek kitne ka hai? Likhiye.'),
+            by: Doing.typing,
+          ),
+        ],
+        onPhone: false,
+        maybe: true,
+      ),
+      GuideStep(
+        [Way(Target.words('Write it on the bill'), _thenTap)],
+        onPhone: false,
+        maybe: true,
+      ),
       GuideStep([
         Way(
           Target.cursor(butNot: Key('goods-search')),
@@ -203,7 +238,7 @@ const Map<String, Guide> guides = {
           Target.key(GuidePart.isItPaid),
           Say('Is it paid? Tap one.', 'Paisa mila? Ek dabaiye.'),
         ),
-      ]),
+      ], maybe: true),
       GuideStep([
         Way(
           Target.key(Key('bill-save')),
@@ -278,22 +313,28 @@ const Map<String, Guide> guides = {
   'stockIn': Guide(
     steps: [
       GuideStep([
+        // Nobody is known yet.
+        Way(
+          Target.words('Write their name'),
+          Say('Who brought it? Tap here.', 'Kaun laaya? Yahan dabaiye.'),
+        ),
         Way(
           Target.key(GuidePart.whoCame),
           Say('Who brought it? Tap the name.', 'Kaun laaya? Naam dabaiye.'),
         ),
       ]),
-      // Nobody is known yet, or it was somebody else.
       GuideStep([
         Way(
           Target.words('Type their name'),
           Say('Type the name.', 'Naam likhiye.'),
           by: Doing.typing,
         ),
-      ]),
-      GuideStep([
-        Way(Target.start('Add "'), Say('Now tap {it}.', 'Ab {it} dabaiye.')),
-      ]),
+      ], maybe: true),
+      GuideStep(
+        [Way(Target.start('Add "'), Say('Now tap {it}.', 'Ab {it} dabaiye.'))],
+        asks: true,
+        maybe: true,
+      ),
       GuideStep([
         Way(
           Target.key(GuidePart.found),
@@ -311,6 +352,29 @@ const Map<String, Guide> guides = {
       ], onDesk: false),
       GuideStep([
         Way(
+          Target.key(Key('what-came')),
+          Say(
+            'What came? Type its name. Then press Enter.',
+            'Kya aaya? Naam likhiye. Phir Enter dabaiye.',
+          ),
+          by: Doing.typing,
+          takes: true,
+        ),
+      ], onPhone: false),
+      // The shop never had it: a small sheet asks for its price first.
+      GuideStep([
+        Way(
+          Target.key(Key('new-thing-sells')),
+          Say(
+            'It is new. What do you sell it for?',
+            'Yeh naya hai. Kitne mein bechenge?',
+          ),
+          by: Doing.typing,
+        ),
+      ], maybe: true),
+      GuideStep([Way(Target.key(Key('new-thing-go')), _thenTap)], maybe: true),
+      GuideStep([
+        Way(
           Target.key(GuidePart.pad),
           Say('Type how many came.', 'Kitne aaye, likhiye.'),
           by: Doing.typing,
@@ -320,16 +384,6 @@ const Map<String, Guide> guides = {
       GuideStep([
         Way(Target.start('Next'), Say('Then tap {it}.', 'Phir {it} dabaiye.')),
       ], onDesk: false),
-      GuideStep([
-        Way(
-          Target.key(Key('what-came')),
-          Say(
-            'What came? Type its name. Then press Enter.',
-            'Kya aaya? Naam likhiye. Phir Enter dabaiye.',
-          ),
-          by: Doing.typing,
-        ),
-      ], onPhone: false),
       GuideStep([
         Way(
           Target.cursor(butNot: Key('what-came')),
@@ -407,6 +461,7 @@ const Map<String, Guide> guides = {
             'Kaun wapas laya? Naam likhiye. Enter dabaiye.',
           ),
           by: Doing.typing,
+          takes: true,
         ),
       ], onPhone: false),
       GuideStep([
@@ -417,6 +472,7 @@ const Map<String, Guide> guides = {
             'Kya wapas aaya? Naam likhiye. Enter dabaiye.',
           ),
           by: Doing.typing,
+          takes: true,
         ),
       ], onPhone: false),
       GuideStep([
@@ -532,7 +588,7 @@ const Map<String, Guide> guides = {
             'Dukaan ki ek hi jagah hai. Doosri yahan jodiye.',
           ),
         ),
-      ]),
+      ], maybe: true),
       GuideStep([
         Way(
           Target.key(Key('goods-search')),
@@ -541,6 +597,7 @@ const Map<String, Guide> guides = {
             'Kya bhejna hai? Naam likhiye. Phir us par dabaiye.',
           ),
           by: Doing.typing,
+          takes: true,
         ),
       ], onDesk: false),
       GuideStep([
@@ -558,6 +615,7 @@ const Map<String, Guide> guides = {
             'Kya bhejna hai? Naam likhiye. Enter dabaiye.',
           ),
           by: Doing.typing,
+          takes: true,
         ),
       ], onPhone: false),
       GuideStep([
@@ -633,7 +691,7 @@ const Map<String, Guide> guides = {
           Target.key(GuidePart.chargesTax),
           Say('First turn this on.', 'Pehle yeh chalu kijiye.'),
         ),
-      ]),
+      ], maybe: true),
       GuideStep([
         Way(
           Target.like(r'^(gst|vat|tax) number$'),
@@ -662,16 +720,20 @@ const Map<String, Guide> guides = {
   'firstProducts': Guide(
     steps: [
       GuideStep([
+        // On the page of an empty shop, and on the sheet behind the plus.
+        Way(
+          Target.key(GuidePart.waysToAdd),
+          Say('How? Tap what is easiest.', 'Kaise? Jo aasaan lage, dabaiye.'),
+        ),
         Way(
           Target.words('Add products'),
-          Say(
-            'Tap here. Then choose what is easiest.',
-            'Yahan dabaiye. Phir jo aasaan lage, chuniye.',
-          ),
+          Say('First tap here.', 'Pehle yahan dabaiye.'),
         ),
       ]),
+      // For who types it in. With a video or a list he is not needed.
+      ..._newProduct,
     ],
-    done: Target.words('How do you want to add products?'),
-    said: Say('Now choose one.', 'Ab ek chuniye.'),
+    told: r'added|product',
+    alsoOn: {AppRoutes.addProduct},
   ),
 };

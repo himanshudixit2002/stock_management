@@ -16,6 +16,13 @@ abstract final class GuidePart {
   static const pad = ValueKey('guide-pad');
   static const count = ValueKey('guide-count');
 
+  /// The same keys, while they write a price, and where that appears.
+  static const padPrice = ValueKey('guide-pad-price');
+  static const price = ValueKey('guide-price');
+
+  /// Every way to get products in: a video, a photo, a list, typing.
+  static const waysToAdd = ValueKey('guide-ways-to-add');
+
   /// The rows on a sheet to choose from.
   static const picker = ValueKey('guide-picker');
 

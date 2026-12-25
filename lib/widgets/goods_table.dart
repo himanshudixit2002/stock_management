@@ -27,7 +27,9 @@ class GoodsSearch extends StatefulWidget {
     this.showPrice = true,
     this.autofocus = false,
     this.staysAfterScan = true,
-  });
+    this.onNew,
+    this.newWords,
+  }) : assert((onNew == null) == (newWords == null));
 
   /// Hands a code that was scanned into some number field of the page to the
   /// search of that page. False when there is none, or no such product.
@@ -48,6 +50,13 @@ class GoodsSearch extends StatefulWidget {
 
   final List<ProductModel> products;
   final ValueChanged<ProductModel> onPicked;
+
+  /// For a name that is in no list: Enter hands it over as it was typed. Without it
+  /// nothing happens then, and the words stay.
+  final ValueChanged<String>? onNew;
+
+  /// What stands under the box for such a name, in two lines.
+  final (String, String) Function(String name)? newWords;
 
   /// To come back here after the quantity has been typed.
   final FocusNode? focusNode;
@@ -103,23 +112,36 @@ class _GoodsSearchState extends State<GoodsSearch> {
     return true;
   }
 
-  Iterable<ProductModel> _find(TextEditingValue typed) {
+  static final RegExp _letter = RegExp(r'\p{L}', unicode: true);
+
+  /// Products, or the name itself when there is none and it may be a new one. A code
+  /// from a scanner is no name.
+  Iterable<Object> _find(TextEditingValue typed) {
     final words = typed.text.trim();
     if (words.isEmpty) return const [];
     // A scanner types the whole code and Enter faster than anyone can look.
     final scanned = productsWithBarcode(widget.products, words);
     _byCode = scanned.isNotEmpty;
     if (_byCode) return scanned;
-    return searchProductsRanked(
-      widget.products,
-      words,
-      limit: 8,
-    ).map((found) => found.product);
+    final found = [
+      for (final hit in searchProductsRanked(widget.products, words, limit: 8))
+        hit.product,
+    ];
+    return found.isEmpty && widget.onNew != null && _letter.hasMatch(words)
+        ? [words]
+        : found;
   }
 
   /// Each pick gets a new field. The old one still has the last product in its
   /// list, and showed it when the cursor came back.
   int _picks = 0;
+
+  void _chosen(Object it) {
+    if (it is ProductModel) return _picked(it);
+    setState(() => _picks++);
+    _words.clear();
+    widget.onNew!(it as String);
+  }
 
   void _picked(ProductModel product) {
     final stays = _byCode && widget.staysAfterScan;
@@ -137,13 +159,13 @@ class _GoodsSearchState extends State<GoodsSearch> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => RawAutocomplete<ProductModel>(
+    builder: (context, box) => RawAutocomplete<Object>(
       key: ValueKey(_picks),
       textEditingController: _words,
       focusNode: _focus,
-      displayStringForOption: (product) => product.name,
+      displayStringForOption: (it) => it is ProductModel ? it.name : '$it',
       optionsBuilder: _find,
-      onSelected: _picked,
+      onSelected: _chosen,
       fieldViewBuilder: (context, controller, focus, submit) => TextField(
         key: const Key('goods-search'),
         controller: controller,
@@ -191,17 +213,72 @@ class _GoodsSearchState extends State<GoodsSearch> {
                 shrinkWrap: true,
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 children: [
-                  for (final (i, product) in found.indexed)
-                    _Found(
-                      product,
-                      showPrice: widget.showPrice,
-                      chosen: AutocompleteHighlightedOption.of(context) == i,
-                      onTap: () => choose(product),
-                    ),
+                  for (final (i, it) in found.indexed)
+                    if (it is ProductModel)
+                      _Found(
+                        it,
+                        showPrice: widget.showPrice,
+                        chosen: AutocompleteHighlightedOption.of(context) == i,
+                        onTap: () => choose(it),
+                      )
+                    else
+                      _New('$it', widget.newWords!('$it'), () => choose(it)),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The name that was typed, which is in no list.
+class _New extends StatelessWidget {
+  const _New(this.name, this.words, this.onTap);
+
+  final String name;
+  final (String, String) words;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: ColoredBox(
+      color: AppTheme.primaryTint(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        child: Row(
+          children: [
+            ProductAvatar(look: ProductLook.named(name), size: 34),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    words.$1,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPri(context),
+                    ),
+                  ),
+                  Text(
+                    words.$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textTer(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     ),

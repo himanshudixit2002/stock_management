@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show Key, kIsWeb;
 
 import '../config/business_needs.dart';
 import '../config/desk_menu.dart';
@@ -207,6 +207,8 @@ abstract final class GuideBook {
     arguments: anchorOf(leaf.destination),
     setting: leaf,
     shows: Target.any([
+      // The one button that begins it.
+      if (leaf.id == 'features.setup') const Target.key(Key('setup-go-on')),
       if (onTheLine[leaf.id] case final line?) Target.words(line),
       // "VAT number" in another country.
       if (leaf.id == 'billing.taxId') const Target.like(r'^\w+ number$'),

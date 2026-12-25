@@ -82,10 +82,17 @@ class Screen implements GuideStage {
   }
 
   @override
+  bool hasFound = true;
+
+  @override
   bool isOpen(Topic topic) => page == topic.id;
+
+  /// So long a page needs to open.
+  Duration opening = Duration.zero;
   @override
   Future<bool> open(Topic topic) async {
     did.add('open ${topic.id}');
+    if (opening > Duration.zero) await Future<void>.delayed(opening);
     if (mayLeave) page = topic.id;
     return mayLeave;
   }
@@ -306,6 +313,89 @@ void main() {
       screen.write('How many', '');
       wait(time, 2);
       expect(runner.at, GuideAt.step);
+    });
+  });
+
+  test('a name is only looked for: Enter takes it, and waiting does not', () {
+    run((time) {
+      const job = Guide(
+        steps: [
+          GuideStep([
+            Way(Target.words('What'), _say, by: Doing.typing, takes: true),
+          ]),
+          GuideStep([Way(Target.words('How many'), _say, by: Doing.typing)]),
+          GuideStep([Way(Target.words('Save'), _say)]),
+        ],
+        done: Target.words('Done.'),
+      );
+      screen
+        ..page = 'job'
+        ..put('What', cursor: true)
+        ..put('Save', top: 600);
+      unawaited(runner.start(topic(guide: job)));
+      wait(time, 4);
+      screen
+        ..hasFound = false
+        ..put('What', written: 'Rin', cursor: true);
+      wait(time, .6);
+      expect(runner.finds, isTrue, reason: 'somebody is still typing');
+      wait(time, 9);
+      expect(runner.number, 1, reason: 'nothing is on the bill');
+      expect(runner.finds, isFalse, reason: 'it is not in the list');
+      // Another name, and there it is.
+      screen
+        ..hasFound = true
+        ..put('What', written: 'Lux', cursor: true);
+      wait(time, 9);
+      expect((runner.number, runner.finds), (1, true));
+      screen
+        ..put('What')
+        ..put('How many', top: 300, cursor: true);
+      wait(time, 1);
+      expect(runner.number, 2);
+    });
+  });
+
+  test('what only some shops need is not counted', () {
+    run((time) {
+      const job = Guide(
+        steps: [
+          GuideStep([Way(Target.words('Metro'), _say)]),
+          GuideStep([
+            Way(Target.words('Their name'), _say, by: Doing.typing),
+          ], maybe: true),
+          GuideStep([Way(Target.words('Chai'), _say)]),
+        ],
+        done: Target.words('Done.'),
+      );
+      begin(time, on: topic(guide: job), of: 2);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..put('Their name');
+      wait(time, 1.5);
+      expect(runner.spot!.words, 'Their name');
+      expect((runner.number, runner.of), (1, 2));
+      screen
+        ..write('Their name', 'Ravi')
+        ..put('Chai', top: 300);
+      wait(time, 4);
+      expect(runner.spot!.words, 'Chai');
+      expect((runner.number, runner.of), (2, 2));
+    });
+  });
+
+  test('the next page comes: what he showed on the old one is gone', () {
+    run((time) {
+      screen
+        ..put('Goods came in')
+        ..opening = const Duration(seconds: 1);
+      unawaited(runner.start(topic()));
+      wait(time, 2);
+      expect((runner.at, runner.spot != null), (GuideAt.here, true));
+      wait(time, 1.2);
+      expect(screen.did.last, 'open job');
+      expect((runner.at, runner.spot), (GuideAt.walking, null));
     });
   });
 

@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/guide/guide.dart';
 import 'package:stock_management/guide/guide_book.dart';
-import 'package:stock_management/guide/guide_parts.dart';
 import 'package:stock_management/guide/guide_runner.dart';
 import 'package:stock_management/providers/batch_provider.dart';
 import 'package:stock_management/providers/billing_provider.dart';
@@ -20,6 +19,9 @@ import 'package:stock_management/providers/purchase_order_provider.dart';
 import 'package:stock_management/providers/sales_order_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
 import 'package:stock_management/providers/theme_provider.dart';
+import 'package:stock_management/guide/target.dart';
+import 'package:stock_management/widgets/animations.dart' show ShimmerButton;
+import 'package:stock_management/screens/goods_in/widgets/number_pad.dart';
 import 'package:stock_management/widgets/desk/desk_nav.dart';
 import 'package:stock_management/widgets/desk/desk_shell.dart';
 import 'package:stock_management/widgets/floating_bottom_nav.dart'
@@ -37,13 +39,22 @@ final _pages = GlobalKey<NavigatorState>();
 /// The app around the real page of a job. [pages] builds a page by its route, and
 /// null is a page nobody needs here.
 class JobApp extends StatelessWidget {
-  const JobApp({super.key, required this.pages, this.products, this.home});
+  const JobApp({
+    super.key,
+    required this.pages,
+    this.products,
+    this.home,
+    this.tab = FloatingNavTabKind.home,
+  });
 
   final Widget? Function(RouteSettings settings) pages;
   final Map<String, ({String name, int quantity})> Function()? products;
 
   /// In place of an empty Home.
   final Widget? home;
+
+  /// Which of the four places [home] is.
+  final FloatingNavTabKind tab;
 
   @override
   Widget build(BuildContext context) {
@@ -85,16 +96,17 @@ class JobApp extends StatelessWidget {
     onGenerateRoute: (settings) => MaterialPageRoute<void>(
       settings: settings,
       builder: (_) => settings.name == '/'
-          ? _Home(home)
+          ? _Home(home, tab)
           : pages(settings) ?? Scaffold(body: Text('page ${settings.name}')),
     ),
   );
 }
 
 class _Home extends StatefulWidget {
-  const _Home(this.child);
+  const _Home(this.child, this.tab);
 
   final Widget? child;
+  final FloatingNavTabKind tab;
 
   @override
   State<_Home> createState() => _HomeState();
@@ -104,7 +116,7 @@ class _HomeState extends State<_Home> {
   @override
   void initState() {
     super.initState();
-    DeskNav.instance.enterShop(this, FloatingNavTabKind.home, (_) {});
+    DeskNav.instance.enterShop(this, widget.tab, (_) {});
   }
 
   @override
@@ -188,7 +200,7 @@ class Newcomer {
     for (final figure in number.characters) {
       await tester.tap(
         find.descendant(
-          of: find.byKey(GuidePart.pad),
+          of: find.byType(NumberPad),
           matching: find.text(figure),
         ),
       );
@@ -273,6 +285,10 @@ class Newcomer {
       }
       final bubble = tester.getRect(find.byType(GuideSay));
       if (bubble.contains(spot.rect.center)) _stuck('his words lie over it');
+      if (way.reads case KeyTarget(:final key)) {
+        final typed = tester.getRect(find.byKey(key).first);
+        if (bubble.overlaps(typed)) _stuck('his words lie over what is typed');
+      }
       await shoot(
         tester,
         'job_${topicId}_${size.width.round()}_${said.length}',
@@ -313,6 +329,15 @@ class Newcomer {
             .overlaps(tester.getRect(undo.first)),
         isFalse,
         reason: 'he covers what the app says',
+      );
+    }
+    // Nor what comes next: "Next bill".
+    final bubble = tester.getRect(find.byType(GuideSay));
+    for (final next in find.byType(ShimmerButton).hitTestable().evaluate()) {
+      expect(
+        bubble.overlaps(tester.getRect(find.byWidget(next.widget))),
+        isFalse,
+        reason: 'he covers "${(next.widget as ShimmerButton).label}"',
       );
     }
     await watch?.call(isDone: true);

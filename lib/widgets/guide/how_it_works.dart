@@ -139,7 +139,9 @@ class _HowItWorksState extends State<HowItWorks> {
     final leads = topic.guide != null || opens;
     return ConstrainedBox(
       key: _edge,
-      constraints: BoxConstraints(maxHeight: widget.layer.roomForSheet),
+      constraints: BoxConstraints(
+        maxHeight: widget.layer.roomForSheet(context),
+      ),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(

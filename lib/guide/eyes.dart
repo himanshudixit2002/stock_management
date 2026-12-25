@@ -198,6 +198,19 @@ class Eyes {
       if (_isDrawn(e)) _rectOf(e.renderObject! as RenderBox).top,
   ].fold(null, (top, at) => math.min(top ?? at, at));
 
+  /// Everything a finger can press now, but for what [but] is and stands on. A whole
+  /// page that takes taps is none of it.
+  List<Rect> free({Rect? but}) => {
+    for (final e in _now.press)
+      if (e.mounted && _isDrawn(e))
+        if (_rectOf(e.renderObject! as RenderBox) case final rect
+            when rect.height < 170 &&
+                !(but?.inflate(2).contains(rect.center) ?? false) &&
+                !(but != null && rect.contains(but.center)) &&
+                _inReach(Seen._(e, '', canPress: true), whole: false))
+          rect,
+  }.toList();
+
   /// Whether [target] is on the page at all, also further down, where no finger can
   /// reach it yet.
   bool has(Target target) => _all(target).any((seen) => seen.isThere);

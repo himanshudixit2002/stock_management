@@ -66,5 +66,36 @@ void main() {
         },
       );
     }
+
+    testWidgets('the first bill of an empty shop, ${size.width.round()} wide', (
+      tester,
+    ) async {
+      final shop = BillShop()..people = [];
+      await tester.runAsync(
+        () => shop.books.db.collection('companies').doc('c1').set({'n': 1}),
+      );
+      await shop.show(tester, page, app: page, size: size);
+      final somebody = Newcomer(
+        tester,
+        'createInvoice',
+        does: {
+          'Who buys?': onPhone
+              ? Newcomer.onWords(tester, 'Just came in')
+              : Newcomer.types(tester, '', enter: true),
+          'Type its name': Newcomer.types(tester, 'Rin', enter: !onPhone),
+          'What does one cost?': onPhone
+              ? Newcomer.onPad(tester, '15')
+              : Newcomer.types(tester, '15'),
+          'How many?': Newcomer.types(tester, '1', enter: true),
+        },
+      );
+      await somebody.follow();
+      final bill = (await tester.runAsync(shop.bills))!.single;
+      expect(
+        [for (final i in bill.items) (i.productName, i.quantity, i.unitPrice)],
+        [('Rin', 1, 15)],
+      );
+      await somebody.close();
+    });
   }
 }

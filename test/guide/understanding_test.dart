@@ -2,9 +2,55 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/guide/guide.dart';
 import 'package:stock_management/guide/guide_book.dart';
+import 'package:stock_management/guide/more_phrases.dart';
 import 'package:stock_management/guide/phrases.dart';
 import 'package:stock_management/guide/understanding.dart';
+
+/// Written after the sentences he knows, and none of them is one of those.
+const _everyDay = [
+  ('aaj 50 kilo chawal aaya hai supplier se', 'stockIn'),
+  ('bhaiya naya stock aaya hai app mein kaise dalna hai', 'stockIn'),
+  ('ek grahak ko bill dena hai', 'createInvoice'),
+  ('mujhe bill banana hai sharma ji ke liye', 'createInvoice'),
+  ('ramesh ne kal ka udhaar chuka diya', 'aging'),
+  ('raju ko 500 ka udhaar diya', 'creditControl'),
+  ('grahak shirt wapas karne aaya hai', 'returns'),
+  ('a customer returned a shirt', 'returns'),
+  ('do glass toot gaye', 'damage'),
+  ('doodh kharab ho gaya', 'damage'),
+  ('app mein 20 maggi hai par dukaan mein 15 hi hai', 'adjust'),
+  ('maine galti se 100 ki jagah 1000 likh diya', 'adjust'),
+  ('mere bhai ko bhi app chalana hai', 'userManagement'),
+  ('I want to give my helper access', 'userManagement'),
+  ('नया लड़का काम पर रखा है', 'userManagement'),
+  ('staff ko munafa nahi dikhna chahiye', 'roles'),
+  ('bill pe meri dukaan ka naam nahi aa raha', 'billing.businessProfile'),
+  ('gst number kahan daalu', 'billing.taxId'),
+  ('printer se bill nahi nikal raha', 'answer.printer'),
+  ('internet nahi hai kya bill banega', 'answer.offline'),
+  ('saare biscuit ka rate 10 percent badhana hai', 'changePrices'),
+  ('parle g khatam ho raha hai', 'lowStock'),
+  ('supplier ko whatsapp pe order bhejna hai', 'purchaseOrders'),
+  ('godown se 10 peti dukaan lani hai', 'transfer'),
+  ('aaj dukaan band karni hai hisaab karna hai', 'closeDay'),
+  ('आज दुकान बंद करनी है', 'closeDay'),
+  ('how can I add my products quickly', 'firstProducts'),
+  ('मेरा सामान कैसे जोड़ूं', 'firstProducts'),
+  ('print price stickers', 'labelPrint'),
+  ('I bought a new phone will my data be there', 'answer.backup'),
+  ('which medicine will expire next month', 'expiryAlerts'),
+  ('expiry date kahan likhu', 'batchTracking'),
+  ('how much profit did I make', 'profitLoss'),
+  ('show me yesterday bills', 'invoices'),
+  ('my letters are too small', 'appearance.textSize'),
+  ('can you speak hindi', 'answer.language'),
+  ('tally se data lana hai', 'excelImport'),
+  ('ghar ke liye 2 packet le gaya', 'stockOut'),
+  ('mobile ka imei number likhna hai', 'serials'),
+  ('har mahine wala bill apne aap ban jaye', 'recurringInvoices'),
+];
 
 void main() {
   List<String> ids(String said) => [
@@ -12,9 +58,42 @@ void main() {
   ];
 
   test('sentences are only kept for topics that are there', () {
-    for (final id in phrases.keys) {
+    for (final id in [...phrases.keys, ...morePhrases.keys]) {
       expect(GuideBook.byId(id), isNotNull, reason: id);
     }
+  });
+
+  test('no sentence stands under two topics', () {
+    final under = <String, String>{};
+    for (final (id, said) in [
+      for (final MapEntry(:key, :value) in phrases.entries)
+        for (final said in value) (key, said),
+      for (final MapEntry(:key, :value) in morePhrases.entries)
+        for (final said in value.split('|')) (key, said),
+    ]) {
+      final plain = said.toLowerCase().trim();
+      expect(plain, isNotEmpty, reason: 'an empty one under $id');
+      final other = under.putIfAbsent(plain, () => id);
+      expect(other, id, reason: said);
+    }
+  });
+
+  test('a small shop, in its own words', () {
+    var first = 0, sure = 0;
+    final wrong = <String>[];
+    for (final (said, id) in _everyDay) {
+      final got = Understanding.of(said);
+      if (got.sure) sure++;
+      if (ids(said).firstOrNull == id) {
+        first++;
+      } else {
+        wrong.add('$said: ${ids(said)}');
+        expect(got.sure, isFalse, reason: '$said -> ${ids(said).first}');
+      }
+      expect(ids(said), contains(id), reason: said);
+    }
+    expect(first / _everyDay.length, greaterThan(.9), reason: '$wrong');
+    expect(sure / _everyDay.length, greaterThan(.5));
   });
 
   test('100 sentences from somebody who has never seen the app', () {
@@ -50,8 +129,9 @@ void main() {
       'the app has a page for $there: first $first, among three $three; '
       'sure $sure times, right $sureRight; wrong: $wrong',
     );
-    expect(first, greaterThanOrEqualTo(53));
-    expect(three, greaterThanOrEqualTo(71));
+    expect(first, greaterThanOrEqualTo(60));
+    expect(three, greaterThanOrEqualTo(78));
+    expect(sure, greaterThanOrEqualTo(16));
     expect(sureRight / sure, greaterThanOrEqualTo(.9));
   });
 
@@ -100,7 +180,7 @@ void main() {
       'my cycle has a flat tyre',
       'meri cycle puncture ho gayi',
       'sing me a song',
-      'I love you',
+      'the moon is round',
       'kahani sunao',
       '',
       ' ',
@@ -111,6 +191,41 @@ void main() {
       final got = Understanding.of(said);
       expect(got.sure, isFalse, reason: said);
       expect(got.topics, isEmpty, reason: '$said -> ${ids(said)}');
+    }
+  });
+
+  test('words between friends', () {
+    for (final (said, id) in const [
+      ('Hello', 'answer.hello'),
+      ('namaste chiku!', 'answer.hello'),
+      ('kaise ho?', 'answer.fine'),
+      ('How are you', 'answer.fine'),
+      ('Thank you so much', 'answer.thanks'),
+      ('I love you', 'answer.thanks'),
+      ('शुक्रिया', 'answer.thanks'),
+    ]) {
+      final got = Understanding.of(said);
+      expect((got.topics.first.id, got.sure), (id, true), reason: said);
+    }
+    // Only as they are. In a wish the wish counts.
+    expect(ids('hello, naya maal aaya hai').first, 'stockIn');
+    expect(ids('thank you, now I want to make a bill').first, 'createInvoice');
+  });
+
+  test('the language somebody speaks', () {
+    for (final (said, tongue) in const [
+      ('naya maal aaya hai kaise daalu', GuideTongue.hindi),
+      ('stock kaise add kare', GuideTongue.hindi),
+      ('GST on karna hai', GuideTongue.hindi),
+      ('कुछ अंडे टूट गए हैं', GuideTongue.hindi),
+      ('how do I add stock', GuideTongue.english),
+      ('my printer does not print', GuideTongue.english),
+      ('where is the main store', GuideTongue.english),
+      ('stock report', null),
+      ('GST', null),
+      ('', null),
+    ]) {
+      expect(Understanding.tongueOf(said), tongue, reason: said);
     }
   });
 
