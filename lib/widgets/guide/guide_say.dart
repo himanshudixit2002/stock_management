@@ -218,11 +218,17 @@ class _Bubble extends CustomPainter {
 
 /// Puts the bubble where [placeSay] says.
 class SayPlace extends SingleChildLayoutDelegate {
-  const SayPlace({required this.target, required this.pet, required this.room});
+  const SayPlace({
+    required this.target,
+    required this.pet,
+    required this.room,
+    this.over = false,
+  });
 
   final Rect target;
   final Rect pet;
   final Rect room;
+  final bool over;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -237,9 +243,13 @@ class SayPlace extends SingleChildLayoutDelegate {
     say: childSize,
     pet: pet,
     room: room,
+    over: over,
   ).box.topLeft;
 
   @override
   bool shouldRelayout(SayPlace old) =>
-      old.target != target || old.pet != pet || old.room != room;
+      old.target != target ||
+      old.pet != pet ||
+      old.room != room ||
+      old.over != over;
 }

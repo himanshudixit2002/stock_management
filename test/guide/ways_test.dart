@@ -74,6 +74,22 @@ void main() {
     expect(body(seat, large).top, greaterThanOrEqualTo(0));
   });
 
+  test('under a box to write in the found things stay free', () {
+    const box = Rect.fromLTWH(30, 320, 300, 56);
+    final pet = petAt(seatFor(box, phone, small).at, small, facing: 1);
+    for (final over in [true, false]) {
+      final (box: at, tail: _, above: _) = placeSay(
+        target: box,
+        say: const Size(290, 110),
+        pet: pet,
+        room: phone,
+        over: over,
+      );
+      expect(at.bottom <= box.top, over, reason: '$at');
+      expect(at.overlaps(pet), isFalse);
+    }
+  });
+
   test('near things are one hop, far ones go along the edge', () {
     final near = wayTo(const Offset(100, 300), const Offset(200, 360), phone);
     expect([for (final leg in near) leg.how], [Gait.hop]);

@@ -208,13 +208,10 @@ class GuideRunner extends ChangeNotifier {
       if (run != _run) return;
       first = _nextFrom(0);
     }
-    if (first == null) {
-      _i = 0;
-      _way = null;
-      _go(GuideAt.step);
-    } else {
-      _take(first);
-    }
+    // "Nobody owes you": there is nothing to do here now. Then he says what the page
+    // is for.
+    if (first == null) return _tell(_topic!, run);
+    _take(first);
     _watch();
   }
 
@@ -248,7 +245,8 @@ class GuideRunner extends ChangeNotifier {
   }
 
   bool _seesDone(Guide guide) => switch (guide.done) {
-    final done? => stage.find(done) != null,
+    // Also further down on the page.
+    final done? => stage.has(done),
     null => false,
   };
 

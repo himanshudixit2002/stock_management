@@ -111,7 +111,14 @@ class GuideLayerState extends State<GuideLayer>
   final _nav = DeskNav.instance;
   final Chiku him = Chiku(whims: false);
   late final Ticker _ticker = createTicker(_tick);
-  late final Eyes _eyes = Eyes(_roots);
+  final _app = GlobalKey(debugLabel: 'the app under Chiku');
+  late final Eyes _eyes = Eyes(
+    _roots,
+    ground: () => switch (_app.currentContext?.findRenderObject()) {
+      final RenderBox box => box,
+      _ => null,
+    },
+  );
   late final GuideRunner runner = GuideRunner(
     this,
     stock: widget.products == null ? null : StockWatch(widget.products!),
@@ -828,7 +835,7 @@ class GuideLayerState extends State<GuideLayer>
     child: Stack(
       children: [
         KeyedSubtree(
-          key: const ValueKey('app'),
+          key: _app,
           child: ExcludeFocus(
             excluding: _greets,
             child: ExcludeSemantics(excluding: _greets, child: widget.child),
@@ -893,6 +900,7 @@ class GuideLayerState extends State<GuideLayer>
                   target: _ring.value ?? runner.spot?.rect ?? Rect.zero,
                   pet: _pet!,
                   room: _room,
+                  over: runner.way?.by == Doing.typing,
                 ),
                 child: child,
               ),

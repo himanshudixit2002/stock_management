@@ -219,15 +219,27 @@ class Newcomer {
     _stuck(why);
   }
 
-  Future<void> follow({int most = 14}) async {
+  /// Tells him what they want, and looks at the picture when there is one.
+  Future<void> _asks() async {
     final topic = GuideBook.byId(topicId)!;
     unawaited(runner.start(topic));
     await tester.pump();
-    if (topic.hasPicture) {
-      await _until(() => runner.at == GuideAt.story, 'no picture came');
-      await pass(1);
-      await tester.tap(find.text('Do it with me'));
-    }
+    if (!topic.hasPicture) return;
+    await _until(() => runner.at == GuideAt.story, 'no picture came');
+    await pass(1);
+    await tester.tap(find.text('Do it with me'));
+  }
+
+  /// There is nothing to do on the page: he only says what it is for.
+  Future<void> reads() async {
+    await _asks();
+    await _until(() => runner.at == GuideAt.tells, 'he says nothing');
+    await pass(1);
+    expect(tester.takeException(), isNull);
+  }
+
+  Future<void> follow({int most = 14}) async {
+    await _asks();
     for (var n = 0; n < most; n++) {
       await _until(
         () =>
@@ -247,8 +259,10 @@ class Newcomer {
       said.add(sentence);
       final size = tester.view.physicalSize / tester.view.devicePixelRatio;
       final screen = (Offset.zero & size).inflate(1);
+      // A long list goes on below.
+      final long = spot.rect.height > size.height * .7;
       if (!screen.contains(spot.rect.topLeft) ||
-          !screen.contains(spot.rect.bottomRight)) {
+          !long && !screen.contains(spot.rect.bottomRight)) {
         _stuck('it is not on the screen: ${spot.rect}');
       }
       final bubble = tester.getRect(find.byType(GuideSay));

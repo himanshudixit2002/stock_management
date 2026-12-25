@@ -13,6 +13,7 @@ import '../../providers/purchase_order_provider.dart';
 import '../../providers/return_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../services/buy_lists.dart';
+import '../../utils/app_news.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
@@ -470,6 +471,7 @@ class DidYouSendIt extends StatelessWidget {
                 height: 48,
                 onPressed: () {
                   orders.reallySent(supplier);
+                  AppNews.done('The list is sent');
                   onYes?.call();
                 },
               ),

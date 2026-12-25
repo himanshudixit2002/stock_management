@@ -105,11 +105,15 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
 
 /// Where his words stand: under what he shows, or over it, and never on it or on
 /// him. [tail] is where the little point under or over them comes out.
+///
+/// With [over] they stand over it when they can: under a box to write in the app
+/// opens a list of what it found.
 ({Rect box, double tail, bool above}) placeSay({
   required Rect target,
   required Size say,
   required Rect pet,
   required Rect room,
+  bool over = false,
 }) {
   const gap = 14.0, edge = 8.0;
   final farLeft = room.left + edge;
@@ -126,19 +130,26 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
       !box.overlaps(target) &&
       !box.overlaps(pet);
 
-  final places = [
+  final under = [
     at(left, target.bottom + gap),
     // Under him, when he stands there.
     at(left, pet.bottom + gap),
+  ];
+  final above = [
     at(left, target.top - gap - say.height),
     // Beside him on the upper edge: to the left of him, and to the right.
     at(pet.left - 4 - say.width, target.top - gap - say.height),
     at(pet.right + 4, target.top - gap - say.height),
     // Over his head.
     at(left, pet.top - 4 - say.height),
+  ];
+  final places = [
+    if (!over) ...under,
+    ...above,
+    at(farLeft, pet.top - 4 - say.height),
+    ...under,
     at(farLeft, target.bottom + gap),
     at(farRight, target.bottom + gap),
-    at(farLeft, pet.top - 4 - say.height),
   ];
   final box =
       places.where(fits).firstOrNull ??

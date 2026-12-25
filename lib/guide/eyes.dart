@@ -61,10 +61,14 @@ Rect _rectOf(RenderBox box) =>
 
 /// Finds things in the running app by the words on them, as a person does.
 class Eyes {
-  const Eyes(this.roots);
+  const Eyes(this.roots, {this.ground});
 
   /// Where to look: the page on top, then the menu beside it.
   final Iterable<Element> Function() roots;
+
+  /// The whole app without Chiku. His own words may lie over what he looks for, and
+  /// do not hide it from him.
+  final RenderBox? Function()? ground;
 
   /// What [target] means now. Only what a finger can reach: not what lies under
   /// a sheet, on the page below, or further down.
@@ -304,7 +308,7 @@ class Eyes {
   }
 
   /// Whether a finger can get at it. With [whole] all of it has to be in view.
-  static bool _inReach(Seen seen, {required bool whole}) {
+  bool _inReach(Seen seen, {required bool whole}) {
     final e = seen._element;
     if (!e.mounted || !_isDrawn(e)) return false;
     final view = View.maybeOf(e);
@@ -346,9 +350,15 @@ class Eyes {
     ].any((at) => _isOnTop(e.renderObject!, at, view.viewId));
   }
 
-  static bool _isOnTop(RenderObject it, Offset at, int view) {
-    final hit = HitTestResult();
-    WidgetsBinding.instance.hitTestInView(hit, at, view);
+  bool _isOnTop(RenderObject it, Offset at, int view) {
+    final HitTestResult hit;
+    if (ground?.call() case final app? when app.attached && app.hasSize) {
+      hit = BoxHitTestResult();
+      app.hitTest(hit as BoxHitTestResult, position: app.globalToLocal(at));
+    } else {
+      hit = HitTestResult();
+      WidgetsBinding.instance.hitTestInView(hit, at, view);
+    }
     final top = hit.path.map((h) => h.target).whereType<RenderObject>();
     if (top.isEmpty) return false;
     // On it, or on something in it.

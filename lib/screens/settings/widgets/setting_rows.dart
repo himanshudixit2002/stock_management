@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
+import '../../../utils/app_news.dart';
 import '../../../widgets/animations.dart';
 import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/glass_panel.dart';
@@ -415,6 +416,7 @@ class _FieldsState extends State<_Fields> {
     final ok = await widget.onSave(values);
     if (!mounted) return;
     if (ok) {
+      AppNews.done('Saved: ${widget.title}');
       HapticFeedback.lightImpact();
       Navigator.pop(context);
     } else {

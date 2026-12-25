@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../models/product_model.dart';
 import '../../models/transfer_order_model.dart';
 import '../../providers/auth_provider.dart';
@@ -623,14 +624,19 @@ class _SendParcelScreenState extends State<SendParcelScreen> {
     for (final (i, line) in _lines.indexed)
       if (_product(line) case final product)
         if (packedWords(line, product, from) case (final words, final tooMany))
-          PackedLine(
+          GuideMark(
             key: ValueKey(line.productId),
-            line: line,
-            product: product,
-            free: product?.availableAtLocation(from) ?? 0,
-            words: words,
-            tooMany: tooMany,
-            onChanged: (many) => _set(i, many),
+            part: GuidePart.packed,
+            // The one that was put in last.
+            when: i == _lines.length - 1,
+            child: PackedLine(
+              line: line,
+              product: product,
+              free: product?.availableAtLocation(from) ?? 0,
+              words: words,
+              tooMany: tooMany,
+              onChanged: (many) => _set(i, many),
+            ),
           ),
     GoodsSearch(
       products: products,

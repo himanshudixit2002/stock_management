@@ -497,6 +497,7 @@ void main() {
         _topic(
           guide: const Guide(
             steps: [
+              GuideStep([Way(Target.words('Metro'), _tap)]),
               GuideStep([Way(Target.words('Not there'), _tap)]),
             ],
             done: Target.words('Never'),
@@ -504,7 +505,10 @@ void main() {
         ),
       ),
     );
-    await pass(tester, 6);
+    await pass(tester, 3);
+    // It leads somewhere else than he thought.
+    await tester.tap(find.text('Metro'));
+    await pass(tester, 4);
     expect(layer.runner.at, GuideAt.lost);
     expect(find.text('Go on'), findsOneWidget);
     await tester.tap(find.text('Go on'));

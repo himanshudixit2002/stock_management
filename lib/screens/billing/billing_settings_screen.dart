@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../models/billing_settings_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
@@ -310,14 +311,18 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
         ),
       ], anchor: 'billing.business'),
       _section(tax, [
-        SettingSwitch(
-          icon: Icons.percent_rounded,
-          title: 'I charge $tax',
-          subtitle: 'Turn this off if your bills have no $tax',
-          value: bs.enableTax,
-          onChanged: can
-              ? (v) => _change((now) => now.copyWith(enableTax: v))
-              : null,
+        GuideMark(
+          part: GuidePart.chargesTax,
+          when: !bs.enableTax,
+          child: SettingSwitch(
+            icon: Icons.percent_rounded,
+            title: 'I charge $tax',
+            subtitle: 'Turn this off if your bills have no $tax',
+            value: bs.enableTax,
+            onChanged: can
+                ? (v) => _change((now) => now.copyWith(enableTax: v))
+                : null,
+          ),
         ),
         if (bs.enableTax) ...[
           SettingRow(

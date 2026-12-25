@@ -32,6 +32,18 @@ abstract final class GuidePart {
   /// "Paid, later, a part."
   static const isItPaid = ValueKey('guide-is-it-paid');
 
+  /// Everybody who owes something.
+  static const whoOwes = ValueKey('guide-who-owes');
+
+  /// The lines of a parcel, each with how many.
+  static const packed = ValueKey('guide-packed');
+
+  /// The pictures of what a helper can do.
+  static const jobs = ValueKey('guide-jobs');
+
+  /// "I charge GST", while that is off.
+  static const chargesTax = ValueKey('guide-charges-tax');
+
   /// The reasons to tap.
   static const reasons = ValueKey('guide-reasons');
 }
