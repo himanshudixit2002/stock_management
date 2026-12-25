@@ -149,7 +149,7 @@ def test_it_is_bought_by_the_box():
 
 
 def test_the_answer_goes_by_the_same_numbers():
-    """The figure in the answer, the one on the card and the one on the "Buy again" page are one."""
+    """The figure in the answer, the one on the card and the one on the page "To buy" are one."""
     p = tea(*every_day(3), left=2)
     talk = Talk()
     assert f"Buy {p.suggested_reorder_qty} Tea" in words_of(talk("what should i order"))

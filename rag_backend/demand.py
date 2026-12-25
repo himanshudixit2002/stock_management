@@ -1,6 +1,6 @@
 """How fast something sells, when to buy it again, and how much.
 
-There were three answers to this: the "Buy again" page waited until ten were
+There were three answers to this: the page "To buy" (then "Buy again") waited until ten were
 left, Nova divided ninety days by ninety, and the forecast page went by thirty.
 This is the only one now. ``lib/services/demand.dart`` is the same thing on the
 phone, and ``demand_cases.json`` holds examples that both must get right.

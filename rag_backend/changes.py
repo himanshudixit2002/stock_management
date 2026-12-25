@@ -45,7 +45,7 @@ NEEDS = {
     "count": "canAdjustStock", "limit": "canEditProducts", "new_product": "canAddProducts",
 }
 _SHOWN = {
-    "canAddProducts": "Add Products", "canEditProducts": "Edit Products", "canAdjustStock": "Correct stock", "canStockIn": "Stock In", "canStockOut": "Stock Out",
+    "canAddProducts": "Add Products", "canEditProducts": "Edit Products", "canAdjustStock": "Correct stock", "canStockIn": "Goods came in", "canStockOut": "Stock Out",
     "canCreatePurchaseOrders": "Create Purchase Orders", "canTransfer": "Transfer Stock", "canViewInvoices": "View Invoices",
 }
 _TOOL = {"stock_in": "update_stock", "stock_out": "update_stock", "order": "create_purchase_order", "move": "transfer_stock",
@@ -373,7 +373,7 @@ def _group(ask: Ask, facts: InventoryFacts, op: str) -> Reply:
         for said in ask.leave_out:
             name = names_for(facts).one("category", said)[0] or names_for(facts).one("supplier", said)[0]
             found = names_for(facts).find(said)
-            gone |= {p.id for p in facts.products if name and name in (p.category, p.vendor_name)} or {p.id for p in found.products if found.status != "maybe"}
+            gone |= {p.id for p in facts.products if name and (p.is_in({name}) or p.vendor_name == name)} or {p.id for p in found.products if found.status != "maybe"}
         rows = [p for p in rows if p.id not in gone]
     every = ask.every or "all"
     if op == "order" and every == "all" and whole and not ask.amount:

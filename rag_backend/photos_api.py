@@ -13,7 +13,7 @@ from contextvars import copy_context
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as RefusedByStarlette
 
 import auth
@@ -137,6 +137,16 @@ class BillCommitRequest(BaseModel):
     bill_date: Optional[str] = ""
     lines: List[BillCommitLine]
     idempotency_key: Optional[str] = None
+
+
+class BillNameModel(BaseModel):
+    printed: str = Field(max_length=300)
+    product_id: str = Field(max_length=200)
+
+
+class BillNamesRequest(BaseModel):
+    supplier: str = Field(default="", max_length=300)
+    names: List[BillNameModel] = Field(default_factory=list, max_length=bills.MAX_BILL_LINES)
 
 
 class BillCommitResultLine(BaseModel):
@@ -276,6 +286,17 @@ async def commit_supplier_bill(
             detail["added"] = outcome.get("added") or 0
         raise HTTPException(status_code=status, detail=detail)
     return BillCommitResponse(**outcome)
+
+
+@router.post("/api/bills/names")
+async def keep_bill_names(
+    body: BillNamesRequest,
+    company_id: str = Depends(auth.require_permission("canStockIn")),
+) -> Dict[str, int]:
+    """The app puts a delivery in by itself now. What this supplier calls things is still learned here."""
+    auth.rate_limit(company_id)
+    names = [(n.printed, n.product_id) for n in body.names]
+    return {"kept": await asyncio.to_thread(bills.keep_names, company_id, body.supplier, names)}
 
 
 # ---------------------------------------------------------------------------

@@ -90,7 +90,7 @@ def test_a_database_that_is_away_lets_nobody_in_and_throws_nobody_out(shops, api
 
 
 @pytest.mark.parametrize("path, permission", [
-    ("/api/setup/plan", "canManageCompanySettings"), ("/api/setup/chat", "canManageCompanySettings"), ("/api/bills/scan", "canStockIn"), ("/api/bills/commit", "canStockIn"), ("/api/products/scan", "canAddProducts"),
+    ("/api/setup/plan", "canManageCompanySettings"), ("/api/setup/chat", "canManageCompanySettings"), ("/api/bills/scan", "canStockIn"), ("/api/bills/commit", "canStockIn"), ("/api/bills/names", "canStockIn"), ("/api/products/scan", "canAddProducts"),
 ])
 def test_what_changes_a_shop_needs_its_permission(shops, api, path, permission):
     """Ravi may adjust stock. That is not a bill, not a new product and not a setting."""

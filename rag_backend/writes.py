@@ -23,6 +23,7 @@ import local_shop
 import plan_limits
 import units
 from facts import ProductFact, fact_store
+from place_names import PlaceNames
 
 AI_ACTOR_ID = "ai_agent"
 AI_ACTOR_NAME = "Ask AI"
@@ -235,7 +236,7 @@ def _apply_delta(
     company_ref = _company_ref(client, company_id)
     ref = company_ref.collection("products").document(product.id)
     tx_ref = company_ref.collection("transactions").document()
-    location = (location or "").strip()
+    asked = (location or "").strip()
 
     @firestore.transactional
     def _txn(transaction):
@@ -250,14 +251,10 @@ def _apply_delta(
         live_cost = data.get("costPrice")
         old = int(data.get("quantity", 0) or 0)
         held = max(0, int(data.get("heldQuantity", 0) or 0))
-        loc_map = {
-            str(k): int(v or 0)
-            for k, v in (data.get("locationQuantities") or {}).items()
-        }
-        held_map = {
-            str(k): int(v or 0)
-            for k, v in (data.get("heldLocationQuantities") or {}).items()
-        }
+        called = PlaceNames.of_shop(company_snap)
+        location = called.of(asked)
+        loc_map = called.counts(data.get("locationQuantities"))
+        held_map = called.counts(data.get("heldLocationQuantities"))
 
         # The preview worked the amount out in the unit the product was counted
         # in then. If Settings has since converted it ("box" to "pcs"), the
@@ -377,7 +374,7 @@ def _apply_delta(
         now, moved = ref.get().to_dict() or {}, tx_ref.get().to_dict() or {}
         change = int(moved.get("quantityDelta") or delta)
         after = int(now.get("quantity") or 0)
-        return {"ok": True, "old_stock": after - change, "new_stock": after, "delta": change, "location": location, "locations": now.get("locationQuantities") or {}}
+        return {"ok": True, "old_stock": after - change, "new_stock": after, "delta": change, "location": asked, "locations": now.get("locationQuantities") or {}}
 
 
 def _offline(
@@ -648,14 +645,9 @@ def transfer_stock(
         if not snapshot.exists:
             return {"ok": False, "error": "product no longer exists"}
         data = snapshot.to_dict() or {}
-        loc_map = {
-            str(k): int(v or 0)
-            for k, v in (data.get("locationQuantities") or {}).items()
-        }
-        held_map = {
-            str(k): int(v or 0)
-            for k, v in (data.get("heldLocationQuantities") or {}).items()
-        }
+        called = PlaceNames.of_shop(company_snap)
+        loc_map = called.counts(data.get("locationQuantities"))
+        held_map = called.counts(data.get("heldLocationQuantities"))
         source = loc_map.get(from_location, 0)
         held_at_source = max(0, held_map.get(from_location, 0))
         free_at_source = source - held_at_source

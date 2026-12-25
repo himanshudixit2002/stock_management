@@ -805,7 +805,7 @@ def clean_chat(
         if value is not None and (SETTINGS[asking]["kind"] != "text" or len(_words(value)) > 1):
             maybe.append({"id": asking, "value": value})
     show = _known(raw.get("show"), NEEDS)[:2]
-    # "It is all our own make" to "Which brands do you sell?"
+    # "It is all our own make" to "Which companies do you sell?"
     none = (
         answer is None
         and SETTINGS.get(asking, {}).get("kind") in ("text", "list")

@@ -117,12 +117,12 @@ def products_of(form: Form, facts: InventoryFacts) -> Tuple[List[ProductFact], O
             return [], Missing(f"thing:{form.things.index(thing)}", say(f"**{thing.name}** aapki list mein nahi mila. Uska aur kya naam hai?", f"I can't find **{thing.name}** in your list. What else could it be called?"))
     if not found and (form.category or form.supplier):
         rows = list(facts.products)
-        for kind, said, of in (("category", form.category, lambda p: p.category), ("supplier", form.supplier, lambda p: p.vendor_name)):
+        for kind, said, fits in (("category", form.category, lambda p, names: p.is_in(names)), ("supplier", form.supplier, lambda p, names: p.vendor_name in names)):
             if said:
                 chosen, choices = names.groups(kind, said)
                 if not chosen:
                     return [], Missing(kind, say(f"Kaunsi {kind}?" if kind == "category" else f"Kaunsa {kind}?", f"Which {kind}?"), [{"name": c} for c in (choices or (facts.category_names if kind == "category" else facts.supplier_names))[:MAX_OPTIONS]])
-                rows = [p for p in rows if of(p) in chosen]
+                rows = [p for p in rows if fits(p, chosen)]
         found = rows
     return found, None
 
@@ -303,6 +303,8 @@ class ChangePrice(Action):
     example = "increase Dairy prices by 5%"
 
     def settle(self, form: Form, facts: InventoryFacts, sees_bills: bool = True) -> Outcome:
+        if form.buying and not who.may(*who.COSTS):
+            return Refuse(say("Kharid rate wahi badalte hain jo unhe dekh sakte hain. Owner se poochhiye.", "Only whoever sees the buying prices can change them. Ask the owner."))
         rows, problem = products_of(form, facts)
         if problem is not None:
             return problem

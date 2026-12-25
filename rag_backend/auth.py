@@ -34,6 +34,7 @@ from fastapi import Header, HTTPException, Request
 import db
 import practice
 import spending
+import who
 
 # Set OFFLINE_MODE=1 (local development only) to bypass verification. Never set
 # this on Cloud Run — it disables the check this module exists to perform.
@@ -192,6 +193,7 @@ def _permissions_for(uid: str, company_id: str) -> Dict[str, bool]:
         resolved["*"] = True
     else:
         role_id = str(member.get("roleId") or "")
+        granted = None
         if role_id:
             role_doc = _doc("companies", company_id, "roles", role_id) or {}
             granted = role_doc.get("permissions")
@@ -205,13 +207,16 @@ def _permissions_for(uid: str, company_id: str) -> Dict[str, bool]:
         overrides_apply = scope == company_id or (
             scope == "" and (not isinstance(memberships, list) or len(memberships) <= 1)
         )
-        overrides = user.get("permissions")
-        if overrides_apply and isinstance(overrides, dict):
+        overrides = user.get("permissions") if overrides_apply else None
+        if isinstance(overrides, dict):
             for k, v in overrides.items():
                 if v is True:
                     resolved[str(k)] = True
                 else:
                     resolved.pop(str(k), None)
+        resolved.pop("canViewCosts", None)
+        if who.sees_costs(granted, overrides):
+            resolved["canViewCosts"] = True
 
     _prune_cache(_permission_cache, _PERMISSION_CACHE_TTL_SECONDS, now, lambda v: v[0])
     _permission_cache[key] = (now, resolved)

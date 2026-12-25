@@ -435,6 +435,19 @@ def test_only_names_that_differ_are_kept_and_the_oldest_go(monkeypatch):
     assert all(set(k) == {"from", "name", "product"} for k in kept)
 
 
+def test_names_of_a_delivery_the_app_put_in_are_learned():
+    """The app writes the stock itself; the next bill of this supplier still needs no choosing."""
+    said = {"supplier": "Om Sai Agencies", "names": [
+        {"printed": "KK MM 40", "product_id": "kk40"},
+        {"printed": "Sugar Loose", "product_id": "sugar"},            # called the same here
+        {"printed": "Something", "product_id": "of_another_shop"},
+    ]}
+    assert client.post("/api/bills/names", json=said, headers=H).json() == {"kept": 1}
+    kept = bill_match.remembered(None, CO)
+    assert [(k["name"], k["product"]) for k in kept] == [(bill_match.key_of("KK MM 40"), "kk40")]
+    assert bill_match.remembered(None, OTHER) == []
+
+
 def test_nothing_is_remembered_from_a_scan_or_a_refused_bill():
     line(item("KK SPCL 10/-", 48, 7.6), names={"KK SPCL 10/-": "Kurkure Masala Munch 40g"})
     commit([{"checked": True, "status": "matched", "product_id": "kk40", "raw_name": "KK SPCL", "qty": 1.5, "buy_rate": 7.6}])
@@ -621,7 +634,7 @@ def test_scanning_never_writes():
     assert len(fact_store.get(CO, force=True).products) == len(SHOP) and not bills._offline_commits
 
 
-@pytest.mark.parametrize("path, permission", [("/api/bills/scan", "canStockIn"), ("/api/bills/commit", "canStockIn"), ("/api/products/scan", "canAddProducts"), ("/api/products/scan/allowance", "canAddProducts")])
+@pytest.mark.parametrize("path, permission", [("/api/bills/scan", "canStockIn"), ("/api/bills/commit", "canStockIn"), ("/api/bills/names", "canStockIn"), ("/api/products/scan", "canAddProducts"), ("/api/products/scan/allowance", "canAddProducts")])
 def test_every_route_asks_for_its_permission(monkeypatch, path, permission):
     asked = []
     monkeypatch.setattr(auth, "_OFFLINE", False)

@@ -298,10 +298,10 @@ def _part(ask: Ask, facts: InventoryFacts) -> List[str]:
     """The same for one supplier's or one category's goods."""
     names, rows = names_for(facts), list(facts.products)
     said = []
-    for kind, name, of in (("supplier", ask.supplier, lambda p: p.vendor_name), ("category", ask.category, lambda p: p.category)):
+    for kind, name, fits in (("supplier", ask.supplier, lambda p, names: p.vendor_name in names), ("category", ask.category, lambda p, names: p.is_in(names))):
         known = names.groups(kind, name)[0] if name else []
         if known:
-            rows = [p for p in rows if of(p) in known]
+            rows = [p for p in rows if fits(p, known)]
             said += known
     if not said:
         return _shop(facts)

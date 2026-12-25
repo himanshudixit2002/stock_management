@@ -268,7 +268,7 @@ def scope_of(ask: Ask, facts: InventoryFacts) -> Scope:
             rows = [p for p in rows if any(c in p.location_quantities for c in chosen)]
             where.append(say(f" {name} mein", f" in {name}"))
         else:
-            rows = [p for p in rows if (p.category if kind == "category" else p.vendor_name) in chosen]
+            rows = [p for p in rows if (p.is_in(chosen) if kind == "category" else p.vendor_name in chosen)]
             where.append(say(f" {name} {'mein' if kind == 'category' else 'ke maal mein'}", f" {'in' if kind == 'category' else 'from'} {name}"))
     named = False
     if ask.things:
@@ -288,7 +288,7 @@ def scope_of(ask: Ask, facts: InventoryFacts) -> Scope:
         for kind in ("category", "supplier"):
             name, _ = names.one(kind, said)
             if name:
-                gone = {p.id for p in facts.products if name in (p.category, p.vendor_name)}
+                gone = {p.id for p in facts.products if p.is_in({name}) or p.vendor_name == name}
                 left_out.append(name)
                 break
         else:
@@ -375,7 +375,7 @@ def _low(ask: Ask, facts: InventoryFacts, scope: Scope, only_out: bool = False) 
         " ".join(said) + ask_order
         + table([say("Cheez", "Product"), say("Bacha", "Left"), say("Limit", "Limit"), say("Chalega", "Lasts")],
                 [[f"**{p.name}**", num(scope.left(p)), num(p.min_threshold), lasts(p)] for p in rows]),
-        visual=chart, items=item_rows(rows), used=used, offer=offer, actions=buttons + [{"label": "Buy again", "open": "reorder", "icon": "open"}],
+        visual=chart, items=item_rows(rows), used=used, offer=offer, actions=buttons + [{"label": "To buy", "open": "reorder", "icon": "open"}],
         steps=[("Kept what is at its limit or below" if not only_out else "Kept what is at zero", f"{len(rows)} of {len(scope.products)}", "filter")],
         about=[p.id for p in rows],
     )
@@ -422,7 +422,7 @@ def _to_buy(ask: Ask, facts: InventoryFacts, scope: Scope) -> Answer:
         items=item_rows(rows), used=used, offer=offer, about=[p.id for p in rows],
         steps=[("Compared stock with how fast it sells", f"{len(rows)} to buy of {len(scope.products)}", "compute")],
         actions=[{"label": "Order all" if len(rows) > 1 else "Order it", "prompt": "order everything that needs buying" if len(rows) > 1 else f"order {first.suggested_reorder_qty} {first.name}", "icon": "order"},
-                 {"label": "Buy again", "open": "reorder", "icon": "open"}] + to_orders,
+                 {"label": "To buy", "open": "reorder", "icon": "open"}] + to_orders,
         visual=bars(say("Kitna mangwana hai", "How much to buy"), [(p.name, p.suggested_reorder_qty, lasts(p), "danger" if p.quantity <= 0 else "warning") for p in rows]),
     )
 
@@ -873,7 +873,7 @@ def _products(ask: Ask, facts: InventoryFacts, scope: Scope) -> Answer:
     if not facts.products:
         return Answer(say("Abhi list khaali hai. Kahiye *naya product add karo*, ya shelf ka video banaiye.", "Your list is empty. Say *add a product*, or film your shelves."), "prose",
                       actions=[{"label": "Add products", "open": "shopScan", "icon": "open"}])
-    kinds = len({p.category for p in rows})
+    kinds = len({p.counts_in for p in rows})
     text = say(f"**{len(rows)}** cheezein hain{scope.where}" + (f", **{kinds}** category mein." if scope.whole else "."), f"You have **{len(rows)}** products{scope.where}" + (f" in **{kinds}** categories." if scope.whole and kinds > 1 else "."))
     if not scope.whole and rows:
         text = say(f"**{len(rows)}** cheezein hain{scope.where}: {some([p.name for p in rows], 4)}.", f"**{len(rows)}** {'product' if len(rows) == 1 else 'products'}{scope.where}: {some([p.name for p in rows], 4)}.")
@@ -932,7 +932,8 @@ def _row_name(row: sums.Row, per: str) -> str:
 # By the permission that is missing.
 NOT_FOR_YOU = {
     "canViewInvoices": ("Aap bills nahi dekh sakte. Admin se **View Invoices** chalu karvaiye.", "You are not allowed to see bills. Ask an admin to turn on **View Invoices** for you."),
-    "canViewReports": ("Aap kamai aur kharid rate nahi dekh sakte. Admin se **View Reports** chalu karvaiye.", "You are not allowed to see profit and buying prices. Ask an admin to turn on **View Reports** for you."),
+    "canViewCosts": ("Kharid rate aur kamai sirf owner dekhte hain, ya jinhe unhone **See buying prices and profit** diya hai. Unse poochhiye.", "Buying prices and profit are for the owner, and for whoever they gave **See buying prices and profit**. Ask them."),
+    "canViewReports": ("Aap dukaan ki kamai nahi dekh sakte. Admin se **View Reports** chalu karvaiye.", "You are not allowed to see what the shop earns. Ask an admin to turn on **View Reports** for you."),
     "canViewExpenses": ("Aap kharche nahi dekh sakte. Admin se **View Expenses** chalu karvaiye.", "You are not allowed to see expenses. Ask an admin to turn on **View Expenses** for you."),
 }
 

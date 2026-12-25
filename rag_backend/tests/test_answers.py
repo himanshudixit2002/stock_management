@@ -392,7 +392,7 @@ def test_nothing_that_fits_is_said_and_nothing_is_made(shop):
 def test_every_page_a_button_opens_is_a_page_of_the_app(chemist):
     """The app quietly drops a button for a page it does not know."""
     with open(os.path.join(os.path.dirname(__file__), "..", "handbook.json"), encoding="utf-8") as handle:
-        pages = {p["id"] for p in json.load(handle)["pages"]}
+        pages = {name for p in json.load(handle)["pages"] for name in (p["id"], *p.get("was", ()))}
     local_shop.shop(chemist)["expenses"] = [{"category": "rent", "amount": 5, "expenseDate": ago(0), "status": "paid"}]
     opened = {}
     shops = [chemist, "nothing_there"]
@@ -415,7 +415,7 @@ def test_every_page_a_button_could_open_is_in_the_code_as_one_of_the_app():
     """Also the ones no answer above happened to show."""
     here = os.path.join(os.path.dirname(__file__), "..")
     with open(os.path.join(here, "handbook.json"), encoding="utf-8") as handle:
-        pages = {p["id"] for p in json.load(handle)["pages"]}
+        pages = {name for p in json.load(handle)["pages"] for name in (p["id"], *p.get("was", ()))}
     for name in ("answers.py", "nova.py", "talk.py", "advice.py", "changes.py", "chips.py"):
         with open(os.path.join(here, name), encoding="utf-8") as handle:
             assert not set(re.findall(r'"open": "(\w+)"', handle.read())) - pages, name

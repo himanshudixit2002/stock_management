@@ -61,6 +61,7 @@ bachte बचते
 bada बड़ा
 badal बदल
 badalna बदलना
+badalte बदलते
 badalti बदलती
 bade बड़े
 badha बढ़ा
@@ -613,6 +614,7 @@ pichla पिछला
 pichle पिछले
 pichli पिछली
 pooch पूछ
+poochhiye पूछिए
 poochiye पूछिए
 poochna पूछना
 poora पूरा

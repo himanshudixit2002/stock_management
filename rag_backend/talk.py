@@ -168,7 +168,7 @@ def _page_of(text: str) -> Tuple[str, str]:
 
 def _places() -> List[Tuple[str, Dict[str, str], str]]:
     """(its words, the button, how to get there) of every page and setting."""
-    rows = [(f"{p['name']} {p.get('what', '')}", p["id"], p["name"], p.get("where", "")) for p in BOOK["pages"]]
+    rows = [(f"{p['name']} {p.get('what', '')} {p.get('also', '')}", p["id"], p["name"], p.get("where", "")) for p in BOOK["pages"]]
     rows += [(f"{g['about']} {g['what']}", g["page"], PAGES[g["page"]]["name"], PAGES[g["page"]].get("where", "")) for g in BOOK["guides"]]
     rows += [(f"{s['name']} {s['what']} {s['in']}", "settings", s["name"], f"Settings, then {s['in']}, then {s['name']}") for s in BOOK["settings"]]
     return [(words, {"label": PAGES[page]["name"], "open": page, "icon": "open"}, f"**{name}**" + (f" ({where})" if where else "")) for words, page, name, where in rows]
@@ -189,7 +189,7 @@ def how_to_offline(line: str) -> Answer:
     scores, named = _index.scores(asked), _by_name.scores(asked)
     # The page that is called so comes before one that only mentions it.
     best = max(scores, key=lambda at: scores[at] + named.get(at, 0.0), default=None)
-    if best is None or scores[best] < 0.3:
+    if best is None or scores[best] + named.get(best, 0.0) < 0.5:
         return Answer(say("Yeh abhi nahi bata sakti. **Help & support** mein dekhiye.", "I can't tell you that right now. Look in **Help & support**."), "prose", actions=[{"label": "Help", "open": "help", "icon": "open"}])
     _, button, where = places[best]
     return Answer(say(f"{where} kholiye.", f"Open {where}."), "prose", actions=[button])
