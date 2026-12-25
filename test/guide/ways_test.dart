@@ -112,6 +112,64 @@ void main() {
     },
   );
 
+  test('what can be pressed stays free, but his words do not go far', () {
+    // "Is it paid?": three choices, four ways to pay, and the button under them.
+    const button = Rect.fromLTWH(16, 694, 328, 52);
+    const choices = [
+      Rect.fromLTWH(20, 502, 101, 68),
+      Rect.fromLTWH(129, 502, 101, 68),
+      Rect.fromLTWH(239, 502, 101, 68),
+      Rect.fromLTWH(20, 584, 66, 44),
+      Rect.fromLTWH(94, 584, 54, 44),
+      Rect.fromLTWH(157, 584, 64, 44),
+      Rect.fromLTWH(229, 584, 64, 44),
+    ];
+    final pet = petAt(seatFor(button, phone, small).at, small, facing: 1);
+    Rect said(Rect target, Rect pet, List<Rect> others, {bool over = false}) =>
+        placeSay(
+          target: target,
+          say: const Size(300, 78),
+          pet: pet,
+          room: phone,
+          over: over,
+          others: others,
+        ).box;
+    final free = said(button, pet, choices);
+    expect(choices.any(free.overlaps), isFalse, reason: '$free');
+    expect(said(button, pet, const []).overlaps(choices[1]), isTrue);
+
+    // A form: he shows one box, and the next ones are not needed yet.
+    const box = Rect.fromLTWH(24, 230, 142, 52);
+    const form = [
+      Rect.fromLTWH(16, 70, 328, 58),
+      Rect.fromLTWH(96, 166, 232, 48),
+      Rect.fromLTWH(186, 230, 142, 48),
+      Rect.fromLTWH(30, 296, 298, 48),
+      Rect.fromLTWH(30, 362, 298, 48),
+    ];
+    final near = said(
+      box,
+      petAt(seatFor(box, phone, small).at, small, facing: 1),
+      form,
+      over: true,
+    );
+    expect(near.top - box.bottom, lessThan(40), reason: '$near');
+
+    // A button in the corner of a computer's page, and a full table under it.
+    const corner = Rect.fromLTWH(1180, 22, 160, 44);
+    final row = placeSay(
+      target: corner,
+      say: const Size(300, 78),
+      pet: petAt(seatFor(corner, desk, large).at, large, facing: -1),
+      room: desk,
+      others: [
+        for (var i = 0; i < 12; i++) Rect.fromLTWH(230, 80 + i * 56, 1110, 50),
+      ],
+    ).box;
+    expect(row.right, greaterThan(1100), reason: '$row');
+    expect(row.top, lessThan(260), reason: '$row');
+  });
+
   test(
     'a list as long as the page: he and his words do not hide each other',
     () {

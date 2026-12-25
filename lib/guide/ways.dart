@@ -176,6 +176,7 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
         ].where(fits),
         target,
         others,
+        writes: over,
       ) ??
       (isLong ? at(left, room.bottom - gap - say.height) : null) ??
       // Nowhere is room for all three. The thing itself stays free: whichever side
@@ -189,35 +190,31 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
   return (box: box, tail: point(box), above: box.center.dy < target.center.dy);
 }
 
-/// The first of [near] that covers nothing of [others]. Else the one of [near] and
-/// [further] that covers clearly less than the first, and is not far away.
+/// The first of [near] that covers nothing of [others] and is close to [target]. Else
+/// the cheapest of all: what is covered costs, and so does every step away. While
+/// somebody [writes] in one box, the others matter less.
 Rect? _leastInTheWay(
   List<Rect> near,
   Iterable<Rect> further,
   Rect target,
-  List<Rect> others,
-) {
+  List<Rect> others, {
+  required bool writes,
+}) {
   final first = near.firstOrNull;
   if (first == null || others.isEmpty) return first;
   double covers(Rect box) => others.fold(0, (sum, it) {
     final both = it.intersect(box);
-    return both.isEmpty || both.width < 0
+    return both.width <= 0 || both.height <= 0
         ? sum
         : sum + both.width * both.height;
   });
-  double far(Rect box) =>
-      math.max(0, math.max(target.top - box.bottom, box.top - target.bottom));
+  double away(Rect box) =>
+      math.max(0, math.max(target.top - box.bottom, box.top - target.bottom)) +
+      math.max(0, math.max(target.left - box.right, box.left - target.right));
+  double cost(Rect box) => covers(box) * (writes ? .35 : 1) + away(box) * 90;
+
   for (final box in near) {
-    if (covers(box) < 1) return box;
+    if (covers(box) < 1 && away(box) < 140) return box;
   }
-  var best = first, least = covers(first) * .5;
-  for (final box in [...near.skip(1), ...further]) {
-    if (far(box) > 280) continue;
-    final now = covers(box);
-    if (now < least - 1 || now <= least && far(box) < far(best)) {
-      best = box;
-      least = now;
-    }
-  }
-  return best;
+  return [...near, ...further].reduce((a, b) => cost(b) < cost(a) ? b : a);
 }

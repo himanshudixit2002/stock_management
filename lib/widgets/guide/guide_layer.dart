@@ -428,6 +428,13 @@ class GuideLayerState extends State<GuideLayer>
     );
   }
 
+  /// The same, without the menu when [it] is on the page.
+  Rect _roomBeside(Rect it) {
+    final room = _room, menu = _menu;
+    if (menu == null || it.left < menu.right - 4) return room;
+    return Rect.fromLTRB(menu.right, room.top, room.right, room.bottom);
+  }
+
   Rect? get _doorRect => _eyes.find(const Target.key(GuideLayer.door))?.rect;
 
   void _tick(Duration now) {
@@ -506,6 +513,9 @@ class GuideLayerState extends State<GuideLayer>
 
   /// And what they leave free when they can.
   List<Rect> _others = const [];
+
+  /// The menu of a computer. His words stay off it, unless it is what he shows.
+  Rect? _menu;
 
   /// He counts while a number is typed.
   void _countAlong(String written, double seconds) {
@@ -833,6 +843,7 @@ class GuideLayerState extends State<GuideLayer>
     _others = now == GuideAt.step && it != null
         ? _eyes.free(but: it)
         : const [];
+    _menu = isDesk ? _eyes.placeOf(const ValueKey('desk-menu')) : null;
     if (now != _was) {
       _was = now;
       switch (now) {
@@ -956,7 +967,7 @@ class GuideLayerState extends State<GuideLayer>
                   delegate: SayPlace(
                     target: rect,
                     pet: covers(rect),
-                    room: _room,
+                    room: _roomBeside(rect),
                     over: runner.way?.by == Doing.typing,
                     found: _found.value,
                     others: _others,
@@ -968,7 +979,12 @@ class GuideLayerState extends State<GuideLayer>
             ),
           )
         else
-          Positioned(
+          AnimatedPositioned(
+            // A button may come up late: he and his words make room for it.
+            duration: reduceMotion(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
             left: 12,
             right: 12,
             // The buttons of a sheet are at its lower end. Over it is room.
