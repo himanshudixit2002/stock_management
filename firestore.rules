@@ -24,63 +24,6 @@ service cloud.firestore {
       return isAuthenticated() && userDocExists() && getUserData().companyId == companyId;
     }
 
-    // Multi-company: read company docs for any workspace the user is a member of (up to 50).
-    function hasMembershipForCompany(companyId) {
-      let m = getUserData().companyMemberships;
-      return m is list && (
-        (m.size() > 0 && m[0].companyId == companyId) ||
-        (m.size() > 1 && m[1].companyId == companyId) ||
-        (m.size() > 2 && m[2].companyId == companyId) ||
-        (m.size() > 3 && m[3].companyId == companyId) ||
-        (m.size() > 4 && m[4].companyId == companyId) ||
-        (m.size() > 5 && m[5].companyId == companyId) ||
-        (m.size() > 6 && m[6].companyId == companyId) ||
-        (m.size() > 7 && m[7].companyId == companyId) ||
-        (m.size() > 8 && m[8].companyId == companyId) ||
-        (m.size() > 9 && m[9].companyId == companyId) ||
-        (m.size() > 10 && m[10].companyId == companyId) ||
-        (m.size() > 11 && m[11].companyId == companyId) ||
-        (m.size() > 12 && m[12].companyId == companyId) ||
-        (m.size() > 13 && m[13].companyId == companyId) ||
-        (m.size() > 14 && m[14].companyId == companyId) ||
-        (m.size() > 15 && m[15].companyId == companyId) ||
-        (m.size() > 16 && m[16].companyId == companyId) ||
-        (m.size() > 17 && m[17].companyId == companyId) ||
-        (m.size() > 18 && m[18].companyId == companyId) ||
-        (m.size() > 19 && m[19].companyId == companyId) ||
-        (m.size() > 20 && m[20].companyId == companyId) ||
-        (m.size() > 21 && m[21].companyId == companyId) ||
-        (m.size() > 22 && m[22].companyId == companyId) ||
-        (m.size() > 23 && m[23].companyId == companyId) ||
-        (m.size() > 24 && m[24].companyId == companyId) ||
-        (m.size() > 25 && m[25].companyId == companyId) ||
-        (m.size() > 26 && m[26].companyId == companyId) ||
-        (m.size() > 27 && m[27].companyId == companyId) ||
-        (m.size() > 28 && m[28].companyId == companyId) ||
-        (m.size() > 29 && m[29].companyId == companyId) ||
-        (m.size() > 30 && m[30].companyId == companyId) ||
-        (m.size() > 31 && m[31].companyId == companyId) ||
-        (m.size() > 32 && m[32].companyId == companyId) ||
-        (m.size() > 33 && m[33].companyId == companyId) ||
-        (m.size() > 34 && m[34].companyId == companyId) ||
-        (m.size() > 35 && m[35].companyId == companyId) ||
-        (m.size() > 36 && m[36].companyId == companyId) ||
-        (m.size() > 37 && m[37].companyId == companyId) ||
-        (m.size() > 38 && m[38].companyId == companyId) ||
-        (m.size() > 39 && m[39].companyId == companyId) ||
-        (m.size() > 40 && m[40].companyId == companyId) ||
-        (m.size() > 41 && m[41].companyId == companyId) ||
-        (m.size() > 42 && m[42].companyId == companyId) ||
-        (m.size() > 43 && m[43].companyId == companyId) ||
-        (m.size() > 44 && m[44].companyId == companyId) ||
-        (m.size() > 45 && m[45].companyId == companyId) ||
-        (m.size() > 46 && m[46].companyId == companyId) ||
-        (m.size() > 47 && m[47].companyId == companyId) ||
-        (m.size() > 48 && m[48].companyId == companyId) ||
-        (m.size() > 49 && m[49].companyId == companyId)
-      );
-    }
-
     // Is there a server-verified membership record for this user in
     // [companyId]? Member docs can only be created by naming a join code that
     // really maps to the company, or by the company's own creator — unlike
@@ -102,6 +45,8 @@ service cloud.firestore {
     //  * companyId may only move to a workspace you hold a member doc for.
     //    companyMemberships is self-written and cannot gate this: forging an
     //    entry would otherwise let you switch into any workspace and read it.
+    //    Whoever comes in comes as what it made them, so role and roleId are
+    //    looked at then too, also when they stay as they were.
     //
     // Users whose memberships predate member docs keep working on their
     // current workspace (companyId unchanged is always allowed); switching
@@ -116,7 +61,7 @@ service cloud.firestore {
             || (resource.data.get('permissionsCompanyId', '') == ''
                 && request.resource.data.permissionsCompanyId
                    == resource.data.companyId))
-        && (!changed.hasAny(['role'])
+        && (!changed.hasAny(['role', 'companyId'])
             || request.resource.data.role in ['staff', 'viewer', 'manager']
             || (target != '' && isCompanyCreator(target))
             // A role the workspace's admins granted, as its member doc records.
@@ -125,7 +70,7 @@ service cloud.firestore {
             // workspace could never switch back into it.
             || (target != '' && hasMemberDoc(target)
                 && memberDocFor(target).get('role', '') == request.resource.data.role))
-        && (!changed.hasAny(['roleId']) || selfRoleIdIsVerified(target))
+        && (!changed.hasAny(['roleId', 'companyId']) || selfRoleIdIsVerified(target))
         && (target == resource.data.companyId
             || target == ''
             || hasMemberDoc(target));
@@ -148,8 +93,21 @@ service cloud.firestore {
         ? request.resource.data.get('roleId', '') in ['staff', 'viewer', 'manager', '']
         : (isCompanyCreator(target)
            || (hasMemberDoc(target)
-               && memberDocFor(target).get('roleId', '')
-                  == request.resource.data.get('roleId', '')));
+               && isRoleIdOf(memberDocFor(target))));
+    }
+
+    // One that names none is of somebody who came in with a code: Staff.
+    function isRoleIdOf(member) {
+      let roleId = request.resource.data.get('roleId', '');
+      return roleId == member.get('roleId', '') || roleId == member.get('roleId', 'staff');
+    }
+
+    // The same for an account that somebody else moves into a workspace.
+    function comesAsGranted(companyId, uid) {
+      let member = get(/databases/$(database)/documents/companies/$(companyId)/members/$(uid)).data;
+      let role = request.resource.data.get('role', '');
+      return (role in ['staff', 'viewer', 'manager'] || role == member.get('role', ''))
+        && isRoleIdOf(member);
     }
 
     function memberDocFor(companyId) {
@@ -260,6 +218,24 @@ service cloud.firestore {
         );
     }
 
+    // The same for products, of which a list makes many in one batch: the count
+    // has to rise, and may not pass the cap.
+    function productCountRises(companyId) {
+      let company = companyData(companyId);
+      let cap = effectivePlanLimit(company, 'products');
+      return !('counts' in company)
+        || !(company.counts is map)
+        || !('products' in company.counts)
+        || !(company.counts.products is number)
+        || (
+          getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products is int
+          && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products
+             > company.counts.products
+          && (cap <= 0
+              || getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products <= cap)
+        );
+    }
+
     function canIncrementUsageKey(companyId, key) {
       return isAdmin() || (
         key == 'users' ? hasPermission(companyId, 'canManageUsers')
@@ -300,24 +276,55 @@ service cloud.firestore {
                 || (after[key] == before[key] - 1 && canDecrementUsageKey(companyId, key))));
     }
 
+    // Bringing a list, going on with it and taking it back.
+    function canBringLists(companyId) {
+      return belongsToCompany(companyId) &&
+        (isAdmin() || hasPermission(companyId, 'canImport'));
+    }
+
+    // A list makes many products in one batch, and taking it back removes as
+    // many. The count may then move by more than one, but only in the batch that
+    // marks a part of the list as done, or as taken back, and only by as many as
+    // that part has made. `listStep` on the company names the part.
+    function countMovedByList(companyId, before, after) {
+      let step = request.resource.data.get('listStep', {});
+      let part = /databases/$(database)/documents/companies/$(companyId)/imports/$(step.list)/parts/$(step.part);
+      let was = get(part).data;
+      let now = getAfter(part).data;
+      let had = before is map ? before.get('products', 0) : 0;
+      return canBringLists(companyId)
+        && had is number && after.products is int && after.products >= 0
+        && ((!('done' in was) && 'done' in now
+              && now.made is int && now.made <= 400
+              && after.products == had + now.made)
+            || ('done' in was && !('back' in was) && 'back' in now
+              && after.products < had && after.products >= had - was.made));
+    }
+
     function usageCountUpdateAllowed(companyId) {
       let before = resource.data.get('counts', {});
       let after = request.resource.data.get('counts', {});
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
       return companyActive(companyId)
         && belongsToCompany(companyId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['counts'])
+        && changed.hasOnly(['counts', 'listStep'])
         && after is map
         && after.keys().hasOnly(['users', 'products', 'invoices', 'salesOrders', 'purchaseOrders'])
         && usageCountKeyOk(companyId, before, after, 'users')
-        && usageCountKeyOk(companyId, before, after, 'products')
+        && ((!('listStep' in changed) && usageCountKeyOk(companyId, before, after, 'products'))
+            || countMovedByList(companyId, before, after))
         && usageCountKeyOk(companyId, before, after, 'invoices')
         && usageCountKeyOk(companyId, before, after, 'salesOrders')
         && usageCountKeyOk(companyId, before, after, 'purchaseOrders');
     }
 
+    // The shop's own record holds the code people come in with. It is for whoever
+    // is in the shop: it is open on their screen, or they have a member doc there,
+    // or it is theirs. The list of shops on an account's own record proves nothing.
     function canReadCompanyDoc(companyId) {
       return isAuthenticated() && userDocExists() &&
-        (belongsToCompany(companyId) || hasMembershipForCompany(companyId));
+        (belongsToCompany(companyId) || hasMemberDoc(companyId) ||
+         resource.data.adminUid == request.auth.uid);
     }
 
     // Check if the user has a specific permission via their role document
@@ -337,9 +344,36 @@ service cloud.firestore {
              get(/databases/$(database)/documents/companies/$(companyId)/roles/$(roleId)).data.permissions[permission] == true));
     }
 
+    // Whether one of many rights is held: {'canStockIn': true, …} names them.
+    //
+    // One request may use 1,000 expressions, and hasPermission() takes about a
+    // hundred. In a row of sixteen, whoever held only one of the later rights
+    // was refused. This looks at the role once: a right is held where the role,
+    // or the person's own switch, says the same as [wanted].
+    function hasAnyPermission(companyId, wanted) {
+      let userData = getUserData();
+      let roleId = userData.get('roleId', '');
+      let own = overridesApplyTo(userData, companyId) ? userOverrides(userData) : {};
+      let role = (roleId != null && roleId != '' &&
+          exists(/databases/$(database)/documents/companies/$(companyId)/roles/$(roleId)))
+        ? get(/databases/$(database)/documents/companies/$(companyId)/roles/$(roleId)).data.get('permissions', {})
+        : {};
+      return userData.role == 'admin' || userData.role == 'owner' ||
+        own.diff(wanted).unchangedKeys().size() > 0 ||
+        role.diff(wanted).unchangedKeys().difference(own.keys().toSet()).size() > 0;
+    }
+
     function userOverrides(userData) {
       let p = userData.get('permissions', {});
       return p is map ? p : {};
+    }
+
+    // A record that is made for somebody says which workspace their overrides are
+    // from: the one that makes it.
+    function overridesNameTheirWorkspace(userData) {
+      return userOverrides(userData).size() == 0
+        || (userData.companyId != ''
+            && userData.get('permissionsCompanyId', '') == userData.companyId);
     }
 
     // Per-user overrides are set by one workspace's admins and belong to that
@@ -368,6 +402,26 @@ service cloud.firestore {
     function companyPrivilegedFieldsUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys()
         .hasAny(['status', 'statusNote', 'statusChangedAt', 'plan', 'adminUid', 'counts']);
+    }
+
+    // Whoever writes products down may put a new maker or a new size on the two
+    // lists they choose from. Only that: the names that are there stay, and
+    // nothing else in the shop's document moves. A list of thousands would be a
+    // mistake or worse, so it may grow by a few hundred at a time.
+    function productListsOnlyGrow() {
+      let before = resource.data.get('settings', {});
+      let after = request.resource.data.get('settings', {});
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settings'])
+        && after is map
+        && after.diff(before).affectedKeys().hasOnly(['companies', 'sizes'])
+        && listOnlyGrows(before.get('companies', []), after.get('companies', []))
+        && listOnlyGrows(before.get('sizes', []), after.get('sizes', []));
+    }
+
+    function listOnlyGrows(before, after) {
+      return after is list
+        && after.hasAll(before)
+        && after.size() <= before.size() + 500;
     }
 
     // Creator may set/clear permanentJoinCode when their active companyId is another workspace.
@@ -425,7 +479,7 @@ service cloud.firestore {
               || !isWorkspaceOwner(resource.data.companyId, userId))
         && (target == resource.data.get('companyId', '')
             || target == ''
-            || exists(/databases/$(database)/documents/companies/$(target)/members/$(userId))
+            || comesAsGranted(target, userId)
             || isWorkspaceOwner(target, userId))
         // Overrides an admin writes are scoped to the admin's workspace, or
         // cleared; see overridesApplyTo.
@@ -451,10 +505,43 @@ service cloud.firestore {
     // first time let them straight back in after they were removed.
     function joinCodeAdmits(companyId, code, uid) {
       return code.matches('^[A-Z0-9]{6,32}$') && (
-        (isCurrentPermanentCode(companyId, code) && !wasRemovedFrom(companyId, uid))
+        (isCurrentPermanentCode(companyId, code) && !wasRemovedFrom(companyId, uid)
+          && !hasRightsOfTheirOwn(companyId, uid))
         || (isLiveInvite(companyId, code)
             && (!wasRemovedFrom(companyId, uid)
                 || inviteIssuedAfterRemoval(companyId, code, uid))));
+    }
+
+    // An invite can name what the newcomer will be. Only its own words count,
+    // written by somebody who may add people, and never an admin or an owner.
+    // It may open the owner's books, so it is for one person: whoever comes in
+    // with it writes their name on it in the same step (see isLiveInvite).
+    function roleAsInvited(companyId, member) {
+      let path = /databases/$(database)/documents/companies/$(companyId)/invites/$(member.joinCode);
+      return exists(path)
+        && member.role in ['staff', 'manager', 'viewer']
+        && get(path).data.get('role', '') == member.role
+        && get(path).data.get('roleId', '') == member.get('roleId', '')
+        && roleValuesUnprivileged(member)
+        && getAfter(path).data.get('usedBy', '') == request.auth.uid;
+    }
+
+    // The shop's own code is for Staff, and so is an invite that names no job. One
+    // that names another job is for that job alone.
+    function isCodeForStaff(companyId, code) {
+      let path = /databases/$(database)/documents/companies/$(companyId)/invites/$(code);
+      return !exists(path) || get(path).data.get('roleId', 'staff') in ['staff', ''];
+    }
+
+    // Somebody who comes in with this invite right now says so on it.
+    function usesInvite(companyId) {
+      return isAuthenticated()
+        && !('usedBy' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy', 'usedAt'])
+        && request.resource.data.usedBy == request.auth.uid
+        && request.resource.data.usedAt == request.time
+        && !exists(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid)).data.joinCode == resource.data.code;
     }
 
     function isCurrentPermanentCode(companyId, code) {
@@ -464,6 +551,7 @@ service cloud.firestore {
 
     function isLiveInvite(companyId, code) {
       return exists(/databases/$(database)/documents/companies/$(companyId)/invites/$(code))
+        && !('usedBy' in get(/databases/$(database)/documents/companies/$(companyId)/invites/$(code)).data)
         && inviteUnexpired(get(/databases/$(database)/documents/companies/$(companyId)/invites/$(code)).data);
     }
 
@@ -471,6 +559,14 @@ service cloud.firestore {
     // always accepted on the client.
     function inviteUnexpired(invite) {
       return !('expiresAt' in invite) || invite.expiresAt > request.time;
+    }
+
+    // The owner said what this person may do: with a key, or with rights that only
+    // they have. The shop's code stands for Staff and does not say otherwise: that
+    // takes an invite.
+    function hasRightsOfTheirOwn(companyId, uid) {
+      return exists(/databases/$(database)/documents/companies/$(companyId)/roles/$('p_' + uid))
+        || exists(/databases/$(database)/documents/companies/$(companyId)/keys/$(uid));
     }
 
     function wasRemovedFrom(companyId, uid) {
@@ -512,7 +608,58 @@ service cloud.firestore {
         .hasAny(['productId', 'productName', 'type', 'quantity', 'reason',
                  'userId', 'userName', 'date', 'vendorId', 'vendorName',
                  'quantityDelta', 'fromUnit', 'toUnit', 'factor',
-                 'unitCostAtSale']);
+                 'unitCostAtSale', 'deliveryId']);
+    }
+
+    // Whoever puts goods in ticks them off on the order they came for, and off
+    // again when they are taken back. Nothing else on the order moves: not the
+    // supplier, not the notes, and one that was called off stays called off. Each
+    // change names the delivery it belongs to and who made it, and that delivery
+    // has to stand in the audit log, which nobody can change.
+    function onlyTicksOffGoods(companyId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let goods = request.resource.data.get('lastGoodsIn', {});
+      return changed.hasOnly(['items', 'status', 'totalAmount', 'receivedDate',
+                              'invoiceId', 'lastGoodsIn', 'updatedAt'])
+        && changed.hasAll(['lastGoodsIn'])
+        && resource.data.get('status', 'draft') != 'cancelled'
+        && request.resource.data.get('status', 'draft') != 'cancelled'
+        && goods.get('userId', '') == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/companies/$(companyId)/auditLogs/$(goods.get('id', 'none')));
+    }
+
+    // Broken, old and wrong goods wait in a pile for the van of their supplier.
+    // Whoever moves goods lays them there, and writes down what the van took and
+    // which new ones it brought. What was given for them in money is not theirs to
+    // say: that takes the right to finish returns, and a note with its own rules.
+    function movesGoods(companyId) {
+      return isAdmin() || hasAnyPermission(companyId, {
+        'canStockIn': true, 'canStockOut': true, 'canDamage': true,
+        'canTransfer': true, 'canAdjustStock': true, 'canBulkStockIn': true,
+        'canReceivePurchaseOrders': true, 'canProcessReturns': true
+      });
+    }
+    function isGoodsOfPile(back) {
+      return back.get('pile', false) == true
+        && back.type == 'vendorReturn'
+        && back.items is list && back.get('stockAppliedLines', []) is list
+        && back.get('refundAmount', 0) == 0
+        && (back.status in ['pending', 'approved']
+            ? back.get('gave', '') == ''
+            : back.status == 'processed' && back.get('gave', '') == 'goods');
+    }
+    function goesOnWithPile() {
+      let back = request.resource.data;
+      return resource.data.get('pile', false) == true
+        && resource.data.get('refundAmount', 0) == 0
+        && back.vendorId == resource.data.vendorId
+        && back.createdBy == resource.data.createdBy
+        && ((resource.data.status in ['pending', 'approved'] && isGoodsOfPile(back))
+            // They did not take it after all. What was written of it stays.
+            || (resource.data.status != 'rejected' && back.status == 'rejected'
+                && back.get('refundAmount', 0) == 0
+                && back.diff(resource.data).affectedKeys()
+                     .hasOnly(['status', 'refundAmount', 'updatedAt'])));
     }
 
     function invoiceIsDraft() {
@@ -525,13 +672,38 @@ service cloud.firestore {
       return before == null || before == '' || after == before;
     }
 
+    // A bill that was put down unfinished. Whoever makes bills may go on with it,
+    // also when somebody else began it: they could write the same bill anew. Who
+    // began it, and when, stays on it; so does a number it has already, and money.
+    function goesOnWithDraft(companyId) {
+      return invoiceIsDraft()
+        && request.resource.data.get('status', 'draft') != 'cancelled'
+        && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
+        && request.resource.data.get('createdAt', 0) == resource.data.get('createdAt', 0)
+        && request.resource.data.get('invoiceType', 'sales') == resource.data.get('invoiceType', 'sales')
+        && request.resource.data.get('amountPaid', 0) >= resource.data.get('amountPaid', 0)
+        && (!isNote(resource.data) || request.resource.data.get('payments', []).size() == 0)
+        && paidWithTheBill(companyId, request.resource.data.get('payments', []))
+        && writeOnceFieldUnchanged('invoiceNumber');
+    }
+
+    // It gets its number in the step that makes it a bill. An app from before,
+    // which gave it one at the beginning, would make a bill without any. One that
+    // is called off never was a bill.
+    function isNumberedOrDraft() {
+      let number = request.resource.data.get('invoiceNumber', '');
+      return request.resource.data.get('status', 'draft') in ['draft', 'cancelled']
+        || (number is string && number != '');
+    }
+
     // Once an invoice leaves draft, GST amounts, tax splits, line items
     // (including unitCostAtSale), status-not-draft, party names and the
     // document number are a filed snapshot; compliance identifiers are
     // write-once once populated.
     function issuedInvoiceSnapshotUnchanged() {
-      return invoiceIsDraft()
-        || (request.resource.data.get('status', 'draft') != 'draft'
+      return (invoiceIsDraft() && isNumberedOrDraft())
+        || (!invoiceIsDraft()
+            && request.resource.data.get('status', 'draft') != 'draft'
             && writeOnceFieldUnchanged('signedQrCode')
             && writeOnceFieldUnchanged('irn')
             && writeOnceFieldUnchanged('ackNumber')
@@ -546,6 +718,290 @@ service cloud.firestore {
                        'invoiceDate', 'createdBy', 'createdAt',
                        'customerId', 'vendorId', 'customerName', 'vendorName',
                        'partyName']));
+    }
+
+    // What a person who only takes payments may do to the money of a bill: put a
+    // payment on it, and let the last few rupees go. What was paid before stays as
+    // it was written, and nothing is credited without a credit note.
+    function onlyMoneyWasAdded(companyId, billId) {
+      let was = resource.data;
+      let now = request.resource.data;
+      let status = now.get('status', '');
+      let letGo = now.get('letGoAmount', 0) - was.get('letGoAmount', 0);
+      let credited = now.get('creditedAmount', 0) - was.get('creditedAmount', 0) - letGo;
+      return now.get('letGoAmount', 0) >= 0
+        // Ten rupees of one bill, in however many steps, and the paise at its end.
+        && (letGo <= 0 || now.get('letGoAmount', 0) <= 10
+            || (letGo < 1 && now.get('amountPaid', 0) + now.get('creditedAmount', 0)
+                             > was.grandTotal - 0.01))
+        // A customer's bill is called off by somebody who may change bills. That of
+        // a supplier goes when its goods are taken back.
+        && (status in ['sent', 'partiallyPaid', 'paid', 'overdue']
+            || status == was.get('status', '')
+            || (status == 'cancelled' && was.get('invoiceType', 'sales') == 'purchase'))
+        // Goods came back, and what was let go for them is not any more.
+        && ((letGo >= 0 && credited < 0.01 && credited > -0.01)
+            || noteCovers(companyId, billId, credited))
+        && paymentsStand(companyId, was.get('payments', []), now.get('payments', []),
+             now.get('amountPaid', 0) - was.get('amountPaid', 0));
+    }
+
+    // The payments on a bill stay as they were written, and the new ones say by how
+    // much more it is paid. Only who counts the drawer puts one right: it was UPI,
+    // and not cash.
+    function paymentsStand(companyId, was, now, paid) {
+      let n = was.size();
+      let more = newPayment(now, n) + newPayment(now, n + 1)
+        + newPayment(now, n + 2) + newPayment(now, n + 3);
+      return now.size() >= n && now.size() <= n + 4
+        // What was given back is written with the note.
+        && (now.size() == n || !isNote(resource.data))
+        && more - paid < 0.01 && paid - more < 0.01
+        && newPaymentsAreTold(companyId, now, n, paid)
+        && (n == 0
+            || {'all': now[0:n]}.diff({'all': was}).affectedKeys().size() == 0
+            || (now.size() == n && hasPermission(companyId, 'canManageRegisterSessions')));
+    }
+    function newPayment(list, i) {
+      return list.size() <= i ? 0 : (list[i].amount >= 0 ? list[i].amount : -1000000000);
+    }
+
+    // A payment that came with a slip says so in its id: kh.<slip>.<number>. That slip
+    // is written in this step, by the same person, and says how much changed hands.
+    // Any other payment is written on the bill alone, one at a time.
+    function newPaymentsAreTold(companyId, now, n, paid) {
+      return now.size() == n
+        || (now.size() == n + 1 && !isOfSlip(now, n, '.*') && keptIn(now, n) == 0)
+        || (isOfSlip(now, n, '.*')
+            && areOfNewSlip(companyId, now, n, now[n].id.split('[.]')[1], paid));
+    }
+    function areOfNewSlip(companyId, now, n, slip, paid) {
+      let path = /databases/$(database)/documents/companies/$(companyId)/receipts/$(slip);
+      let kept = keptIn(now, n) + keptIn(now, n + 1) + keptIn(now, n + 2) + keptIn(now, n + 3);
+      return !exists(path)
+        && isOfSlip(now, n + 1, slip) && isOfSlip(now, n + 2, slip) && isOfSlip(now, n + 3, slip)
+        && getAfter(path).data.sentBy == request.auth.uid
+        && isForTheBill(getAfter(path).data)
+        // Kept money was handed over on an earlier day.
+        && paid - kept <= getAfter(path).data.amount + 0.02
+        && keptMoneyLeaves(companyId, kept - getAfter(path).data.get('kept', 0));
+    }
+    // From the customer of the bill, or for its supplier.
+    function isForTheBill(slip) {
+      return resource.data.get('invoiceType', 'sales') == 'purchase'
+        ? slip.get('side', 'customer') == 'supplier' && slip.get('partyId', '') == resource.data.get('vendorId', '')
+        : slip.get('side', 'customer') == 'customer' && slip.get('partyId', '') == resource.data.get('customerId', '');
+    }
+    function isOfSlip(list, i, slip) {
+      return list.size() <= i || list[i].get('id', '').matches('kh[.]' + slip + '[.].*');
+    }
+    function keptIn(list, i) {
+      return list.size() > i && list[i].get('method', '') == 'advance' ? list[i].amount : 0;
+    }
+    // Kept money on a bill comes out of the khata of the same person, in this step.
+    function keptMoneyLeaves(companyId, money) {
+      let bill = request.resource.data;
+      return money <= 0 || khataWentDown(companyId,
+          bill.get('invoiceType', 'sales') == 'purchase' ? bill.vendorId : bill.customerId, money);
+    }
+    function khataWentDown(companyId, partyId, money) {
+      let khata = /databases/$(database)/documents/companies/$(companyId)/khata/$(partyId);
+      return get(khata).data.kept - getAfter(khata).data.kept >= money - 0.01;
+    }
+    // What is paid with a new bill, or when one is finished, needs no slip and names
+    // none. A bill can be paid in many parts, and ten are more than anybody has.
+    function paidWithTheBill(companyId, payments) {
+      return payments.size() <= 10
+        && (isNote(request.resource.data)
+            || keptMoneyLeaves(companyId, keptOnBill(payments, 0) + keptOnBill(payments, 1)
+                 + keptOnBill(payments, 2) + keptOnBill(payments, 3) + keptOnBill(payments, 4)
+                 + keptOnBill(payments, 5) + keptOnBill(payments, 6) + keptOnBill(payments, 7)
+                 + keptOnBill(payments, 8) + keptOnBill(payments, 9)));
+    }
+    function keptOnBill(list, i) {
+      return list.size() <= i ? 0
+        : list[i].get('id', '').matches('kh[.].*') ? 1000000000
+        : list[i].get('method', '') == 'advance' ? list[i].amount : 0;
+    }
+
+    // A credit or debit note with money on it carries the name of whoever writes it.
+    // A credit note is for a bill, and that says so in the same step.
+    function noteIsSigned(companyId, noteId) {
+      let note = request.resource.data;
+      return !isNote(note) || note.get('payments', []).size() == 0
+        || (note.get('createdBy', '') == request.auth.uid
+            && (note.invoiceType == 'debitNote'
+                || billAfter(companyId, note.linkedSalesOrderId).linkedCreditNoteId == noteId));
+    }
+    function isNote(paper) {
+      return paper.get('invoiceType', 'sales') in ['creditNote', 'debitNote'];
+    }
+
+    // A credit note, or for a supplier's bill a debit note: written in this step, for
+    // this bill, and worth what is credited. It has a number and the name of whoever
+    // writes it.
+    function noteCovers(companyId, billId, credited) {
+      let id = request.resource.data.get('linkedCreditNoteId', '');
+      let note = billAfter(companyId, id);
+      return !exists(/databases/$(database)/documents/companies/$(companyId)/invoices/$(id))
+        && (note.invoiceType == 'creditNote' || note.invoiceType == 'debitNote')
+        && note.status == 'sent' && note.invoiceNumber != ''
+        && note.createdBy == request.auth.uid
+        && note.linkedSalesOrderId == billId
+        && credited >= 0 && credited <= note.grandTotal + 0.01;
+    }
+
+    // The money of one person beyond their bills. Fields a payment may change:
+    // the balance of the old book itself (`old`) is not among them.
+    function khataChanged() {
+      return resource == null
+        ? request.resource.data.keys().toSet()
+        : request.resource.data.diff(resource.data).affectedKeys();
+    }
+    function khataBefore(field) {
+      return resource == null ? 0 : resource.data.get(field, 0);
+    }
+    function khataOnlyMoney() {
+      return khataChanged().hasOnly([
+        'partyId', 'side', 'partyName', 'oldLeft', 'kept', 'keptFor',
+        'lastReceipt', 'lastNote', 'lastBill', 'askedAt', 'askedBy', 'askedByName',
+        'promisedOn', 'language', 'updatedAt', 'updatedBy']);
+    }
+    function khataNumbersMakeSense() {
+      return isSum(request.resource.data.get('oldLeft', 0))
+        && isSum(request.resource.data.get('kept', 0));
+    }
+    // An amount of money: a number, not below nought and not without end.
+    function isSum(value) {
+      return value is number && value >= 0 && value < 1000000000000;
+    }
+    // It stays the khata of a customer, or that of a supplier.
+    function khataKeepsItsSide() {
+      return resource == null
+        || request.resource.data.get('side', 'customer') == resource.data.get('side', 'customer');
+    }
+    // A debt gets smaller, or kept money grows, only together with a slip of this
+    // person that says who took it, and by no more than is on it. Kept money may be
+    // used up without one: then it stands on the bill it paid.
+    function khataNamesItsSlip(companyId, partyId) {
+      let oldLeft = request.resource.data.get('oldLeft', 0);
+      let kept = request.resource.data.get('kept', 0);
+      let slip = request.resource.data.get('lastReceipt', '');
+      return (oldLeft == khataBefore('oldLeft') && kept <= khataBefore('kept'))
+        || (oldLeft <= khataBefore('oldLeft')
+            && slip is string && slip != ''
+            && !exists(/databases/$(database)/documents/companies/$(companyId)/receipts/$(slip))
+            && slipCovers(getAfter(/databases/$(database)/documents/companies/$(companyId)/receipts/$(slip)).data, partyId,
+                 khataBefore('oldLeft') - oldLeft + kept - khataBefore('kept')));
+    }
+    function slipCovers(slip, partyId, money) {
+      return slip.sentBy == request.auth.uid
+        && slip.partyId == partyId
+        && slip.get('side', 'customer') == request.resource.data.get('side', 'customer')
+        && slip.get('kind', 'taken') != 'givenBack'
+        && money <= slip.amount + slip.get('letGo', 0) + 0.01;
+    }
+
+    // Money for goods that came back stays with the shop, for the next bill. The
+    // credit note written in the same step says how much, whose it is, and that
+    // nobody got it in the hand. It is a finished one.
+    // With a supplier it is the other way round: a debit note, and money of the
+    // shop that stays with them.
+    function khataNamesItsNote(companyId, partyId) {
+      let note = request.resource.data.get('lastNote', '');
+      let kept = request.resource.data.get('kept', 0) - khataBefore('kept');
+      return note is string && note != ''
+        && request.resource.data.get('oldLeft', 0) == khataBefore('oldLeft')
+        && !exists(/databases/$(database)/documents/companies/$(companyId)/invoices/$(note))
+        && noteKeeps(getAfter(/databases/$(database)/documents/companies/$(companyId)/invoices/$(note)).data, partyId, kept);
+    }
+    function noteKeeps(note, partyId, kept) {
+      return ((note.invoiceType == 'creditNote' && note.customerId == partyId)
+          || (note.invoiceType == 'debitNote' && note.vendorId == partyId
+              && request.resource.data.get('side', 'customer') == 'supplier'))
+        && note.status == 'sent'
+        && note.createdBy == request.auth.uid
+        && note.payments[0].method == 'advance'
+        && kept <= note.amountPaid + 0.01;
+    }
+
+    // A slip says in which ways the money changed hands, and they come to its amount.
+    // Kept money is none of them, and where only that was used the amount is nought.
+    function waysComeToTheAmount(slip) {
+      let ways = slip.get('ways', []);
+      let sum = newPayment(ways, 0) + newPayment(ways, 1) + newPayment(ways, 2) + newPayment(ways, 3);
+      return ways.size() <= 4
+        && sum - slip.amount < 0.02 && slip.amount - sum < 0.02
+        && keptIn(ways, 0) + keptIn(ways, 1) + keptIn(ways, 2) + keptIn(ways, 3) == 0
+        && (slip.get('kind', 'taken') != 'used' || slip.amount == 0);
+    }
+
+    // Money is given back out of what was kept for them, and their khata says so in
+    // the same step. A supplier hands back what a note of ours says.
+    function slipGivesBackWhatWasKept(companyId, receiptId) {
+      let slip = request.resource.data;
+      return slip.get('kind', 'taken') != 'givenBack'
+        || slip.get('side', 'customer') == 'supplier'
+        || keptWentDown(/databases/$(database)/documents/companies/$(companyId)/khata/$(slip.partyId), receiptId, slip.amount);
+    }
+    function keptWentDown(khata, receiptId, money) {
+      return getAfter(khata).data.lastReceipt == receiptId
+        && get(khata).data.kept - getAfter(khata).data.kept >= money - 0.01;
+    }
+
+    // A bill as it is after this step.
+    function billAfter(companyId, bill) {
+      return getAfter(/databases/$(database)/documents/companies/$(companyId)/invoices/$(bill)).data;
+    }
+
+    // Whether that step makes it: it was not there, or it was an unfinished one. A
+    // bill that was made before covers nothing more.
+    function billIsMadeNow(companyId, bill) {
+      return !exists(/databases/$(database)/documents/companies/$(companyId)/invoices/$(bill))
+        || get(/databases/$(database)/documents/companies/$(companyId)/invoices/$(bill)).data.get('status', 'draft') == 'draft';
+    }
+
+    // Money that was given before pays a bill of the same person, made in this
+    // very step. Whoever makes bills may do that with it, and nothing else.
+    function khataPaysItsBill(companyId) {
+      let bill = request.resource.data.get('lastBill', '');
+      return resource != null
+        && khataChanged().hasOnly(['kept', 'keptFor', 'lastBill', 'updatedAt', 'updatedBy'])
+        && request.resource.data.get('kept', 0) <= khataBefore('kept')
+        && bill is string && bill != ''
+        && billAfter(companyId, bill).customerId == request.resource.id
+        && billAfter(companyId, bill).updatedAt == request.resource.data.updatedAt
+        && billIsMadeNow(companyId, bill)
+        && khataBefore('kept') - request.resource.data.get('kept', 0)
+             <= billAfter(companyId, bill).amountPaid + 0.005;
+    }
+
+    // Goods on a name slip leave with the bill that is made of it: the bill names
+    // the slip and is made in this very step. Nothing else on the slip changes,
+    // and no more goes than is tied up.
+    function leavesWithItsBill(companyId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let bill = after.get('lastConsumedSourceId', '');
+      return after.diff(before).affectedKeys().hasOnly([
+          'consumedQuantity', 'status', 'updatedAt', 'lastConsumedBy',
+          'lastConsumedByName', 'lastConsumedSourceType', 'lastConsumedSourceId'])
+        && before.get('sourceType', '') == 'slip'
+        && after.consumedQuantity > before.get('consumedQuantity', 0)
+        && after.consumedQuantity + before.get('releasedQuantity', 0) <= before.quantity
+        && after.lastConsumedBy == request.auth.uid
+        && after.lastConsumedSourceType == 'invoice'
+        && bill is string && bill != ''
+        && billAfter(companyId, bill).get('nameSlipId', '') == before.sourceId
+        && billAfter(companyId, bill).get('status', 'draft') != 'draft'
+        && billAfter(companyId, bill).updatedAt == after.updatedAt
+        && billIsMadeNow(companyId, bill);
+    }
+
+    // A time as a phone says it. Its clock may be ahead, but not by more than a day:
+    // what can be taken back on the same day goes by it.
+    function isNoLaterThanNow(time) {
+      return time is timestamp && time < request.time + duration.value(1, 'd');
     }
 
     // Missing counters read as 1, matching the Flutter allocator.
@@ -695,6 +1151,7 @@ service cloud.firestore {
         // non-privileged member — unless the company doc already names them as
         // its creator, which is server-side truth rather than a claim.
         (request.auth.uid == userId
+          && request.resource.data.uid == userId
           && request.resource.data.permissions.size() == 0
           && (request.resource.data.role in ['staff', 'viewer', 'manager']
               || isCompanyCreator(request.resource.data.companyId))
@@ -712,11 +1169,15 @@ service cloud.firestore {
           // so the creator check carries that case.
           && (request.resource.data.companyId == ''
               || hasMemberDoc(request.resource.data.companyId)
-              || isCompanyCreator(request.resource.data.companyId)))
+              || isCompanyCreator(request.resource.data.companyId))
+          // The role id decides what one may do, so it is the one the workspace gave,
+          // as when it is changed.
+          && selfRoleIdIsVerified(request.resource.data.companyId))
         // An admin provisioning a teammate may set any role. AuthService
         // signs back in as the admin before writing, so this is the branch
         // that covers staff creation.
         || (belongsToCompany(request.resource.data.companyId)
+            && overridesNameTheirWorkspace(request.resource.data)
             && (isAdmin()
                 || (hasPermission(request.resource.data.companyId, 'canManageUsers')
                     && roleValuesUnprivileged(request.resource.data))))
@@ -794,7 +1255,35 @@ service cloud.firestore {
         resource.data.companyId is string &&
         exists(/databases/$(database)/documents/companies/$(resource.data.companyId)) &&
         (get(/databases/$(database)/documents/companies/$(resource.data.companyId)).data.adminUid == request.auth.uid ||
-         (belongsToCompany(resource.data.companyId) && isAdmin())));
+         (belongsToCompany(resource.data.companyId) &&
+          (isAdmin() || hasPermission(resource.data.companyId, 'canManageUsers')))));
+    }
+
+    // What hangs on a helper's key: the shop's name and theirs, for the page on
+    // which the six digits are typed. Nobody is signed in there yet, so whoever
+    // has the number of a key can read its tag. The numbers cannot be guessed
+    // (31 signs, 8 places) and not be listed, and a tag opens nothing: that
+    // takes the digits.
+    match /keyTags/{number} {
+      function tagIsRight() {
+        let tag = request.resource.data;
+        return number.matches('^[A-HJ-NP-Z2-9]{8}$')
+          && tag.keys().hasOnly(['companyId', 'shop', 'name'])
+          && tag.companyId is string
+          && tag.shop is string && tag.shop.size() <= 200
+          && tag.name is string && tag.name.size() <= 200
+          && belongsToCompany(tag.companyId)
+          && companyActive(tag.companyId)
+          && (isAdmin() || hasPermission(tag.companyId, 'canManageUsers'));
+      }
+      allow get: if true;
+      allow list: if isSuperAdmin();
+      allow create: if tagIsRight();
+      allow update: if tagIsRight()
+        && resource.data.companyId == request.resource.data.companyId;
+      allow delete: if isSuperAdmin() ||
+        (belongsToCompany(resource.data.companyId) &&
+         (isAdmin() || hasPermission(resource.data.companyId, 'canManageUsers')));
     }
 
     // Companies collection
@@ -805,9 +1294,11 @@ service cloud.firestore {
       allow list: if isSuperAdmin();
       // Signing up creates a workspace, so this stays open — but you may only
       // create one you own, and you may not hand yourself a plan or a
-      // lifecycle state on the way in.
+      // lifecycle state on the way in. It has to be a new one: the id of a shop
+      // that was here before is not given away again.
       allow create: if isAuthenticated()
         && request.resource.data.adminUid == request.auth.uid
+        && !exists(/databases/$(database)/documents/companies/$(companyId)/roles/owner)
         && (!('status' in request.resource.data)
             || request.resource.data.status == 'active')
         && (!('plan' in request.resource.data)
@@ -817,7 +1308,16 @@ service cloud.firestore {
         (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageCompanySettings')) &&
           companyPrivilegedFieldsUnchanged()) ||
-        (isCompanyCreator(companyId) && companyPermanentJoinCodeUpdateOnly());
+        (companyActive(companyId) && belongsToCompany(companyId) &&
+          (hasPermission(companyId, 'canAddProducts') ||
+           hasPermission(companyId, 'canEditProducts')) &&
+          productListsOnlyGrow()) ||
+        (isCompanyCreator(companyId) && companyPermanentJoinCodeUpdateOnly()) ||
+        // Removing somebody changes the code, and whoever may add people may
+        // remove them.
+        (belongsToCompany(companyId) &&
+          hasPermission(companyId, 'canManageUsers') &&
+          companyPermanentJoinCodeUpdateOnly());
       // isCompanyCreator is here so a half-finished signup can clean up after
       // itself: if the user doc write fails, belongsToCompany() is false (the
       // doc is what it reads), leaving the company undeletable and the account
@@ -847,7 +1347,6 @@ service cloud.firestore {
       //   4. Verify every active user has a member doc, THEN change
       //      belongsToCompany() to:
       //        exists(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid))
-      //      and drop hasMembershipForCompany()'s use of the user doc.
       // Flipping step 4 before step 3 completes locks out every existing user.
       match /members/{memberUid} {
         allow read: if isAuthenticated() &&
@@ -859,16 +1358,18 @@ service cloud.firestore {
           && request.resource.data.uid == memberUid
           && (
             (withinPlanLimit(companyId, 'users')
-              && request.resource.data.role == 'staff'
+              && request.resource.data.joinCode is string
+              && joinCodeAdmits(companyId, request.resource.data.joinCode, memberUid)
               // roleId, not role, is what hasPermission() resolves against, and
               // selfUserUpdateDoesNotEscalate now trusts this doc as the record
               // of what the workspace granted. Pinning it here closes the hop
               // that would otherwise remain: mint a member doc reading
               // role:'staff', roleId:'admin' with a valid join code, then
               // mirror that roleId onto your own user doc as "verified".
-              && request.resource.data.get('roleId', 'staff') == 'staff'
-              && request.resource.data.joinCode is string
-              && joinCodeAdmits(companyId, request.resource.data.joinCode, memberUid))
+              && ((request.resource.data.role == 'staff'
+                   && request.resource.data.get('roleId', 'staff') == 'staff'
+                   && isCodeForStaff(companyId, request.resource.data.joinCode))
+                  || roleAsInvited(companyId, request.resource.data)))
             || isCompanyCreator(companyId)
           );
 
@@ -924,19 +1425,43 @@ service cloud.firestore {
           (isAdmin() || hasPermission(companyId, 'canManageUsers'));
       }
 
+      // The digits of the helpers' keys. A helper has no mailbox to get a new
+      // password in, so the owner can read them the digits again. Nobody but the
+      // owner and a second owner may: with them one is that helper.
+      match /keys/{keyUid} {
+        allow read: if belongsToCompany(companyId) && isAdmin();
+        // Whoever may add people makes keys, and sees each one once.
+        allow create: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
+          (isAdmin() || hasPermission(companyId, 'canManageUsers')) &&
+          request.auth.uid != keyUid &&
+          request.resource.data.number is string &&
+          request.resource.data.digits is string &&
+          request.resource.data.digits.matches('^[0-9]{6}$');
+        allow update: if companyActive(companyId) &&
+          belongsToCompany(companyId) && isAdmin();
+        allow delete: if belongsToCompany(companyId) &&
+          (isAdmin() || hasPermission(companyId, 'canManageUsers'));
+      }
+
       // Roles subcollection
       match /roles/{roleId} {
+        // "p_" and the uid is what one person may do, apart from any job. It took
+        // the place of the switches on their own record, which whoever may add
+        // people could always set, only not for themselves.
+        function mayChangeRole() {
+          return isAdmin() || hasPermission(companyId, 'canManageRoles') ||
+            (roleId.matches('p_.+') && roleId != 'p_' + request.auth.uid &&
+             hasPermission(companyId, 'canManageUsers'));
+        }
         allow read: if belongsToCompany(companyId) || isCompanyCreator(companyId);
         allow create: if companyActive(companyId) &&
           (isCompanyCreator(companyId) ||
-          (belongsToCompany(companyId) &&
-           (isAdmin() || hasPermission(companyId, 'canManageRoles'))));
+          (belongsToCompany(companyId) && mayChangeRole()));
         allow update: if companyActive(companyId) &&
-          belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canManageRoles'));
+          belongsToCompany(companyId) && mayChangeRole();
         allow delete: if companyActive(companyId) &&
-          belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canManageRoles')) &&
+          belongsToCompany(companyId) && mayChangeRole() &&
           resource.data.isSystem != true;
       }
 
@@ -944,31 +1469,66 @@ service cloud.firestore {
       match /products/{productId} {
         allow read: if belongsToCompany(companyId);
         allow create: if companyActive(companyId) &&
-          withinPlanLimit(companyId, 'products') &&
-          usageWillIncrease(companyId, 'products') &&
+          productCountRises(companyId) &&
           (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canAddProducts')));
+          (isAdmin() || hasPermission(companyId, 'canAddProducts') ||
+           // Out of a list that was brought.
+           (hasPermission(companyId, 'canImport') &&
+            request.resource.data.get('listId', '') != '')));
         allow update: if companyActive(companyId) &&
-          (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canEditProducts') ||
-           hasPermission(companyId, 'canStockIn') ||
-           hasPermission(companyId, 'canStockOut') ||
-           hasPermission(companyId, 'canDamage') ||
-           hasPermission(companyId, 'canTransfer') ||
-           hasPermission(companyId, 'canAdjustStock') ||
-           hasPermission(companyId, 'canHoldStock') ||
-           hasPermission(companyId, 'canReleaseStock') ||
-           hasPermission(companyId, 'canBulkStockIn') ||
-           hasPermission(companyId, 'canBulkEdit') ||
-           hasPermission(companyId, 'canImport') ||
-           hasPermission(companyId, 'canConfirmSalesOrders') ||
-           hasPermission(companyId, 'canDispatchSalesOrders') ||
-           hasPermission(companyId, 'canCancelSalesOrders') ||
-           hasPermission(companyId, 'canReceivePurchaseOrders') ||
-           hasPermission(companyId, 'canProcessReturns')));
+          belongsToCompany(companyId) &&
+          (isAdmin() || hasAnyPermission(companyId, {
+            'canEditProducts': true, 'canStockIn': true, 'canStockOut': true,
+            'canDamage': true, 'canTransfer': true, 'canAdjustStock': true,
+            'canHoldStock': true, 'canReleaseStock': true,
+            'canBulkStockIn': true, 'canBulkEdit': true, 'canImport': true,
+            'canConfirmSalesOrders': true, 'canDispatchSalesOrders': true,
+            'canCancelSalesOrders': true, 'canReceivePurchaseOrders': true,
+            'canProcessReturns': true, 'canDispatchTransferOrders': true,
+            'canReceiveTransferOrders': true
+          }));
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canDeleteProducts')));
+          (isAdmin() || hasPermission(companyId, 'canDeleteProducts') ||
+           // Taking a list back: what it made and nobody has touched since.
+           (hasPermission(companyId, 'canImport') &&
+            resource.data.get('listId', '') != '' &&
+            resource.data.updatedAt == resource.data.createdAt)));
+      }
+
+      // Lists that were brought: Excel files and pasted texts. A part says what
+      // its products get, and once it is done what they had before. That holds
+      // buying prices, so only people who bring lists read it.
+      match /imports/{listId} {
+        allow read: if canBringLists(companyId);
+        allow create: if companyActive(companyId) &&
+          canBringLists(companyId) &&
+          request.resource.data.by == request.auth.uid &&
+          request.resource.data.done == 0 &&
+          request.resource.data.back == 0;
+        allow update: if companyActive(companyId) &&
+          canBringLists(companyId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            ['done', 'doneCount', 'back', 'backAt', 'backBy', 'backByName', 'stayed']);
+        // Only with the whole shop.
+        allow delete: if isCompanyCreator(companyId);
+
+        match /parts/{part} {
+          allow read: if canBringLists(companyId);
+          allow create: if companyActive(companyId) &&
+            canBringLists(companyId) &&
+            request.resource.data.by == request.auth.uid &&
+            !request.resource.data.keys().hasAny(['done', 'was', 'back']);
+          // Done once, then taken back once. What it did is never rewritten.
+          allow update: if companyActive(companyId) &&
+            canBringLists(companyId) &&
+            !('back' in resource.data) &&
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['back']) ||
+             (!('done' in resource.data) &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+                ['done', 'was', 'made', 'changed', 'same', 'gone', 'kept'])));
+          allow delete: if isCompanyCreator(companyId);
+        }
       }
 
       // Categories subcollection
@@ -981,21 +1541,37 @@ service cloud.firestore {
 
       // Transactions subcollection
       match /transactions/{transactionId} {
+        // Some rights move stock as a part of their work: taking in an order,
+        // finishing a return, sending or taking in a transfer. Each may write
+        // the lines of that work and no other. They were missing here, so the
+        // whole step was refused to whoever had the right alone.
+        function lineTypeIn(types) {
+          return request.resource.data.get('type', '') in types;
+        }
         allow read: if belongsToCompany(companyId);
         allow create: if companyActive(companyId) &&
-          (belongsToCompany(companyId) &&
-          (isAdmin() ||
-           hasPermission(companyId, 'canStockIn') ||
-           hasPermission(companyId, 'canStockOut') ||
-           hasPermission(companyId, 'canDamage') ||
-           hasPermission(companyId, 'canTransfer') ||
-           hasPermission(companyId, 'canAdjustStock') ||
-           hasPermission(companyId, 'canBulkStockIn') ||
-           hasPermission(companyId, 'canHoldStock') ||
-           hasPermission(companyId, 'canReleaseStock') ||
-           hasPermission(companyId, 'canConfirmSalesOrders') ||
-           hasPermission(companyId, 'canDispatchSalesOrders') ||
-           hasPermission(companyId, 'canCancelSalesOrders')));
+          belongsToCompany(companyId) &&
+          (isAdmin() || hasAnyPermission(companyId, {
+            'canStockIn': true, 'canStockOut': true, 'canDamage': true,
+            'canTransfer': true, 'canAdjustStock': true,
+            'canBulkStockIn': true, 'canHoldStock': true,
+            'canReleaseStock': true, 'canConfirmSalesOrders': true,
+            'canDispatchSalesOrders': true, 'canCancelSalesOrders': true,
+            'canImport': true
+          }) ||
+           // Taking a delivery back is an adjustment that names the delivery.
+           ((lineTypeIn(['stock_in']) ||
+             (lineTypeIn(['adjustment']) &&
+              request.resource.data.get('deliveryId', '') != '')) &&
+            hasPermission(companyId, 'canReceivePurchaseOrders')) ||
+           (lineTypeIn(['stock_in', 'stock_out', 'damage']) &&
+            hasPermission(companyId, 'canProcessReturns')) ||
+           // Opening a parcel also writes off what broke or got lost on the way,
+           // and corrects the count when more came than the books had.
+           (lineTypeIn(['transfer', 'damage', 'adjustment']) && hasAnyPermission(companyId, {
+             'canDispatchTransferOrders': true,
+             'canReceiveTransferOrders': true
+           })));
         allow update: if companyActive(companyId) &&
           (belongsToCompany(companyId) && isAdmin()) &&
           transactionLedgerUnchanged();
@@ -1004,22 +1580,25 @@ service cloud.firestore {
 
       // Stock Holds subcollection
       match /stockHolds/{holdId} {
+        // Making a bill looks for goods kept aside for that customer first.
         allow read: if belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canViewStockHolds'));
+          (isAdmin() || hasPermission(companyId, 'canViewStockHolds') ||
+           hasPermission(companyId, 'canCreateInvoices'));
         allow create: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() ||
            hasPermission(companyId, 'canHoldStock') ||
            hasPermission(companyId, 'canConfirmSalesOrders')));
         allow update: if companyActive(companyId) &&
-          (belongsToCompany(companyId) &&
-          (isAdmin() ||
-           hasPermission(companyId, 'canReleaseStock') ||
-           hasPermission(companyId, 'canHoldStock') ||
-           hasPermission(companyId, 'canConfirmSalesOrders') ||
-           hasPermission(companyId, 'canEditSalesOrders') ||
-           hasPermission(companyId, 'canDispatchSalesOrders') ||
-           hasPermission(companyId, 'canCancelSalesOrders')));
+          belongsToCompany(companyId) &&
+          (isAdmin() || hasAnyPermission(companyId, {
+            'canReleaseStock': true, 'canHoldStock': true,
+            'canConfirmSalesOrders': true, 'canEditSalesOrders': true,
+            'canDispatchSalesOrders': true, 'canCancelSalesOrders': true
+          }) ||
+           // Whoever makes bills hands out a name slip, with its bill.
+           (hasPermission(companyId, 'canCreateInvoices') &&
+            leavesWithItsBill(companyId)));
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) && isAdmin());
       }
@@ -1047,11 +1626,17 @@ service cloud.firestore {
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canCreatePurchaseOrders')));
         allow update: if companyActive(companyId) &&
-          (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canEditPurchaseOrders') ||
-           hasPermission(companyId, 'canApprovePurchaseOrders') ||
-           hasPermission(companyId, 'canReceivePurchaseOrders') ||
-           hasPermission(companyId, 'canCancelPurchaseOrders')));
+          belongsToCompany(companyId) &&
+          (hasAnyPermission(companyId, {
+            'canEditPurchaseOrders': true,
+            'canApprovePurchaseOrders': true,
+            'canReceivePurchaseOrders': true,
+            'canCancelPurchaseOrders': true
+          }) ||
+          (hasAnyPermission(companyId, {
+            'canStockIn': true,
+            'canBulkStockIn': true
+          }) && onlyTicksOffGoods(companyId)));
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canDeletePurchaseOrders')));
@@ -1082,12 +1667,17 @@ service cloud.firestore {
         allow read: if belongsToCompany(companyId);
         allow create: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canCreateReturns')));
+          (isAdmin() || hasPermission(companyId, 'canCreateReturns') ||
+           (hasPermission(companyId, 'canProcessReturns') &&
+            request.resource.data.get('pile', false) == true) ||
+           (movesGoods(companyId) && isGoodsOfPile(request.resource.data) &&
+            request.resource.data.createdBy == request.auth.uid)));
         allow update: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canApproveReturns') ||
            hasPermission(companyId, 'canRejectReturns') ||
-           hasPermission(companyId, 'canProcessReturns')));
+           hasPermission(companyId, 'canProcessReturns') ||
+           (movesGoods(companyId) && goesOnWithPile())));
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) && isAdmin());
       }
@@ -1109,8 +1699,8 @@ service cloud.firestore {
            hasPermission(companyId, 'canEditCustomers') ||
            (hasPermission(companyId, 'canManageCreditLimits') &&
             request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['creditLimit', 'paymentTermDays', 'creditHold',
-                        'updatedAt']))));
+              .hasOnly(['creditLimit', 'paymentTermDays', 'payDay',
+                        'creditHold', 'updatedAt']))));
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canDeleteCustomers')));
@@ -1174,32 +1764,83 @@ service cloud.firestore {
           withinPlanLimit(companyId, 'invoices') &&
           usageWillIncrease(companyId, 'invoices') &&
           (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canCreateInvoices')));
+          (isAdmin() || hasPermission(companyId, 'canCreateInvoices'))) &&
+          noteIsSigned(companyId, invoiceId) &&
+          paidWithTheBill(companyId, request.resource.data.get('payments', []));
         allow update: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
-          (isAdmin()
-           || hasPermission(companyId, 'canEditInvoices')
-           || (hasPermission(companyId, 'canRecordPayments') &&
-               request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['payments', 'amountPaid', 'amountDue', 'status',
-                           'creditedAmount', 'linkedCreditNoteId', 'updatedAt']))
-           || (hasPermission(companyId, 'canCreateInvoices') &&
-               request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['stockDeducted', 'linkedSalesOrderId',
-                           'linkedPurchaseOrderId', 'updatedAt']))
-           || (hasPermission(companyId, 'canCreateInvoices') &&
-               invoiceIsDraft() &&
-               request.resource.data.get('status', 'draft') != 'draft' &&
-               request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['status', 'stockDeducted', 'linkedSalesOrderId',
-                           'linkedPurchaseOrderId', 'updatedAt']))) &&
-          issuedInvoiceSnapshotUnchanged();
+          // Payments come first. They take the most to work out, and none of these
+          // fields belongs to what is filed.
+          ((request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['payments', 'amountPaid', 'amountDue', 'status',
+                        'creditedAmount', 'letGoAmount',
+                        'linkedCreditNoteId', 'updatedAt']) &&
+            hasPermission(companyId, 'canRecordPayments') &&
+            onlyMoneyWasAdded(companyId, invoiceId) &&
+            (!invoiceIsDraft() || isNumberedOrDraft())) ||
+           ((isAdmin()
+             || hasPermission(companyId, 'canEditInvoices')
+             || (hasPermission(companyId, 'canCreateInvoices') &&
+                 (goesOnWithDraft(companyId) ||
+                  request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['stockDeducted', 'linkedSalesOrderId',
+                              'linkedPurchaseOrderId', 'updatedAt'])))) &&
+            issuedInvoiceSnapshotUnchanged()));
         // The app only hard-deletes drafts. Issued documents are cancelled
         // or credited; they stay on the GST ledger.
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canDeleteInvoices'))) &&
           invoiceIsDraft();
+      }
+
+      // Slips of money taken, one for each. Never deleted. A wrong one is struck
+      // through, as on paper, by somebody who may change bills.
+      match /receipts/{receiptId} {
+        allow read: if belongsToCompany(companyId) &&
+          (isAdmin() || hasPermission(companyId, 'canViewInvoices'));
+        allow create: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
+          (isAdmin() || hasPermission(companyId, 'canRecordPayments')) &&
+          request.resource.data.sentBy == request.auth.uid &&
+          request.resource.data.state == 'ok' &&
+          isSum(request.resource.data.amount) &&
+          isSum(request.resource.data.get('letGo', 0)) &&
+          request.resource.data.get('kept', 0) <= request.resource.data.amount + 0.01 &&
+          waysComeToTheAmount(request.resource.data) &&
+          slipGivesBackWhatWasKept(companyId, receiptId) &&
+          (request.resource.data.get('letGo', 0) <= 10 ||
+           isAdmin() || hasPermission(companyId, 'canEditInvoices'));
+        allow update: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
+          (isAdmin() || hasPermission(companyId, 'canEditInvoices')) &&
+          resource.data.state == 'ok' &&
+          request.resource.data.stateBy == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['state', 'stateAt', 'stateBy', 'stateByName', 'why']);
+        allow delete: if false;
+      }
+
+      // What one customer or supplier has open beyond bills: the balance of the
+      // old paper book, and money of theirs that is kept. Not on the customer,
+      // whom every member may read.
+      match /khata/{partyId} {
+        allow read: if belongsToCompany(companyId) &&
+          (isAdmin() || hasPermission(companyId, 'canViewInvoices'));
+        allow create, update: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
+          khataNumbersMakeSense() &&
+          (isAdmin() || (khataKeepsItsSide() &&
+          (hasPermission(companyId, request.resource.data.get('side', 'customer') == 'supplier'
+             ? 'canEditVendors' : 'canEditCustomers') ||
+           (khataOnlyMoney() &&
+            (hasPermission(companyId, 'canEditInvoices') ||
+             (hasPermission(companyId, 'canRecordPayments') &&
+              (khataNamesItsSlip(companyId, partyId) ||
+               khataNamesItsNote(companyId, partyId))))) ||
+           (hasPermission(companyId, 'canCreateInvoices') &&
+            khataPaysItsBill(companyId)))));
+        allow delete: if false;
       }
 
       // Audit Logs subcollection (append-only, no edits/deletes)
@@ -1274,21 +1915,45 @@ service cloud.firestore {
 
       // Transfer orders subcollection
       match /transferOrders/{transferId} {
+        // A parcel says who packed it. Once it has left it also says who sent it, and
+        // from where to where: that changes only when a place gets another name. Its
+        // lines and openings are lists, as every app reads them.
+        function isParcel() {
+          return request.resource.data.get('lines', []) is list
+            && request.resource.data.get('openings', []) is list;
+        }
+        function saysWhoSentIt() {
+          let changed = request.resource.data.diff(resource.data).affectedKeys();
+          return request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
+            && (resource.data.get('status', 'draft') == 'draft'
+                || (!changed.hasAny(['dispatchedBy', 'dispatchedByName'])
+                    && (!changed.hasAny(['fromLocation', 'toLocation'])
+                        || hasPermission(companyId, 'canManageCompanySettings'))));
+        }
+        // Whoever may move goods from one place to another (canTransfer, which
+        // the built-in Manager and Staff have) may also send them as a parcel,
+        // see it on its way, and open it at the other end. Without that only the
+        // owner could take in what stood at the door.
         allow read: if belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canViewTransferOrders'));
+          (isAdmin() || hasPermission(companyId, 'canViewTransferOrders') ||
+           hasPermission(companyId, 'canTransfer') ||
+           hasPermission(companyId, 'canReceiveTransferOrders'));
         allow create: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canCreateTransferOrders')));
+          (isAdmin() || hasPermission(companyId, 'canCreateTransferOrders') ||
+           hasPermission(companyId, 'canTransfer'))) &&
+          isParcel();
         // Dispatch and receipt both update the order alongside the stock they
         // move, so all three write permissions are accepted here. Which of the
         // two a given user may actually perform is enforced by the client and
         // by the product writes each path also has to make.
         allow update: if companyActive(companyId) &&
-          (belongsToCompany(companyId) &&
-          (isAdmin() ||
-           hasPermission(companyId, 'canCreateTransferOrders') ||
-           hasPermission(companyId, 'canDispatchTransferOrders') ||
-           hasPermission(companyId, 'canReceiveTransferOrders')));
+          belongsToCompany(companyId) &&
+          (isAdmin() || hasAnyPermission(companyId, {
+            'canTransfer': true, 'canCreateTransferOrders': true,
+            'canDispatchTransferOrders': true, 'canReceiveTransferOrders': true
+          }) && saysWhoSentIt()) &&
+          isParcel();
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) && isAdmin());
       }
@@ -1325,8 +1990,12 @@ service cloud.firestore {
 
       // Customer price lists subcollection
       match /priceLists/{priceListId} {
+        // Whoever writes a bill or a quotation needs the customer's price. They
+        // were refused it, and the bill went out at the usual price.
         allow read: if belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canViewPriceLists'));
+          (isAdmin() || hasPermission(companyId, 'canViewPriceLists') ||
+           hasPermission(companyId, 'canCreateInvoices') ||
+           hasPermission(companyId, 'canManageQuotations'));
         allow create, update: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManagePriceLists')));
@@ -1388,29 +2057,121 @@ service cloud.firestore {
 
       // Operating expenses subcollection
       match /expenses/{expenseId} {
+        // Tea for 50, written down by whoever stands at the counter: small, in
+        // cash out of the drawer, already paid, and with their own name on it.
+        // 2000 is DrawerMove.mostForHelpers in the app.
+        function isSmallAndOwn() {
+          let e = request.resource.data;
+          return hasPermission(companyId, 'canUseFastPos')
+            && e.keys().hasOnly(['reference', 'category', 'customCategory',
+                 'vendorId', 'vendorName', 'amount', 'taxAmount', 'total',
+                 'status', 'paymentMethod', 'expenseDate', 'paidAt', 'notes',
+                 'isRecurring', 'fromDrawer', 'createdBy', 'createdByName',
+                 'createdAt', 'updatedAt'])
+            && e.fromDrawer == true
+            && e.status == 'paid'
+            && e.paymentMethod == 'cash'
+            && e.amount is number && e.amount > 0 && e.amount <= 2000
+            && e.taxAmount == 0 && e.total == e.amount
+            && isNoLaterThanNow(e.createdAt) && isNoLaterThanNow(e.paidAt)
+            && e.createdBy == request.auth.uid;
+        }
+        // Their own, on the same day: a slip of the thumb is put right.
+        function isOwnOfToday() {
+          return hasPermission(companyId, 'canUseFastPos')
+            && resource.data.get('fromDrawer', false) == true
+            && resource.data.get('createdBy', '') == request.auth.uid
+            && request.time < resource.data.createdAt + duration.value(1, 'd');
+        }
+        // Whoever sees the drawer sees what was paid out of it, and no other
+        // expense of the shop. Without that the drawer is short by the tea.
         allow read: if belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canViewExpenses'));
-        allow create, update: if companyActive(companyId) &&
+          (isAdmin() || hasPermission(companyId, 'canViewExpenses') ||
+           (resource.data.fromDrawer == true &&
+            hasAnyPermission(companyId, {
+              'canViewRegisterSessions': true,
+              'canManageRegisterSessions': true
+            })));
+        allow create: if companyActive(companyId) &&
+          (belongsToCompany(companyId) &&
+          (isAdmin() || hasPermission(companyId, 'canManageExpenses') ||
+           isSmallAndOwn()));
+        allow update: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageExpenses')));
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canManageExpenses')));
+          (isAdmin() || hasPermission(companyId, 'canManageExpenses') ||
+           isOwnOfToday()));
       }
 
-      // Register shifts subcollection (holds the per-register lock document
-      // too, which is why create and update share one permission).
+      // Register shifts subcollection (holds the per-register lock document,
+      // the closing of each day and the notes about cash too, which is why
+      // create and update share one permission).
       match /registerSessions/{sessionId} {
+        // A note about cash that left the drawer without a bill, or change that
+        // was put in, by whoever stands at the counter: small, and with their
+        // own name on it. 2000 is DrawerMove.mostForHelpers in the app.
+        function isSmallCashNote() {
+          let n = request.resource.data;
+          return hasPermission(companyId, 'canUseFastPos')
+            && sessionId.matches('cash_.+')
+            && n.keys().hasOnly(['docType', 'kind', 'amount', 'cashAt', 'note',
+                 'supplierId', 'supplierName', 'by', 'byName', 'counter'])
+            && n.docType == 'cash'
+            && n.kind in ['home', 'bank', 'supplier', 'change']
+            && n.amount is number
+            && (n.kind == 'change'
+                ? n.amount > 0 && n.amount <= 2000
+                : n.amount < 0 && n.amount >= -2000)
+            && isNoLaterThanNow(n.cashAt)
+            && n.by == request.auth.uid;
+        }
+        // Whoever writes a note about cash or closes a day puts their own name on it.
+        function hasOwnName() {
+          return (!sessionId.matches('cash_.+')
+                  || request.resource.data.get('by', '') == request.auth.uid)
+            && (!sessionId.matches('day_.+')
+                || !('closedAt' in request.resource.data)
+                || (resource != null
+                    && request.resource.data.closedAt == resource.data.get('closedAt', 0))
+                || request.resource.data.get('closedBy', '') == request.auth.uid);
+        }
+        // The note of somebody else stays. A day can be closed once more until the day
+        // after; later only the line about it changes.
+        function leavesOldPapers() {
+          return (!sessionId.matches('cash_.+') || resource.data.get('by', '') == request.auth.uid)
+            && (!sessionId.matches('day_.+')
+                || !('closedAt' in resource.data)
+                || request.time < resource.data.closedAt + duration.value(2, 'd')
+                || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note']));
+        }
+        // Their own note, on the same day. It hides nothing: without the note
+        // the drawer is as far off as the cash that left it.
+        function isOwnCashNoteOfToday() {
+          return sessionId.matches('cash_.+')
+            && (hasPermission(companyId, 'canUseFastPos') ||
+                hasPermission(companyId, 'canManageRegisterSessions'))
+            && resource.data.get('by', '') == request.auth.uid
+            && request.time < resource.data.cashAt + duration.value(1, 'd');
+        }
         allow read: if belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canViewRegisterSessions'));
-        allow create, update: if companyActive(companyId) &&
+        allow create: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() ||
-           hasPermission(companyId, 'canManageRegisterSessions')));
+           (hasPermission(companyId, 'canManageRegisterSessions') && hasOwnName()) ||
+           isSmallCashNote()));
+        allow update: if companyActive(companyId) &&
+          (belongsToCompany(companyId) &&
+          (isAdmin() ||
+           (hasPermission(companyId, 'canManageRegisterSessions') &&
+            hasOwnName() && leavesOldPapers())));
         // A cashed-up shift is the record of what was in the drawer. Deleting
         // one is how a discrepancy disappears, so only an admin may.
         allow delete: if companyActive(companyId) &&
-          (belongsToCompany(companyId) && isAdmin());
+          (belongsToCompany(companyId) &&
+          (isAdmin() || isOwnCashNoteOfToday()));
       }
 
       // Commission plans subcollection
@@ -1486,6 +2247,7 @@ service cloud.firestore {
         allow update, delete: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageUsers'));
+        allow update: if companyActive(companyId) && usesInvite(companyId);
       }
 
       // Super admin: read everything under a company, and delete (purge only).

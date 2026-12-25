@@ -211,7 +211,7 @@ for (const c of companies) {
   for (const u of claim) {
     if (haveMembers.has(u.id)) continue;
     note(WARN, `${label}: no members/${u.id} for ${u.data.email || u.id}`,
-      'hasMembershipForCompany() is what allows switching INTO this ' +
+      'hasMemberDoc() is what allows switching INTO this ' +
       'workspace. Their current workspace still works; switching does not. ' +
       'Note the app writes this doc best-effort and swallows failures.',
       'scripts/migrate_members.mjs --apply, or --apply here.');
