@@ -105,9 +105,16 @@ class GuideRunner extends ChangeNotifier {
   Timer? _eye, _clock;
   Completer<bool>? _waiting;
 
-  bool _pressed = false;
+  bool _pressed = false, _wrote = false;
   String _found = '', _last = '';
   int _quiet = 0, _missing = 0, _cheered = 0;
+
+  /// The steps that could be done already when he came to this one.
+  Set<int> _there = const {};
+
+  /// Where he would go next. The page may still be building itself, so it has to be
+  /// the same in two looks.
+  (int, Way)? _coming;
 
   /// "1 thing is in." may still stand there from last time.
   bool _doneIsNews = false;
@@ -234,26 +241,30 @@ class GuideRunner extends ChangeNotifier {
     if (here != null) {
       final (way, spot) = here;
       _missing = 0;
-      _quiet = spot.written == _last ? _quiet + 1 : 0;
-      _last = spot.written;
+      final written = spot.written;
+      _quiet = written == _last ? _quiet + 1 : 0;
+      _last = written;
+      // What stood in it already may be right as it is. Then the person goes on by
+      // themselves.
+      if (written.isNotEmpty && written != _found) _wrote = true;
+      final next = _nextFrom(_i + 1);
       final finished = switch (way.by) {
         Doing.tap => _pressed,
-        // What stood in it already may be right as it is. Then the person goes on
-        // by themselves.
+        // Left alone, or taken over and empty again. A scanner is faster than his
+        // eye: then he sees only what came of it.
         Doing.typing =>
-          spot.written.isNotEmpty &&
-              spot.written != _found &&
-              _quiet >= _quietLooks,
+          (_wrote || next != null && !_there.contains(next)) &&
+              (written.isEmpty || _quiet >= _quietLooks),
       };
-      if (finished) {
-        if (_nextFrom(_i + 1) case final next?) return _take(next);
-      }
-      if (_at == GuideAt.lost || !identical(way, _way)) return _take(_i);
+      if (finished && next != null) return _comes(next);
+      if (_at == GuideAt.lost || !identical(way, _way)) return _comes(_i);
+      _coming = null;
       return _see(spot);
     }
-    if (_nextFrom(_i + 1) ?? _lastBefore(_i) case final other?) {
-      return _take(other);
+    if (_nextFrom(_i + 1) ?? _backFrom(_i) case final other?) {
+      return _comes(other);
     }
+    _coming = null;
     if (stage.isCovered) {
       _missing = 0;
       return;
@@ -268,7 +279,18 @@ class GuideRunner extends ChangeNotifier {
 
   (Way, Spot)? _onScreen(int step) {
     for (final way in _steps[step].ways) {
-      if (stage.find(way.target) case final spot?) return (way, spot);
+      if (stage.find(way.target) case final spot?) {
+        final reads = way.reads;
+        if (reads == null) return (way, spot);
+        return (
+          way,
+          (
+            rect: spot.rect,
+            words: spot.words,
+            written: stage.find(reads)?.written ?? '',
+          ),
+        );
+      }
     }
     return null;
   }
@@ -280,11 +302,22 @@ class GuideRunner extends ChangeNotifier {
     return null;
   }
 
-  int? _lastBefore(int step) {
-    for (var i = step - 1; i >= 0; i--) {
-      if (_onScreen(i) != null) return i;
+  /// Something earlier has to be done again. The first of what has just appeared,
+  /// or else the nearest.
+  int? _backFrom(int step) {
+    int? last;
+    for (var i = 0; i < step; i++) {
+      if (_onScreen(i) == null) continue;
+      if (!_there.contains(i)) return i;
+      last = i;
     }
-    return null;
+    return last;
+  }
+
+  void _comes(int step) {
+    final coming = (step, _onScreen(step)!.$1);
+    if (coming == _coming) return _take(step);
+    _coming = coming;
   }
 
   /// Now it is this step's turn.
@@ -293,9 +326,14 @@ class GuideRunner extends ChangeNotifier {
     _i = step;
     _way = way;
     _spot = spot;
-    _pressed = false;
+    _pressed = _wrote = false;
     _found = _last = spot.written;
     _quiet = _missing = 0;
+    _coming = null;
+    _there = {
+      for (var i = 0; i < _steps.length; i++)
+        if (_onScreen(i) != null) i,
+    };
     _go(GuideAt.step);
     unawaited(stage.walkTo(spot.rect));
   }

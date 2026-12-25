@@ -29,11 +29,14 @@ enum Doing { tap, typing }
 /// One way to do a step: what to look for, and what he says about it. `{it}` in
 /// it is what stands on the thing.
 class Way {
-  const Way(this.target, this.say, {this.by = Doing.tap});
+  const Way(this.target, this.say, {this.by = Doing.tap, this.reads});
 
   final Target target;
   final Say say;
   final Doing by;
+
+  /// Where that appears which is typed, when it is not the thing itself.
+  final Target? reads;
 }
 
 /// One thing to do. It can look different from shop to shop: then it has several

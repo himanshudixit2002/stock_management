@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
+import '../../../guide/guide_parts.dart';
 import '../../../models/goods_draft.dart';
 import '../../../models/product_model.dart';
 import '../../../services/brought_before.dart';
@@ -139,6 +140,7 @@ class _LinePanelState extends State<LinePanel> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(13, 6, 13, 0),
                   child: NumberPad(
+                    key: GuidePart.pad,
                     keyHeight: keyHeight,
                     onFigure: _figure,
                     onBack: () => widget.onKeys(keys.back()),
@@ -305,6 +307,7 @@ class _LinePanelState extends State<LinePanel> {
     }) => Expanded(
       flex: flex,
       child: _NumberBox(
+        key: slot == Slot.paid ? GuidePart.count : null,
         label: label,
         said: said,
         hint: hint,
@@ -474,6 +477,7 @@ class _LinePanelState extends State<LinePanel> {
 /// One number of the line. The pad writes into the one with the frame.
 class _NumberBox extends StatelessWidget {
   const _NumberBox({
+    super.key,
     required this.label,
     required this.said,
     required this.hint,

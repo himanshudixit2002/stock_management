@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../models/goods_draft.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
@@ -533,6 +534,7 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
         ),
         if (draft.vendorName.isEmpty)
           WhoCame(
+            key: GuidePart.whoCame,
             suppliers: c.suppliers,
             onPick: (vendor) => c.chooseSupplier(vendor.id, vendor.name),
             onOther: page.chooseSupplier,
@@ -582,6 +584,7 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
         if (usual.isNotEmpty) ...[
           _title(context, '${draft.vendorName} usually brings'),
           GoodsRows(
+            key: GuidePart.usuallyBrings,
             children: [
               for (final one in usual)
                 if (lineOf[one.product.id] case final line?)
@@ -679,6 +682,7 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
         children: [
           GoodsRows(
+            key: GuidePart.found,
             children: [
               for (final product in found)
                 FoundRow(

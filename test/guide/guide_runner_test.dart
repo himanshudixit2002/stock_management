@@ -267,6 +267,73 @@ void main() {
     });
   });
 
+  test('Enter empties the box, or a scanner fills it: he goes on', () {
+    run((time) {
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..put('How many', top: 500);
+      wait(time, 1.5);
+      expect(runner.number, 3);
+      screen.write('How many', '20');
+      wait(time, .3);
+      screen
+        ..write('How many', '')
+        ..put('Next', top: 600);
+      wait(time, .8);
+      expect(runner.number, 4, reason: 'it was typed and taken');
+      // So fast that he never saw what was typed.
+      screen.things.clear();
+      screen.put('How many', top: 500);
+      wait(time, 1.5);
+      expect(runner.number, 3);
+      screen.put('Put 1 thing in stock', top: 700);
+      wait(time, .8);
+      expect(runner.number, 5);
+    });
+  });
+
+  test('the page is still building itself: he does not run about', () {
+    run((time) {
+      begin(time);
+      screen.did.clear();
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..put('Put 1 thing in stock', top: 700);
+      wait(time, .3);
+      screen
+        ..things.clear()
+        ..put('Chai', top: 300);
+      wait(time, 1.2);
+      expect(runner.number, 2);
+      expect(screen.did, ['walk 300']);
+    });
+  });
+
+  test('something is opened again: he begins with its first step', () {
+    run((time) {
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..put('Chai', top: 300)
+        ..put('Put 1 thing in stock', top: 700);
+      wait(time, 1);
+      runner.tapped(const Offset(100, 320));
+      wait(time, 1);
+      expect(runner.number, 5);
+      // One more thing: the box and the button under it come up together.
+      screen
+        ..things.clear()
+        ..put('How many', top: 500)
+        ..put('Next', top: 600);
+      wait(time, 1);
+      expect(runner.number, 3);
+    });
+  });
+
   test('no number is asked for: from 2 to 5, and back when there is more', () {
     run((time) {
       begin(time);

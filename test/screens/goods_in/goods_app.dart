@@ -109,6 +109,17 @@ class _Vendors extends VendorProvider {
   final List<VendorModel> list;
   @override
   List<VendorModel> get vendors => list;
+  @override
+  VendorModel addByName(
+    String name, {
+    required String userId,
+    required String userName,
+  }) {
+    final vendor = shopVendor(name.toLowerCase(), name);
+    list.add(vendor);
+    notifyListeners();
+    return vendor;
+  }
 }
 
 class _Orders extends PurchaseOrderProvider {
@@ -241,6 +252,8 @@ class GoodsApp {
     bool? desk,
     bool still = true,
     bool fresh = true,
+    // Stands in the place of the app and of [page], with the same shop.
+    Widget? app,
   }) async {
     if (fresh) {
       SharedPreferences.setMockInitialValues({});
@@ -299,20 +312,25 @@ class GoodsApp {
           ),
           ChangeNotifierProvider<GoodsInProvider>.value(value: goods),
         ],
-        child: MaterialApp(
-          navigatorKey: navigator,
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          home: const Scaffold(body: Center(child: Text('the page before'))),
-          onGenerateRoute: (settings) {
-            opened.add((settings.name!, settings.arguments));
-            return MaterialPageRoute<void>(
-              settings: settings,
-              builder: (_) => const Scaffold(body: Text('another page')),
-            );
-          },
-        ),
+        child:
+            app ??
+            MaterialApp(
+              navigatorKey: navigator,
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              home: const Scaffold(
+                body: Center(child: Text('the page before')),
+              ),
+              onGenerateRoute: (settings) {
+                opened.add((settings.name!, settings.arguments));
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => const Scaffold(body: Text('another page')),
+                );
+              },
+            ),
       ),
     );
+    if (app != null) return tester.pump();
     navigator.currentState!.push(
       MaterialPageRoute<void>(
         builder: (_) =>

@@ -22,20 +22,26 @@ class Seen {
 
   Rect get rect => _rectOf(_element.renderObject! as RenderBox);
 
-  /// What somebody has written in it.
+  /// What somebody has written in it. Without a box to write in, all the words that
+  /// stand there: a number that was tapped in on a pad.
   String get written {
     String? text;
+    final words = <String>[];
     void walk(Element e) {
       if (text != null) return;
-      if (e.widget case final EditableText field) {
-        text = field.controller.text;
-        return;
+      switch (e.widget) {
+        case final EditableText field:
+          text = field.controller.text;
+          return;
+        case final Text said:
+          words.add(said.data ?? said.textSpan?.toPlainText() ?? '');
+        default:
       }
       e.visitChildElements(walk);
     }
 
     walk(_element);
-    return text ?? '';
+    return text ?? words.join(' ');
   }
 }
 
