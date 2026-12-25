@@ -43,7 +43,9 @@ class ScanTalkPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(
-              liveRegion: true,
+              // She says it. A screen reader does so only where she cannot:
+              // that would be two voices, and the mic would hear the second.
+              liveRegion: voice.quiet != null,
               child: Text(
                 asked,
                 style: TextStyle(

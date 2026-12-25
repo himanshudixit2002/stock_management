@@ -75,7 +75,7 @@ def clean_slate(monkeypatch):
     local_shop._shops.clear()
     for kept in (fact_store._cache, fact_store._versions, fact_store._gates, fact_store._began, fact_store._past,
                  pending_actions._store, pending_actions._done, auth._hits, auth._member_cache, auth._permission_cache,
-                 auth._company_status_cache, voice_cloud._clips, voice_cloud._used, voice_cloud._making, model._async_clients):
+                 auth._company_status_cache, voice_cloud._takes, voice_cloud._used, voice_cloud._people, model._async_clients):
         kept.clear()
     memory.forget()
     phrases.forget()

@@ -132,7 +132,8 @@ model, and bills and shelves say when it starts again.
 - A call that was given up on is counted by estimate, because Google is paid for it too.
 - A PDF of more than about 35 pages is refused. One of a thousand would cost over 100
   rupees in one go. Google counts the pages for nothing.
-- The natural voice is not in it: it stops by itself inside what Google gives away.
+- Nova's voice is not in it: it stops by itself inside what Google gives away
+  ([one voice](docs/superpowers/specs/2026-12-26-one-voice-design.md)).
 - When Google changes its prices, change `_PRICES`. A model that is not in the list is
   counted as the dearest.
 - **The server goes live before the web app.** A browser may not send `x-device-id` to a
@@ -157,7 +158,9 @@ Photos are held in memory for the length of the request. They are not stored or 
 | `GCP_PROJECT`, `GCP_LOCATION` | the live project, `asia-south1` | where the models and the database are |
 | `AGENT_MODEL`, `HEAVY_MODEL`, `MODEL_FALLBACKS` | see above | |
 | `GEMINI_API_KEY` | none | goes through the Gemini API instead of signing in to Vertex |
-| `NOVA_CLOUD_VOICE` | off | the natural voice, for example `Sulafat` |
+| `NOVA_CLOUD_VOICE` | off | who speaks: `Sulafat`. Without it the app is silent, there is no other voice |
+| `NOVA_VOICE_PACE` | 0.9 | how fast. After a change put `voice_cloud.TAKE` up by one |
+| `NOVA_VOICE_MONTHLY_CHARS`, `NOVA_VOICE_PERSON_CHARS` | 900000, 30000 | where she stops: for everybody in a month, for one person in a day |
 | `FACTS_TTL_SECONDS`, `FACTS_PAST_SECONDS` | 45, 1800 | how long a snapshot, and its older part, is kept |
 | `READER_TIMEOUT_SECONDS` | 6 | how long a sentence may take to read |
 | `AI_RUPEES_PER_DEVICE` | 100 when hosted, else 0 | what one device may cost in a month; 0 is no limit |

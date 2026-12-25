@@ -88,7 +88,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   'Cloud Firestore - For inventory and billing data storage',
                   'Google Cloud Storage and Cloud Run - For encrypted backup exports and backend API hosting',
                   'Google Gemini / Vertex AI - For processing optional Nova AI questions, uploaded supplier-bill images or PDFs, and shelf photos and voice when you use AI features',
-                  'Google Cloud Text-to-Speech - For reading Nova answers aloud when the natural voice is on',
+                  'Google Cloud Text-to-Speech - For reading text aloud in Nova\'s voice, when you ask for it or speak to her',
                   'Optional observability telemetry - Operational traces and metrics may be exported to an OpenTelemetry-compatible backend (business identifiers are hashed)',
                 ]),
                 legalBody(

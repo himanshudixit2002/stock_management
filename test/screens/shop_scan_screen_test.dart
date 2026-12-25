@@ -26,6 +26,7 @@ import 'package:stock_management/screens/shop_scan/shop_capture_screen.dart';
 import 'package:stock_management/screens/shop_scan/shop_scan_screen.dart';
 import 'package:stock_management/services/nova_voice_service.dart';
 import 'package:stock_management/services/nova_voices.dart';
+import 'package:stock_management/services/voice/voice_piece.dart';
 import 'package:stock_management/services/shop_scan/shop_scan_controller.dart';
 import 'package:stock_management/services/shop_scan/shop_scan_service.dart';
 import 'package:stock_management/services/shop_scan/shop_video.dart';
@@ -79,6 +80,10 @@ class _Voice extends NovaVoiceService {
 
   /// Holds the microphone open until completed.
   static Completer<void>? pause;
+  static int opened = 0;
+  static VoiceQuiet? why;
+  @override
+  VoiceQuiet? get quiet => why;
   String _heard = '';
 
   @override
@@ -104,6 +109,7 @@ class _Voice extends NovaVoiceService {
     Duration pauseFor = const Duration(seconds: 5),
     bool hold = false,
   }) async {
+    opened++;
     if (pause case final wait?) {
       unawaited(wait.future.then((_) => onFinalResult?.call()));
       return true;
@@ -476,6 +482,26 @@ void main() {
       await talk(tester, [found('Khari')], []);
       expect(find.textContaining('I cannot hear you'), findsOneWidget);
       expect(_Voice.spoken, hasLength(3));
+    });
+
+    testWidgets(
+      'without her voice the questions are read, and still answered',
+      (tester) async {
+        _Voice.why = VoiceQuiet.offline;
+        addTearDown(() => _Voice.why = null);
+        await talk(tester, [found('Khari')], ['das rupaye do darjan', 'haan']);
+        expect(find.text('1 product is ready'), findsOneWidget);
+      },
+    );
+
+    testWidgets('during a call she does not listen in', (tester) async {
+      _Voice.why = VoiceQuiet.call;
+      _Voice.opened = 0;
+      addTearDown(() => _Voice.why = null);
+      await talk(tester, [found('Khari')], ['das rupaye do darjan', 'haan']);
+      expect(_Voice.opened, 0);
+      expect(find.text(VoiceQuiet.call.words), findsOneWidget);
+      expect(find.text('Talk to me'), findsOneWidget, reason: 'for later');
     });
 
     testWidgets('a miss is answered with an example', (tester) async {

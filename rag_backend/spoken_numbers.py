@@ -34,7 +34,8 @@ def _word_set(words: str) -> Set[str]:
 
 
 with open(os.path.join(os.path.dirname(__file__), "number_words.json"), encoding="utf-8") as _handle:
-    _SMALL = {_same_letters(w): int(n) for n, words in json.load(_handle).items() for w in words.split()}
+    _WRITTEN = {int(n): words.split() for n, words in json.load(_handle).items()}
+_SMALL = {_same_letters(w): n for n, words in _WRITTEN.items() for w in words}
 _HUNDRED = _word_set("hundred sau सौ हंड्रेड")
 _THOUSAND = _word_set("thousand hazaar hazar hajar हज़ार हजार थाउजेंड")
 _LAKH = _word_set("lakh lakhs lac lacs लाख")
@@ -190,3 +191,30 @@ def numbers_in(words: List[str]) -> List[Number]:
         else:
             keep(total + (current or 0), start, i)
     return found
+
+
+# ---------------------------------------------------------------------------
+# The other way round: a number as she says it
+# ---------------------------------------------------------------------------
+
+_BIG = ((10_000_000, "करोड़", "crore"), (100_000, "लाख", "lakh"), (1000, "हज़ार", "thousand"), (100, "सौ", "hundred"))
+
+
+def _two_digits(n: int, hindi: bool) -> str:
+    if hindi:
+        return next(w for w in _WRITTEN[n] if "\u0900" <= w[0] <= "\u097f")
+    if n <= 20 or n % 10 == 0:
+        return _WRITTEN[n][0]
+    return f"{_WRITTEN[n - n % 10][0]}-{_WRITTEN[n % 10][0]}"
+
+
+def in_words(n: int, hindi: bool) -> str:
+    """[n] in words, counted in lakh and crore: 125000 is "एक लाख पच्चीस हज़ार".
+
+    Given the digits "1,25,000", a voice says "one, twenty-five thousand".
+    """
+    for size, hi, en in _BIG:
+        if n >= size:
+            rest = f" {in_words(n % size, hindi)}" if n % size else ""
+            return f"{in_words(n // size, hindi)} {hi if hindi else en}{rest}"
+    return _two_digits(n, hindi)

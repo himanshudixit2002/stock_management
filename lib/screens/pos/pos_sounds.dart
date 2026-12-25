@@ -22,13 +22,26 @@ class PosSounds {
     unawaited(_play(_bad));
   }
 
+  /// Over the shop's music, not instead of it: by itself the player takes the
+  /// sound away from every other app, and the music did not come back.
+  static final _manners = AudioContext(
+    android: const AudioContextAndroid(
+      contentType: AndroidContentType.sonification,
+      audioFocus: AndroidAudioFocus.none,
+    ),
+  );
+
   static final Uint8List _good = _tone(const [(1760, 70)]);
   static final Uint8List _bad = _tone(const [(330, 120), (0, 50), (330, 160)]);
 
   Future<void> _play(Uint8List wav) async {
     if (_failed) return;
     try {
-      final player = _player ??= AudioPlayer();
+      var player = _player;
+      if (player == null) {
+        player = _player = AudioPlayer();
+        await player.setAudioContext(_manners);
+      }
       await player.stop();
       await player.play(BytesSource(wav, mimeType: 'audio/wav'), volume: 0.5);
     } catch (_) {

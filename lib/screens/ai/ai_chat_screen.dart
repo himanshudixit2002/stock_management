@@ -18,6 +18,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/sales_order_provider.dart';
 import '../../services/nova_voice_service.dart';
+import '../../services/nova_voices.dart';
 import '../../services/rag_api_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/desk.dart';
@@ -363,6 +364,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
       messageId: message.id,
       speech: message.speech,
     );
+    if (!mounted) return;
+    if (_voice.quiet case final quiet?) showInfoSnackBar(context, quiet.words);
   }
 
   Future<void> _openVoiceStage() async {
@@ -550,12 +553,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   static bool _runsHere(ChatMessage m) => m.pendingAction?['runs'] == 'app';
 
   /// A turn the app answers by itself.
-  void _addLocalTurn(
-    String question,
-    String reply, {
-    List<Map<String, dynamic>>? options,
-    Map<String, dynamic>? card,
-  }) {
+  void _addLocalTurn(String question, ChatMessage reply) {
     _controller.clear();
     final asked = ChatMessage(text: question, role: ChatRole.user);
     setState(() {
@@ -563,18 +561,35 @@ class _AiChatScreenState extends State<AiChatScreen> {
       _following = true;
       _messages
         ..add(asked)
-        ..add(
-          ChatMessage(
-            text: reply,
-            role: ChatRole.assistant,
-            clarificationOptions: options,
-            pendingAction: card,
-          ),
-        );
+        ..add(reply);
     });
     _followAnswer();
     unawaited(_saveHistory());
+    unawaited(_tell(reply, reply.text.replaceAll('*', '')));
   }
+
+  /// The language the talk is in: of what was [said], or of her last answer when
+  /// it was only a tap, or a word that could be either.
+  bool _inHindi([String? said]) => answersInHindi(
+    said,
+    before:
+        _messages.where((m) => !m.isUser).lastOrNull?.speech?.lang == 'hi-IN' ||
+        isHindi(_messages.where((m) => m.isUser).lastOrNull?.text ?? ''),
+  );
+
+  /// Something the app did or asks by itself, as Nova says it.
+  ChatMessage _saying(
+    NovaOutcome outcome, {
+    required bool hindi,
+    String? kind,
+    List<Map<String, dynamic>>? options,
+  }) => ChatMessage(
+    text: outcome.text(hindi: hindi),
+    role: ChatRole.assistant,
+    responseKind: kind,
+    clarificationOptions: options,
+    speech: outcome.speech(hindi: hindi),
+  );
 
   /// Opens a screen, or settles a card, when that is all [question] asks for.
   ///
@@ -583,17 +598,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
   bool _handleHere(String question) {
     final screens = NovaOpen.match(question);
     if (screens != null && screens.isNotEmpty) {
-      if (screens.length == 1) {
-        _addLocalTurn(question, widget.openScreen(context, screens.single));
-      } else {
-        _addLocalTurn(
-          question,
-          'Which one should I open?',
-          options: [
-            for (final s in screens.take(4)) {'name': 'Open ${s.label}'},
-          ],
-        );
-      }
+      final one = screens.length == 1 ? screens.single : null;
+      final reply = _saying(
+        one == null
+            ? novaWhichPage
+            : openedNovaScreen(widget.openScreen(context, one), one),
+        hindi: _inHindi(question),
+        options: one != null
+            ? null
+            : [
+                for (final s in screens.take(4)) {'name': 'Open ${s.label}'},
+              ],
+      );
+      _addLocalTurn(question, reply);
       return true;
     }
 
@@ -610,7 +627,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
           : null;
       if (card == null) return false;
       _resolveOpenPreviews();
-      _addLocalTurn(question, 'Shall I change this?', card: card);
+      _addLocalTurn(
+        question,
+        NovaSettings.offer(card, hindi: _inHindi(question)),
+      );
       return true;
     }
     final live = _messages.reversed
@@ -637,6 +657,21 @@ class _AiChatScreenState extends State<AiChatScreen> {
     unawaited(RagApiService.actionDone().then(_goOn));
   }
 
+  /// Whoever asked aloud hears [reply] from Nova. For everybody else, and where
+  /// she cannot speak, [news] is for the screen reader they may have. Never both:
+  /// that would be two voices.
+  Future<void> _tell(ChatMessage reply, String news) async {
+    if (_lastSentByVoice && reply.text.trim().isNotEmpty) {
+      await _voice.speak(
+        spokenAnswer(reply),
+        messageId: reply.id,
+        speech: reply.speech,
+      );
+      if (!mounted || _voice.quiet == null) return;
+    }
+    _announce(news);
+  }
+
   /// The card for the other thing that was asked for in the same breath.
   void _goOn(RagResponse? next) {
     if (next == null || !mounted || _isGenerating) return;
@@ -644,15 +679,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     setState(() => _messages.add(reply));
     _scrollToBottom(force: true);
     unawaited(_saveHistory());
-    if (_lastSentByVoice) {
-      unawaited(
-        _voice.speak(
-          spokenAnswer(reply),
-          messageId: reply.id,
-          speech: reply.speech,
-        ),
-      );
-    }
+    unawaited(_tell(reply, 'Nova replied.'));
   }
 
   Future<void> _carryOut(ChatMessage card) async {
@@ -679,11 +706,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   void _report(NovaOutcome outcome) {
-    final reply = ChatMessage(
-      text: outcome.message,
-      role: ChatRole.assistant,
-      responseKind: 'executed',
-    );
+    final reply = _saying(outcome, hindi: _inHindi(), kind: 'executed');
     setState(() {
       _messages.add(reply);
       if (outcome.undo != null) _undo[reply.id] = outcome.undo!;
@@ -691,10 +714,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (outcome.ok) _triggerHappy();
     _scrollToBottom(force: true);
     unawaited(_saveHistory());
-    _announce(outcome.message.replaceAll('*', ''));
-    // One voice at a time: what comes next is the thing to answer.
-    if (_lastSentByVoice && outcome.next == null) {
-      unawaited(_voice.speak(outcome.message, messageId: reply.id));
+    final news = reply.text.replaceAll('*', '');
+    if (outcome.next == null) {
+      unawaited(_tell(reply, news));
+    } else {
+      // What comes next is the thing to answer, so that is what she says.
+      _announce(news);
     }
   }
 
@@ -912,16 +937,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     unawaited(_saveHistory());
 
     if (completedReply != null && !completedReply!.hasFailed) {
-      _announce('Nova replied.');
-      if (_lastSentByVoice && completedReply!.text.trim().isNotEmpty) {
-        unawaited(
-          _voice.speak(
-            spokenAnswer(completedReply!),
-            messageId: completedReply!.id,
-            speech: completedReply!.speech,
-          ),
-        );
-      }
+      unawaited(_tell(completedReply!, 'Nova replied.'));
     } else {
       _announce("Couldn't reach Nova.");
     }

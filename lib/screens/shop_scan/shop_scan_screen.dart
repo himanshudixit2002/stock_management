@@ -45,16 +45,11 @@ class ShopScanScreen extends StatelessWidget {
   const ShopScanScreen({
     super.key,
     this.createController,
-    this.createVoice = _deviceVoice,
+    this.createVoice = NovaVoiceService.new,
     this.film,
     this.pickPhotos,
     this.pickVideo,
   });
-
-  /// The phone's own voice. A whole shop read aloud would use up the free
-  /// allowance of the assistant's nicer one.
-  static NovaVoiceService _deviceVoice() =>
-      NovaVoiceService(clipFor: (_) async => null);
 
   /// Injected in tests; the real ones are made on first use.
   final ShopScanController Function(ShopContext context)? createController;
@@ -271,11 +266,11 @@ class _ShopScanState extends State<_ShopScan> {
     unawaited(ShopScanWords.saveLanguage(language));
   }
 
-  void _listen() {
+  Future<void> _listen() async {
     final voice = _voice ??= widget.screen.createVoice();
-    unawaited(
-      ScanTalk(voice).say(_words.aloud((w) => '${w.headline}. ${w.intro}')),
-    );
+    await ScanTalk(voice).say(_words.aloud((w) => '${w.headline}. ${w.intro}'));
+    if (!mounted) return;
+    if (voice.quiet case final quiet?) _say(_words.cannotSpeak(quiet));
   }
 
   Future<void> _discardDraft() async {
