@@ -98,7 +98,7 @@ ${cta()}`,
 
 const vsExcelFaqs = [
   { q: 'Can I manage inventory in Excel?', a: 'Yes. For one person with a small list it is a good choice. It is not enough when two people change the stock.' },
-  { q: 'Will I lose my data when I move?', a: 'No. Import from Excel reads your .xlsx file, and you can take your list out again at any time.' },
+  { q: 'Will I lose my data when I move?', a: 'No. Bring your list reads your .xlsx file, and you can take your list out again at any time.' },
   { q: 'Is a stock app harder than Excel?', a: 'The daily work is mostly easier. Starting is more work, because your list must be clean first.' },
 ];
 
@@ -373,7 +373,7 @@ const about = {
   <ul>
   <li><b>It does not file your GST return.</b> It makes the bills, and the files for ${whole('GSTR-1')}, ${whole('GSTR-3B')}, Tally, ${whole('e-invoice')} and ${whole('e-way bill')}. You or your CA do the uploading and the filing.</li>
   <li><b>It does not do your full accounts.</b> It has bills, payments, credit notes, statements and the file for Tally.</li>
-  <li><b>It is not for big warehouses.</b> You can note the zone and the bin. It does not plan who picks what, or run conveyor belts.</li>
+  <li><b>It is not for big warehouses.</b> You can say on which rack each thing stands. It does not plan who picks what, or run conveyor belts.</li>
   <li><b>It does not order by itself.</b> It tells you how much to buy. You send the order.</li>
   <li><b>It is not made for long times without internet.</b> When the internet goes, you can still sell. Adding stock needs the internet.</li>
   </ul>
@@ -462,7 +462,7 @@ const notFound = {
 
 const switchFaqs = [
   { q: 'Can I bring a Vyapar or myBillBook backup?', a: 'No, a backup file cannot be read. Save the product and party lists there as Excel or CSV, and bring those.' },
-  { q: 'Can my CA get GSTR or Tally files?', a: 'Yes, both come from Tax Summary. You or your CA file the GST return on the GST site, and import the Tally file in Tally.' },
+  { q: 'Can my CA get GSTR or Tally files?', a: 'Yes, both come from Tax summary. You or your CA file the GST return on the GST site, and import the Tally file in Tally.' },
   { q: 'Will it cost more after the first year?', a: `${PRICE} We tell you before anything changes, and you can still take your list out.` },
 ];
 
@@ -521,11 +521,11 @@ const switchApps = {
   <p>The plans limit <a href="/pricing">people, products, bills and orders</a>. They do not count phones or computers.</p>
 
   <h2 id="excel">Excel in and out</h2>
-  <p><b>Import from Excel</b> reads .xlsx and .csv files. It knows the product and party lists that you save from Vyapar, myBillBook, TallyPrime or Khatabook. What a party still owed there (the opening balance) is saved only as a note.</p>
-  <p><b>Export to Excel</b> gives you your products and your stock history. Import and export are in every plan. Try the export on the first day.</p>
+  <p><b>Bring your list</b> reads .xlsx and .csv files. It knows the product and party lists that you save from Vyapar, myBillBook, TallyPrime or Khatabook. What a party still owed there (the opening balance) is the first line in their khata, and it is paid first.</p>
+  <p><b>Take your list out</b> gives you your products, your customers and suppliers with what is still open, the bills of a month, and your stock history. Change prices in the file and bring it back: only what you changed is changed. Both are in every plan. Try it on the first day.</p>
 
   <h2 id="ca">Files for your CA</h2>
-  <p>You find these in <b>Tax Summary</b>:</p>
+  <p>You find these in <b>Tax summary</b>:</p>
   <ul>
   <li><b>GSTR-1</b> in Excel, with B2B, B2C, credit and debit notes, and HSN.</li>
   <li><b>GSTR-3B</b> in Excel, with the tax on sales, the tax you can claim, and what is left to pay.</li>
@@ -535,14 +535,14 @@ const switchApps = {
   <div class="callout"><p><b>SmartShelfKart does not file ${whole('GSTR-1')} or ${whole('GSTR-3B')}.</b> You or your CA file the return on the GST site. You also upload the ${whole('e-invoice')} or ${whole('e-way bill')} file yourself. The IRN comes from the government site, not from us.</p></div>
 
   <h2 id="credit">Who owes you money</h2>
-  <p><b>Credit Control</b> shows what each customer owes, how late it is, and the limit you gave. You can send a reminder on WhatsApp, or make a statement as a PDF. What you must pay to suppliers is in <b>Late payments</b>, in a list of its own.</p>
-  <p>In a new shop Credit Control may be off. In Settings, open <b>What the app shows</b> and switch on <b>Sell on credit (udhaar)</b>.</p>
+  <p><b>Who owes</b> shows what each customer owes, how late it is, and the limit you gave. You can send a reminder on WhatsApp, or make a statement as a PDF. What you must pay to suppliers is on the same page, in a list of its own.</p>
+  <p>In a new shop the limits may be off. In Settings, open <b>What the app shows</b> and switch on <b>Sell on credit (udhaar)</b>.</p>
 
   <h2 id="move">How to move</h2>
   <ol>
   <li><b>Save your product list</b> from the old app as Excel or CSV. Save the party list too, if you want your customers and suppliers. A backup file cannot be read.</li>
   <li><b>Clean the file.</b> One row for each product or party, no merged cells.</li>
-  <li><b>Import it.</b> You can match the columns before anything is saved. Then count your stock once, and start with that count.</li>
+  <li><b>Bring it in.</b> Before anything is saved, the app shows you one of your own products and asks if it is right. Then count your stock once, and start with that count.</li>
   <li><b>Make new bills here.</b> Old bills stay in the old app. Save them from there if you need them.</li>
   </ol>
   </div>
