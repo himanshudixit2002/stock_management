@@ -36,6 +36,9 @@ abstract interface class GuideStage {
   /// The page still waits for what belongs on it.
   bool get isLoading;
 
+  /// It says that there is nothing on it: "Nobody owes you."
+  bool get isEmpty;
+
   /// The last thing the app said was done, and how many there were.
   ({int number, String words}) get news;
 
@@ -137,6 +140,10 @@ class GuideRunner extends ChangeNotifier {
   /// False when nothing in the shop has the name that was typed.
   bool get finds => _finds;
   bool _finds = true;
+
+  /// True when he [GuideAt.tells] that there is nothing to do.
+  bool get isNothing => _nothing;
+  bool _nothing = false;
 
   /// Rises with every wish, so that what waits for an older one gives up.
   int _run = 0;
@@ -275,10 +282,20 @@ class GuideRunner extends ChangeNotifier {
       if (!stage.isOpen(_topic!) && !stage.isCovered) return stop();
       first = _nextFrom(0);
     }
-    // "Nobody owes you": there is nothing to do here now. Then he says what the page
-    // is for.
-    if (first == null) return _tell(_topic!, run);
+    // Then he says that there is nothing to do here now, or what the page is for.
+    if (first == null) {
+      if (stage.isEmpty) return _tellNothing();
+      return _tell(_topic!, run);
+    }
     _take(first);
+    _watch();
+  }
+
+  void _tellNothing() {
+    _way = null;
+    _spot = null;
+    _nothing = true;
+    _go(GuideAt.tells);
     _watch();
   }
 
@@ -409,6 +426,7 @@ class GuideRunner extends ChangeNotifier {
       return;
     }
     if (++_missing == _lostLooks) {
+      if (stage.isEmpty) return _tellNothing();
       _spot = null;
       _way = null;
       _go(GuideAt.lost);
@@ -594,6 +612,7 @@ class GuideRunner extends ChangeNotifier {
     _way = null;
     _spot = null;
     _news = null;
+    _nothing = false;
     _steps = const [];
     _i = 0;
     if (_at != GuideAt.home) _go(GuideAt.home);

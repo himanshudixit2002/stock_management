@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../widgets/empty_state_widget.dart' show EmptyStateWidget;
 import '../widgets/floating_bottom_nav.dart' show FloatingBottomNav;
 import '../widgets/shimmer_loading.dart' show ShimmerLoading;
 import 'guide_parts.dart';
@@ -79,6 +80,8 @@ class _Sight {
           choices.add(e);
         case ShimmerLoading() || ProgressIndicator(value: null):
           isLoading = true;
+        case EmptyStateWidget():
+          isEmpty = true;
         case GuideMark(when: true, :final part):
           (byKey[part] ??= []).add(e);
         default:
@@ -104,6 +107,9 @@ class _Sight {
 
   /// Something still turns or shimmers.
   bool isLoading = false;
+
+  /// "Nobody owes you."
+  bool isEmpty = false;
 
   void _say(Element e, String? said) {
     if (said != null && said.trim().isNotEmpty) {
@@ -153,6 +159,9 @@ class Eyes {
 
   /// The page waits for what belongs on it.
   bool get isLoading => _now.isLoading;
+
+  /// It says that there is nothing on it.
+  bool get isEmpty => _now.isEmpty;
 
   /// The same, and brings it into view first. A page that shows it already stands
   /// still. [goesOn] is asked while it goes through a long list.

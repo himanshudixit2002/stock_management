@@ -233,7 +233,7 @@ const _howMuchMoney = [
       Target.key(Key('take-money')),
       Say(
         'It pays the oldest bills first. Tap {it}.',
-        'Pehle sabse purane bill kat-te hain. {it} dabaiye.',
+        'Paisa pehle purane bill mein jaata hai. {it} dabaiye.',
       ),
     ),
   ]),

@@ -85,6 +85,8 @@ class Screen implements GuideStage {
   bool hasFound = true;
   @override
   bool isLoading = false;
+  @override
+  bool isEmpty = false;
 
   @override
   bool isOpen(Topic topic) => page == topic.id;
@@ -712,6 +714,33 @@ void main() {
       runner.goOn();
       wait(time, 1.5);
       expect((runner.at, runner.number), (GuideAt.step, 2));
+    });
+  });
+
+  test('the page has nothing on it: he says so, and does not ask to go on', () {
+    run((time) {
+      // From the beginning: "Nobody owes you."
+      screen
+        ..page = 'job'
+        ..isEmpty = true;
+      unawaited(runner.start(topic()));
+      wait(time, 4);
+      expect((runner.at, runner.isNothing), (GuideAt.tells, true));
+      runner.stop();
+      expect(runner.isNothing, isFalse);
+      // Or after a step.
+      screen.isEmpty = false;
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..isEmpty = true
+        ..things.clear();
+      wait(time, 4);
+      expect((runner.at, runner.isNothing), (GuideAt.tells, true));
+      wait(time, 30);
+      expect(runner.at, GuideAt.tells);
+      runner.tapped(const Offset(5, 5));
+      expect(runner.at, GuideAt.home);
     });
   });
 

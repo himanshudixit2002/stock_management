@@ -325,6 +325,8 @@ class GuideLayerState extends State<GuideLayer>
   @override
   bool get isLoading => _eyes.isLoading;
   @override
+  bool get isEmpty => _eyes.isEmpty;
+  @override
   void hurry() => him.arrive();
 
   @override
@@ -945,6 +947,10 @@ class GuideLayerState extends State<GuideLayer>
   static const _goOnAsk = Say('Shall we go on?', 'Aage karein?');
   static const _goOn = Say('Go on', 'Haan, aage');
   static const _didIt = Say('Done!', 'Ho gaya!');
+  static const _nothing = Say(
+    'There is nothing to do here now.',
+    'Yahan abhi kuch karna nahi hai.',
+  );
   static const _notInList = Say(
     'That is not in your list. Try another name.',
     'Yeh list mein nahi hai. Doosra naam likhiye.',
@@ -1095,7 +1101,9 @@ class GuideLayerState extends State<GuideLayer>
       ),
       GuideAt.tells => GuideSay(
         key: _sayKey,
-        text: (way?.say ?? topic.what).of(language),
+        text: (runner.isNothing ? _nothing : way?.say ?? topic.what).of(
+          language,
+        ),
         more: next,
         target: spot?.rect,
         action: _okay.of(language),

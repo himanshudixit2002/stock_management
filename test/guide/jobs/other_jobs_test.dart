@@ -481,17 +481,34 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('nobody owes anything: he says what it is for', (tester) async {
+  testWidgets('nobody owes anything: he says so', (tester) async {
     final shop = KhataShop(people: [person('asha', 'Asha')]);
     await shop.has([]);
     await shop.show(tester, none, width: 360, height: 760, app: app);
     final somebody = Newcomer(tester, 'takeMoney');
     await somebody.reads();
     expect(
-      find.textContaining('A customer pays what they owe', findRichText: true),
+      find.textContaining('There is nothing to do here', findRichText: true),
       findsOneWidget,
     );
+    // And whom the shop has to pay, one sees on the other side of the page.
     await somebody.close();
+    await shop.show(tester, none, width: 360, height: 760, app: app);
+    final another = Newcomer(tester, 'paySupplier');
+    unawaited(another.runner.start(another.topic));
+    await another.pass(2);
+    await tester.tap(find.text('Do it with me'));
+    await another.pass(3);
+    expect(another.runner.way!.say.en, contains('on this side'));
+    await tester.tap(find.byKey(const Key('you-owe')));
+    await another.pass(4);
+    expect(find.text('You owe nobody'), findsOneWidget);
+    expect(
+      find.textContaining('There is nothing to do here', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Shall we go on'), findsNothing);
+    await another.close();
   });
 
   testWidgets('nobody but the owner works here: there is no key to take', (
