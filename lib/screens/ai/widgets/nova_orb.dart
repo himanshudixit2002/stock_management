@@ -41,6 +41,7 @@ class NovaOrb extends StatefulWidget {
     this.size = 48,
     this.mood = NovaMood.idle,
     this.soundLevel = 0,
+    this.mouth,
     this.showAura = true,
   });
 
@@ -49,6 +50,10 @@ class NovaOrb extends StatefulWidget {
 
   /// Normalized mic amplitude in `[0, 1]` used in [NovaMood.listening].
   final double soundLevel;
+
+  /// How loud her own voice is right now, 0 to 1, in [NovaMood.speaking]. Her
+  /// trunk moves with it. Where that is not known it sways by itself.
+  final double? mouth;
 
   final bool showAura;
 
@@ -123,11 +128,14 @@ class _NovaOrbState extends State<NovaOrb> with SingleTickerProviderStateMixin {
                 : const Duration(milliseconds: 260),
             builder: (context, ground, _) => TweenAnimationBuilder<double>(
               tween: Tween(
-                end: reduce ? 0.0 : widget.soundLevel.clamp(0.0, 1.0),
+                end: reduce
+                    ? 0.0
+                    : (widget.mouth ?? widget.soundLevel).clamp(0.0, 1.0),
               ),
+              // A mouth is quicker than the level of a mic.
               duration: reduce
                   ? Duration.zero
-                  : const Duration(milliseconds: 110),
+                  : Duration(milliseconds: widget.mouth == null ? 110 : 70),
               builder: (context, sound, _) => AnimatedBuilder(
                 animation: _controller,
                 builder: (context, _) => CustomPaint(
@@ -135,6 +143,7 @@ class _NovaOrbState extends State<NovaOrb> with SingleTickerProviderStateMixin {
                     phase: _controller.value,
                     mood: widget.mood,
                     sound: sound,
+                    talks: widget.mouth != null,
                     ground: ground ?? AppTheme.peacock,
                     rings: widget.showAura,
                   ),
@@ -153,6 +162,7 @@ class _NovaPainter extends CustomPainter {
     required this.phase,
     required this.mood,
     required this.sound,
+    required this.talks,
     required this.ground,
     required this.rings,
   });
@@ -160,6 +170,9 @@ class _NovaPainter extends CustomPainter {
   final double phase;
   final NovaMood mood;
   final double sound;
+
+  /// [sound] is her own voice.
+  final bool talks;
   final Color ground;
   final bool rings;
 
@@ -199,6 +212,7 @@ class _NovaPainter extends CustomPainter {
       smile: mood == NovaMood.happy,
       trunk: switch (mood) {
         NovaMood.happy => 1,
+        NovaMood.speaking when talks => .22 + .72 * sound,
         NovaMood.speaking => .5 + .4 * math.sin(angle * 6).abs(),
         NovaMood.thinking => .28 + .22 * sway,
         NovaMood.listening => .15 + sound * .3,
@@ -207,6 +221,7 @@ class _NovaPainter extends CustomPainter {
       ear: switch (mood) {
         NovaMood.listening => .3 + sound * .25,
         NovaMood.oops => -.16,
+        NovaMood.speaking when talks => .1 * sound,
         NovaMood.speaking => .06 * math.sin(angle * 6),
         _ => 0,
       },
@@ -225,6 +240,7 @@ class _NovaPainter extends CustomPainter {
       old.phase != phase ||
       old.mood != mood ||
       old.sound != sound ||
+      old.talks != talks ||
       old.ground != ground ||
       old.rings != rings;
 }

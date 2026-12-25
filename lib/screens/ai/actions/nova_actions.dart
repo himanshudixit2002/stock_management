@@ -11,6 +11,8 @@ import '../../../models/vendor_model.dart';
 import '../../../services/change_book.dart';
 import '../../../services/database_service.dart';
 import '../../../services/khata_service.dart';
+import '../../../services/nova_voice_service.dart';
+import '../../../services/nova_voices.dart';
 import '../../../services/rag_api_service.dart';
 import '../../../services/shop_money.dart' show payWayOf;
 import '../../../utils/currency.dart';
@@ -21,6 +23,7 @@ import '../../../utils/parse_helpers.dart';
 class NovaOutcome {
   const NovaOutcome(
     this.message, {
+    this.hinglish,
     this.ok = true,
     this.wroteSome = false,
     this.undo,
@@ -28,15 +31,31 @@ class NovaOutcome {
     this.next,
   });
 
-  const NovaOutcome.failed(this.message, {this.wroteSome = false})
-    : ok = false,
-      undo = null,
-      next = null,
-      productIds = const [];
+  const NovaOutcome.failed(
+    this.message, {
+    this.hinglish,
+    this.wroteSome = false,
+  }) : ok = false,
+       undo = null,
+       next = null,
+       productIds = const [];
 
   /// Said in the chat afterwards.
   final String message;
+
+  /// The same for somebody who asked in Hindi: Nova stays in the language of
+  /// the talk, also where the app itself did the job. Every word of it has to be
+  /// in the server's `hindi_words.txt`, or it is no Hindi when she says it.
+  final String? hinglish;
   final bool ok;
+
+  String text({required bool hindi}) => hindi ? hinglish ?? message : message;
+
+  /// As it is said aloud.
+  NovaSpeech speech({required bool hindi}) => NovaSpeech(
+    NovaVoiceService.spokenSummary(text(hindi: hindi)),
+    hindi && hinglish != null ? 'hi-IN' : 'en-IN',
+  );
 
   /// A failure part-way through: the card must not be offered again as it was.
   final bool wroteSome;
@@ -55,6 +74,7 @@ class NovaOutcome {
 
   NovaOutcome followedBy(RagResponse? next) => NovaOutcome(
     message,
+    hinglish: hinglish,
     ok: ok,
     wroteSome: wroteSome,
     undo: undo,
@@ -203,6 +223,7 @@ class NovaActionRunner {
     if (bill == null) {
       return const NovaOutcome.failed(
         'Nothing was recorded: the bill is not there any more.',
+        hinglish: 'Kuch nahi likha: woh bill ab nahi hai.',
       );
     }
     final khata = _khata ?? KhataService(companyId: _db.companyId);
@@ -240,9 +261,19 @@ class NovaActionRunner {
           : left < 0
           ? 'All clear, and **${_money(-left)}** is kept for them.'
           : 'They owe nothing now.'}',
+      hinglish:
+          '**${slip.partyName}** se **${_money(slip.amount)}** mile, likh diya. '
+          '${left > 0
+              ? 'Abhi **${_money(left)}** baaki hain.'
+              : left < 0
+              ? 'Hisaab saaf, aur **${_money(-left)}** unke naam jama hain.'
+              : 'Ab kuch baaki nahi.'}',
       undo: () async {
         await khata.takeBack(receiptId: slip.id, actor: actor);
-        return const NovaOutcome('Taken back. It does not count any more.');
+        return const NovaOutcome(
+          'Taken back. It does not count any more.',
+          hinglish: 'Wapas le liya. Ab yeh nahi gina jayega.',
+        );
       },
     );
   }
@@ -277,9 +308,13 @@ class NovaActionRunner {
     );
     return NovaOutcome(
       'Added **${_money(amount)}** for **$label** to expenses.',
+      hinglish: '**$label** ke **${_money(amount)}** kharche mein likh diye.',
       undo: () async {
         await _db.deleteExpense(id);
-        return NovaOutcome('Removed the ${_money(amount)} expense.');
+        return NovaOutcome(
+          'Removed the ${_money(amount)} expense.',
+          hinglish: '${_money(amount)} ka kharcha hata diya.',
+        );
       },
     );
   }
@@ -291,7 +326,10 @@ class NovaActionRunner {
         .where((c) => c.id == id)
         .firstOrNull;
     if (before == null) {
-      return NovaOutcome.failed("I couldn't find **$name** in your customers.");
+      return NovaOutcome.failed(
+        "I couldn't find **$name** in your customers.",
+        hinglish: '**$name** aapke customers mein nahi mile.',
+      );
     }
     final hold = args['credit_hold'] as bool?;
     final limit = args['credit_limit'] == null
@@ -306,13 +344,23 @@ class NovaActionRunner {
           : (hold
                 ? 'Credit is stopped for **$name**.'
                 : '**$name** can buy on credit again.'),
+      hinglish: hold == null
+          ? (limit! > 0
+                ? '**$name** ki udhaar limit ab **${_money(limit)}** hai.'
+                : '**$name** par ab koi udhaar limit nahi hai.')
+          : (hold
+                ? '**$name** ka udhaar band kar diya.'
+                : '**$name** ab phir se udhaar le sakte hain.'),
       undo: () async {
         await _db.updateCustomerCredit(
           id,
           creditLimit: limit == null ? null : before.creditLimit,
           creditHold: hold == null ? null : before.creditHold,
         );
-        return NovaOutcome("Put **$name**'s credit back as it was.");
+        return NovaOutcome(
+          "Put **$name**'s credit back as it was.",
+          hinglish: '**$name** ka udhaar pehle jaisa kar diya.',
+        );
       },
     );
   }
@@ -335,7 +383,10 @@ class NovaActionRunner {
         createdByName: userName,
       ),
     );
-    return NovaOutcome('Added **$name** to your customers.');
+    return NovaOutcome(
+      'Added **$name** to your customers.',
+      hinglish: '**$name** ko customers mein jod diya.',
+    );
   }
 
   Future<NovaOutcome> _addSupplier(Map<String, dynamic> args) async {
@@ -352,7 +403,10 @@ class NovaActionRunner {
         createdByName: userName,
       ),
     );
-    return NovaOutcome('Added **$name** to your suppliers.');
+    return NovaOutcome(
+      'Added **$name** to your suppliers.',
+      hinglish: '**$name** ko suppliers mein jod diya.',
+    );
   }
 
   Future<NovaOutcome> _addCategory(Map<String, dynamic> args) async {
@@ -370,7 +424,10 @@ class NovaActionRunner {
         updatedByName: userName,
       ),
     );
-    return NovaOutcome('Added the category **$name**.');
+    return NovaOutcome(
+      'Added the category **$name**.',
+      hinglish: 'Category **$name** bana di.',
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -411,6 +468,9 @@ class NovaActionRunner {
                   'not touch it. Ask me again.'
             : 'Those prices changed after I showed you this, so I did not touch '
                   'them. Ask me again.',
+        hinglish:
+            'Daam is beech badal gaya tha, isliye maine kuch nahi kiya. '
+            'Phir se boliye.',
       );
     }
     if (done.interrupted != null) {
@@ -431,6 +491,15 @@ class NovaActionRunner {
               ? ''
               : ' I left $moved alone because ${moved == 1 ? 'its' : 'their'} '
                     'price had changed since.'),
+      hinglish:
+          (good.length == 1
+              ? '**${_text(one['name'])}** ab **${_money(_double(one['to']))}** '
+                    'ka hai.'
+              : '**${good.length}** daam badal diye.') +
+          (moved == 0
+              ? ''
+              : ' $moved chhod diye, kyunki unka daam is beech badal gaya '
+                    'tha.'),
       productIds: done.changed.keys.toList(),
       undo: () async {
         final back = await _putBack(done);
@@ -443,6 +512,12 @@ class NovaActionRunner {
               ? '**${_text(one['name'])}** is back to '
                     '**${_money(_double(one['from']))}**.'
               : 'Put all ${good.length} prices back.',
+          hinglish: back.changedSince > 0
+              ? null
+              : good.length == 1
+              ? '**${_text(one['name'])}** phir se '
+                    '**${_money(_double(one['from']))}** ka hai.'
+              : 'Sab ${good.length} daam pehle jaise kar diye.',
           productIds: done.changed.keys.toList(),
         );
       },
@@ -468,6 +543,7 @@ class NovaActionRunner {
       to: {'preferredVendorId': vendor.id, 'preferredVendorName': vendor.name},
       title: (what) => '$what from ${vendor.name}',
       done: (what) => '**${vendor.name}** now supplies $what.',
+      inHinglish: (what) => '$what ab **${vendor.name}** se aayega.',
     );
   }
 
@@ -477,13 +553,17 @@ class NovaActionRunner {
         .where((c) => c.name.trim().toLowerCase() == wanted.toLowerCase())
         .firstOrNull;
     if (category == null) {
-      return NovaOutcome.failed("I couldn't find the category **$wanted**.");
+      return NovaOutcome.failed(
+        "I couldn't find the category **$wanted**.",
+        hinglish: 'Category **$wanted** nahi mili.',
+      );
     }
     return _repoint(
       _rows(args['products']),
       to: {'categoryId': category.id, 'categoryName': category.name},
       title: (what) => '$what to ${category.name}',
       done: (what) => 'Moved $what to **${category.name}**.',
+      inHinglish: (what) => '$what ko **${category.name}** mein daal diya.',
     );
   }
 
@@ -494,6 +574,7 @@ class NovaActionRunner {
     required Map<String, Object?> to,
     required String Function(String what) title,
     required String Function(String what) done,
+    required String Function(String what) inHinglish,
   }) async {
     final names = {
       for (final row in rows) _text(row['product_id']): _text(row['name']),
@@ -510,13 +591,18 @@ class NovaActionRunner {
     );
     final there = names.length - changed.gone;
     if (there <= 0) {
-      return const NovaOutcome.failed('Those products are no longer there.');
+      return const NovaOutcome.failed(
+        'Those products are no longer there.',
+        hinglish: 'Woh saamaan ab list mein nahi hai.',
+      );
     }
     final what = there == 1
         ? '**${names[changed.changed.keys.firstOrNull] ?? names.values.first}**'
         : '**$there products**';
+    final these = there == 1 ? what : '**$there** cheezein';
     return NovaOutcome(
       done(what),
+      hinglish: inHinglish(these),
       productIds: changed.changed.keys.toList(),
       undo: changed.changed.isEmpty
           ? null
@@ -524,6 +610,7 @@ class NovaActionRunner {
               await _putBack(changed);
               return NovaOutcome(
                 'Put $what back as before.',
+                hinglish: '$these phir pehle jaisa kar diya.',
                 productIds: changed.changed.keys.toList(),
               );
             },
@@ -546,6 +633,9 @@ class NovaActionRunner {
     );
     return NovaOutcome(
       'Wrote off **$quantity $name** at **$location** as damaged.',
+      hinglish:
+          '**$quantity $name** kharab mein likh diya, **$location** se kam ho '
+          'gaya.',
       productIds: [id],
     );
   }

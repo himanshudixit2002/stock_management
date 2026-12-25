@@ -161,7 +161,8 @@ class NovaStageStatus extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
-          liveRegion: true,
+          // A screen reader does not talk over her.
+          liveRegion: !speaking,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 32),
             child: AnimatedSwitcher(
@@ -213,7 +214,9 @@ class NovaStageStatus extends StatelessWidget {
             duration: fade,
             child: listening || speaking
                 ? NovaWaveform(
-                    soundLevel: listening ? soundLevel.clamp(0.28, 1.0) : 0.65,
+                    soundLevel: listening
+                        ? soundLevel.clamp(0.28, 1.0)
+                        : 0.15 + soundLevel * 0.85,
                     barCount: 15,
                     height: 22,
                     color: alert
@@ -251,16 +254,25 @@ class NovaStageStatus extends StatelessWidget {
 
 /// [NovaOrb] sized for the stage.
 class NovaStageOrb extends StatelessWidget {
-  const NovaStageOrb({super.key, required this.mood, this.soundLevel = 0});
+  const NovaStageOrb({
+    super.key,
+    required this.mood,
+    this.soundLevel = 0,
+    this.mouth,
+  });
 
   final NovaMood mood;
   final double soundLevel;
+
+  /// See [NovaOrb.mouth].
+  final double? mouth;
 
   @override
   Widget build(BuildContext context) => NovaOrb(
     size: NovaStage.orbSize(context),
     mood: mood,
     soundLevel: soundLevel,
+    mouth: mouth,
   );
 }
 

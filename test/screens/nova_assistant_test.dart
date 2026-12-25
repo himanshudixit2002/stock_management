@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/shop_scan_words.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/chat_message.dart';
 import 'package:stock_management/models/product_model.dart';
@@ -10,8 +13,11 @@ import 'package:stock_management/screens/ai/nova_voice_sheet.dart';
 import 'package:stock_management/screens/ai/widgets/chat_payload_cards.dart';
 import 'package:stock_management/screens/ai/widgets/nova_bot_button.dart';
 import 'package:stock_management/screens/ai/widgets/nova_orb.dart';
+import 'package:stock_management/screens/ai/widgets/nova_stage.dart';
+import 'package:stock_management/screens/shop_scan/widgets/scan_talk_panel.dart';
 import 'package:stock_management/services/nova_voice_service.dart';
 import 'package:stock_management/services/nova_voices.dart';
+import 'package:stock_management/services/voice/voice_piece.dart';
 import 'package:stock_management/services/rag_api_service.dart';
 import 'package:stock_management/widgets/ai/autonomous_dashboard_widget.dart';
 
@@ -82,10 +88,26 @@ class _FakeVoiceService extends NovaVoiceService {
     String? messageId,
     NovaSpeech? speech,
   }) async {
-    lastSpoken = NovaVoiceService.stripMarkdownForSpeech(rawText);
+    lastSpoken = NovaVoiceService.spokenSummary(rawText);
+    lastLang = speech?.lang;
+    timesSpoken++;
     fakeSpeaking = true;
     notifyListeners();
   }
+
+  int timesSpoken = 0;
+  String? lastLang;
+  final List<String> bridges = [];
+  VoiceQuiet? fakeQuiet;
+
+  @override
+  VoiceQuiet? get quiet => fakeQuiet;
+
+  @override
+  void getReady(Iterable<NovaSpeech> lines) {}
+
+  @override
+  Future<void> bridge(NovaSpeech line) async => bridges.add(line.text);
 
   @override
   Future<void> stopSpeaking() async {
@@ -101,8 +123,8 @@ class _FakeVoiceService extends NovaVoiceService {
 }
 
 void main() {
-  group('NovaVoiceService.stripMarkdownForSpeech', () {
-    test('strips tags, tables, code blocks and formats rupees and arrows', () {
+  group('NovaVoiceService.spokenSummary', () {
+    test('strips tags, tables and code blocks', () {
       const raw = '''
 **Low stock** alert: ₹500 → ₹750.
 [STATS: {"total": 10}]
@@ -113,8 +135,8 @@ print("hidden");
 | --- | --- |
 | Apples | 2 |
 ''';
-      final spoken = NovaVoiceService.stripMarkdownForSpeech(raw);
-      expect(spoken, contains('Low stock alert: 500 rupees to 750 rupees.'));
+      final spoken = NovaVoiceService.spokenSummary(raw);
+      expect(spoken, contains('Low stock alert: ₹500 → ₹750.'));
       expect(spoken, isNot(contains('[STATS')));
       expect(spoken, isNot(contains('print')));
       expect(spoken, isNot(contains('|')));
@@ -124,7 +146,7 @@ print("hidden");
     test('gives a calm cue when the reply is only a markdown table', () {
       const raw = '| Item | Qty |\n| --- | --- |\n| Rice | 4 |';
       expect(
-        NovaVoiceService.stripMarkdownForSpeech(raw),
+        NovaVoiceService.spokenSummary(raw),
         'I put the details in a table on your screen.',
       );
     });
@@ -383,6 +405,236 @@ print("hidden");
       await tester.pump(const Duration(seconds: 2));
     });
 
+    /// What a screen reader was given to say.
+    List<String> told(WidgetTester tester) => [
+      for (final news in tester.takeAnnouncements()) news.message,
+    ];
+
+    /// The sheet, with an answer that comes when [answer] says so.
+    Future<_FakeVoiceService> ask(
+      WidgetTester tester,
+      Future<RagResponse> answer, {
+      String question = 'what did I sell today',
+    }) async {
+      final voice = _FakeVoiceService();
+      addTearDown(voice.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: NovaVoiceSheet(
+              startListening: false,
+              question: question,
+              voiceService: voice,
+              contextBuilder: (_) async => '',
+              askStream:
+                  (
+                    q, {
+                    String context = '',
+                    List<Map<String, String>> history = const [],
+                    String? actionId,
+                  }) async* {
+                    yield {'type': 'done', 'response': await answer};
+                  },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return voice;
+    }
+
+    testWidgets('over a long wait she says once that she is looking', (
+      tester,
+    ) async {
+      final answer = Completer<RagResponse>();
+      final voice = await ask(tester, answer.future);
+      await tester.pump(const Duration(milliseconds: 1900));
+      expect(voice.bridges, isEmpty);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(voice.bridges, ['Let me look.']);
+      await tester.pump(const Duration(seconds: 9));
+      expect(voice.bridges, hasLength(1));
+      answer.complete(const RagResponse('You sold **₹500** today.'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(voice.lastSpoken, 'You sold ₹500 today.');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('in the language of the question', (tester) async {
+      for (final question in ['aaj kitna bika', 'आज कितना बिका']) {
+        final answer = Completer<RagResponse>();
+        final voice = await ask(tester, answer.future, question: question);
+        await tester.pump(const Duration(milliseconds: 2100));
+        expect(voice.bridges, ['देख रही हूँ।']);
+        answer.complete(const RagResponse('Aaj **₹500** ki bikri hui.'));
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    for (final (question, no, said, lang) in const [
+      (
+        'sharma ne 500 diye',
+        'nahi',
+        'Theek hai, chhod diya. Kuch nahi badla.',
+        'hi-IN',
+      ),
+      ('sharma paid 500', 'no', 'Cancelled. Nothing was changed.', 'en-IN'),
+    ]) {
+      testWidgets('what the app does itself is told in $lang, too', (
+        tester,
+      ) async {
+        final voice = await ask(
+          tester,
+          Future.value(
+            RagResponse(
+              'Likh doon?',
+              pendingAction: const {
+                'tool': 'record_payment',
+                'runs': 'app',
+                'title': 'Payment',
+              },
+              speech: NovaSpeech('लिख दूँ?', lang),
+            ),
+          ),
+          question: question,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await voice.stopSpeaking();
+        await tester.tap(find.byType(NovaOrb));
+        await tester.pump();
+        voice.fakeTranscript = no;
+        await tester.tap(find.byType(NovaOrb));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(voice.lastSpoken, said);
+        expect(voice.lastLang, lang);
+        expect(find.text(said), findsOneWidget);
+        expect(told(tester), isEmpty, reason: 'that would be two voices');
+        await tester.pump(const Duration(seconds: 2));
+      });
+    }
+
+    testWidgets('a screen reader says what she cannot', (tester) async {
+      final answer = Completer<RagResponse>();
+      final voice = await ask(tester, answer.future);
+      voice.fakeQuiet = VoiceQuiet.offline;
+      answer.complete(const RagResponse('You sold **₹500** today.'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(told(tester), ['You sold ₹500 today.']);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('and never reads out what she is saying', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final voice = _FakeVoiceService()..fakeSpeaking = true;
+      addTearDown(voice.dispose);
+      Future<bool> isRead(String text, Widget child) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(body: child),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        final node = tester.getSemantics(find.text(text));
+        return node.flagsCollection.isLiveRegion;
+      }
+
+      Widget stage({required bool speaking}) =>
+          NovaStageStatus(label: 'Tap to stop', speaking: speaking);
+      Widget panel() => ScanTalkPanel(
+        key: UniqueKey(),
+        voice: voice,
+        words: const ShopScanWords(ScanLanguage.english),
+        asked: 'What is the price?',
+        heard: '',
+        isHearing: false,
+      );
+
+      expect(await isRead('Tap to stop', stage(speaking: true)), isFalse);
+      expect(await isRead('Tap to stop', stage(speaking: false)), isTrue);
+      expect(await isRead('What is the price?', panel()), isFalse);
+      // The mic is open now, and would hear the screen reader.
+      voice.fakeSpeaking = false;
+      expect(await isRead('What is the price?', panel()), isFalse);
+      voice.fakeQuiet = VoiceQuiet.offline;
+      expect(await isRead('What is the price?', panel()), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('a quick answer needs no such words, and a mute one none', (
+      tester,
+    ) async {
+      final quick = await ask(
+        tester,
+        Future.value(const RagResponse('You sold **₹500** today.')),
+      );
+      await tester.pump(const Duration(seconds: 4));
+      expect(quick.bridges, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+      final answer = Completer<RagResponse>();
+      final muted = await ask(tester, answer.future);
+      await tester.tap(find.text('Voice on'));
+      await tester.pump(const Duration(seconds: 4));
+      expect(muted.bridges, isEmpty);
+      answer.complete(const RagResponse('You sold **₹500** today.'));
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('an answer can be heard again', (tester) async {
+      final voice = await ask(
+        tester,
+        Future.value(const RagResponse('You sold **₹500** today.')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(voice.timesSpoken, 1);
+      await voice.stopSpeaking();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.byKey(const Key('nova-hear-again')));
+      await tester.pump();
+      expect(voice.timesSpoken, 2);
+      expect(voice.lastSpoken, 'You sold ₹500 today.');
+      expect(voice.isListening, isFalse);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('the mic is open as soon as her question is over', (
+      tester,
+    ) async {
+      final voice = await ask(
+        tester,
+        Future.value(
+          const RagResponse('**Milk** ke 6 hain. 40 loon?', expectsReply: true),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(voice.isListening, isFalse);
+      await voice.stopSpeaking();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(voice.isListening, isTrue);
+      expect(voice.careful, isFalse);
+      expect(voice.wholeAnswer!('haan'), isTrue);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('where she cannot speak, the page says so', (tester) async {
+      final voice = await ask(
+        tester,
+        Future.value(const RagResponse('You sold **₹500** today.')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      voice.fakeQuiet = VoiceQuiet.offline;
+      await voice.stopSpeaking();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text(VoiceQuiet.offline.words), findsOneWidget);
+      expect(find.textContaining('₹500'), findsOneWidget);
+    });
+
     testWidgets('a change that is said waits for a yes on a card', (
       tester,
     ) async {
@@ -433,6 +685,13 @@ print("hidden");
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(asked, [('add 20 apples', null)]);
+      // A yes would change the stock now, so it is heard to the end.
+      await voice.stopSpeaking();
+      await tester.tap(find.byType(NovaOrb));
+      await tester.pump();
+      expect(voice.careful, isTrue);
+      await voice.cancelListening();
+      await tester.pump(const Duration(milliseconds: 300));
       final card = find.byType(ChatConfirmCard);
       expect(card, findsOneWidget);
 
@@ -520,10 +779,50 @@ print("hidden");
       expect(sent, 'stock snapshot');
       expect(find.text('Stock looks good.'), findsOneWidget);
       expect(voice.lastSpoken, 'Stock looks good.');
+      expect(tester.takeAnnouncements(), isEmpty, reason: 'she says it');
 
       await tester.pump(const Duration(seconds: 2));
     });
   });
+
+  for (final (question, said, lang) in const [
+    ('customers kholo', 'Customers khol diya.', 'hi-IN'),
+    ('open customers', 'Opened Customers.', 'en-IN'),
+  ]) {
+    testWidgets('the chat, too, says aloud that it did "$question"', (
+      tester,
+    ) async {
+      final voice = _FakeVoiceService()..fakeTranscript = question;
+      addTearDown(voice.dispose);
+      final opened = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: AiChatScreen(
+            voiceService: voice,
+            contextBuilder: (_) async => '',
+            openScreen: (_, screen) {
+              opened.add(screen.label);
+              return 'Opened **${screen.label}**.';
+            },
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byTooltip('Tap or hold to speak')),
+      );
+      await tester.pump(const Duration(milliseconds: 650));
+      voice.fakeTranscript = question;
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(opened, ['Customers']);
+      expect((voice.lastSpoken, voice.lastLang), (said, lang));
+      expect(find.text(said), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+    });
+  }
 
   group('AutonomousDashboardWidget', () {
     setUpAll(setupFirebaseForTests);

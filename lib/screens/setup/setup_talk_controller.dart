@@ -18,13 +18,22 @@ sealed class SetupTurn {}
 
 /// Nova says something. With [asks] it is the question about that setting.
 class NovaSays extends SetupTurn {
-  NovaSays(this.text, {this.more = '', this.asks, this.wrong = false});
+  NovaSays(
+    this.text, {
+    this.more = '',
+    this.asks,
+    this.wrong = false,
+    bool same = false,
+  }) : same = same || asks != null;
 
   final String text;
 
   /// A quieter line under it: why it matters.
   final String more;
   final ShopOption? asks;
+
+  /// The same words in every shop, so her voice for them is made only once.
+  final bool same;
 
   /// Something did not work.
   final bool wrong;
@@ -170,6 +179,7 @@ class SetupTalkController extends ChangeNotifier {
         NovaSays(
           'Tell me what you want to change, or ask what something is.',
           more: 'I show you first. Nothing changes before you say yes.',
+          same: true,
         ),
       );
       return;
@@ -182,7 +192,7 @@ class SetupTalkController extends ChangeNotifier {
       _ask(first);
       return;
     }
-    turns.add(NovaSays(_openings[part]!));
+    turns.add(NovaSays(_openings[part]!, same: true));
     if (have.isNotEmpty) turns.add(NovaHas(have));
     _next();
   }
@@ -207,6 +217,14 @@ class SetupTalkController extends ChangeNotifier {
     } else {
       _ask(option);
     }
+  }
+
+  /// What comes after the open question, as far as that can be known before it
+  /// is answered.
+  ShopOption? get upNext {
+    final part = this.part, asking = _asking;
+    if (part == null || asking == null) return null;
+    return guide.nextIn(part, passed: {..._passed, asking.id});
   }
 
   /// How many questions of this part are open, with none of them being asked:
@@ -567,6 +585,7 @@ class SetupTalkController extends ChangeNotifier {
           _say(
             NovaSays(
               'I did not get that.',
+              same: true,
               more: asking == null
                   ? 'Try "GST 18%", "turn on expiry dates" or "what is job '
                         'work?".'
