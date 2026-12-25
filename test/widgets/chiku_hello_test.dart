@@ -310,7 +310,10 @@ void main() {
       await pass(tester, 7);
       expect(hello, findsOneWidget);
       await way(layer);
-      await pass(tester, 1.4);
+      await pass(tester, .3);
+      // One press is one: his door flies, and is not cut off by a second.
+      expect(hello, findsOneWidget, reason: 'way $i');
+      await pass(tester, 1.1);
       expect(hello, findsNothing, reason: 'way $i');
       expect(_pressed, 0);
       final kept = await SharedPreferences.getInstance();

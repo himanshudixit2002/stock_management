@@ -147,7 +147,6 @@ class GuideLayerState extends State<GuideLayer>
   double _counting = 0;
 
   final _sayKey = GlobalKey();
-  Rect? _pet;
 
   bool get isOut => _out;
 
@@ -234,13 +233,9 @@ class GuideLayerState extends State<GuideLayer>
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     if (_greets) {
-      final keys = {
-        LogicalKeyboardKey.escape,
-        LogicalKeyboardKey.enter,
-        LogicalKeyboardKey.numpadEnter,
-        LogicalKeyboardKey.space,
-      };
-      if (keys.contains(event.logicalKey)) _touchHello();
+      // Enter is for his button, where the cursor is.
+      if (event.logicalKey != LogicalKeyboardKey.escape) return false;
+      _touchHello();
       return true;
     }
     if (runner.at == GuideAt.home) return false;
@@ -311,6 +306,7 @@ class GuideLayerState extends State<GuideLayer>
 
   @override
   Spot? find(Target target) {
+    _found.value = runner.way?.by == Doing.typing ? _eyes.found : null;
     final seen = _eyes.find(target);
     if (seen == null) {
       _lastSeen.remove(target);
@@ -335,12 +331,18 @@ class GuideLayerState extends State<GuideLayer>
   ({int number, String words}) get news => AppNews.last;
 
   @override
-  Future<void> bring(Target target) => _eyes.bring(
-    target,
-    ride: reduceMotion(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 260),
-  );
+  Future<void> bring(Target target) async {
+    try {
+      await _eyes.bring(
+        target,
+        ride: reduceMotion(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+      );
+    } catch (_) {
+      // The page went away while it was scrolling.
+    }
+  }
 
   @override
   bool isOpen(Topic topic) {
@@ -354,7 +356,8 @@ class GuideLayerState extends State<GuideLayer>
 
   @override
   Future<bool> open(Topic topic) async {
-    if (_out && _shown == null) _runOff();
+    // On his way home already, when he only opens the page and does not go there.
+    if (_out && _shown == null && runner.at != GuideAt.home) _runOff();
     for (var i = 0; i < 3 && _nav.cover != null; i++) {
       await _nav.go(route: topic.route, tab: topic.tab);
       await Future<void>.delayed(const Duration(milliseconds: 60));
@@ -447,7 +450,6 @@ class GuideLayerState extends State<GuideLayer>
     if (!now.isThere) return;
     final rect = now.rect;
     if (rect != _ring.value) _ring.value = rect;
-    _lookUnder(seconds);
     if (him.walking) return;
     him.at = seatFor(rect, _room, _tall).at;
     _sinceSat += seconds;
@@ -469,16 +471,6 @@ class GuideLayerState extends State<GuideLayer>
 
   /// The list the app opened under the box somebody writes in.
   final ValueNotifier<Rect?> _found = ValueNotifier(null);
-  double _sinceFound = 0;
-
-  void _lookUnder(double seconds) {
-    if (runner.way?.by != Doing.typing) {
-      _found.value = null;
-    } else if ((_sinceFound += seconds) > .15) {
-      _sinceFound = 0;
-      _found.value = _eyes.found;
-    }
-  }
 
   /// He counts while a number is typed.
   void _countAlong(String written, double seconds) {
@@ -885,15 +877,14 @@ class GuideLayerState extends State<GuideLayer>
     final shows =
         runner.spot != null &&
         const {GuideAt.here, GuideAt.step, GuideAt.tells}.contains(at);
-    if (shows) {
-      final rect = _ring.value ?? runner.spot!.rect;
+
+    /// What he covers while he shows [rect].
+    Rect covers(Rect rect) {
       final seat = seatFor(rect, _room, _tall);
-      _pet = petAt(
-        seat.at,
-        _tall,
-        facing: rect.center.dx < seat.at.dx ? 1 : -1,
-      );
+      final facing = rect.center.dx < seat.at.dx ? 1.0 : -1.0;
+      return petAt(seat.at, _tall, facing: facing);
     }
+
     return [
       if (shows)
         Positioned.fill(
@@ -916,16 +907,19 @@ class GuideLayerState extends State<GuideLayer>
           Positioned.fill(
             child: ListenableBuilder(
               listenable: Listenable.merge([_ring, _found]),
-              builder: (context, child) => CustomSingleChildLayout(
-                delegate: SayPlace(
-                  target: _ring.value ?? runner.spot?.rect ?? Rect.zero,
-                  pet: _pet!,
-                  room: _room,
-                  over: runner.way?.by == Doing.typing,
-                  found: _found.value,
-                ),
-                child: child,
-              ),
+              builder: (context, child) {
+                final rect = _ring.value ?? runner.spot?.rect ?? Rect.zero;
+                return CustomSingleChildLayout(
+                  delegate: SayPlace(
+                    target: rect,
+                    pet: covers(rect),
+                    room: _room,
+                    over: runner.way?.by == Doing.typing,
+                    found: _found.value,
+                  ),
+                  child: child,
+                );
+              },
               child: say,
             ),
           )

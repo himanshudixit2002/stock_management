@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/guide/guide_book.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/return_model.dart';
 import 'package:stock_management/providers/pos_sync_provider.dart';
@@ -18,7 +21,10 @@ import 'package:stock_management/screens/users/people_screen.dart';
 import 'package:stock_management/services/database_service.dart';
 import 'package:stock_management/services/offline_queue_service.dart';
 import 'package:stock_management/services/parcel_service.dart';
+import 'package:stock_management/widgets/desk/desk_nav.dart';
 import 'package:stock_management/widgets/guide/guide_layer.dart';
+import 'package:stock_management/widgets/guide/guide_say.dart';
+import 'package:stock_management/widgets/guide/how_it_works.dart';
 
 import '../../helpers/exact_firestore.dart';
 import '../../helpers/firebase_test_setup.dart';
@@ -242,6 +248,37 @@ void main() {
       }
     });
   }
+
+  testWidgets('at the counter he is not: the picture, then only the page', (
+    tester,
+  ) async {
+    final shop = PeopleShop();
+    await shop.show(
+      tester,
+      none,
+      width: 360,
+      height: 760,
+      app: app,
+      settles: false,
+    );
+    final layer = tester.state<GuideLayerState>(find.byType(GuideLayer));
+    unawaited(layer.runner.start(GuideBook.byId('fastPos')!));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 33));
+    }
+    expect(DeskNav.instance.page, isNull, reason: 'nothing is open yet');
+    expect(find.byType(HowItWorks), findsOneWidget);
+    await tester.tap(find.text('Open it'));
+    for (var i = 0; i < 120; i++) {
+      await tester.pump(const Duration(milliseconds: 33));
+    }
+    expect(DeskNav.instance.page, AppRoutes.fastPos);
+    expect(find.byType(GuideSay), findsNothing);
+    expect(layer.isOut, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+  });
 
   testWidgets('nobody owes anything: he says what the page is for', (
     tester,
