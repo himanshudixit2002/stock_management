@@ -278,6 +278,11 @@ class StockManagementApp extends StatelessWidget {
                     for (final p in context.read<ProductProvider>().allProducts)
                       p.id: (name: p.name, quantity: p.quantity),
                   },
+                  // Not for a platform admin who looks into the shop.
+                  person: () {
+                    final auth = context.read<AuthProvider>();
+                    return auth.isInspecting ? null : auth.currentUser?.uid;
+                  },
                   child: DeskShell(
                     navigatorKey: navigatorKey,
                     child: child ?? const SizedBox(),
@@ -1253,6 +1258,7 @@ class _AuthWrapperState extends State<AuthWrapper>
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop || DeskNav.instance.paneTakesBack) return;
+          if (GuideLayer.of(context)?.takesBack() ?? false) return;
           HomeScreen.shellKey.currentState?.handleShellBack();
         },
         child: HomeScreen(key: HomeScreen.shellKey),

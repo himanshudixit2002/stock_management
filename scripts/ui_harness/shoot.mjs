@@ -13,7 +13,7 @@
  *   node shoot.mjs --label=before        # write into screenshots/before/
  *   node shoot.mjs --only=home,invoices  # a subset of screens
  *   node shoot.mjs --scrolls=2           # also 2 shots further down each page
- *   node shoot.mjs --tour                # leave the first-run tour on Home
+ *   node shoot.mjs --hello               # leave Chiku's first hello on Home
  *
  * The page never needs the internet: the Firebase JS SDK, which the web plugin
  * would fetch from www.gstatic.com, is served from node_modules/firebase, and
@@ -43,7 +43,7 @@ const label = args.label ?? 'current';
 const only = args.only ? new Set(args.only.split(',')) : null;
 const outDir = path.join(here, 'screenshots', label);
 const scrolls = Number(args.scrolls ?? 0);
-const keepTour = 'tour' in args;
+const keepHello = 'hello' in args;
 
 /** Screens to capture: a name, and the route pushed after Home has loaded. */
 const SCREENS = [
@@ -95,12 +95,6 @@ async function openApp(browser, size, origin) {
     deviceScaleFactor: size.deviceScaleFactor,
   });
   const page = await context.newPage();
-  if (!keepTour) {
-    // shared_preferences on the web is localStorage with a "flutter." prefix.
-    await page.addInitScript(() => {
-      localStorage.setItem('flutter.feature_tour_completed', 'true');
-    });
-  }
   // Registered first, so it is matched last: refuse anything not served here.
   await page.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (route) => route.abort());
   await page.route(/^https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\/(firebase-[a-z-]+\.js)$/, (route) => {
@@ -141,6 +135,13 @@ async function signIn(page, email) {
   );
   // Home binds its providers in phases; give the first ones time to land.
   await page.waitForTimeout(7000);
+  if (keepHello) return;
+  // Chiku says hello to everybody once. The first key brings him out of his
+  // parcel, the second sends him to his door.
+  for (const wait of [1800, 1500]) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(wait);
+  }
 }
 
 async function main() {

@@ -93,6 +93,7 @@ void main() {
   setUpAll(() async {
     await setupFirebaseForTests();
     await loadAppFonts();
+    await GuideLayer.ready();
   });
 
   Future<void> pass(WidgetTester tester, double seconds) async {
@@ -439,7 +440,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(AskChiku), findsOneWidget);
-    await ask(tester, 'Damage');
+    await ask(tester, 'Customers');
     await tester.pump(const Duration(milliseconds: 100));
     expect(
       find.textContaining('Come, I show you', findRichText: true),

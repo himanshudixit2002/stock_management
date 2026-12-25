@@ -194,7 +194,10 @@ Topic _topic({Guide? guide = _guide, String route = '/job'}) => Topic(
 );
 
 void main() {
-  setUpAll(setupFirebaseForTests);
+  setUpAll(() async {
+    await setupFirebaseForTests();
+    await GuideLayer.ready();
+  });
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     _pressed = 0;

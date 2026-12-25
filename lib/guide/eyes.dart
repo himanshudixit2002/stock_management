@@ -95,6 +95,9 @@ class Eyes {
     return find(target);
   }
 
+  /// Where the thing with [key] is drawn, also when something lies over it.
+  Rect? placeOf(Key key) => _byKey(key).firstOrNull?.rect;
+
   Iterable<Seen> _all(Target target) => switch (target) {
     WordsTarget(:final words) => _byWords(
       (said) => said == _plain(words),

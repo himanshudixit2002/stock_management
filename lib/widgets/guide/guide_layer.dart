@@ -24,7 +24,9 @@ import '../chiku/chiku.dart';
 import '../chiku/chiku_door.dart';
 import '../chiku/chiku_touch.dart';
 import '../desk/desk_nav.dart';
+import '../floating_bottom_nav.dart' show FloatingNavTabKind;
 import 'ask_chiku.dart' deferred as asking;
+import 'chiku_hello.dart' deferred as greeting;
 import 'guide_say.dart';
 import 'how_it_works.dart' deferred as story;
 
@@ -41,6 +43,7 @@ class GuideLayer extends StatefulWidget {
     required this.navigatorKey,
     required this.child,
     this.products,
+    this.person,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
@@ -48,6 +51,10 @@ class GuideLayer extends StatefulWidget {
 
   /// Every product with its number, for "28 is now 48".
   final Map<String, ({String name, int quantity})> Function()? products;
+
+  /// Who is signed in, for his one hello. Null while nobody is, or for somebody who
+  /// only looks into the shop.
+  final String? Function()? person;
 
   /// His round door has this key, in whichever bar it is.
   static const door = ValueKey('chiku-door');
@@ -69,8 +76,23 @@ class GuideLayer extends StatefulWidget {
     AppRoutes.superAdminCompany,
   };
 
+  /// Has the parts here that come only when they are needed. In a test the clock
+  /// stands still while they are loaded.
+  @visibleForTesting
+  static Future<void> ready() => Future.wait([
+    asking.loadLibrary(),
+    greeting.loadLibrary(),
+    story.loadLibrary(),
+  ]);
+
   @override
   State<GuideLayer> createState() => GuideLayerState();
+}
+
+/// His hello, as the layer knows it before it is loaded.
+abstract interface class Greeting {
+  /// Somebody touched the page, or pressed a key.
+  void touched();
 }
 
 class _GuideScope extends InheritedWidget {
@@ -161,6 +183,8 @@ class GuideLayerState extends State<GuideLayer>
 
   @override
   void dispose() {
+    _helloIn?.cancel();
+    _hereFor?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     HardwareKeyboard.instance.removeHandler(_onKey);
@@ -173,7 +197,7 @@ class GuideLayerState extends State<GuideLayer>
     him.dispose();
     tongue.dispose();
     _ring.dispose();
-    if (_out) ChikuDoor.out.value = false;
+    if (_out || _greets) ChikuDoor.out.value = false;
     super.dispose();
   }
 
@@ -191,6 +215,7 @@ class GuideLayerState extends State<GuideLayer>
 
   /// The shop was left, or a page came where he does not go.
   void _onPages() {
+    _thinkOfHello();
     if (runner.at == GuideAt.home) return;
     if (!_nav.inShop || GuideLayer.quietPages.contains(_nav.page)) {
       runner.stop();
@@ -198,7 +223,18 @@ class GuideLayerState extends State<GuideLayer>
   }
 
   bool _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent || runner.at == GuideAt.home) return false;
+    if (event is! KeyDownEvent) return false;
+    if (_greets) {
+      final keys = {
+        LogicalKeyboardKey.escape,
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.numpadEnter,
+        LogicalKeyboardKey.space,
+      };
+      if (keys.contains(event.logicalKey)) _touchHello();
+      return true;
+    }
+    if (runner.at == GuideAt.home) return false;
     if (event.logicalKey != LogicalKeyboardKey.escape) return false;
     // A question over the page is closed first, as everywhere.
     if (_nav.cover != null) return false;
@@ -207,7 +243,14 @@ class GuideLayerState extends State<GuideLayer>
   }
 
   void _onPointer(PointerEvent event) {
-    if (event is! PointerDownEvent || runner.at == GuideAt.home) return;
+    if (event is! PointerDownEvent) return;
+    if (_isHere != null) {
+      _hereFor?.cancel();
+      setState(() => _isHere = null);
+    }
+    // Somebody is at work. He waits for a quiet moment.
+    if (_helloIn != null) _thinkOfHello();
+    if (runner.at == GuideAt.home) return;
     if (_rectOf(_sayKey)?.contains(event.position) ?? false) return;
     final ring = _ring.value;
     if (runner.at == GuideAt.step &&
@@ -459,6 +502,95 @@ class GuideLayerState extends State<GuideLayer>
   bool get isOffered =>
       _nav.inShop && !GuideLayer.quietPages.contains(_nav.page);
 
+  // --------------------------------------------------------------- his one hello
+
+  static const _quiet = Duration(milliseconds: 1500);
+  Timer? _helloIn, _hereFor;
+  bool _greets = false;
+  final _helloKey = GlobalKey();
+
+  /// Where his door is, while he says so.
+  Rect? _isHere;
+
+  /// Whose hello is over, so that the phone is not asked with every page.
+  String? _greeted;
+
+  static String _helloOf(String person) => 'guide_hello_$person';
+
+  /// Home is open, nothing lies over it, and nobody is in the middle of something.
+  bool get _mayGreet =>
+      _nav.inShop &&
+      _nav.page == null &&
+      _nav.tab == FloatingNavTabKind.home &&
+      _nav.cover == null &&
+      !_out &&
+      !_isAsking &&
+      runner.at == GuideAt.home;
+
+  void _thinkOfHello() {
+    _helloIn?.cancel();
+    _helloIn = null;
+    if (!_mayGreet) {
+      // A page came from somewhere else. He says it another time.
+      if (_greets) _helloIsOver(seen: false, tells: false);
+      return;
+    }
+    final person = widget.person?.call();
+    if (_greets || person == null || person == _greeted) return;
+    _helloIn = Timer(_quiet, () => unawaited(_greet(person)));
+  }
+
+  Future<void> _greet(String person) async {
+    _helloIn = null;
+    final kept = await SharedPreferences.getInstance();
+    if (kept.getBool(_helloOf(person)) ?? false) {
+      _greeted = person;
+      return;
+    }
+    try {
+      await greeting.loadLibrary();
+    } catch (_) {
+      // No line, or an older app is still open. The next time, then.
+      return;
+    }
+    if (!mounted || _greets || !_mayGreet) return;
+    if (person != widget.person?.call()) return;
+    ChikuDoor.out.value = true;
+    setState(() => _greets = true);
+  }
+
+  void _touchHello() {
+    if (_helloKey.currentState case final Greeting hello) hello.touched();
+  }
+
+  /// "Back" is for him while he says hello.
+  bool takesBack() {
+    if (!_greets) return false;
+    _touchHello();
+    return true;
+  }
+
+  void _helloIsOver({required bool seen, bool tells = true}) {
+    if (!_greets) return;
+    ChikuDoor.out.value = false;
+    final door = tells ? _eyes.placeOf(GuideLayer.door) : null;
+    setState(() {
+      _greets = false;
+      _isHere = door;
+    });
+    if (door != null) {
+      _hereFor = Timer(const Duration(seconds: 6), () {
+        if (mounted) setState(() => _isHere = null);
+      });
+    }
+    if (!seen) return;
+    final person = _greeted = widget.person?.call();
+    if (person == null) return;
+    SharedPreferences.getInstance().then(
+      (kept) => kept.setBool(_helloOf(person), true),
+    );
+  }
+
   bool _isAsking = false;
 
   /// Somebody tapped his door, or [said] something to him elsewhere.
@@ -663,8 +795,27 @@ class GuideLayerState extends State<GuideLayer>
     layer: this,
     child: Stack(
       children: [
-        KeyedSubtree(key: const ValueKey('app'), child: widget.child),
+        KeyedSubtree(
+          key: const ValueKey('app'),
+          child: ExcludeFocus(
+            excluding: _greets,
+            child: ExcludeSemantics(excluding: _greets, child: widget.child),
+          ),
+        ),
         if (_out) ..._over(context),
+        if (_greets)
+          Positioned.fill(
+            child: greeting.ChikuHello(
+              key: _helloKey,
+              tongue: tongue.value,
+              door: () => _eyes.placeOf(GuideLayer.door),
+              onOver: _helloIsOver,
+            ),
+          ),
+        if (_isHere case final door?)
+          Positioned.fill(
+            child: greeting.ChikuIsHere(door: door, tongue: tongue.value),
+          ),
       ],
     ),
   );
