@@ -32,6 +32,7 @@ class Topic {
     this.needId,
     this.shows,
     this.answer = const [],
+    this.ownGuide,
   });
 
   final String id;
@@ -65,6 +66,9 @@ class Topic {
   /// What he answers, when there is nothing to go to.
   final List<Say> answer;
 
+  /// In place of the one in [guides]. For tests.
+  final Guide? ownGuide;
+
   bool get isPage => route != null || tab != null;
 
   /// How it is done, in three short lines. Empty when it has no picture.
@@ -79,7 +83,10 @@ class Topic {
   }
 
   /// Every step of it on the real page. Null while nobody has written them.
-  Guide? get guide => guides[id];
+  Guide? get guide => ownGuide ?? guides[id];
+
+  /// He shows how it works before he leads.
+  bool get hasPicture => needId != null || id == 'stockIn';
 
   /// The names on the way there, for somebody who goes alone.
   List<String> wayByHand({

@@ -1,0 +1,468 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/guide/guide.dart';
+import 'package:stock_management/guide/guide_book.dart';
+import 'package:stock_management/guide/guide_runner.dart';
+import 'package:stock_management/guide/stock_watch.dart';
+import 'package:stock_management/guide/target.dart';
+
+/// A screen made of words and where they are.
+class Screen implements GuideStage {
+  final Map<String, Spot> things = {};
+  final List<String> did = [];
+  String? page;
+  bool mayLeave = true;
+  bool story = true;
+
+  @override
+  bool isDesk = false;
+  @override
+  bool isCovered = false;
+
+  void put(String words, {double top = 100, String written = ''}) =>
+      things[words] = (
+        rect: Rect.fromLTWH(20, top, 200, 48),
+        words: words,
+        written: written,
+      );
+
+  void write(String words, String written) =>
+      put(words, top: things[words]!.rect.top, written: written);
+
+  @override
+  Spot? find(Target target) => switch (target) {
+    WordsTarget(:final words) => things[words],
+    StartTarget(:final words) =>
+      things.entries.where((e) => e.key.startsWith(words)).firstOrNull?.value,
+    AnyTarget(:final targets) =>
+      targets.map(find).whereType<Spot>().firstOrNull,
+    _ => null,
+  };
+
+  @override
+  Future<void> bring(Target target) async {}
+  @override
+  bool isOpen(Topic topic) => page == topic.id;
+  @override
+  Future<bool> open(Topic topic) async {
+    did.add('open ${topic.id}');
+    if (mayLeave) page = topic.id;
+    return mayLeave;
+  }
+
+  @override
+  Future<bool> walkTo(Rect target) async {
+    did.add('walk ${target.top.round()}');
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    return true;
+  }
+
+  @override
+  Future<bool> tellStory(Topic topic) async {
+    did.add('story');
+    await Future<void>.delayed(const Duration(seconds: 5));
+    return story;
+  }
+}
+
+const _say = Say('Tap {it}.', '{it} dabaiye.');
+const _job = Guide(
+  steps: [
+    GuideStep([Way(Target.words('Metro'), _say)]),
+    GuideStep([Way(Target.words('Chai'), _say)]),
+    GuideStep([Way(Target.words('How many'), _say, by: Doing.typing)]),
+    GuideStep([Way(Target.words('Next'), _say)], onDesk: false),
+    GuideStep([Way(Target.start('Put '), _say)]),
+  ],
+  done: Target.words('1 thing is in.'),
+);
+
+Topic topic({Guide? guide = _job, String? needId, Target? shows}) => Topic(
+  id: 'job',
+  name: 'Goods came in',
+  what: const Say('What came.', 'Jo aaya.'),
+  route: '/job',
+  needId: needId,
+  shows: shows,
+  ownGuide: guide,
+);
+
+void main() {
+  late Screen screen;
+  late GuideRunner runner;
+  late Map<String, ({String name, int quantity})> stock;
+
+  void run(void Function(FakeAsync time) body) => fakeAsync((time) {
+    screen = Screen();
+    stock = {'chai': (name: 'Masala Chai', quantity: 28)};
+    runner = GuideRunner(screen, stock: StockWatch(() => stock));
+    body(time);
+    runner.stop();
+    time.flushMicrotasks();
+    expect(time.periodicTimerCount, 0, reason: 'something still runs');
+    expect(time.pendingTimers.where((t) => t.isPeriodic), isEmpty);
+    runner.dispose();
+  });
+
+  void wait(FakeAsync time, double seconds) =>
+      time.elapse(Duration(milliseconds: (seconds * 1000).round()));
+
+  /// To the first step, on the page.
+  void begin(FakeAsync time, {Topic? on}) {
+    screen
+      ..page = 'job'
+      ..put('Metro');
+    unawaited(runner.start(on ?? topic()));
+    wait(time, 7);
+    expect(runner.at, GuideAt.step);
+    expect((runner.number, runner.of), (1, screen.isDesk ? 4 : 5));
+  }
+
+  test('the button is here: he walks to it, says its name, and opens it', () {
+    run((time) {
+      screen.put('Goods came in', top: 480);
+      unawaited(runner.start(topic(guide: null)));
+      expect(runner.at, GuideAt.walking);
+      wait(time, 1);
+      expect(runner.at, GuideAt.here);
+      expect(screen.did, ['walk 480']);
+      expect(runner.spot!.words, 'Goods came in');
+      wait(time, 3);
+      expect(screen.did, contains('open job'));
+      expect(runner.at, GuideAt.tells);
+    });
+  });
+
+  test('it is not: the page opens, and he comes in', () {
+    run((time) {
+      unawaited(runner.start(topic(guide: null)));
+      wait(time, 1);
+      expect(screen.did, ['open job']);
+      expect(runner.at, GuideAt.tells);
+    });
+  });
+
+  test('the person stays on a half-written page: he goes home', () {
+    run((time) {
+      screen
+        ..page = 'elsewhere'
+        ..mayLeave = false;
+      unawaited(runner.start(topic()));
+      wait(time, 1);
+      expect(runner.at, GuideAt.home);
+      expect(screen.page, 'elsewhere');
+    });
+  });
+
+  test('he tells what a page is for, and any tap sends him home', () {
+    run((time) {
+      screen.page = 'job';
+      unawaited(runner.start(topic(guide: null)));
+      wait(time, 1);
+      expect(runner.at, GuideAt.tells);
+      wait(time, 30);
+      expect(runner.at, GuideAt.tells, reason: 'he hurries nobody');
+      runner.tapped(const Offset(5, 5));
+      expect(runner.at, GuideAt.home);
+    });
+  });
+
+  test('a setting: he shows the very line', () {
+    run((time) {
+      screen
+        ..page = 'job'
+        ..put('UPI ID', top: 333);
+      unawaited(
+        runner.start(topic(guide: null, shows: const Target.words('UPI ID'))),
+      );
+      wait(time, 2);
+      expect(runner.at, GuideAt.tells);
+      expect(screen.did, ['walk 333']);
+      expect(runner.spot!.words, 'UPI ID');
+    });
+  });
+
+  test('the picture first; "Do it with me" goes on, closing it ends', () {
+    run((time) {
+      screen
+        ..page = 'job'
+        ..put('Metro');
+      unawaited(runner.start(topic(needId: 'suppliers')));
+      wait(time, 2);
+      expect(runner.at, GuideAt.story);
+      wait(time, 5);
+      expect(runner.at, GuideAt.step);
+      runner.stop();
+      screen.story = false;
+      unawaited(runner.start(topic(needId: 'suppliers')));
+      wait(time, 7);
+      expect(runner.at, GuideAt.home);
+    });
+  });
+
+  test('a tap in the ring, and the next thing is there: he goes on', () {
+    run((time) {
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      wait(time, .5);
+      expect(runner.number, 1, reason: 'nothing has come yet');
+      screen.put('Chai', top: 300);
+      wait(time, 1.5);
+      expect(runner.number, 2);
+      expect(screen.did.last, 'walk 300');
+      expect(runner.way!.say.of(GuideTongue.hindi), contains('dabaiye'));
+    });
+  });
+
+  test('the next thing was there all the time: only a tap leads to it', () {
+    run((time) {
+      screen.put('Chai', top: 300);
+      begin(time);
+      wait(time, 5);
+      expect(runner.number, 1);
+      runner.tapped(const Offset(100, 700));
+      wait(time, 2);
+      expect(runner.number, 1, reason: 'a tap beside it');
+      runner.tapped(const Offset(100, 120));
+      wait(time, 2);
+      expect(runner.number, 2);
+    });
+  });
+
+  test('somebody runs ahead: he follows', () {
+    run((time) {
+      screen.put('Chai', top: 300);
+      begin(time);
+      runner.tapped(const Offset(100, 320));
+      screen.put('How many', top: 500);
+      wait(time, 2);
+      expect(runner.number, 3);
+    });
+  });
+
+  test('written, then quiet for a moment: he goes on. Still typing: not', () {
+    run((time) {
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..put('How many', top: 500)
+        ..put('Next', top: 600);
+      wait(time, 1.5);
+      expect(runner.number, 3);
+      for (final so in ['2', '20', '200', '2000', '20']) {
+        screen.write('How many', so);
+        wait(time, .8);
+        expect(runner.number, 3, reason: so);
+      }
+      wait(time, 1.5);
+      expect(runner.number, 4);
+      // It is changed again. He is patient.
+      screen.write('How many', '');
+      wait(time, 2);
+      expect(runner.at, GuideAt.step);
+    });
+  });
+
+  test('no number is asked for: from 2 to 5, and back when there is more', () {
+    run((time) {
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..put('Chai', top: 300);
+      wait(time, 1.5);
+      expect(runner.number, 2);
+      runner.tapped(const Offset(100, 320));
+      screen
+        ..things.clear()
+        ..put('Put 1 thing in stock', top: 700);
+      wait(time, 1.5);
+      expect(runner.number, 5);
+      // Another thing is added: a number is asked for after all.
+      screen
+        ..things.clear()
+        ..put('How many', top: 500);
+      wait(time, 1.5);
+      expect(runner.number, 3);
+    });
+  });
+
+  test('the page starts in the middle: he starts there', () {
+    run((time) {
+      screen
+        ..page = 'job'
+        ..put('Put 3 things in stock', top: 700);
+      unawaited(runner.start(topic()));
+      wait(time, 3);
+      expect((runner.at, runner.number), (GuideAt.step, 5));
+    });
+  });
+
+  test('a sheet lies over the page: he waits, also for a minute', () {
+    run((time) {
+      begin(time);
+      screen
+        ..things.clear()
+        ..isCovered = true;
+      wait(time, 60);
+      expect(runner.at, GuideAt.step);
+      screen
+        ..isCovered = false
+        ..put('Chai', top: 300);
+      wait(time, 1.5);
+      expect(runner.number, 2);
+    });
+  });
+
+  test('nothing he knows is there: "Shall we go on?"', () {
+    run((time) {
+      begin(time);
+      screen.things.clear();
+      wait(time, 1);
+      expect(runner.at, GuideAt.step);
+      wait(time, 2);
+      expect(runner.at, GuideAt.lost);
+      // It comes back by itself, or he is asked to look again.
+      screen.put('Chai', top: 300);
+      runner.goOn();
+      wait(time, 1.5);
+      expect((runner.at, runner.number), (GuideAt.step, 2));
+    });
+  });
+
+  test('the page is gone: he goes home without a word', () {
+    run((time) {
+      begin(time);
+      screen
+        ..page = null
+        ..things.clear();
+      wait(time, 1);
+      expect(runner.at, GuideAt.home);
+      expect(runner.topic, isNull);
+    });
+  });
+
+  test('done, from any step, and what has changed', () {
+    run((time) {
+      begin(time);
+      stock = {'chai': (name: 'Masala Chai', quantity: 48)};
+      screen
+        ..things.clear()
+        ..put('1 thing is in.');
+      wait(time, 1);
+      expect(runner.at, GuideAt.done);
+      expect(runner.news, (name: 'Masala Chai', before: 28, after: 48));
+      wait(time, 20);
+      expect(runner.at, GuideAt.home, reason: 'he does not stay for ever');
+    });
+  });
+
+  test('the number comes a moment later', () {
+    run((time) {
+      begin(time);
+      screen
+        ..things.clear()
+        ..put('1 thing is in.');
+      wait(time, .6);
+      expect((runner.at, runner.news), (GuideAt.done, null));
+      stock = {'chai': (name: 'Masala Chai', quantity: 48)};
+      wait(time, .6);
+      expect(runner.news!.after, 48);
+    });
+  });
+
+  test('"done" is still on the screen from last time: not done', () {
+    run((time) {
+      screen.put('1 thing is in.', top: 10);
+      begin(time);
+      wait(time, 3);
+      expect(runner.at, GuideAt.step);
+    });
+  });
+
+  test('on a computer some steps are not there', () {
+    run((time) {
+      screen.isDesk = true;
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..put('How many')
+        ..put('Next')
+        ..put('Put 1 thing in stock', top: 700);
+      wait(time, 1);
+      expect(runner.number, 3);
+      screen.write('How many', '20');
+      wait(time, 3);
+      expect((runner.number, runner.of), (4, 4));
+    });
+  });
+
+  test('stopped on the way: nobody waits for ever, and nothing runs', () {
+    run((time) {
+      screen.put('Goods came in', top: 480);
+      var over = false;
+      runner.start(topic()).then((_) => over = true);
+      wait(time, .3);
+      runner.stop();
+      wait(time, 5);
+      expect(over, isTrue);
+      expect(runner.at, GuideAt.home);
+      expect(screen.did, ['walk 480']);
+    });
+  });
+
+  test('another wish in the middle ends the first', () {
+    run((time) {
+      begin(time);
+      final other = Topic(
+        id: 'other',
+        name: 'Returns',
+        what: const Say('Back.', 'Wapas.'),
+        route: '/other',
+      );
+      unawaited(runner.start(other));
+      wait(time, 2);
+      expect((runner.topic!.id, runner.at), ('other', GuideAt.tells));
+    });
+  });
+
+  test('the app goes away and comes back', () {
+    run((time) {
+      begin(time);
+      runner.pause();
+      expect(time.periodicTimerCount, 0);
+      screen
+        ..things.clear()
+        ..put('Chai', top: 300);
+      wait(time, 60);
+      expect(runner.number, 1);
+      runner.resume();
+      wait(time, 1.5);
+      expect(runner.number, 2);
+    });
+  });
+
+  group('what changed in the shop', () {
+    test('one thing', () {
+      var now = {'a': (name: 'A', quantity: 1), 'b': (name: 'B', quantity: 2)};
+      final watch = StockWatch(() => now)..begin();
+      expect(watch.change, isNull);
+      now = {'a': (name: 'A', quantity: 6), 'b': (name: 'B', quantity: 2)};
+      expect(watch.change, (name: 'A', before: 1, after: 6));
+      now = {'a': (name: 'A', quantity: 6), 'b': (name: 'B', quantity: 3)};
+      expect(watch.change, isNull, reason: 'two have changed');
+    });
+
+    test('a new product is no change of a number', () {
+      var now = {'a': (name: 'A', quantity: 1)};
+      final watch = StockWatch(() => now)..begin();
+      now = {'a': (name: 'A', quantity: 1), 'c': (name: 'C', quantity: 9)};
+      expect(watch.change, isNull);
+    });
+  });
+}
