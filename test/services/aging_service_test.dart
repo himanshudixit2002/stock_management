@@ -99,6 +99,92 @@ void main() {
       expect(payable.first.partyName, 'Supplier');
     });
 
+    // A party can be customer and supplier at once, so every paper here carries
+    // both. No two amounts can add up to a third: a paper too many shows.
+    test('counts only sales invoices and purchase bills', () {
+      const amounts = {
+        InvoiceType.sales: 1000.0,
+        InvoiceType.purchase: 2000.0,
+        InvoiceType.creditNote: 400.0,
+        InvoiceType.deliveryChallan: 80.0,
+        InvoiceType.proforma: 16.0,
+        InvoiceType.debitNote: 3.0,
+      };
+      expect(amounts.keys, unorderedEquals(InvoiceType.values));
+      final invoices = [
+        for (final MapEntry(key: type, value: amount) in amounts.entries)
+          _inv(
+            number: type.name,
+            dueDate: asOf,
+            type: type,
+            amountDue: amount,
+            customerId: 'p1',
+            customerName: 'Nakoda Stores',
+            vendorId: 'p1',
+            vendorName: 'Nakoda Stores',
+          ),
+      ];
+
+      final collect = service.build(invoices, sales: true, asOf: asOf);
+      expect(collect.single.total, 1000);
+      expect(collect.single.invoices.map((i) => i.invoiceNumber), ['sales']);
+
+      final pay = service.build(invoices, sales: false, asOf: asOf);
+      expect(pay.single.total, 2000);
+      expect(pay.single.invoices.map((i) => i.invoiceNumber), ['purchase']);
+    });
+
+    test('a customer with only a challan, proforma or credit note is not '
+        'someone to pay', () {
+      final rows = service.build(
+        [
+          _inv(number: 'DC', dueDate: asOf, type: InvoiceType.deliveryChallan),
+          _inv(number: 'PI', dueDate: asOf, type: InvoiceType.proforma),
+          _inv(number: 'CN', dueDate: asOf, type: InvoiceType.creditNote),
+        ],
+        sales: false,
+        asOf: asOf,
+      );
+      expect(rows, isEmpty);
+    });
+
+    // The same as BillingProvider.vendorOutstanding and totalAccountsPayable: a
+    // debit note names no bill, so it changes no balance.
+    test('a debit note neither adds to nor lowers what a supplier is owed', () {
+      final rows = service.build(
+        [
+          _inv(
+            number: 'BILL',
+            dueDate: asOf,
+            type: InvoiceType.purchase,
+            amountDue: 2000,
+            vendorId: 'v1',
+            vendorName: 'Supplier',
+          ),
+          _inv(
+            number: 'DN-1',
+            dueDate: asOf,
+            type: InvoiceType.debitNote,
+            amountDue: 300,
+            vendorId: 'v1',
+            vendorName: 'Supplier',
+          ),
+          _inv(
+            number: 'DN-2',
+            dueDate: asOf,
+            type: InvoiceType.debitNote,
+            amountDue: 500,
+            vendorId: 'v2',
+            vendorName: 'Other supplier',
+          ),
+        ],
+        sales: false,
+        asOf: asOf,
+      );
+      expect(rows.single.partyId, 'v1');
+      expect(rows.single.total, 2000);
+    });
+
     test('excludes cancelled, draft and settled invoices', () {
       final rows = service.build(
         [

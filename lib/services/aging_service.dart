@@ -48,8 +48,8 @@ class AgingService {
     return AgingBucket.days90Plus;
   }
 
-  /// [sales] true builds receivables (customer invoices), false builds
-  /// payables (supplier bills).
+  /// [sales] true builds receivables (sales invoices), false builds payables
+  /// (purchase bills). No other document counts on either side.
   List<PartyAging> build(
     List<InvoiceModel> invoices, {
     required bool sales,
@@ -58,7 +58,11 @@ class AgingService {
     final byParty = <String, List<InvoiceModel>>{};
 
     for (final inv in invoices) {
-      if (inv.isSales != sales) continue;
+      // Asked for by name, never as "not a sale": challans, proformas and credit
+      // notes are customer papers, and stood here as money owed to suppliers. A
+      // debit note names no bill, so it changes no balance, as in
+      // BillingProvider.vendorOutstanding.
+      if (sales ? !inv.isSales : !inv.isPurchase) continue;
       // Cancelled documents owe nothing; drafts are not yet a claim.
       if (inv.isCancelled || inv.isDraft) continue;
       // What is left after payments and credit notes, not the stored balance: a
