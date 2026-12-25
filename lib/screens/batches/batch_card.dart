@@ -9,6 +9,7 @@ import '../../utils/date_formats.dart';
 import '../../utils/product_look.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 
 /// What the date on a pack means today, for the card and for the filters above
 /// the list, so that both always say the same.
@@ -33,20 +34,137 @@ extension BatchDate on BatchModel {
   bool get endsSoon => !isOver && daysLeft <= 30;
 }
 
+String _howFar(int days) => switch (days) {
+  0 => 'today',
+  1 => 'tomorrow',
+  -1 => 'yesterday',
+  < 0 => '${-days} days ago',
+  < 60 => 'in $days days',
+  _ => 'in ${(days / 30).round()} months',
+};
+
+/// The same batches in the table of a computer. What nobody filled in for any
+/// of them gets no column.
+List<RecordColumn<BatchModel>> batchColumns(
+  BuildContext context,
+  List<BatchModel> batches,
+) {
+  final products = context.watch<ProductProvider>();
+  String nameOf(BatchModel b) => b.productName.trim().isEmpty
+      ? 'Batch ${b.batchNumber}'
+      : b.productName.trim();
+  // A date far away is nothing to look at twice.
+  Color? loud(BuildContext context, BatchModel b) => b.isOver
+      ? AppTheme.danger(context)
+      : b.endsSoon
+      ? AppTheme.warning(context)
+      : null;
+  return [
+    RecordColumn(
+      'Product',
+      flex: 3,
+      by: (b) => nameOf(b).toLowerCase(),
+      cell: (context, b) {
+        final product = products.productById(b.productId);
+        return NameCell(
+          nameOf(b),
+          picture: product == null
+              ? ProductAvatar(look: ProductLook.named(b.productName), size: 36)
+              : ProductAvatar.of(product, size: 36),
+          line: [
+            if (!Records.roomFor(context, 720) && b.productName.isNotEmpty)
+              b.batchNumber,
+            if (!Records.roomFor(context, 860)) b.location,
+          ].where((s) => s.isNotEmpty).join(', '),
+        );
+      },
+    ),
+    RecordColumn(
+      'Batch',
+      width: 130,
+      from: 720,
+      by: (b) => b.batchNumber.isEmpty ? null : b.batchNumber.toLowerCase(),
+      cell: (_, b) => TextCell(b.batchNumber),
+    ),
+    RecordColumn(
+      'Expires',
+      width: 100,
+      by: (b) => b.expiryDate,
+      cell: (context, b) => TextCell(
+        AppDates.day.format(b.expiryDate),
+        color: loud(context, b),
+        strong: loud(context, b) != null,
+      ),
+    ),
+    RecordColumn(
+      'Time left',
+      width: 100,
+      from: 640,
+      by: (b) => b.expiryDate,
+      cell: (context, b) =>
+          TextCell(_howFar(b.daysLeft), color: loud(context, b)),
+    ),
+    RecordColumn(
+      'State',
+      width: 112,
+      by: (b) => _stateOf(b),
+      cell: (context, b) => StatusBadge(
+        _stateOf(b),
+        color: b.status == BatchStatus.recalled
+            ? AppTheme.danger(context)
+            : loud(context, b) ?? AppTheme.success(context),
+      ),
+    ),
+    RecordColumn(
+      'Place',
+      from: 860,
+      by: (b) => b.location.isEmpty ? null : b.location.toLowerCase(),
+      cell: (_, b) => TextCell(b.location),
+    ),
+    if (batches.any((b) => b.manufacturingDate != null))
+      RecordColumn(
+        'Made on',
+        width: 100,
+        from: 1120,
+        by: (b) => b.manufacturingDate,
+        cell: (_, b) => TextCell(switch (b.manufacturingDate) {
+          null => '',
+          final day => AppDates.day.format(day),
+        }),
+      ),
+    if (batches.any((b) => b.notes.trim().isNotEmpty))
+      RecordColumn(
+        'Note',
+        from: 1360,
+        cell: (_, b) => TextCell(b.notes.replaceAll('\n', ' ')),
+      ),
+    RecordColumn(
+      'How many',
+      width: 90,
+      end: true,
+      by: (b) => b.quantity,
+      cell: (_, b) => FigureCell(
+        products.productById(b.productId)?.formatQuantity(b.quantity) ??
+            '${b.quantity}',
+      ),
+    ),
+  ];
+}
+
+/// In the words of the filters over the list.
+String _stateOf(BatchModel b) => b.status == BatchStatus.recalled
+    ? b.statusLabel
+    : b.isOver
+    ? 'Expired'
+    : b.endsSoon
+    ? 'Expires soon'
+    : 'Still good';
+
 /// One batch in a list: the goods on the left, when they expire on the right.
 class BatchCard extends StatelessWidget {
   const BatchCard({super.key, required this.batch});
 
   final BatchModel batch;
-
-  static String _howFar(int days) => switch (days) {
-    0 => 'today',
-    1 => 'tomorrow',
-    -1 => 'yesterday',
-    < 0 => '${-days} days ago',
-    < 60 => 'in $days days',
-    _ => 'in ${(days / 30).round()} months',
-  };
 
   @override
   Widget build(BuildContext context) {

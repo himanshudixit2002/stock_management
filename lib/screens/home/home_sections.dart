@@ -752,7 +752,9 @@ class _TipOfTheDayState extends State<TipOfTheDay> {
 // Recent activity
 // ---------------------------------------------------------------------------
 class RecentActivity extends StatelessWidget {
-  const RecentActivity({super.key, this.showViewAll = true});
+  const RecentActivity({super.key, this.showViewAll = true, this.lines = 3});
+
+  final int lines;
 
   /// Whether to link to the full transaction history, which is a report.
   final bool showViewAll;
@@ -760,7 +762,7 @@ class RecentActivity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Selector<StockProvider, List<StockTransactionModel>>(
-      selector: (_, s) => s.history.take(3).toList(growable: false),
+      selector: (_, s) => s.history.take(lines).toList(growable: false),
       shouldRebuild: (prev, next) => !listEquals(prev, next),
       builder: (context, recent, _) {
         // An empty box saying nothing has happened is not worth the space.

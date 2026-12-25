@@ -15,11 +15,14 @@ import '../../models/customer_model.dart';
 import '../../models/vendor_model.dart';
 import '../../config/theme.dart';
 import '../../utils/competitor_import_presets.dart';
+import '../../utils/currency.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
+import '../../widgets/records.dart';
 import '../../utils/responsive.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
@@ -27,6 +30,10 @@ import '../../widgets/animations.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/success_overlay.dart';
 import '../pos/widgets/pos_ui.dart';
+import '../stock/widgets/stock_desk.dart' show tableFitsBeside;
+
+/// A row of the file, with its place in it.
+typedef _FileRow = ({int number, Map<String, dynamic> row});
 
 class ExcelImportScreen extends StatefulWidget {
   const ExcelImportScreen({super.key});
@@ -664,8 +671,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
 
   Widget _buildContent(BuildContext context) {
     final hPad = Responsive.horizontalPadding(context);
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    return PageScaffold(
       appBar: AppBar(
         title: AppBarTitleRow(
           icon: Icons.file_upload_rounded,
@@ -675,61 +681,358 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _onPullRefreshCatalog,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: Responsive.formMaxWidth(context),
+        child: tableFitsBeside(context)
+            ? _buildDesk(context)
+            : SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: Responsive.formMaxWidth(context),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FadeSlideIn(
+                          index: 0,
+                          child: _buildStepSection(
+                            stepNumber: 1,
+                            title: 'Get your file ready',
+                            isCompleted: _currentStep > 1,
+                            child: _buildStep1Content(),
+                          ),
+                        ),
+                        FadeSlideIn(
+                          index: 1,
+                          child: _buildStepSection(
+                            stepNumber: 2,
+                            title: 'Choose the file',
+                            isCompleted: _currentStep > 2,
+                            child: _buildStep2Content(),
+                          ),
+                        ),
+                        FadeSlideIn(
+                          index: 2,
+                          child: _buildStepSection(
+                            stepNumber: 3,
+                            title: 'Check it and import',
+                            isCompleted: false,
+                            child: _buildStep3Content(),
+                          ),
+                        ),
+                        Align(child: _fillListsButton(context)),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      ),
+    );
+  }
+
+  Widget _fillListsButton(BuildContext context) => TextButton.icon(
+    onPressed: _isLoading || _isImporting
+        ? null
+        : () => _runSyncFromProducts(context),
+    icon: const Icon(Icons.sync_rounded, size: 18),
+    label: const Text('Fill my lists from my products'),
+  );
+
+  /// On a computer the steps stand on the left, and what is in the file has the
+  /// rest of the page, with its button over it.
+  Widget _buildDesk(BuildContext context) {
+    final room = Responsive.horizontalPadding(context);
+    final rows = _parsedData ?? const [];
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: Responsive.contentMaxWidth(context),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 340 + room,
+              child: ListView(
+                primary: false,
+                padding: EdgeInsets.fromLTRB(room, 4, 0, 24),
                 children: [
-                  FadeSlideIn(
-                    index: 0,
-                    child: _buildStepSection(
-                      stepNumber: 1,
-                      title: 'Get your file ready',
-                      isCompleted: _currentStep > 1,
-                      child: _buildStep1Content(),
-                    ),
+                  _buildStepSection(
+                    stepNumber: 1,
+                    title: 'Get your file ready',
+                    isCompleted: _currentStep > 1,
+                    child: _buildStep1Content(withColumns: false),
                   ),
-                  FadeSlideIn(
-                    index: 1,
-                    child: _buildStepSection(
-                      stepNumber: 2,
-                      title: 'Choose the file',
-                      isCompleted: _currentStep > 2,
-                      child: _buildStep2Content(),
-                    ),
+                  _buildStepSection(
+                    stepNumber: 2,
+                    title: 'Choose the file',
+                    isCompleted: _currentStep > 2,
+                    child: rows.isEmpty
+                        ? _buildStep2Content()
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildStep2Content(),
+                              _buildDetectionBanner(),
+                              _buildColumnMappingPanel(withKinds: false),
+                            ],
+                          ),
                   ),
-                  FadeSlideIn(
-                    index: 2,
-                    child: _buildStepSection(
-                      stepNumber: 3,
-                      title: 'Check it and import',
-                      isCompleted: false,
-                      child: _buildStep3Content(),
-                    ),
-                  ),
-                  Align(
-                    child: TextButton.icon(
-                      onPressed: _isLoading || _isImporting
-                          ? null
-                          : () => _runSyncFromProducts(context),
-                      icon: const Icon(Icons.sync_rounded, size: 18),
-                      label: const Text('Fill my lists from my products'),
-                    ),
-                  ),
+                  Align(child: _fillListsButton(context)),
                 ],
               ),
             ),
-          ),
+            Expanded(
+              child: rows.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(24, 4, room, 32),
+                      children: [
+                        _buildStepSection(
+                          stepNumber: 3,
+                          title: 'Check it and import',
+                          isCompleted: false,
+                          child: _buildStep3Content(),
+                        ),
+                        Text(
+                          'What goes in the file',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 10),
+                        GlassPanel(
+                          padding: const EdgeInsets.all(16),
+                          useContentVariant: true,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _columnHelp(context),
+                          ),
+                        ),
+                      ],
+                    )
+                  : _buildDeskPreview(context, rows),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _buildDeskPreview(
+    BuildContext context,
+    List<Map<String, dynamic>> rows,
+  ) {
+    final records = [
+      for (final (i, row) in rows.indexed) (number: i + 1, row: row),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            Responsive.horizontalPadding(context),
+            4,
+            Responsive.horizontalPadding(context),
+            10,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: _stepName(3, 'Check it and import')),
+              const SizedBox(width: 16),
+              _importButton(fullWidth: false),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Records<_FileRow>(
+            records: records,
+            idOf: (r) => '${r.number}',
+            top: 0,
+            head: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Text(
+                    '$_foundWords found. $_whatHappens',
+                    style: _quiet(context),
+                  ),
+                ),
+                ..._skippedNotice(),
+              ],
+            ),
+            columns: _isPartyImport ? _partyColumns : _productColumns(context),
+            // This half is always wide enough for the table.
+            card: (context, r) =>
+                ListTile(title: Text('${r.row['name'] ?? ''}')),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _of(_FileRow r, String field) =>
+      r.row[field]?.toString().trim() ?? '';
+
+  static num? _figureOf(_FileRow r, String field) =>
+      num.tryParse(_of(r, field).replaceAll(',', ''));
+
+  String _limitOf(BuildContext context, _FileRow r) =>
+      switch (_of(r, 'lowStockThreshold')) {
+        '' || '0' => '${context.read<SettingsProvider>().lowStockDefault}',
+        final limit => limit,
+      };
+
+  /// What there is no room for in a column stands under the name.
+  List<RecordColumn<_FileRow>> _productColumns(BuildContext context) {
+    const company = 880.0, supplier = 1080.0, size = 980.0, hsn = 1180.0;
+    // A column that is empty in the whole file says nothing.
+    bool has(String field) =>
+        _parsedData!.any((d) => (d[field]?.toString().trim() ?? '').isNotEmpty);
+    RecordColumn<_FileRow> money(String title, String field) => RecordColumn(
+      title,
+      width: 76,
+      end: true,
+      by: (r) => _figureOf(r, field),
+      cell: (context, r) => FigureCell(
+        Money.of(context, (_figureOf(r, field) ?? 0).toDouble()),
+        strong: field == 'sellingPrice',
+      ),
+    );
+    return [
+      RecordColumn(
+        'Name',
+        flex: 5,
+        by: (r) => _of(r, 'name').toLowerCase(),
+        // No picture: here one reads what is written in the file.
+        cell: (context, r) => NameCell(
+          '${r.number}. ${_of(r, 'name')}',
+          line: [
+            if (!Records.roomFor(context, company)) _of(r, 'company'),
+            if (!Records.roomFor(context, size)) _of(r, 'size'),
+            if (!Records.roomFor(context, supplier)) ...[
+              _of(r, 'preferredVendor'),
+              'low at ${_limitOf(context, r)}',
+            ],
+            if (!Records.roomFor(context, hsn) && _of(r, 'hsnCode').isNotEmpty)
+              'HSN ${_of(r, 'hsnCode')}',
+          ].where((s) => s.isNotEmpty).join(', '),
+        ),
+      ),
+      RecordColumn(
+        'Category',
+        by: (r) => _of(r, 'category').toLowerCase(),
+        cell: (context, r) => TextCell(_of(r, 'category')),
+      ),
+      if (has('company'))
+        RecordColumn(
+          'Company',
+          from: company,
+          by: (r) => _of(r, 'company').toLowerCase(),
+          cell: (context, r) => TextCell(_of(r, 'company')),
+        ),
+      if (has('size'))
+        RecordColumn(
+          'Size',
+          width: 80,
+          from: size,
+          cell: (context, r) => TextCell(_of(r, 'size')),
+        ),
+      if (has('preferredVendor'))
+        RecordColumn(
+          'Supplier',
+          from: supplier,
+          by: (r) => _of(r, 'preferredVendor').toLowerCase(),
+          cell: (context, r) => TextCell(_of(r, 'preferredVendor')),
+        ),
+      if (has('hsnCode'))
+        RecordColumn(
+          'HSN',
+          width: 80,
+          from: hsn,
+          cell: (context, r) => TextCell(_of(r, 'hsnCode')),
+        ),
+      RecordColumn(
+        'Locations',
+        cell: (context, r) => TextCell(_of(r, 'locations')),
+      ),
+      RecordColumn(
+        'Low stock limit',
+        width: 104,
+        end: true,
+        from: supplier,
+        by: (r) => num.tryParse(_limitOf(context, r)),
+        cell: (context, r) => TextCell(_limitOf(context, r)),
+      ),
+      RecordColumn(
+        'Quantity',
+        width: 78,
+        end: true,
+        by: (r) => _figureOf(r, 'quantity') ?? 0,
+        cell: (context, r) => FigureCell(
+          '${_of(r, 'quantity').isEmpty ? '0' : _of(r, 'quantity')} '
+          '${_of(r, 'unit').isEmpty ? 'pcs' : _of(r, 'unit')}',
+        ),
+      ),
+      money('Cost', 'costPrice'),
+      money('Sell', 'sellingPrice'),
+    ];
+  }
+
+  static final _partyColumns = <RecordColumn<_FileRow>>[
+    RecordColumn(
+      'Name',
+      flex: 4,
+      by: (r) => _of(r, 'name').toLowerCase(),
+      cell: (context, r) => NameCell(
+        '${r.number}. ${_of(r, 'name')}',
+        picture: LetterBlock(_of(r, 'name'), size: 36),
+      ),
+    ),
+    RecordColumn(
+      'Type',
+      width: 90,
+      by: (r) => _of(r, 'partyType'),
+      cell: (context, r) =>
+          TextCell(_of(r, 'partyType') == 'supplier' ? 'Supplier' : 'Customer'),
+    ),
+    RecordColumn(
+      'Phone',
+      width: 130,
+      cell: (context, r) => TextCell(_of(r, 'phone')),
+    ),
+    RecordColumn(
+      'GSTIN',
+      width: 160,
+      cell: (context, r) => TextCell(_of(r, 'gstin')),
+    ),
+    RecordColumn(
+      'Balance',
+      width: 100,
+      end: true,
+      by: (r) => _figureOf(r, 'openingBalance') ?? 0,
+      cell: (context, r) => FigureCell(
+        Money.of(context, (_figureOf(r, 'openingBalance') ?? 0).toDouble()),
+      ),
+    ),
+  ];
+
+  Widget _stepName(int number, String title, {bool done = false}) => Row(
+    children: [
+      if (done)
+        const ToyBlock(
+          icon: Icons.check_rounded,
+          color: AppTheme.successColor,
+          size: 34,
+        )
+      else
+        LetterBlock('$number', size: 34, paint: AppTheme.peacock),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+      ),
+    ],
+  );
 
   Widget _buildStepSection({
     required int stepNumber,
@@ -741,22 +1044,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            if (isCompleted)
-              const ToyBlock(
-                icon: Icons.check_rounded,
-                color: AppTheme.successColor,
-                size: 34,
-              )
-            else
-              LetterBlock('$stepNumber', size: 34, paint: AppTheme.peacock),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-            ),
-          ],
-        ),
+        _stepName(stepNumber, title, done: isCompleted),
         const SizedBox(height: 10),
         GlassPanel(
           padding: const EdgeInsets.all(16),
@@ -770,7 +1058,7 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
   TextStyle _quiet(BuildContext context) =>
       TextStyle(fontSize: 14, height: 1.45, color: AppTheme.textSec(context));
 
-  Widget _buildStep1Content() {
+  Widget _buildStep1Content({bool withColumns = true}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -818,28 +1106,30 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
             _isDownloadingTemplate ? 'Downloading…' : 'Get an empty file',
           ),
         ),
-        const SizedBox(height: 4),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: 4),
-          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-          title: Text(
-            'What goes in the file',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          children: [
-            _buildColumnTable(),
-            const SizedBox(height: 10),
-            Text(
-              'A file without column names also works. The app finds the '
-              'columns.',
-              style: _quiet(context),
+        if (withColumns) const SizedBox(height: 4),
+        if (withColumns)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 4),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            title: Text(
+              'What goes in the file',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-          ],
-        ),
+            children: _columnHelp(context),
+          ),
       ],
     );
   }
+
+  List<Widget> _columnHelp(BuildContext context) => [
+    _buildColumnTable(),
+    const SizedBox(height: 10),
+    Text(
+      'A file without column names also works. The app finds the columns.',
+      style: _quiet(context),
+    ),
+  ];
 
   Future<void> _runSyncFromProducts(BuildContext context) async {
     final proceed = await showConfirmDialog(
@@ -1015,33 +1305,16 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
       );
     }
 
-    final found = _isPartyImport
-        ? '${rows.length} ${rows.length == 1 ? 'name' : 'names'}'
-        : '${rows.length} ${rows.length == 1 ? 'product' : 'products'}';
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('$found found', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 4),
         Text(
-          _isPartyImport
-              ? 'This file adds customers and suppliers. Names already in the '
-                    'app are left out. Opening balances are saved in notes.'
-              : 'Products already in the app (same barcode, or same name, '
-                    'category, company and size) will be updated. Quantities '
-                    'are added and prices are replaced. Other rows become new '
-                    'products.',
-          style: _quiet(context),
+          '$_foundWords found',
+          style: Theme.of(context).textTheme.titleLarge,
         ),
-        if (_skippedRows > 0) ...[
-          const SizedBox(height: 12),
-          PosNotice(
-            '$_skippedRows ${_skippedRows == 1 ? 'row has' : 'rows have'} no '
-            '${_isPartyImport ? '' : 'product '}name and will be left out.',
-            tone: PosTone.warning,
-          ),
-        ],
+        const SizedBox(height: 4),
+        Text(_whatHappens, style: _quiet(context)),
+        ..._skippedNotice(),
         const SizedBox(height: 14),
         if (_isPartyImport)
           _buildPartyPreviewTable()
@@ -1050,14 +1323,43 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
         _buildDetectionBanner(),
         _buildColumnMappingPanel(),
         const SizedBox(height: 16),
-        ShimmerButton(
-          label: _isImporting ? 'Importing…' : 'Import $found',
-          icon: _isImporting ? null : Icons.check_rounded,
-          onPressed: _isImporting ? null : _importData,
-        ),
+        _importButton(),
       ],
     );
   }
+
+  /// "24 products", or names when the file has customers and suppliers.
+  String get _foundWords {
+    final n = _parsedData?.length ?? 0;
+    return _isPartyImport
+        ? '$n ${n == 1 ? 'name' : 'names'}'
+        : '$n ${n == 1 ? 'product' : 'products'}';
+  }
+
+  String get _whatHappens => _isPartyImport
+      ? 'This file adds customers and suppliers. Names already in the app are '
+            'left out. Opening balances are saved in notes.'
+      : 'Products already in the app (same barcode, or same name, category, '
+            'company and size) will be updated. Quantities are added and '
+            'prices are replaced. Other rows become new products.';
+
+  List<Widget> _skippedNotice() => [
+    if (_skippedRows > 0) ...[
+      const SizedBox(height: 12),
+      PosNotice(
+        '$_skippedRows ${_skippedRows == 1 ? 'row has' : 'rows have'} no '
+        '${_isPartyImport ? '' : 'product '}name and will be left out.',
+        tone: PosTone.warning,
+      ),
+    ],
+  ];
+
+  Widget _importButton({bool fullWidth = true}) => ShimmerButton(
+    label: _isImporting ? 'Importing…' : 'Import $_foundWords',
+    icon: _isImporting ? null : Icons.check_rounded,
+    fullWidth: fullWidth,
+    onPressed: _isImporting ? null : _importData,
+  );
 
   Widget _buildPresetSelector() {
     return Column(
@@ -1104,7 +1406,9 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
     );
   }
 
-  Widget _buildColumnMappingPanel() {
+  /// [withKinds] offers again where the file is from. On a computer that stands
+  /// right over it.
+  Widget _buildColumnMappingPanel({bool withKinds = true}) {
     final headers = _rawSheet?.headers ?? const <String>[];
     if (headers.isEmpty) return const SizedBox.shrink();
     final fields = _isPartyImport ? kPartyImportFields : kProductImportFields;
@@ -1123,8 +1427,10 @@ class _ExcelImportScreenState extends State<ExcelImportScreen> {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         children: [
-          _buildPresetSelector(),
-          const SizedBox(height: 16),
+          if (withKinds) ...[
+            _buildPresetSelector(),
+            const SizedBox(height: 16),
+          ],
           for (final field in fields)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

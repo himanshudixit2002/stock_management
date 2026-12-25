@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/job_work_model.dart';
+import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/bom_provider.dart';
 import '../../providers/job_work_provider.dart';
@@ -22,11 +23,15 @@ import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../widgets/searchable_picker.dart';
+import '../billing/widgets/desk_tools.dart';
 import '../manufacturing/widgets/field_pair.dart';
 
 /// "10" and not "10.0", with every decimal there is.
@@ -38,6 +43,9 @@ class _Line {
   _Line(this.part);
 
   JobWorkComponent part;
+
+  /// Where the cursor goes when the part has been picked on a computer.
+  final focus = FocusNode(debugLabel: 'how many for one');
 }
 
 /// Raises a draft job work order.
@@ -58,6 +66,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
   final _chargePerUnit = TextEditingController();
   final _additional = TextEditingController();
   final _notes = TextEditingController();
+  final _goodsFocus = FocusNode(debugLabel: 'goods search');
 
   String _vendorId = '';
   String _vendorName = '';
@@ -119,6 +128,10 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
     _chargePerUnit.dispose();
     _additional.dispose();
     _notes.dispose();
+    _goodsFocus.dispose();
+    for (final line in _lines) {
+      line.focus.dispose();
+    }
     super.dispose();
   }
 
@@ -193,6 +206,9 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       _outputProductId = bom.outputProductId;
       _outputProductName = bom.outputProductName;
       _outputUnit = output?.baseUnit ?? '';
+      for (final line in _lines) {
+        line.focus.dispose();
+      }
       _lines = [
         for (final component in bom.components)
           _Line(
@@ -236,6 +252,10 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       title: 'Which part goes out?',
     );
     if (picked == null || !mounted) return;
+    _addPart(picked);
+  }
+
+  void _addPart(ProductModel picked) {
     if (_lines.any((line) => line.part.productId == picked.id)) {
       showInfoSnackBar(context, '${picked.name} is already on this job.');
       return;
@@ -254,6 +274,11 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       ];
     });
   }
+
+  void _removeLine(_Line line) => setState(() {
+    line.focus.dispose();
+    _lines = [..._lines]..remove(line);
+  });
 
   Future<void> _pickExpected() async {
     final now = DateTime.now();
@@ -368,238 +393,327 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
         charge +
         (outputQuantity > 0 ? additional / outputQuantity : 0);
 
-    return AppScreenScaffold(
-      icon: Icons.handyman_rounded,
-      title: _isEditing ? 'Edit job work' : 'New job work',
-      iconColor: AppTheme.violetColor,
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
+    final worker = EntityPickerField(
+      label: 'Outside worker',
+      icon: Icons.store_rounded,
+      leading: LetterBlock(_vendorName, size: 36),
+      value: _vendorName.isEmpty ? null : _vendorName,
+      placeholder: 'Who will do the work?',
+      onTap: _pickVendor,
+    );
+    final product = EntityPickerField(
+      label: 'Finished product',
+      icon: Icons.inventory_2_rounded,
+      leading: ProductAvatar(
+        look: ProductLook.named(_outputProductName),
+        size: 36,
+      ),
+      value: _outputProductName.isEmpty ? null : _outputProductName,
+      placeholder: 'What comes back?',
+      onTap: _pickOutput,
+    );
+    final howMany = CustomTextField(
+      controller: _outputQuantity,
+      label: 'How many',
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      onChanged: (_) => setState(() {}),
+    );
+    final reference = CustomTextField(
+      controller: _reference,
+      label: 'Job number',
+      hint: 'Optional',
+    );
+    final recipe = OutlinedButton.icon(
+      onPressed: _pickBom,
+      icon: const Icon(Icons.account_tree_rounded, size: 18),
+      label: const Text('Use a recipe'),
+    );
+    final money = FormSection(
+      title: 'Charges and places',
+      icon: Icons.payments_rounded,
+      index: 2,
+      children: [
+        FieldPair(
+          CustomTextField(
+            controller: _chargePerUnit,
+            label: 'Charge for one',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
           ),
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          CustomTextField(
+            controller: _additional,
+            label: 'Other charges',
+            helperText: 'Transport, packing',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        FieldPair(
+          _PlaceField(
+            label: 'Send from',
+            place: _issueLocation,
+            places: locations,
+            onChanged: (value) => setState(() => _issueLocation = value),
+          ),
+          _PlaceField(
+            label: 'Bring back to',
+            place: _receiveLocation,
+            places: locations,
+            onChanged: (value) => setState(() => _receiveLocation = value),
+          ),
+        ),
+        _DateField(
+          label: 'Due back (optional)',
+          date: _expectedAt,
+          onTap: _pickExpected,
+          onClear: () => setState(() => _expectedAt = null),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _updateOutputCost,
+          onChanged: (value) => setState(() => _updateOutputCost = value),
+          title: const Text('Save this cost on the product'),
+          subtitle: const Text(
+            'The new cost goes in the price history when the goods '
+            'come back.',
+          ),
+        ),
+        CustomTextField(
+          controller: _notes,
+          label: 'Notes (optional)',
+          maxLines: 2,
+        ),
+      ],
+    );
+    final cost = GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FormSection(
-                  title: 'Who and what',
-                  icon: Icons.handyman_rounded,
-                  index: 0,
-                  children: [
-                    EntityPickerField(
-                      label: 'Outside worker',
-                      icon: Icons.store_rounded,
-                      leading: LetterBlock(_vendorName, size: 36),
-                      value: _vendorName.isEmpty ? null : _vendorName,
-                      placeholder: 'Who will do the work?',
-                      onTap: _pickVendor,
-                    ),
-                    EntityPickerField(
-                      label: 'Finished product',
-                      icon: Icons.inventory_2_rounded,
-                      leading: ProductAvatar(
-                        look: ProductLook.named(_outputProductName),
-                        size: 36,
-                      ),
-                      value: _outputProductName.isEmpty
-                          ? null
-                          : _outputProductName,
-                      placeholder: 'What comes back?',
-                      onTap: _pickOutput,
-                    ),
-                    FieldPair(
-                      CustomTextField(
-                        controller: _outputQuantity,
-                        label: 'How many',
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      CustomTextField(
-                        controller: _reference,
-                        label: 'Job number',
-                        hint: 'Optional',
-                      ),
-                    ),
-                  ],
-                ),
-                FormSection(
-                  title: 'Parts',
-                  subtitle: 'For one piece',
-                  icon: Icons.outbox_rounded,
-                  index: 1,
-                  trailing: TextButton.icon(
-                    onPressed: _addComponent,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add', semanticsLabel: 'Add part'),
-                  ),
-                  children: [
-                    if (_lines.isEmpty)
-                      Text(
-                        'Nothing to send yet. Add the parts, or take them from '
-                        'a recipe.',
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.4,
-                          color: AppTheme.textSec(context),
-                        ),
-                      )
-                    else
-                      for (final (i, line) in _lines.indexed) ...[
-                        if (i > 0) const Divider(),
-                        _ComponentEditor(
-                          key: ObjectKey(line),
-                          component: line.part,
-                          totalUnits: outputQuantity,
-                          available: products
-                              .where((p) => p.id == line.part.productId)
-                              .map((p) => p.availableAtLocation(_issueLocation))
-                              .firstOrNull,
-                          onChanged: (part) => setState(() => line.part = part),
-                          onRemove: () => setState(
-                            () => _lines = [..._lines]..remove(line),
-                          ),
-                        ),
-                      ],
-                    OutlinedButton.icon(
-                      onPressed: _pickBom,
-                      icon: const Icon(Icons.account_tree_rounded, size: 18),
-                      label: const Text('Use a recipe'),
-                    ),
-                  ],
-                ),
-                FormSection(
-                  title: 'Charges and places',
-                  icon: Icons.payments_rounded,
-                  index: 2,
-                  children: [
-                    FieldPair(
-                      CustomTextField(
-                        controller: _chargePerUnit,
-                        label: 'Charge for one',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      CustomTextField(
-                        controller: _additional,
-                        label: 'Other charges',
-                        helperText: 'Transport, packing',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    FieldPair(
-                      _PlaceField(
-                        label: 'Send from',
-                        place: _issueLocation,
-                        places: locations,
-                        onChanged: (value) =>
-                            setState(() => _issueLocation = value),
-                      ),
-                      _PlaceField(
-                        label: 'Bring back to',
-                        place: _receiveLocation,
-                        places: locations,
-                        onChanged: (value) =>
-                            setState(() => _receiveLocation = value),
-                      ),
-                    ),
-                    _DateField(
-                      label: 'Due back (optional)',
-                      date: _expectedAt,
-                      onTap: _pickExpected,
-                      onClear: () => setState(() => _expectedAt = null),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: _updateOutputCost,
-                      onChanged: (value) =>
-                          setState(() => _updateOutputCost = value),
-                      title: const Text('Save this cost on the product'),
-                      subtitle: const Text(
-                        'The new cost goes in the price history when the goods '
-                        'come back.',
-                      ),
-                    ),
-                    CustomTextField(
-                      controller: _notes,
-                      label: 'Notes (optional)',
-                      maxLines: 2,
-                    ),
-                  ],
-                ),
-                GlassPanel(
-                  useContentVariant: true,
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Each one will cost you',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Parts ${Money.short(symbol, componentCost)}, '
-                              'work ${Money.short(symbol, unitCost - componentCost)}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.textSec(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        Money.short(symbol, unitCost),
-                        style: AppTheme.display(
-                          22,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                ShimmerButton(
-                  label: busy
-                      ? 'Saving…'
-                      : _isEditing
-                      ? 'Save changes'
-                      : 'Save job',
-                  icon: busy ? null : Icons.check_rounded,
-                  onPressed: busy ? null : _save,
-                ),
-                const SizedBox(height: 10),
                 Text(
-                  'Saving does not change stock. Parts leave the shelf only '
-                  'when you send the job. They are still yours, shown as '
-                  '"At vendor", until finished goods come back.',
+                  'Each one will cost you',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Parts ${Money.short(symbol, componentCost)}, '
+                  'work ${Money.short(symbol, unitCost - componentCost)}',
                   style: TextStyle(
                     fontSize: 13,
-                    height: 1.4,
                     color: AppTheme.textSec(context),
                   ),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 12),
+          Text(
+            Money.short(symbol, unitCost),
+            style: AppTheme.display(22, color: AppTheme.textPri(context)),
+          ),
+        ],
+      ),
+    );
+    final save = [
+      ShimmerButton(
+        label: busy
+            ? 'Saving…'
+            : _isEditing
+            ? 'Save changes'
+            : 'Save job',
+        icon: busy ? null : Icons.check_rounded,
+        onPressed: busy ? null : _save,
+      ),
+      const SizedBox(height: 10),
+      Text(
+        'Saving does not change stock. Parts leave the shelf only '
+        'when you send the job. They are still yours, shown as '
+        '"At vendor", until finished goods come back.',
+        style: TextStyle(
+          fontSize: 13,
+          height: 1.4,
+          color: AppTheme.textSec(context),
         ),
+      ),
+    ];
+
+    return AppScreenScaffold(
+      icon: Icons.handyman_rounded,
+      title: _isEditing ? 'Edit job work' : 'New job work',
+      iconColor: AppTheme.violetColor,
+      maxWidth: FormSides.widest,
+      body: Form(
+        key: _formKey,
+        child: FormSides.fitsIn(context)
+            ? FormSides(
+                main: [
+                  FormSection(
+                    title: 'Who and what',
+                    icon: Icons.handyman_rounded,
+                    children: [
+                      ResponsiveFormRow(children: [worker, product]),
+                      ResponsiveFormRow(children: [howMany, reference]),
+                    ],
+                  ),
+                  FormSection(
+                    title: 'Parts',
+                    subtitle: 'For one piece',
+                    icon: Icons.outbox_rounded,
+                    index: 1,
+                    trailing: recipe,
+                    children: [_buildPartsTable(products, outputQuantity)],
+                  ),
+                ],
+                side: [
+                  cost,
+                  const SizedBox(height: 14),
+                  ...save,
+                  const SizedBox(height: 16),
+                  money,
+                ],
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
+                  ),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                    children: [
+                      FormSection(
+                        title: 'Who and what',
+                        icon: Icons.handyman_rounded,
+                        index: 0,
+                        children: [
+                          worker,
+                          product,
+                          FieldPair(howMany, reference),
+                        ],
+                      ),
+                      FormSection(
+                        title: 'Parts',
+                        subtitle: 'For one piece',
+                        icon: Icons.outbox_rounded,
+                        index: 1,
+                        trailing: TextButton.icon(
+                          onPressed: _addComponent,
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Add', semanticsLabel: 'Add part'),
+                        ),
+                        children: [
+                          if (_lines.isEmpty)
+                            Text(
+                              'Nothing to send yet. Add the parts, or take them from '
+                              'a recipe.',
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.4,
+                                color: AppTheme.textSec(context),
+                              ),
+                            )
+                          else
+                            for (final (i, line) in _lines.indexed) ...[
+                              if (i > 0) const Divider(),
+                              _ComponentEditor(
+                                key: ObjectKey(line),
+                                component: line.part,
+                                totalUnits: outputQuantity,
+                                available: products
+                                    .where((p) => p.id == line.part.productId)
+                                    .map(
+                                      (p) =>
+                                          p.availableAtLocation(_issueLocation),
+                                    )
+                                    .firstOrNull,
+                                onChanged: (part) =>
+                                    setState(() => line.part = part),
+                                onRemove: () => _removeLine(line),
+                              ),
+                            ],
+                          recipe,
+                        ],
+                      ),
+                      money,
+                      cost,
+                      const SizedBox(height: 20),
+                      ...save,
+                    ],
+                  ),
+                ),
+              ),
       ),
     );
   }
+
+  /// The parts to type on a computer: a name, Enter, how many go into one,
+  /// Enter, and the next.
+  Widget _buildPartsTable(List<ProductModel> products, int outputQuantity) =>
+      GoodsTable(
+        empty:
+            'Nothing to send yet. Type a part below, or take them from a '
+            'recipe.',
+        columns: const [
+          GoodsColumn('Part'),
+          GoodsColumn('For one', width: 110, end: true),
+          GoodsColumn('Sends', width: 100, end: true),
+          GoodsColumn('You have', width: 84, end: true),
+        ],
+        count: _lines.length,
+        keyOf: (i) => ObjectKey(_lines[i]),
+        onRemove: (i) => _removeLine(_lines[i]),
+        cells: (context, i) {
+          final line = _lines[i];
+          final part = line.part;
+          final needed = part.quantityPerOutput * outputQuantity;
+          final available = products
+              .where((p) => p.id == part.productId)
+              .map((p) => p.availableAtLocation(_issueLocation))
+              .firstOrNull;
+          final short = available != null && needed > available;
+          return [
+            GoodsName(part.productName),
+            DeskNumber(
+              initial: '${part.quantityPerOutput}',
+              label: 'For one',
+              unit: part.unit,
+              focusNode: line.focus,
+              onChanged: (value) => setState(
+                () => line.part = line.part.copyWith(
+                  quantityPerOutput: int.tryParse(value) ?? 0,
+                ),
+              ),
+              onDone: _goodsFocus.requestFocus,
+            ),
+            FigureCell('$needed ${part.unit}'.trim()),
+            FigureCell(
+              available == null ? null : '$available',
+              strong: short,
+              color: short ? AppTheme.danger(context) : null,
+            ),
+          ];
+        },
+        foot: GoodsSearch(
+          focusNode: _goodsFocus,
+          products: products,
+          showPrice: false,
+          hint: 'Add a part: type its name, or scan it',
+          onPicked: (picked) {
+            _addPart(picked);
+            final line = _lines
+                .where((l) => l.part.productId == picked.id)
+                .firstOrNull;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => line?.focus.requestFocus(),
+            );
+          },
+        ),
+      );
 }
 
 /// One of the shop's places.

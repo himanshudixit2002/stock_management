@@ -12,6 +12,7 @@ import '../../providers/product_provider.dart';
 import '../../services/bill_scan_service.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/show_sheet.dart';
 import 'bill_review_screen.dart';
 
 enum BillPickSource { camera, gallery, pdf }
@@ -39,7 +40,7 @@ class BillScanFlow {
     BillCommitFn? committer,
     List<BillCatalogItem>? catalog,
   }) async {
-    final source = await showModalBottomSheet<BillPickSource>(
+    final source = await showSheet<BillPickSource>(
       context: context,
       builder: (ctx) => SlideUpSheet(
         title: 'Add a supplier bill',
@@ -135,7 +136,7 @@ class BillScanFlow {
 
   static List<BillCatalogItem> catalogFrom(BuildContext context) {
     try {
-      final products = context.read<ProductProvider>().allProducts;
+      final products = context.read<ProductProvider>().analyticsProducts;
       return products
           .map(
             (p) => BillCatalogItem(
@@ -309,13 +310,26 @@ class _ScanProgressDialogState extends State<_ScanProgressDialog> {
 
 /// Compact entry used on Stock-In.
 class ScanSupplierBillButton extends StatelessWidget {
-  const ScanSupplierBillButton({super.key, this.onPressed});
+  const ScanSupplierBillButton({
+    super.key,
+    this.onPressed,
+    this.inHead = false,
+  });
 
   final VoidCallback? onPressed;
+
+  /// Among the buttons in the head of a page, only as wide as its words.
+  final bool inHead;
 
   @override
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
+      style: inHead
+          ? OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 42),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            )
+          : null,
       onPressed: onPressed ?? () => BillScanFlow.start(context),
       icon: const Icon(Icons.document_scanner_rounded),
       label: const Text('Scan Supplier Bill'),

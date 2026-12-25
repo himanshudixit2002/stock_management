@@ -18,11 +18,15 @@ class SettingsSearchField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onChanged,
+    this.onSubmitted,
     this.hintText = 'Search settings',
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+
+  /// Enter, on the keyboard of a computer.
+  final VoidCallback? onSubmitted;
   final String hintText;
 
   @override
@@ -41,6 +45,7 @@ class SettingsSearchField extends StatelessWidget {
           return TextField(
             controller: controller,
             onChanged: onChanged,
+            onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
             textInputAction: TextInputAction.search,
             autocorrect: false,
             textCapitalization: TextCapitalization.none,
@@ -107,7 +112,7 @@ class SettingsSearchResults extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (hits.isEmpty) return _NoMatches(query: query);
+    if (hits.isEmpty) return SettingsNoMatches(query: query);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -126,8 +131,8 @@ class SettingsSearchResults extends StatelessWidget {
   }
 }
 
-class _NoMatches extends StatelessWidget {
-  const _NoMatches({required this.query});
+class SettingsNoMatches extends StatelessWidget {
+  const SettingsNoMatches({super.key, required this.query});
 
   final String query;
 

@@ -18,11 +18,13 @@ import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/show_sheet.dart';
 import 'job_work_list_screen.dart' show JobWorkCard;
 
 /// One job work order: issue it, receive it, close it.
@@ -86,7 +88,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
   }
 
   Future<void> _receive(JobWorkOrderModel order) async {
-    final back = await showModalBottomSheet<({int units, bool closeJob})>(
+    final back = await showSheet<({int units, bool closeJob})>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -204,6 +206,121 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
     ];
     final product = order.outputProductName.trim();
 
+    final lead = RecordCard(
+      leading: ProductAvatar(
+        look: ProductLook.named(product.isEmpty ? 'Job work' : product),
+        size: 52,
+      ),
+      title: product.isEmpty ? 'Job work' : product,
+      subtitle: order.vendorName.isEmpty ? null : 'Made by ${order.vendorName}',
+      badges: [
+        StatusBadge(
+          order.statusLabel,
+          color: JobWorkCard.statusColor(context, order.status),
+        ),
+        if (order.isOverdue)
+          StatusBadge('Late', color: AppTheme.danger(context)),
+      ],
+      footer: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _Figure('${order.outputQuantity}', 'to make')),
+            Expanded(child: _Figure('${order.receivedQuantity}', 'came back')),
+            Expanded(
+              child: _Figure(
+                '${order.componentUnitsAtVendor}',
+                order.componentUnitsAtVendor == 1
+                    ? 'part with them'
+                    : 'parts with them',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final facts = _Facts([
+      if (order.expectedAt case final due?)
+        (
+          'Due back',
+          '${AppDates.day.format(due)}'
+              '${order.isOverdue ? ', late' : ''}',
+          order.isOverdue,
+        ),
+      if (order.issuedAt case final sent?)
+        (
+          'Sent on',
+          [
+            AppDates.day.format(sent),
+            switch (order.daysOut ?? 0) {
+              0 => null,
+              1 => '1 day ago',
+              final days => '$days days ago',
+            },
+          ].nonNulls.join(', '),
+          false,
+        ),
+      if (order.issueLocation.isNotEmpty)
+        ('Parts go from', order.issueLocation, false),
+      if (order.receiveLocation.isNotEmpty)
+        ('Goods come to', order.receiveLocation, false),
+      (
+        'Their charge',
+        order.chargesPlanned == 0
+            ? 'Nothing'
+            : '${Money.short(symbol, order.chargesPlanned)}, '
+                  '${Money.short(symbol, order.chargePerOutputUnit)} '
+                  'each',
+        false,
+      ),
+      if (order.notes.isNotEmpty) ('Notes', order.notes, false),
+    ]);
+    final parts = GlassSectionCard(
+      title: 'Parts',
+      child: Column(
+        children: [
+          for (final (i, part) in order.components.indexed) ...[
+            if (i > 0) const Divider(),
+            _PartRow(
+              part: part,
+              // Nothing is with them yet: say what will be needed.
+              needed: order.status == JobWorkStatus.draft
+                  ? order.lineQuantityFor(part, order.outputQuantity)
+                  : null,
+            ),
+          ],
+        ],
+      ),
+    );
+    final buttons = [
+      if (steps.firstOrNull case (final icon, final label, final onPressed)?)
+        ShimmerButton(
+          icon: icon,
+          label: label,
+          onPressed: busy ? null : onPressed,
+        ),
+      for (final (icon, label, onPressed) in steps.skip(1)) ...[
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: busy ? null : onPressed,
+          icon: Icon(icon, size: 20),
+          label: Text(label),
+        ),
+      ],
+      if (order.canIssue && !canIssue)
+        Text(
+          'This job is ready to go. You need the Issue Job Work '
+          'permission to send it.',
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+    ];
+    const gap = SizedBox(height: 12);
+
     return AppScreenScaffold(
       icon: Icons.handyman_rounded,
       title: order.referenceNumber.isEmpty
@@ -220,145 +337,32 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
             icon: const Icon(Icons.edit_rounded),
           ),
       ],
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              RecordCard(
-                leading: ProductAvatar(
-                  look: ProductLook.named(
-                    product.isEmpty ? 'Job work' : product,
-                  ),
-                  size: 52,
+      maxWidth: FormSides.widest,
+      body: FormSides.fitsIn(context)
+          ? FormSides(
+              main: [parts, gap, facts],
+              side: [lead, const SizedBox(height: 14), ...buttons],
+            )
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.formMaxWidth(context),
                 ),
-                title: product.isEmpty ? 'Job work' : product,
-                subtitle: order.vendorName.isEmpty
-                    ? null
-                    : 'Made by ${order.vendorName}',
-                badges: [
-                  StatusBadge(
-                    order.statusLabel,
-                    color: JobWorkCard.statusColor(context, order.status),
-                  ),
-                  if (order.isOverdue)
-                    StatusBadge('Late', color: AppTheme.danger(context)),
-                ],
-                footer: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _Figure('${order.outputQuantity}', 'to make'),
-                      ),
-                      Expanded(
-                        child: _Figure(
-                          '${order.receivedQuantity}',
-                          'came back',
-                        ),
-                      ),
-                      Expanded(
-                        child: _Figure(
-                          '${order.componentUnitsAtVendor}',
-                          order.componentUnitsAtVendor == 1
-                              ? 'part with them'
-                              : 'parts with them',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              _Facts([
-                if (order.expectedAt case final due?)
-                  (
-                    'Due back',
-                    '${AppDates.day.format(due)}'
-                        '${order.isOverdue ? ', late' : ''}',
-                    order.isOverdue,
-                  ),
-                if (order.issuedAt case final sent?)
-                  (
-                    'Sent on',
-                    [
-                      AppDates.day.format(sent),
-                      switch (order.daysOut ?? 0) {
-                        0 => null,
-                        1 => '1 day ago',
-                        final days => '$days days ago',
-                      },
-                    ].nonNulls.join(', '),
-                    false,
-                  ),
-                if (order.issueLocation.isNotEmpty)
-                  ('Parts go from', order.issueLocation, false),
-                if (order.receiveLocation.isNotEmpty)
-                  ('Goods come to', order.receiveLocation, false),
-                (
-                  'Their charge',
-                  order.chargesPlanned == 0
-                      ? 'Nothing'
-                      : '${Money.short(symbol, order.chargesPlanned)}, '
-                            '${Money.short(symbol, order.chargePerOutputUnit)} '
-                            'each',
-                  false,
-                ),
-                if (order.notes.isNotEmpty) ('Notes', order.notes, false),
-              ]),
-              const SizedBox(height: 12),
-              GlassSectionCard(
-                title: 'Parts',
-                child: Column(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                   children: [
-                    for (final (i, part) in order.components.indexed) ...[
-                      if (i > 0) const Divider(),
-                      _PartRow(
-                        part: part,
-                        // Nothing is with them yet: say what will be needed.
-                        needed: order.status == JobWorkStatus.draft
-                            ? order.lineQuantityFor(part, order.outputQuantity)
-                            : null,
-                      ),
-                    ],
+                    lead,
+                    gap,
+                    facts,
+                    gap,
+                    parts,
+                    const SizedBox(height: 20),
+                    ...buttons,
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
-              if (steps.firstOrNull
-                  case (final icon, final label, final onPressed)?)
-                ShimmerButton(
-                  icon: icon,
-                  label: label,
-                  onPressed: busy ? null : onPressed,
-                ),
-              for (final (icon, label, onPressed) in steps.skip(1)) ...[
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : onPressed,
-                  icon: Icon(icon, size: 20),
-                  label: Text(label),
-                ),
-              ],
-              if (order.canIssue && !canIssue)
-                Text(
-                  'This job is ready to go. You need the Issue Job Work '
-                  'permission to send it.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 }

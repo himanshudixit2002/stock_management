@@ -5,6 +5,7 @@ import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
 import '../../widgets/not_found_state.dart';
+import '../../widgets/page_scaffold.dart';
 import 'product_actions.dart';
 import 'product_page_view.dart';
 
@@ -25,7 +26,7 @@ class ProductDetailScreen extends StatelessWidget {
         product.id.isNotEmpty &&
         products.isFullCatalogLoaded &&
         !products.isLoading) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(title: const Text('Product')),
         body: NotFoundState(
           title: 'Product not found',
@@ -37,7 +38,8 @@ class ProductDetailScreen extends StatelessWidget {
     }
     final shown = live ?? product;
     final rights = ProductRights.watch(context);
-    return Scaffold(
+    return PageScaffold(
+      maxWidth: 1264,
       appBar: AppBar(
         title: const Text('Product'),
         actions: [

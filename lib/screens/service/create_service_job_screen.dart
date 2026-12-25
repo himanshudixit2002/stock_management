@@ -21,6 +21,7 @@ import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
@@ -238,140 +239,172 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
     final inWarranty =
         _warrantyUntil != null && DateTime.now().isBefore(_warrantyUntil!);
 
+    final serial = EntityPickerField(
+      label: 'Serial number, if it has one',
+      icon: Icons.qr_code_2_rounded,
+      value: _serialNumber.isEmpty ? null : _serialNumber,
+      placeholder: 'Choose from your list',
+      detail: _warrantyUntil == null
+          ? 'No warranty date on this one'
+          : (inWarranty
+                ? 'In warranty until '
+                      '${AppDates.day.format(_warrantyUntil!)}'
+                : 'Warranty ended on '
+                      '${AppDates.day.format(_warrantyUntil!)}'),
+      onTap: _pickSerial,
+      onClear: _serialId.isEmpty
+          ? null
+          : () => setState(() {
+              _serialId = '';
+              _serialNumber = '';
+              _warrantyUntil = null;
+            }),
+    );
+    final product = EntityPickerField(
+      label: 'Product',
+      icon: Icons.inventory_2_rounded,
+      leading: ProductAvatar(look: ProductLook.named(_productName), size: 36),
+      value: _productName.isEmpty ? null : _productName,
+      placeholder: 'What is being repaired?',
+      onTap: _pickProduct,
+    );
+    final customer = EntityPickerField(
+      label: 'Customer',
+      icon: Icons.person_rounded,
+      leading: LetterBlock(_customerName, size: 36),
+      value: _customerName.isEmpty ? null : _customerName,
+      placeholder: 'Whose is it?',
+      detail: _customerPhone.isEmpty ? null : _customerPhone,
+      onTap: _pickCustomer,
+    );
+    final fault = CustomTextField(
+      controller: _fault,
+      label: 'What the customer says',
+      hint: 'It does not switch on',
+      maxLines: 3,
+      validator: (value) => (value?.trim().isEmpty ?? true)
+          ? 'Write what is wrong with it'
+          : null,
+    );
+    final ready = _DateField(
+      label: 'Ready by (optional)',
+      date: _promisedAt,
+      onTap: _pickPromised,
+      onClear: () => setState(() => _promisedAt = null),
+    );
+    final number = CustomTextField(
+      controller: _jobNumber,
+      label: 'Job number (optional)',
+    );
+    final technician = CustomTextField(
+      controller: _technician,
+      label: 'Who repairs it (optional)',
+    );
+    final notes = CustomTextField(
+      controller: _notes,
+      label: 'Notes (optional)',
+      maxLines: 2,
+    );
+    final save = [
+      ShimmerButton(
+        label: busy ? 'Saving…' : 'Save repair',
+        icon: busy ? null : Icons.check_rounded,
+        onPressed: busy ? null : _save,
+      ),
+      const SizedBox(height: 10),
+      Text(
+        'You can add parts later. Stock goes out only when you take '
+        'them.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+      ),
+    ];
+
     return AppScreenScaffold(
       icon: Icons.build_circle_rounded,
       title: 'New repair',
       iconColor: AppTheme.infoColor,
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: Form(
-            key: _formKey,
-            // Not a ListView: with the keyboard up that lets go of "What is
-            // wrong", and an empty one would no longer be noticed when saving.
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FormSection(
-                    title: 'What came in',
-                    icon: Icons.move_to_inbox_rounded,
-                    index: 0,
+      maxWidth: FormSides.widest,
+      body: Form(
+        key: _formKey,
+        child: FormSides.fitsIn(context)
+            ? FormSides(
+                // One child, so that a field out of view is still asked when
+                // saving.
+                main: [
+                  Column(
                     children: [
-                      EntityPickerField(
-                        label: 'Serial number, if it has one',
-                        icon: Icons.qr_code_2_rounded,
-                        value: _serialNumber.isEmpty ? null : _serialNumber,
-                        placeholder: 'Choose from your list',
-                        detail: _warrantyUntil == null
-                            ? 'No warranty date on this one'
-                            : (inWarranty
-                                  ? 'In warranty until '
-                                        '${AppDates.day.format(_warrantyUntil!)}'
-                                  : 'Warranty ended on '
-                                        '${AppDates.day.format(_warrantyUntil!)}'),
-                        onTap: _pickSerial,
-                        onClear: _serialId.isEmpty
-                            ? null
-                            : () => setState(() {
-                                _serialId = '';
-                                _serialNumber = '';
-                                _warrantyUntil = null;
-                              }),
-                      ),
-                      EntityPickerField(
-                        label: 'Product',
-                        icon: Icons.inventory_2_rounded,
-                        leading: ProductAvatar(
-                          look: ProductLook.named(_productName),
-                          size: 36,
-                        ),
-                        value: _productName.isEmpty ? null : _productName,
-                        placeholder: 'What is being repaired?',
-                        onTap: _pickProduct,
-                      ),
-                      EntityPickerField(
-                        label: 'Customer',
-                        icon: Icons.person_rounded,
-                        leading: LetterBlock(_customerName, size: 36),
-                        value: _customerName.isEmpty ? null : _customerName,
-                        placeholder: 'Whose is it?',
-                        detail: _customerPhone.isEmpty ? null : _customerPhone,
-                        onTap: _pickCustomer,
-                      ),
-                    ],
-                  ),
-                  FormSection(
-                    title: 'What is wrong',
-                    icon: Icons.report_problem_rounded,
-                    index: 1,
-                    children: [
-                      CustomTextField(
-                        controller: _fault,
-                        label: 'What the customer says',
-                        hint: 'It does not switch on',
-                        maxLines: 3,
-                        validator: (value) => (value?.trim().isEmpty ?? true)
-                            ? 'Write what is wrong with it'
-                            : null,
-                      ),
-                      _DateField(
-                        label: 'Ready by (optional)',
-                        date: _promisedAt,
-                        onTap: _pickPromised,
-                        onClear: () => setState(() => _promisedAt = null),
-                      ),
-                    ],
-                  ),
-                  FormSection(
-                    title: 'For your shop',
-                    icon: Icons.handyman_rounded,
-                    index: 2,
-                    children: [
-                      ResponsiveFormRow(
-                        stackedSpacing: 12,
+                      FormSection(
+                        title: 'What came in',
+                        icon: Icons.move_to_inbox_rounded,
                         children: [
-                          CustomTextField(
-                            controller: _jobNumber,
-                            label: 'Job number (optional)',
-                          ),
-                          CustomTextField(
-                            controller: _technician,
-                            label: 'Who repairs it (optional)',
-                          ),
+                          customer,
+                          ResponsiveFormRow(children: [serial, product]),
                         ],
                       ),
-                      CustomTextField(
-                        controller: _notes,
-                        label: 'Notes (optional)',
-                        maxLines: 2,
+                      FormSection(
+                        title: 'What is wrong',
+                        icon: Icons.report_problem_rounded,
+                        index: 1,
+                        children: [fault],
                       ),
                     ],
                   ),
-                  ShimmerButton(
-                    label: busy ? 'Saving…' : 'Save repair',
-                    icon: busy ? null : Icons.check_rounded,
-                    onPressed: busy ? null : _save,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'You can add parts later. Stock goes out only when you take '
-                    'them.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppTheme.textSec(context),
-                    ),
+                ],
+                side: [
+                  FormSection(title: 'Ready by', children: [ready]),
+                  ...save,
+                  const SizedBox(height: 16),
+                  FormSection(
+                    title: 'For your shop',
+                    children: [technician, number, notes],
                   ),
                 ],
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
+                  ),
+                  // Not a ListView: with the keyboard up that lets go of "What
+                  // is wrong", and an empty one would no longer be noticed when
+                  // saving.
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FormSection(
+                          title: 'What came in',
+                          icon: Icons.move_to_inbox_rounded,
+                          index: 0,
+                          children: [serial, product, customer],
+                        ),
+                        FormSection(
+                          title: 'What is wrong',
+                          icon: Icons.report_problem_rounded,
+                          index: 1,
+                          children: [fault, ready],
+                        ),
+                        FormSection(
+                          title: 'For your shop',
+                          icon: Icons.handyman_rounded,
+                          index: 2,
+                          children: [
+                            ResponsiveFormRow(
+                              stackedSpacing: 12,
+                              children: [number, technician],
+                            ),
+                            notes,
+                          ],
+                        ),
+                        ...save,
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }

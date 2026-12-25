@@ -13,6 +13,8 @@ import '../../providers/sales_order_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/database_service.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
@@ -20,7 +22,9 @@ import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
+import '../../widgets/goods_table.dart';
+import '../../widgets/page_scaffold.dart';
+import '../../widgets/records.dart';
 import '../../widgets/searchable_picker.dart';
 import 'stock_words.dart';
 
@@ -97,8 +101,37 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
     final looking = _search.isNotEmpty || _challanFilter != null;
     final side = Responsive.horizontalPadding(context);
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    final search = TextField(
+      decoration: InputDecoration(
+        hintText: 'Search by name, challan or place',
+        prefixIcon: const Icon(Icons.search_rounded),
+        isDense: Desk.of(context),
+      ),
+      onChanged: (value) => setState(() => _search = value.trim()),
+    );
+    final challan = FilterChip(
+      label: Text(
+        _challanFilter == null ? 'Choose a challan' : 'Challan $_challanFilter',
+      ),
+      selected: _challanFilter != null,
+      onSelected: (_) => _pickChallan(challans),
+    );
+    final clear = _challanFilter == null
+        ? null
+        : IconButton(
+            tooltip: 'Clear challan filter',
+            onPressed: () => setState(() => _challanFilter = null),
+            icon: const Icon(Icons.clear_rounded, size: 20),
+          );
+    final freeAll = _challanFilter != null && manual.length > 1
+        ? OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: _isLoading ? null : () => _unholdEntireChallan(manual),
+            child: Text('Free all in $_challanFilter'),
+          )
+        : null;
+
+    return PageScaffold(
       appBar: AppBar(
         title: const AppBarTitleRow(
           icon: Icons.play_circle_rounded,
@@ -109,57 +142,42 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 4),
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Search by name, challan or place',
-                prefixIcon: Icon(Icons.search_rounded),
-              ),
-              onChanged: (value) => setState(() => _search = value.trim()),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: side),
-            child: Row(
-              children: [
-                Flexible(
-                  child: FilterChip(
-                    label: Text(
-                      _challanFilter == null
-                          ? 'Choose a challan'
-                          : 'Challan $_challanFilter',
-                    ),
-                    selected: _challanFilter != null,
-                    onSelected: (_) => _pickChallan(challans),
-                  ),
+          if (Desk.of(context) &&
+              MediaQuery.sizeOf(context).width >= Records.tableFrom)
+            Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.contentMaxWidth(context),
                 ),
-                if (_challanFilter != null)
-                  IconButton(
-                    tooltip: 'Clear challan filter',
-                    onPressed: () => setState(() => _challanFilter = null),
-                    icon: const Icon(Icons.clear_rounded, size: 20),
-                  ),
-              ],
-            ),
-          ),
-          if (_challanFilter != null && manual.length > 1)
+                child: ListTools(
+                  search: search,
+                  chips: [challan, ?clear],
+                  end: freeAll,
+                ),
+              ),
+            )
+          else ...[
             Padding(
-              padding: EdgeInsets.fromLTRB(side, 4, side, 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                  ),
-                  onPressed: _isLoading
-                      ? null
-                      : () => _unholdEntireChallan(manual),
-                  child: Text('Free all in $_challanFilter'),
-                ),
+              padding: EdgeInsets.fromLTRB(side, 8, side, 4),
+              child: search,
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: side),
+              child: Row(
+                children: [
+                  Flexible(child: challan),
+                  ?clear,
+                ],
               ),
             ),
-          const SizedBox(height: 6),
+            if (freeAll != null)
+              Padding(
+                padding: EdgeInsets.fromLTRB(side, 4, side, 4),
+                child: Align(alignment: Alignment.centerLeft, child: freeAll),
+              ),
+            const SizedBox(height: 6),
+          ],
           Expanded(
             child: holds.isEmpty
                 ? EmptyStateWidget(
@@ -169,11 +187,21 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
                         ? 'Try another name or challan.'
                         : 'There is nothing here to free or to send.',
                   )
-                : RecordList(
-                    count: holds.length,
-                    top: 0,
-                    bottom: 24,
-                    card: (context, i) => _buildHold(context, holds[i]),
+                : Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: Responsive.contentMaxWidth(context),
+                      ),
+                      child: Records<StockHoldModel>(
+                        records: holds,
+                        idOf: (hold) => hold.id,
+                        columns: _columns,
+                        card: _buildHold,
+                        top: 0,
+                        bottom: 24,
+                        rowHeight: 58,
+                      ),
+                    ),
                   ),
           ),
         ],
@@ -181,17 +209,188 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
     );
   }
 
-  Widget _buildHold(BuildContext context, StockHoldModel hold) {
-    final fromOrder = hold.sourceType == StockHoldSourceType.salesOrder;
-    final order = fromOrder
+  /// What can be done with a hold, and the order it belongs to.
+  ({SalesOrderModel? order, bool send, bool gone, bool free}) _about(
+    BuildContext context,
+    StockHoldModel hold,
+  ) {
+    final order = hold.sourceType == StockHoldSourceType.salesOrder
         ? context.watch<SalesOrderProvider>().getOrderById(hold.sourceId)
         : null;
-    final needsDispatch = _needsDispatchAction(hold, order);
     // A sales-order hold whose order was deleted or cancelled is orphaned:
     // allow releasing it directly so its reservation can be cleaned up.
-    final orderOrphaned =
+    final gone =
         order?.status == SOStatus.cancelled || orderIsGone(context, hold);
-    final canFree = hold.isManual || orderOrphaned;
+    return (
+      order: order,
+      send: _needsDispatchAction(hold, order),
+      gone: gone,
+      free: hold.isManual || gone,
+    );
+  }
+
+  static String _whyFree(SalesOrderModel? order) => order == null
+      ? 'Its order is gone. You can free this stock.'
+      : 'Its order was cancelled. You can free this stock.';
+
+  static StatusBadge _orderBadge(SalesOrderModel order, {required bool send}) =>
+      StatusBadge(
+        order.status == SOStatus.draft
+            ? 'Order not confirmed'
+            : 'Order ${order.statusLabel.toLowerCase()}',
+        color: send ? AppTheme.warningColor : AppTheme.infoColor,
+      );
+
+  /// On a computer the number and the buttons stand in the row, so a whole
+  /// challan is worked through from top to bottom.
+  List<RecordColumn<StockHoldModel>> get _columns => [
+    RecordColumn(
+      'Product',
+      flex: 5,
+      by: (hold) =>
+          hold.productName.isEmpty ? null : hold.productName.toLowerCase(),
+      cell: (context, hold) {
+        final about = _about(context, hold);
+        return NameCell(
+          hold.productName.isEmpty ? unknownProduct : hold.productName,
+          picture: ProductAvatar(
+            look: lookOf(context, hold.productId, hold.productName),
+            size: 36,
+          ),
+          line: about.gone
+              ? _whyFree(about.order)
+              : [
+                  if (!Records.roomFor(context, 900) &&
+                      hold.challanNumber.isNotEmpty)
+                    'Challan ${hold.challanNumber}',
+                  hold.hasLocation ? hold.location : 'Any place',
+                ].join(', '),
+        );
+      },
+    ),
+    RecordColumn(
+      'For',
+      flex: 3,
+      from: 1100,
+      cell: (context, hold) => TextCell(
+        hold.sourceType == StockHoldSourceType.invoice
+            ? 'A bill'
+            : customerOfHold(context, hold),
+      ),
+    ),
+    RecordColumn(
+      'Challan',
+      width: 130,
+      from: 900,
+      by: (hold) =>
+          hold.challanNumber.isEmpty ? null : hold.challanNumber.toLowerCase(),
+      cell: (context, hold) => TextCell(hold.challanNumber),
+    ),
+    RecordColumn(
+      'Order',
+      width: 170,
+      from: 1250,
+      cell: (context, hold) => switch (_about(context, hold)) {
+        (:final order?, :final send, gone: _, free: _) => _orderBadge(
+          order,
+          send: send,
+        ),
+        _ => const TextCell(''),
+      },
+    ),
+    RecordColumn(
+      'Since',
+      width: 90,
+      from: 1400,
+      by: (hold) => hold.createdAt,
+      cell: (context, hold) =>
+          TextCell(AppDates.shortDay.format(hold.createdAt)),
+    ),
+    RecordColumn(
+      'Kept aside',
+      width: 84,
+      end: true,
+      by: (hold) => hold.remainingQuantity,
+      cell: (context, hold) => FigureCell(
+        '${hold.remainingQuantity}',
+        color: AppTheme.warning(context),
+      ),
+    ),
+    RecordColumn('', width: 300, cell: _doCell),
+  ];
+
+  Widget _doCell(BuildContext context, StockHoldModel hold) {
+    final about = _about(context, hold);
+    final small = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 42),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+    );
+    if (!about.send && !about.free) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Cancel the order to free this stock.',
+              maxLines: 2,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(width: 10),
+          OutlinedButton(
+            style: small,
+            onPressed: hold.sourceId.isEmpty ? null : () => _openOrder(hold),
+            child: const Text('Open the order'),
+          ),
+        ],
+      );
+    }
+    final act = about.send
+        ? () => _dispatchSalesOrderForHold(hold, about.order!)
+        : () => _unholdHold(hold);
+    return Row(
+      spacing: 8,
+      children: [
+        SizedBox(
+          width: 76,
+          child: GoodsField(
+            controller: _qtyCtrl(hold),
+            label: 'How many',
+            onDone: _isLoading ? null : act,
+          ),
+        ),
+        OutlinedButton(
+          style: small,
+          onPressed: _isLoading ? null : act,
+          child: Text(about.send ? 'Send' : 'Free'),
+        ),
+        if (!about.send)
+          Expanded(
+            child: TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: _isLoading ? null : () => _sendInstead(hold),
+              child: const FittedBox(child: Text('Send it instead')),
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _openOrder(StockHoldModel hold) => Navigator.pushNamed(
+    context,
+    AppRoutes.salesOrderDetail,
+    arguments: hold.sourceId,
+  );
+
+  void _sendInstead(StockHoldModel hold) => Navigator.pushNamed(
+    context,
+    AppRoutes.stockOut,
+    arguments: HoldActionArgs(hold: hold),
+  );
+
+  Widget _buildHold(BuildContext context, StockHoldModel hold) {
+    final (:order, :send, :gone, :free) = _about(context, hold);
     final quiet = Theme.of(context).textTheme.bodySmall;
 
     return RecordCard(
@@ -209,30 +408,20 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
       amount: '${hold.remainingQuantity}',
       amountColor: AppTheme.warning(context),
       note: 'kept aside',
-      badges: [
-        if (order != null)
-          StatusBadge(
-            order.status == SOStatus.draft
-                ? 'Order not confirmed'
-                : 'Order ${order.statusLabel.toLowerCase()}',
-            color: needsDispatch ? AppTheme.warningColor : AppTheme.infoColor,
-          ),
-      ],
-      footer: needsDispatch
+      badges: [if (order != null) _orderBadge(order, send: send)],
+      footer: send
           ? _countAnd(
               hold,
               label: 'Send',
               onPressed: () => _dispatchSalesOrderForHold(hold, order!),
             )
-          : canFree
+          : free
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (orderOrphaned) ...[
+                if (gone) ...[
                   Text(
-                    order == null
-                        ? 'Its order is gone. You can free this stock.'
-                        : 'Its order was cancelled. You can free this stock.',
+                    _whyFree(order),
                     style: quiet?.copyWith(
                       color: AppTheme.warning(context),
                       fontWeight: FontWeight.w600,
@@ -247,13 +436,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
                 ),
                 const SizedBox(height: 4),
                 TextButton(
-                  onPressed: _isLoading
-                      ? null
-                      : () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.stockOut,
-                          arguments: HoldActionArgs(hold: hold),
-                        ),
+                  onPressed: _isLoading ? null : () => _sendInstead(hold),
                   child: const Text('Send it instead'),
                 ),
               ],
@@ -274,11 +457,7 @@ class _StockReleaseScreenState extends State<StockReleaseScreen> {
                   ),
                   onPressed: hold.sourceId.isEmpty
                       ? null
-                      : () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.salesOrderDetail,
-                          arguments: hold.sourceId,
-                        ),
+                      : () => _openOrder(hold),
                   child: const Text('Open the order'),
                 ),
               ],

@@ -12,14 +12,18 @@ import '../../providers/settings_provider.dart';
 import '../../services/expense_summary_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
+import '../billing/widgets/desk_tools.dart';
 import 'widgets/expense_toy.dart';
 
 /// Operating spend, month by month.
@@ -43,12 +47,6 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
       if (companyId.isNotEmpty) {
         context.read<ExpenseProvider>().initialize(companyId: companyId);
       }
-    });
-  }
-
-  void _shiftMonth(int delta) {
-    setState(() {
-      _month = DateTime(_month.year, _month.month + delta);
     });
   }
 
@@ -80,6 +78,23 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
     final expenses = _headFilter == null
         ? scoped
         : scoped.where((e) => e.categoryKey == _headFilter).toList();
+    final desk = Desk.of(context);
+    final heads = [
+      if (summary.heads.isNotEmpty)
+        FilterChip(
+          label: const Text('All'),
+          selected: _headFilter == null,
+          onSelected: (_) => setState(() => _headFilter = null),
+        ),
+      for (final head in summary.heads)
+        FilterChip(
+          label: Text('${head.label}  ${Money.short(symbol, head.total)}'),
+          selected: _headFilter == head.key,
+          onSelected: (_) => setState(
+            () => _headFilter = _headFilter == head.key ? null : head.key,
+          ),
+        ),
+    ];
 
     return AppScreenScaffold(
       icon: Icons.account_balance_wallet_rounded,
@@ -93,7 +108,7 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
             )
           : null,
       body: ResponsiveCenter(
-        maxWidth: 720,
+        maxWidth: desk ? Responsive.contentMaxWidth(context) : 720,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -102,37 +117,24 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                 message: provider.errorMessage!,
                 onDismiss: provider.clearError,
               ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    onPressed: () => _shiftMonth(-1),
-                    icon: const Icon(Icons.chevron_left_rounded),
-                    tooltip: 'Previous month',
-                  ),
-                  Flexible(
-                    child: ConstrainedBox(
-                      // So that the arrows stay under the thumb from month to
-                      // month, whether its name is long or short.
-                      constraints: const BoxConstraints(minWidth: 176),
-                      child: Text(
-                        AppDates.of('MMMM yyyy').format(_month),
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => _shiftMonth(1),
-                    icon: const Icon(Icons.chevron_right_rounded),
-                    tooltip: 'Next month',
-                  ),
-                ],
+            if (desk)
+              ListTools(
+                searchWidth: 270,
+                search: MonthSwitch(
+                  month: _month,
+                  onChanged: (month) => setState(() => _month = month),
+                ),
+                chips: heads,
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: MonthSwitch(
+                  month: _month,
+                  onChanged: (month) => setState(() => _month = month),
+                ),
               ),
-            ),
-            if (scoped.isNotEmpty)
+            if (scoped.isNotEmpty && !desk)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                 // One height for both, also when one amount is so long that it
@@ -167,32 +169,11 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                   ),
                 ),
               ),
-            if (summary.heads.isNotEmpty)
+            if (heads.isNotEmpty && !desk)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    FilterChip(
-                      label: const Text('All'),
-                      selected: _headFilter == null,
-                      onSelected: (_) => setState(() => _headFilter = null),
-                    ),
-                    for (final head in summary.heads)
-                      FilterChip(
-                        label: Text(
-                          '${head.label}  ${Money.short(symbol, head.total)}',
-                        ),
-                        selected: _headFilter == head.key,
-                        onSelected: (_) => setState(
-                          () => _headFilter = _headFilter == head.key
-                              ? null
-                              : head.key,
-                        ),
-                      ),
-                  ],
-                ),
+                child: Row(spacing: 8, children: heads),
               ),
             Expanded(
               child: scoped.isEmpty
@@ -214,6 +195,8 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                       title: 'Nothing for this',
                       subtitle: 'Choose All to see what else you spent.',
                     )
+                  : desk
+                  ? _table(expenses, summary, symbol, canManage)
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                       itemCount: expenses.length,
@@ -238,6 +221,121 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _table(
+    List<ExpenseModel> expenses,
+    ExpenseSummary summary,
+    String symbol,
+    bool canManage,
+  ) {
+    void open(ExpenseModel e) =>
+        openRecord(context, AppRoutes.expenseEditor, arguments: e, id: e.id);
+    return Records<ExpenseModel>(
+      records: expenses,
+      idOf: (e) => e.id,
+      onOpen: canManage ? open : null,
+      top: 4,
+      // They are for the whole month. Over one kind they would be read as the
+      // sums of that kind, which its chip says already.
+      head: _headFilter != null
+          ? null
+          : DeskSums([
+              DeskSum('Spent', Money.withSymbol(symbol, summary.total)),
+              DeskSum(
+                'Paid',
+                Money.withSymbol(symbol, summary.paidTotal),
+                color: AppTheme.success(context),
+              ),
+              DeskSum(
+                'Not paid',
+                Money.withSymbol(symbol, summary.unpaidTotal),
+                color: summary.unpaidTotal > 0
+                    ? AppTheme.danger(context)
+                    : AppTheme.success(context),
+              ),
+            ]),
+      card: (context, e) => _ExpenseCard(
+        expense: e,
+        symbol: symbol,
+        onTap: canManage ? () => open(e) : null,
+      ),
+      columns: [
+        RecordColumn(
+          'What for',
+          flex: 3,
+          by: (e) => e.categoryLabel.toLowerCase(),
+          cell: (context, e) => NameCell(
+            e.categoryLabel,
+            picture: ExpenseToy(
+              category: e.category,
+              label: e.customCategory,
+              size: 36,
+            ),
+            line: [
+              if (!Records.roomFor(context, 760)) e.vendorName,
+              if (!Records.roomFor(context, 1100)) e.reference,
+              if (Records.roomFor(context, 760)) e.notes,
+            ].where((words) => words.trim().isNotEmpty).join(', '),
+          ),
+        ),
+        // Rent and salaries have no supplier. A month of only those needs no
+        // column of dashes.
+        if (expenses.any((e) => e.vendorName.isNotEmpty))
+          RecordColumn(
+            'Paid to',
+            from: 760,
+            by: (e) => e.vendorName.isEmpty ? null : e.vendorName.toLowerCase(),
+            cell: (_, e) => TextCell(e.vendorName),
+          ),
+        RecordColumn(
+          'Number',
+          width: 130,
+          from: 1100,
+          by: (e) => e.reference.isEmpty ? null : e.reference,
+          cell: (_, e) => TextCell(e.reference),
+        ),
+        RecordColumn(
+          'Day',
+          width: 100,
+          by: (e) => e.expenseDate,
+          cell: (_, e) => TextCell(AppDates.day.format(e.expenseDate)),
+        ),
+        if (expenses.any((e) => e.paymentMethod.isNotEmpty))
+          RecordColumn(
+            'How paid',
+            width: 120,
+            from: 900,
+            by: (e) => e.paymentMethod.isEmpty ? null : e.paymentMethod,
+            cell: (_, e) => TextCell(e.paymentMethod),
+          ),
+        RecordColumn(
+          'Written by',
+          width: 130,
+          from: 1400,
+          by: (e) => e.createdByName.isEmpty ? null : e.createdByName,
+          cell: (_, e) => TextCell(e.createdByName),
+        ),
+        RecordColumn(
+          'State',
+          width: 90,
+          by: (e) => e.isPaid ? 1 : 0,
+          cell: (context, e) => StatusBadge(
+            e.isPaid ? 'Paid' : 'Not paid',
+            color: e.isPaid
+                ? AppTheme.success(context)
+                : AppTheme.danger(context),
+          ),
+        ),
+        RecordColumn(
+          'Amount',
+          width: 116,
+          end: true,
+          by: (e) => e.total,
+          cell: (_, e) => FigureCell(Money.withSymbol(symbol, e.total)),
+        ),
+      ],
     );
   }
 }

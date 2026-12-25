@@ -19,6 +19,8 @@ import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/quantity_stepper.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/searchable_picker.dart';
@@ -31,6 +33,7 @@ import '../../widgets/permission_gate.dart';
 import '../../utils/validators.dart';
 import '../bills/bill_scan_flow.dart';
 import 'stock_words.dart';
+import 'widgets/stock_desk.dart';
 
 class StockInScreen extends StatefulWidget {
   final ProductModel? product;
@@ -41,7 +44,7 @@ class StockInScreen extends StatefulWidget {
   State<StockInScreen> createState() => _StockInScreenState();
 }
 
-class _StockInScreenState extends State<StockInScreen> {
+class _StockInScreenState extends State<StockInScreen> with StockByKeys {
   var _formKey = GlobalKey<FormState>();
   bool _submitted = false;
   final _quantityController = TextEditingController();
@@ -52,13 +55,19 @@ class _StockInScreenState extends State<StockInScreen> {
 
   /// Filled in by the form because there is only one place.
   String? _givenPlace;
+
+  /// Where the last one went, on a computer. A delivery goes to one place, and
+  /// it stays chosen for the next product.
+  String? _keptPlace;
   String _selectedVendorId = '';
   String _selectedVendorName = '';
   bool _isLoading = false;
 
   bool get _hasUnsavedChanges =>
       _quantityController.text.trim().isNotEmpty ||
-      (_selectedLocation != null && _selectedLocation != _givenPlace) ||
+      (_selectedLocation != null &&
+          _selectedLocation != _givenPlace &&
+          _selectedLocation != _keptPlace) ||
       _reasonController.text.trim().isNotEmpty ||
       (_selectedProduct != null && widget.product == null);
 
@@ -67,6 +76,9 @@ class _StockInScreenState extends State<StockInScreen> {
     super.initState();
     _selectedProduct = widget.product;
     _autoPopulateVendor();
+    if (_selectedProduct != null) {
+      cursorAfterProduct(() => _selectedLocation == null);
+    }
   }
 
   void _autoPopulateVendor() {
@@ -114,7 +126,7 @@ class _StockInScreenState extends State<StockInScreen> {
 
     final qty = int.tryParse(_quantityController.text);
     if (qty == null || qty <= 0) return;
-    if (!await _confirmLargeQuantity(qty)) return;
+    if (!await yesByEnter(context, () => _confirmLargeQuantity(qty))) return;
     if (!mounted) return;
 
     setState(() => _isLoading = true);
@@ -160,21 +172,28 @@ class _StockInScreenState extends State<StockInScreen> {
       // This page closes itself after saving. "Undo" stays for longer, so it and
       // what came of it are told by the app and not by the page.
       final app = Navigator.of(context).context;
+      // On a computer it is ready for the next product at once.
+      final next = widget.product == null && FormSides.fitsIn(context);
       productProvider.refreshProducts();
       HapticFeedback.mediumImpact();
       _quantityController.clear();
       _reasonController.clear();
       setState(() {
         if (widget.product == null) _selectedProduct = null;
-        _selectedLocation = null;
+        _keptPlace = next ? location : null;
+        _selectedLocation = _keptPlace;
         _selectedVendorId = '';
         _selectedVendorName = '';
         _submitted = false;
         _formKey = GlobalKey<FormState>();
       });
       messenger.hideCurrentSnackBar();
-      showSuccessOverlay(context, message: 'Stock added');
-      Future.delayed(const Duration(milliseconds: 1300), () {
+      if (next) {
+        cursorTo(searchFocus);
+      } else {
+        showSuccessOverlay(context, message: 'Stock added');
+      }
+      Future.delayed(Duration(milliseconds: next ? 0 : 1300), () {
         if (!app.mounted) return;
         showUndoSnackBar(app, 'Added $added to $productName. Undo?', () async {
           final undone = await stockProvider.removeStock(
@@ -221,16 +240,29 @@ class _StockInScreenState extends State<StockInScreen> {
       selectedProductId: _selectedProduct?.id,
     );
     if (p == null || !mounted) return;
-    setState(() {
-      _selectedProduct = p;
-      if (p.preferredVendorId.isNotEmpty) {
-        _selectedVendorId = p.preferredVendorId;
-        _selectedVendorName = p.preferredVendorName;
-      } else {
-        _selectedVendorId = '';
-        _selectedVendorName = '';
-      }
-    });
+    _take(p);
+  }
+
+  void _take(ProductModel p) => setState(() {
+    _selectedProduct = p;
+    if (p.preferredVendorId.isNotEmpty) {
+      _selectedVendorId = p.preferredVendorId;
+      _selectedVendorName = p.preferredVendorName;
+    } else {
+      _selectedVendorId = '';
+      _selectedVendorName = '';
+    }
+  });
+
+  /// Typed or scanned right in the page, on a computer.
+  void _typedProduct(ProductModel p) {
+    _take(p);
+    cursorAfterProduct(() => _selectedLocation == null);
+  }
+
+  void _otherProduct() {
+    setState(() => _selectedProduct = null);
+    cursorTo(searchFocus);
   }
 
   /// The product was converted to count in another unit while this form was
@@ -259,7 +291,7 @@ class _StockInScreenState extends State<StockInScreen> {
 
   Widget _buildContent(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
-    final products = productProvider.allProducts;
+    final products = productProvider.analyticsProducts;
     final settings = context.watch<SettingsProvider>();
     final settingsLocations = settings.locations;
     _givenPlace = onlyPlace(settings, _selectedProduct);
@@ -281,7 +313,7 @@ class _StockInScreenState extends State<StockInScreen> {
 
     // After each change they are loaded again, and for a moment there are none.
     if (products.isEmpty && !productProvider.isLoading) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.add_circle_rounded,
@@ -302,7 +334,7 @@ class _StockInScreenState extends State<StockInScreen> {
     }
 
     if (settingsLocations.isEmpty) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.add_circle_rounded,
@@ -352,16 +384,7 @@ class _StockInScreenState extends State<StockInScreen> {
           unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
           packUnit: _selectedProduct?.packUnit ?? 'box',
           baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
-          validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'Enter quantity';
-            }
-            final qty = int.tryParse(value);
-            if (qty == null || qty <= 0) {
-              return 'Enter a valid quantity';
-            }
-            return null;
-          },
+          validator: _quantityError,
         ),
         TextFormField(
           controller: _reasonController,
@@ -405,58 +428,188 @@ class _StockInScreenState extends State<StockInScreen> {
             setState(() => _submitted = false);
           }
         },
-        child: Scaffold(
-          backgroundColor: AppTheme.bg(context),
+        child: PageScaffold(
+          maxWidth: FormSides.widest,
           appBar: AppBar(
             title: AppBarTitleRow(
               icon: Icons.add_circle_rounded,
               color: AppTheme.successColor,
               title: 'Stock In',
             ),
+            actions: [
+              if (FormSides.fitsIn(context))
+                const ScanSupplierBillButton(inHead: true),
+            ],
           ),
-          body: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.formMaxWidth(context),
-                ),
-                child: Form(
-                  key: _formKey,
-                  autovalidateMode: _submitted
-                      ? AutovalidateMode.onUserInteraction
-                      : AutovalidateMode.disabled,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const ScanSupplierBillButton(),
-                      const SizedBox(height: 16),
-                      // Side by side the whole job is in view on a laptop.
-                      if (Responsive.isDesktop(context))
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 16,
+          body: FormSides.fitsIn(context)
+              ? _buildDesk(context, settings, products, save)
+              : SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: Responsive.formMaxWidth(context),
+                      ),
+                      child: Form(
+                        key: _formKey,
+                        autovalidateMode: _submitted
+                            ? AutovalidateMode.onUserInteraction
+                            : AutovalidateMode.disabled,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(child: Column(children: [what, where])),
-                            Expanded(child: Column(children: [howMany, save])),
+                            const ScanSupplierBillButton(),
+                            const SizedBox(height: 16),
+                            // Side by side the whole job is in view on a laptop.
+                            if (Responsive.isDesktop(context))
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 16,
+                                children: [
+                                  Expanded(
+                                    child: Column(children: [what, where]),
+                                  ),
+                                  Expanded(
+                                    child: Column(children: [howMany, save]),
+                                  ),
+                                ],
+                              )
+                            else ...[
+                              what,
+                              where,
+                              howMany,
+                              save,
+                            ],
                           ],
-                        )
-                      else ...[
-                        what,
-                        where,
-                        howMany,
-                        save,
-                      ],
-                    ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ),
         ),
       ),
     );
+  }
+
+  /// On a computer: type the product, how many, Enter, and the next one.
+  Widget _buildDesk(
+    BuildContext context,
+    SettingsProvider settings,
+    List<ProductModel> products,
+    Widget save,
+  ) {
+    const gap = SizedBox(height: 14);
+    final product = _selectedProduct;
+    final places = settings.locations;
+    return Form(
+      key: _formKey,
+      autovalidateMode: _submitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
+      child: FormSides(
+        main: [
+          DeskPanel(
+            title: 'What came in',
+            children: [
+              StockProductField(
+                product: product,
+                products: lastKnown(products),
+                focusNode: searchFocus,
+                onPicked: _typedProduct,
+                onClear: _otherProduct,
+                error: _submitted ? 'Choose the product that came in' : null,
+              ),
+              StockPlaces(
+                label: 'Where it goes *',
+                places: places,
+                chosen: _selectedLocation,
+                focusNode: placeFocus,
+                line: (place) => switch (product?.locationQuantities[place]) {
+                  final count? => product!.formatQuantity(count),
+                  null => null,
+                },
+                onChosen: (place) {
+                  setState(() => _selectedLocation = place);
+                  if (place != null) quantityFocus.requestFocus();
+                },
+                onNew: () => _newPlace(settings),
+                error: _submitted && _selectedLocation == null
+                    ? 'Choose the place'
+                    : null,
+                many: _buildLocationField(context, places),
+              ),
+              StockHowMany(
+                controller: _quantityController,
+                focusNode: quantityFocus,
+                product: product,
+                validator: _quantityError,
+                onDone: _addStock,
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 14,
+                children: [
+                  if (settings.vendorsEnabled)
+                    Expanded(child: _buildVendorField(context)),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _reasonController,
+                      onFieldSubmitted: (_) => _addStock(),
+                      decoration: const InputDecoration(
+                        labelText: 'Notes (optional)',
+                        hintText: 'e.g., New shipment received',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+        side: [
+          ListenableBuilder(
+            listenable: _quantityController,
+            builder: (context, _) => StockAhead(
+              product: product,
+              change: {
+                ?_selectedLocation: int.tryParse(_quantityController.text) ?? 0,
+              },
+            ),
+          ),
+          gap,
+          save,
+          gap,
+          StockChanges(product: product),
+        ],
+      ),
+    );
+  }
+
+  static String? _quantityError(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Enter quantity';
+    }
+    final qty = int.tryParse(value);
+    if (qty == null || qty <= 0) {
+      return 'Enter a valid quantity';
+    }
+    return null;
+  }
+
+  Future<void> _newPlace(SettingsProvider settingsProvider) async {
+    final newName = await showAddNameDialog(
+      context,
+      title: 'Add new location',
+      labelText: 'Location name',
+      hint: 'e.g. Main Warehouse',
+      validator: validateLocationName,
+      onAdd: (name) => settingsProvider.addLocation(name),
+    );
+    if (newName != null && mounted) {
+      setState(() => _selectedLocation = newName);
+    }
   }
 
   Widget _buildProductField(BuildContext context, List<ProductModel> products) {
@@ -515,17 +668,7 @@ class _StockInScreenState extends State<StockInScreen> {
         );
         if (result == null || !context.mounted) return;
         if (result == '__create_new__') {
-          final newName = await showAddNameDialog(
-            context,
-            title: 'Add new location',
-            labelText: 'Location name',
-            hint: 'e.g. Main Warehouse',
-            validator: validateLocationName,
-            onAdd: (name) => settingsProvider.addLocation(name),
-          );
-          if (newName != null && mounted) {
-            setState(() => _selectedLocation = newName);
-          }
+          await _newPlace(settingsProvider);
         } else {
           setState(() => _selectedLocation = result);
         }

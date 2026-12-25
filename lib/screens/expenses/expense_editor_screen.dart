@@ -8,13 +8,17 @@ import '../../providers/auth_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../utils/date_formats.dart';
@@ -204,9 +208,172 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
     final busy = context.watch<ExpenseProvider>().isBusy;
     final symbol = Money.symbolOf(context);
 
+    final kind = DropdownButtonFormField<ExpenseCategory>(
+      initialValue: _category,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Kind of expense'),
+      items: [
+        for (final category in ExpenseCategory.values)
+          DropdownMenuItem(
+            value: category,
+            child: Text(
+              ExpenseModel.categoryLabelOf(category),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (value) {
+        if (value != null) setState(() => _category = value);
+      },
+    );
+    final ownName = TextFormField(
+      controller: _customCategory,
+      decoration: const InputDecoration(
+        labelText: 'Give it a name',
+        hintText: 'Cleaning, subscriptions, licence fees…',
+        helperText:
+            'Use the same name next month. Then they are added together.',
+      ),
+    );
+    final paidTo = EntityPickerField(
+      label: 'Paid to (optional)',
+      icon: Icons.store_rounded,
+      placeholder: 'Choose a supplier',
+      value: _vendorName.isEmpty ? null : _vendorName,
+      leading: LetterBlock(_vendorName, size: 36),
+      onTap: _pickVendor,
+      onClear: _vendorId.isEmpty
+          ? null
+          : () => setState(() {
+              _vendorId = '';
+              _vendorName = '';
+            }),
+    );
+    final number = TextFormField(
+      controller: _reference,
+      decoration: const InputDecoration(
+        labelText: 'Bill or voucher number (optional)',
+      ),
+    );
+    final amounts = Row(
+      // The amount stays level with the tax, which has a line of help below.
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: TextFormField(
+            controller: _amount,
+            decoration: InputDecoration(
+              labelText: 'Amount',
+              prefixText: '$symbol ',
+            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            validator: (value) {
+              final parsed = double.tryParse(value?.trim() ?? '');
+              if (parsed == null || parsed <= 0) return 'Enter an amount';
+              return null;
+            },
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: TextFormField(
+            controller: _tax,
+            decoration: InputDecoration(
+              labelText: 'Tax (optional)',
+              helperText: 'Not part of the amount',
+              prefixText: '$symbol ',
+            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+        ),
+      ],
+    );
+    final date = InkWell(
+      onTap: _pickDate,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: 'Date',
+          suffixIcon: Icon(Icons.calendar_today_rounded, size: 18),
+        ),
+        child: Text(
+          AppDates.day.format(_date),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ),
+    );
+    final paidOrNot = Wrap(
+      spacing: 8,
+      children: [
+        for (final (label, status) in const [
+          ('Paid', ExpenseStatus.paid),
+          ('Not paid yet', ExpenseStatus.unpaid),
+        ])
+          ChoiceChip(
+            label: Text(label),
+            selected: _status == status,
+            onSelected: (_) => setState(() => _status = status),
+          ),
+      ],
+    );
+    final how = TextFormField(
+      controller: _paymentMethod,
+      decoration: const InputDecoration(
+        labelText: 'Payment method (optional)',
+        hintText: 'Cash, UPI, card, bank…',
+      ),
+    );
+    final again = SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: _isRecurring,
+      onChanged: (value) => setState(() => _isRecurring = value),
+      title: const Text('This comes again and again'),
+      subtitle: const Text(
+        'Only a note for you. The app does not add it by itself.',
+      ),
+    );
+    final notes = TextFormField(
+      controller: _notes,
+      decoration: const InputDecoration(
+        labelText: 'Notes (optional)',
+        alignLabelWithHint: true,
+      ),
+      maxLines: 2,
+    );
+    final button = ShimmerButton(
+      label: busy
+          ? 'Saving…'
+          : _isEditing
+          ? 'Save changes'
+          : 'Save expense',
+      onPressed: busy ? null : _save,
+    );
+    // Beside the list the form is longer than the window, and the button would
+    // be under its edge.
+    final pinned = Desk.inPane(context) && !FormSides.fitsIn(context);
+    final save = [
+      if (!pinned) button,
+      const SizedBox(height: 10),
+      Text(
+        'It is also counted in the Profit & Loss report.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+      ),
+    ];
+    final wide = FormSides.fitsIn(context);
+
     return AppScreenScaffold(
       icon: Icons.account_balance_wallet_rounded,
       title: _isEditing ? 'Edit Expense' : 'New Expense',
+      maxWidth: FormSides.widest,
+      bottomNavigationBar: pinned
+          ? BottomActionBar(
+              maxWidth: double.infinity,
+              minimum: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: button,
+            )
+          : null,
       actions: [
         if (_isEditing)
           IconButton(
@@ -215,198 +382,107 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
             tooltip: 'Delete',
           ),
       ],
-      body: ResponsiveCenter(
-        maxWidth: 720,
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              FormSection(
-                title: 'What it was for',
-                icon: Icons.category_rounded,
-                index: 0,
-                gap: 14,
-                children: [
-                  DropdownButtonFormField<ExpenseCategory>(
-                    initialValue: _category,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Kind of expense',
-                    ),
-                    items: [
-                      for (final category in ExpenseCategory.values)
-                        DropdownMenuItem(
-                          value: category,
-                          child: Text(
-                            ExpenseModel.categoryLabelOf(category),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+      body: Form(
+        key: _formKey,
+        child: wide
+            ? FormSides(
+                main: [
+                  FormSection(
+                    title: 'What it was for',
+                    icon: Icons.category_rounded,
+                    gap: 14,
+                    children: [
+                      if (_category == ExpenseCategory.other)
+                        ResponsiveFormRow(children: [kind, ownName])
+                      else
+                        kind,
+                      paidTo,
+                      number,
                     ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _category = value);
-                    },
                   ),
-                  if (_category == ExpenseCategory.other)
-                    TextFormField(
-                      controller: _customCategory,
-                      decoration: const InputDecoration(
-                        labelText: 'Give it a name',
-                        hintText: 'Cleaning, subscriptions, licence fees…',
-                        helperText:
-                            'Use the same name next month. Then they are added '
-                            'together.',
-                      ),
-                    ),
-                  EntityPickerField(
-                    label: 'Paid to (optional)',
-                    icon: Icons.store_rounded,
-                    placeholder: 'Choose a supplier',
-                    value: _vendorName.isEmpty ? null : _vendorName,
-                    leading: LetterBlock(_vendorName, size: 36),
-                    onTap: _pickVendor,
-                    onClear: _vendorId.isEmpty
-                        ? null
-                        : () => setState(() {
-                            _vendorId = '';
-                            _vendorName = '';
-                          }),
-                  ),
-                  TextFormField(
-                    controller: _reference,
-                    decoration: const InputDecoration(
-                      labelText: 'Bill or voucher number (optional)',
-                    ),
+                  FormSection(
+                    title: 'How much',
+                    icon: Icons.payments_rounded,
+                    index: 1,
+                    gap: 14,
+                    children: [
+                      amounts,
+                      ResponsiveFormRow(children: [date, how]),
+                    ],
                   ),
                 ],
-              ),
-              FormSection(
-                title: 'How much',
-                icon: Icons.payments_rounded,
-                index: 1,
-                gap: 14,
-                children: [
-                  Row(
-                    // The amount stays level with the tax, which has a line of
-                    // help below.
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _amount,
-                          decoration: InputDecoration(
-                            labelText: 'Amount',
-                            prefixText: '$symbol ',
-                          ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          validator: (value) {
-                            final parsed = double.tryParse(value?.trim() ?? '');
-                            if (parsed == null || parsed <= 0) {
-                              return 'Enter an amount';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _tax,
-                          decoration: InputDecoration(
-                            labelText: 'Tax (optional)',
-                            helperText: 'Not part of the amount',
-                            prefixText: '$symbol ',
-                          ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  InkWell(
-                    onTap: _pickDate,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Date',
-                        suffixIcon: Icon(
-                          Icons.calendar_today_rounded,
-                          size: 18,
-                        ),
-                      ),
-                      child: Text(
-                        AppDates.day.format(_date),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final (label, status) in const [
-                        ('Paid', ExpenseStatus.paid),
-                        ('Not paid yet', ExpenseStatus.unpaid),
-                      ])
-                        ChoiceChip(
-                          label: Text(label),
-                          selected: _status == status,
-                          onSelected: (_) => setState(() => _status = status),
-                        ),
-                    ],
-                  ),
-                  TextFormField(
-                    controller: _paymentMethod,
-                    decoration: const InputDecoration(
-                      labelText: 'Payment method (optional)',
-                      hintText: 'Cash, UPI, card, bank…',
-                    ),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _isRecurring,
-                    onChanged: (value) => setState(() => _isRecurring = value),
-                    title: const Text('This comes again and again'),
-                    subtitle: const Text(
-                      'Only a note for you. The app does not add it by itself.',
-                    ),
-                  ),
-                  TextFormField(
-                    controller: _notes,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes (optional)',
-                      alignLabelWithHint: true,
-                    ),
-                    maxLines: 2,
+                side: [
+                  _buildTotal(symbol, paidOrNot),
+                  const SizedBox(height: 14),
+                  ...save,
+                  const SizedBox(height: 18),
+                  FormSection(
+                    title: 'Notes',
+                    gap: 10,
+                    children: [again, notes],
                   ),
                 ],
-              ),
-              const SizedBox(height: 4),
-              ShimmerButton(
-                label: busy
-                    ? 'Saving…'
-                    : _isEditing
-                    ? 'Save changes'
-                    : 'Save expense',
-                onPressed: busy ? null : _save,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'It is also counted in the Profit & Loss report.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSec(context),
+              )
+            : ResponsiveCenter(
+                maxWidth: 720,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  children: [
+                    FormSection(
+                      title: 'What it was for',
+                      icon: Icons.category_rounded,
+                      index: 0,
+                      gap: 14,
+                      children: [
+                        kind,
+                        if (_category == ExpenseCategory.other) ownName,
+                        paidTo,
+                        number,
+                      ],
+                    ),
+                    FormSection(
+                      title: 'How much',
+                      icon: Icons.payments_rounded,
+                      index: 1,
+                      gap: 14,
+                      children: [amounts, date, paidOrNot, how, again, notes],
+                    ),
+                    const SizedBox(height: 4),
+                    ...save,
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
       ),
     );
   }
+
+  /// What it comes to with the tax, while it is typed, and whether it is paid.
+  Widget _buildTotal(String symbol, Widget paidOrNot) => GlassPanel(
+    useContentVariant: true,
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Total', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 6),
+        ListenableBuilder(
+          listenable: Listenable.merge([_amount, _tax]),
+          builder: (context, _) => FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              Money.withSymbol(
+                symbol,
+                (double.tryParse(_amount.text.trim()) ?? 0) +
+                    (double.tryParse(_tax.text.trim()) ?? 0),
+              ),
+              style: AppTheme.display(30, color: AppTheme.textPri(context)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        paidOrNot,
+      ],
+    ),
+  );
 }

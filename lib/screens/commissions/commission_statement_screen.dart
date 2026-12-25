@@ -14,6 +14,7 @@ import '../../providers/settings_provider.dart';
 import '../../services/commission_calculator.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -23,6 +24,8 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
+import '../billing/widgets/desk_tools.dart';
 
 /// What each salesperson earned over a period.
 class CommissionStatementScreen extends StatefulWidget {
@@ -84,156 +87,343 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
       isLoading: provider.isLoading && provider.plans.isEmpty,
       actions: [
         if (canManage)
-          IconButton(
-            tooltip: 'Commission plans',
-            onPressed: () => context.pushAppRoute(AppRoutes.commissionPlans),
-            icon: const Icon(Icons.tune_rounded),
-          ),
-      ],
-      body: ResponsiveCenter(
-        maxWidth: 720,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton(
-                  tooltip: 'Previous month',
-                  onPressed: () => setState(
-                    () => _month = DateTime(_month.year, _month.month - 1),
-                  ),
-                  icon: const Icon(Icons.chevron_left_rounded),
-                ),
-                Flexible(
-                  child: ConstrainedBox(
-                    // So that the arrows stay under the thumb from month to
-                    // month, whether its name is long or short.
-                    constraints: const BoxConstraints(minWidth: 176),
-                    child: Text(
-                      AppDates.of('MMMM yyyy').format(_month),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Next month',
-                  onPressed: () => setState(
-                    () => _month = DateTime(_month.year, _month.month + 1),
-                  ),
-                  icon: const Icon(Icons.chevron_right_rounded),
-                ),
-              ],
+          if (Desk.of(context))
+            OutlinedButton.icon(
+              onPressed: () => context.pushAppRoute(AppRoutes.commissionPlans),
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              label: const Text('Commission plans'),
+              // The buttons of the app are as wide as their page.
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
+            )
+          else
+            IconButton(
+              tooltip: 'Commission plans',
+              onPressed: () => context.pushAppRoute(AppRoutes.commissionPlans),
+              icon: const Icon(Icons.tune_rounded),
             ),
-            const SizedBox(height: 4),
-            if (run.statements.isNotEmpty)
-              // One height for both, also when one amount is so long that it is
-              // drawn smaller.
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: MetricCard(
-                        label: 'Commission',
-                        value: Money.short(symbol, run.totalCommission),
-                        icon: Icons.workspace_premium_rounded,
-                        caption: run.statements.length == 1
-                            ? 'for 1 person'
-                            : 'for ${run.statements.length} people',
-                        index: 0,
+      ],
+      body: Desk.of(context)
+          ? _desk(provider, run, symbol, canManage)
+          : ResponsiveCenter(
+              maxWidth: 720,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                children: [
+                  _monthSwitch(),
+                  const SizedBox(height: 4),
+                  if (run.statements.isNotEmpty)
+                    // One height for both, also when one amount is so long that it is
+                    // drawn smaller.
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: MetricCard(
+                              label: 'Commission',
+                              value: Money.short(symbol, run.totalCommission),
+                              icon: Icons.workspace_premium_rounded,
+                              caption: run.statements.length == 1
+                                  ? 'for 1 person'
+                                  : 'for ${run.statements.length} people',
+                              index: 0,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: MetricCard(
+                              label: 'Counted amount',
+                              value: Money.short(symbol, run.totalBase),
+                              icon: Icons.calculate_rounded,
+                              caption: run.invoicesConsidered == 1
+                                  ? 'on 1 bill'
+                                  : 'on ${run.invoicesConsidered} bills',
+                              index: 1,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: MetricCard(
-                        label: 'Counted amount',
-                        value: Money.short(symbol, run.totalBase),
-                        icon: Icons.calculate_rounded,
-                        caption: run.invoicesConsidered == 1
-                            ? 'on 1 bill'
-                            : 'on ${run.invoicesConsidered} bills',
-                        index: 1,
-                      ),
-                    ),
+                  if (run.invoicesWithoutPlan > 0) ...[
+                    const SizedBox(height: 12),
+                    _withoutPlan(run),
                   ],
-                ),
-              ),
-            if (run.invoicesWithoutPlan > 0) ...[
-              const SizedBox(height: 12),
-              GlassPanel(
-                useContentVariant: true,
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    const ToyBlock(
-                      icon: Icons.person_add_alt_1_rounded,
-                      color: AppTheme.warningColor,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        run.invoicesWithoutPlan == 1
-                            ? '1 bill was made by somebody who is not in any '
-                                  'plan. Did someone new join?'
-                            : '${run.invoicesWithoutPlan} bills were made by '
-                                  'people who are not in any plan. Did someone '
-                                  'new join?',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          height: 1.4,
-                          color: AppTheme.textPri(context),
+                  const SizedBox(height: 12),
+                  if (run.statements.isEmpty)
+                    _nothing(provider, canManage)
+                  else
+                    for (var i = 0; i < run.statements.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: AnimatedListItem(
+                          index: i,
+                          child: _StatementCard(
+                            statement: run.statements[i],
+                            symbol: symbol,
+                            expanded:
+                                _expandedUserId == run.statements[i].userId,
+                            onToggle: () => setState(() {
+                              _expandedUserId =
+                                  _expandedUserId == run.statements[i].userId
+                                  ? null
+                                  : run.statements[i].userId;
+                            }),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                ],
               ),
-            ],
-            const SizedBox(height: 12),
-            if (provider.plans.isEmpty)
-              EmptyStateWidget(
-                icon: Icons.workspace_premium_rounded,
-                title: 'No commission plans yet',
-                subtitle:
-                    'Choose what to count (sales or profit), the rate and who gets it. '
-                    'The app works out the commission from your invoices.',
-                buttonText: canManage ? 'Create a plan' : null,
-                onButtonPressed: canManage
-                    ? () => context.pushAppRoute(AppRoutes.commissionPlanEditor)
-                    : null,
-              )
-            else if (run.statements.isEmpty)
-              const EmptyStateWidget(
-                icon: Icons.receipt_long_rounded,
-                title: 'No commission in this month',
-                subtitle: 'No bill of this month counts for a plan.',
-              )
-            else
-              for (var i = 0; i < run.statements.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: AnimatedListItem(
-                    index: i,
-                    child: _StatementCard(
-                      statement: run.statements[i],
-                      symbol: symbol,
-                      expanded: _expandedUserId == run.statements[i].userId,
-                      onToggle: () => setState(() {
-                        _expandedUserId =
-                            _expandedUserId == run.statements[i].userId
-                            ? null
-                            : run.statements[i].userId;
-                      }),
-                    ),
-                  ),
-                ),
-          ],
-        ),
-      ),
+            ),
     );
   }
+
+  Widget _monthSwitch() => MonthSwitch(
+    month: _month,
+    onChanged: (month) => setState(() => _month = month),
+  );
+
+  Widget _nothing(CommissionProvider provider, bool canManage) =>
+      provider.plans.isEmpty
+      ? EmptyStateWidget(
+          icon: Icons.workspace_premium_rounded,
+          title: 'No commission plans yet',
+          subtitle:
+              'Choose what to count (sales or profit), the rate and who gets it. '
+              'The app works out the commission from your invoices.',
+          buttonText: canManage ? 'Create a plan' : null,
+          onButtonPressed: canManage
+              ? () => context.pushAppRoute(AppRoutes.commissionPlanEditor)
+              : null,
+        )
+      : const EmptyStateWidget(
+          icon: Icons.receipt_long_rounded,
+          title: 'No commission in this month',
+          subtitle: 'No bill of this month counts for a plan.',
+        );
+
+  Widget _withoutPlan(CommissionRun run) => GlassPanel(
+    useContentVariant: true,
+    padding: const EdgeInsets.all(14),
+    child: Row(
+      children: [
+        const ToyBlock(
+          icon: Icons.person_add_alt_1_rounded,
+          color: AppTheme.warningColor,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            run.invoicesWithoutPlan == 1
+                ? '1 bill was made by somebody who is not in any '
+                      'plan. Did someone new join?'
+                : '${run.invoicesWithoutPlan} bills were made by '
+                      'people who are not in any plan. Did someone '
+                      'new join?',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.4,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// On a computer the people stand in a table, and the bills of one of them
+  /// beside it. The best earner is chosen when the page opens.
+  Widget _desk(
+    CommissionProvider provider,
+    CommissionRun run,
+    String symbol,
+    bool canManage,
+  ) {
+    final people = run.statements;
+    final chosen =
+        people.where((s) => s.userId == _expandedUserId).firstOrNull ??
+        people.firstOrNull;
+    final side = Responsive.horizontalPadding(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTools(searchWidth: 270, search: _monthSwitch()),
+        if (chosen == null) ...[
+          if (run.invoicesWithoutPlan > 0)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: side, vertical: 4),
+              child: _withoutPlan(run),
+            ),
+          Expanded(child: _nothing(provider, canManage)),
+        ] else
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _people(run, chosen, symbol)),
+                  SizedBox(
+                    width: (box.maxWidth * .36).clamp(360, 560),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(0, 4, side, 24),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: _BillsOf(statement: chosen, symbol: symbol),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _people(
+    CommissionRun run,
+    CommissionStatement chosen,
+    String symbol,
+  ) => Records<CommissionStatement>(
+    records: run.statements,
+    idOf: (s) => s.userId,
+    onOpen: (s) => setState(() => _expandedUserId = s.userId),
+    top: 4,
+    head: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DeskSums([
+          DeskSum('Commission', Money.withSymbol(symbol, run.totalCommission)),
+          DeskSum('Counted amount', Money.withSymbol(symbol, run.totalBase)),
+          DeskSum('Bills', '${run.invoicesConsidered}'),
+        ]),
+        if (run.invoicesWithoutPlan > 0) ...[
+          const SizedBox(height: 12),
+          _withoutPlan(run),
+        ],
+      ],
+    ),
+    card: (context, s) => _StatementCard(
+      statement: s,
+      symbol: symbol,
+      expanded: false,
+      onToggle: () => setState(() => _expandedUserId = s.userId),
+    ),
+    columns: [
+      RecordColumn(
+        'Who',
+        flex: 3,
+        by: (s) => s.userName.toLowerCase(),
+        cell: (context, s) => NameCell(
+          s.userName,
+          picture: LetterBlock(s.userName, size: 36),
+          line: Records.roomFor(context, 960) ? null : s.planName,
+        ),
+      ),
+      RecordColumn(
+        'Plan',
+        flex: 2,
+        from: 960,
+        by: (s) => s.planName.toLowerCase(),
+        cell: (_, s) => TextCell(s.planName),
+      ),
+      RecordColumn(
+        'Bills',
+        width: 48,
+        end: true,
+        by: (s) => s.invoiceCount,
+        cell: (_, s) => FigureCell('${s.invoiceCount}', strong: false),
+      ),
+      RecordColumn(
+        'Counted',
+        width: 116,
+        end: true,
+        from: 640,
+        by: (s) => s.baseTotal,
+        cell: (_, s) =>
+            FigureCell(Money.withSymbol(symbol, s.baseTotal), strong: false),
+      ),
+      RecordColumn(
+        'Of sales',
+        width: 64,
+        end: true,
+        from: 760,
+        by: (s) => s.effectiveRate,
+        cell: (_, s) =>
+            FigureCell('${s.effectiveRate.toStringAsFixed(1)}%', strong: false),
+      ),
+      RecordColumn(
+        'Commission',
+        width: 108,
+        end: true,
+        by: (s) => s.commissionTotal,
+        cell: (_, s) => FigureCell(Money.withSymbol(symbol, s.commissionTotal)),
+      ),
+      RecordColumn(
+        '',
+        width: 22,
+        cell: (context, s) => Icon(
+          Icons.chevron_right_rounded,
+          size: 22,
+          color: s.userId == chosen.userId
+              ? AppTheme.primary(context)
+              : Colors.transparent,
+        ),
+      ),
+    ],
+  );
+}
+
+/// The bills behind the commission of one person, beside the table of everybody.
+class _BillsOf extends StatelessWidget {
+  const _BillsOf({required this.statement, required this.symbol});
+
+  final CommissionStatement statement;
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) => GlassPanel(
+    useContentVariant: true,
+    padding: const EdgeInsets.fromLTRB(16, 14, 0, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Bills of ${statement.userName}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          [
+            statement.basis == CommissionBasis.margin
+                ? 'Counted on profit'
+                : 'Counted on sales',
+            statement.planName,
+          ].join(', '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+        ),
+        const SizedBox(height: 10),
+        const Divider(height: 1),
+        Flexible(
+          child: ListView.separated(
+            // Another person starts at the top again.
+            key: ValueKey(statement.userId),
+            primary: false,
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(0, 0, 16, 8),
+            itemCount: statement.lines.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, i) =>
+                _BillLine(line: statement.lines[i], symbol: symbol),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _StatementCard extends StatelessWidget {

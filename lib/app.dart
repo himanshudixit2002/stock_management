@@ -76,6 +76,8 @@ import 'utils/web_device.dart';
 import 'widgets/brand/toy_elephant.dart';
 import 'widgets/branded_splash.dart';
 import 'widgets/deferred_screen_loader.dart';
+import 'widgets/desk/desk_nav.dart';
+import 'widgets/desk/desk_shell.dart';
 
 /// App-wide scroll behavior tuned for a soft, "cloudy" feel that is identical
 /// on every platform: iOS-style bouncy overscroll everywhere (mobile, web and
@@ -190,7 +192,11 @@ class StockManagementApp extends StatelessWidget {
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) => MaterialApp(
           navigatorKey: navigatorKey,
-          navigatorObservers: [_rootHashObserver, _usageObserver],
+          navigatorObservers: [
+            _rootHashObserver,
+            _usageObserver,
+            DeskNav.instance.observer,
+          ],
           title: 'SmartShelfKart',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
@@ -234,7 +240,10 @@ class StockManagementApp extends StatelessWidget {
               // workspace read-only, the banner must not be navigable away.
               child: InspectionBanner(
                 navigatorKey: navigatorKey,
-                child: child ?? const SizedBox(),
+                child: DeskShell(
+                  navigatorKey: navigatorKey,
+                  child: child ?? const SizedBox(),
+                ),
               ),
             );
           },
@@ -1195,7 +1204,7 @@ class _AuthWrapperState extends State<AuthWrapper>
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
+          if (didPop || DeskNav.instance.paneTakesBack) return;
           HomeScreen.shellKey.currentState?.handleShellBack();
         },
         child: HomeScreen(key: HomeScreen.shellKey),

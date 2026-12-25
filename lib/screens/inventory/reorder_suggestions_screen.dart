@@ -19,16 +19,22 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/goods_table.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../widgets/show_sheet.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import 'stock_forecast_screen.dart' show StockLasts;
+import 'widgets/panel_table.dart';
 
 class _ReorderItem {
   final ProductModel product;
@@ -59,8 +65,23 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
 
   String? _categoryFilter;
   bool _creatingPO = false;
+
+  /// On a computer: only what comes from this supplier, since an order goes to
+  /// one of them. Empty for goods nobody has a supplier for.
+  String? _supplierFilter;
   final Set<String> _selectedIds = {};
   final Map<String, int> _editedQty = {};
+
+  /// The fields for how many, by product, so that Enter finds the next one.
+  final Map<String, FocusNode> _fields = {};
+
+  @override
+  void dispose() {
+    for (final field in _fields.values) {
+      field.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -155,7 +176,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
       return;
     }
 
-    final vendorResult = await showModalBottomSheet<Map<String, String>>(
+    final vendorResult = await showSheet<Map<String, String>>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
@@ -170,7 +191,7 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
       (sum, i) => sum + _getQty(i) * i.product.costPrice,
     );
 
-    final confirmed = await showModalBottomSheet<bool>(
+    final confirmed = await showSheet<bool>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
@@ -248,10 +269,39 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     }
   }
 
+  /// A number was typed in the table. Whoever types how many wants them, so the
+  /// line is ticked as well. Null goes back to what we suggest.
+  void _typed(_ReorderItem item, int? quantity) => setState(() {
+    final id = item.product.id;
+    if (quantity == null) {
+      _editedQty.remove(id);
+    } else {
+      _editedQty[id] = quantity;
+      _selectedIds.add(id);
+    }
+  });
+
+  /// To the field below, whatever the table is sorted by.
+  void _nextField(String id) {
+    final from = _fields[id]!;
+    FocusNode? next;
+    for (final field in _fields.values) {
+      if (field.context == null || field.rect.top <= from.rect.top) continue;
+      if (next == null || field.rect.top < next.rect.top) next = field;
+    }
+    if (next == null) {
+      from.unfocus();
+    } else {
+      next.requestFocus();
+    }
+  }
+
   void _toggle(_ReorderItem item) => setState(() {
     final id = item.product.id;
     if (!_selectedIds.remove(id)) _selectedIds.add(id);
   });
+
+  void _chooseSupplier(String? name) => setState(() => _supplierFilter = name);
 
   @override
   Widget build(BuildContext context) {
@@ -259,16 +309,29 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     final products = productProvider.analyticsProducts;
     final isLoading = productProvider.isLoadingAnalytics;
     final transactions = context.watch<StockProvider>().allTransactions;
-    final items = _compute(
-      products,
-      transactions,
-      context.watch<VendorProvider>().vendors,
-    );
+    final vendors = context.watch<VendorProvider>().vendors;
+    final items = _compute(products, transactions, vendors);
+    final desk = Desk.of(context);
+    final supplierNames = {for (final v in vendors) v.id: v.name};
+    // By its name now, and by the one kept with the product when it is gone.
+    String supplierOf(_ReorderItem item) =>
+        supplierNames[item.product.preferredVendorId] ??
+        item.product.preferredVendorName;
+    final suppliers = {for (final item in items) supplierOf(item)}.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final supplier = desk && suppliers.contains(_supplierFilter)
+        ? _supplierFilter
+        : null;
 
-    final filtered = _categoryFilter == null
+    final filtered = _categoryFilter == null && supplier == null
         ? items
         : items
-              .where((i) => i.product.categoryName == _categoryFilter)
+              .where(
+                (i) =>
+                    (_categoryFilter == null ||
+                        i.product.categoryName == _categoryFilter) &&
+                    (supplier == null || supplierOf(i) == supplier),
+              )
               .toList();
 
     final categories = <String>{};
@@ -287,14 +350,22 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     final visibleSelectedCount = visibleSelected.length;
     final allVisibleSelected =
         filtered.isNotEmpty && filtered.every((i) => i.selected);
-    final side = math.max(
-      Responsive.horizontalPadding(context),
-      (MediaQuery.sizeOf(context).width - _width) / 2,
-    );
+    final side = desk
+        ? Responsive.horizontalPadding(context)
+        : math.max(
+            Responsive.horizontalPadding(context),
+            (MediaQuery.sizeOf(context).width - _width) / 2,
+          );
+    final order = _creatingPO
+        ? 'Making the order...'
+        : visibleSelectedCount == 1
+        ? 'Order 1 item'
+        : 'Order $visibleSelectedCount items';
+    final orderNow = _creatingPO ? null : () => _createPO(visibleSelected);
 
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-      child: Scaffold(
+      child: PageScaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const AppBarTitleRow(
@@ -303,30 +374,36 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
             title: 'Buy again',
           ),
         ),
-        bottomNavigationBar: visibleSelectedCount > 0
+        // On a computer at the top, where it stays in view.
+        floatingActionButton: desk && visibleSelectedCount > 0
+            ? ShimmerButton(
+                label: order,
+                fullWidth: false,
+                height: 42,
+                onPressed: orderNow,
+              )
+            : null,
+        bottomNavigationBar: !desk && visibleSelectedCount > 0
             ? SafeArea(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(side, 8, side, 16),
-                  child: ShimmerButton(
-                    label: _creatingPO
-                        ? 'Making the order...'
-                        : visibleSelectedCount == 1
-                        ? 'Order 1 item'
-                        : 'Order $visibleSelectedCount items',
-                    onPressed: _creatingPO
-                        ? null
-                        : () => _createPO(visibleSelected),
-                  ),
+                  child: ShimmerButton(label: order, onPressed: orderNow),
                 ),
               )
             : null,
-        body: _buildBody(
-          side: side,
-          isLoading: isLoading,
-          items: items,
-          filtered: filtered,
-          sortedCategories: sortedCategories,
-          allVisibleSelected: allVisibleSelected,
+        body: DeskBody(
+          child: _buildBody(
+            side: side,
+            isLoading: isLoading,
+            items: items,
+            filtered: filtered,
+            sortedCategories: sortedCategories,
+            allVisibleSelected: allVisibleSelected,
+            chosen: visibleSelected,
+            suppliers: suppliers,
+            supplier: supplier,
+            supplierOf: supplierOf,
+          ),
         ),
       ),
     );
@@ -339,6 +416,10 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     required List<_ReorderItem> filtered,
     required List<String> sortedCategories,
     required bool allVisibleSelected,
+    required List<_ReorderItem> chosen,
+    required List<String> suppliers,
+    required String? supplier,
+    required String Function(_ReorderItem) supplierOf,
   }) {
     if (isLoading && items.isEmpty) {
       return Padding(
@@ -347,29 +428,42 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
       );
     }
 
+    final desk = Desk.of(context);
+    final symbol = Money.symbolOf(context);
+    final sum = chosen.fold(
+      0.0,
+      (sum, i) => sum + _getQty(i) * i.product.costPrice,
+    );
+    final chips = [
+      FilterChip(
+        label: const Text('All'),
+        selected: _categoryFilter == null,
+        onSelected: (_) => setState(() => _categoryFilter = null),
+      ),
+      for (final cat in sortedCategories)
+        FilterChip(
+          label: Text(cat),
+          selected: _categoryFilter == cat,
+          onSelected: (_) => setState(() => _categoryFilter = cat),
+        ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (sortedCategories.isNotEmpty)
+        if (desk) ...[
+          if (items.isNotEmpty)
+            ListTools(
+              chips: sortedCategories.isEmpty ? const [] : chips,
+              end: suppliers.length < 2
+                  ? null
+                  : _supplierChoice(suppliers, supplier),
+            ),
+        ] else if (sortedCategories.isNotEmpty)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: side, vertical: 8),
-            child: Row(
-              spacing: 8,
-              children: [
-                FilterChip(
-                  label: const Text('All'),
-                  selected: _categoryFilter == null,
-                  onSelected: (_) => setState(() => _categoryFilter = null),
-                ),
-                for (final cat in sortedCategories)
-                  FilterChip(
-                    label: Text(cat),
-                    selected: _categoryFilter == cat,
-                    onSelected: (_) => setState(() => _categoryFilter = cat),
-                  ),
-              ],
-            ),
+            child: Row(spacing: 8, children: chips),
           ),
         if (filtered.isNotEmpty)
           Padding(
@@ -388,7 +482,10 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Going by what was sold in the last 30 days.',
+                        desk
+                            ? 'Going by what was sold in the last 30 days. '
+                                  'Tick what you want to order.'
+                            : 'Going by what was sold in the last 30 days.',
                         style: TextStyle(
                           fontSize: 12.5,
                           height: 1.35,
@@ -399,6 +496,20 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
+                if (desk && chosen.isNotEmpty) ...[
+                  Text(
+                    sum > 0
+                        ? '${chosen.length} chosen, '
+                              '${Money.withSymbol(symbol, sum, decimals: 0)}'
+                        : '${chosen.length} chosen',
+                    style: AppTheme.display(
+                      16,
+                      weight: FontWeight.w700,
+                      color: AppTheme.textPri(context),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 TextButton(
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -424,6 +535,21 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
                   icon: Icons.shopping_basket_rounded,
                   title: 'Nothing to buy now',
                   subtitle: 'Everything is above its low stock limit.',
+                )
+              : desk
+              ? Records<_ReorderItem>(
+                  top: 0,
+                  records: filtered,
+                  idOf: (item) => item.product.id,
+                  onOpen: _toggle,
+                  columns: _columns(symbol, supplierOf),
+                  card: (_, item) => _ReorderCard(
+                    item: item,
+                    quantity: _getQty(item),
+                    changed: _editedQty.containsKey(item.product.id),
+                    onToggle: () => _toggle(item),
+                    onQuantity: () => _showEditQtyDialog(item),
+                  ),
                 )
               : ListView.builder(
                   padding: EdgeInsets.fromLTRB(side, 0, side, 24),
@@ -451,6 +577,270 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
   }
 }
 
+extension on _ReorderSuggestionsScreenState {
+  Widget _supplierChoice(List<String> suppliers, String? chosen) {
+    String label(String? name) => name == null
+        ? 'All suppliers'
+        : name.isEmpty
+        ? 'No supplier yet'
+        : name;
+    return PopupMenuButton<(String?,)>(
+      tooltip: 'Which supplier',
+      onSelected: (choice) => _chooseSupplier(choice.$1),
+      itemBuilder: (_) => [
+        for (final name in <String?>[null, ...suppliers])
+          CheckedPopupMenuItem(
+            value: (name,),
+            checked: name == chosen,
+            child: Text(label(name)),
+          ),
+      ],
+      child: MenuChoice(label(chosen)),
+    );
+  }
+
+  /// To go down the list with the keys: a number, Enter, the next one.
+  List<RecordColumn<_ReorderItem>> _columns(
+    String symbol,
+    String Function(_ReorderItem) supplierOf,
+  ) => [
+    RecordColumn(
+      '',
+      width: 30,
+      cell: (_, item) => Checkbox(
+        value: item.selected,
+        onChanged: (_) => _toggle(item),
+        semanticLabel: item.product.name,
+      ),
+    ),
+    RecordColumn(
+      'Product',
+      flex: 3,
+      by: (item) => item.product.name.toLowerCase(),
+      cell: (context, item) => NameCell(
+        item.product.name,
+        picture: ProductAvatar.of(item.product, size: 36),
+        line: [
+          if (!Records.roomFor(context, 760) && item.avgDailyUsage > 0)
+            StockLasts(item.product, item.avgDailyUsage, null).speed,
+          if (!Records.roomFor(context, 900)) supplierOf(item),
+        ].where((w) => w.isNotEmpty).join(', '),
+      ),
+    ),
+    RecordColumn(
+      'Supplier',
+      from: 900,
+      by: (item) =>
+          supplierOf(item).isEmpty ? null : supplierOf(item).toLowerCase(),
+      cell: (_, item) => TextCell(supplierOf(item)),
+    ),
+    RecordColumn(
+      'Lasts',
+      width: 122,
+      by: (item) => item.product.availableQuantity <= 0
+          ? -1
+          : item.avgDailyUsage <= 0
+          ? null
+          : item.daysUntilStockout,
+      cell: (context, item) => _stateOf(context, item),
+    ),
+    RecordColumn(
+      'Sells',
+      width: 118,
+      from: 760,
+      by: (item) => -item.avgDailyUsage,
+      cell: (_, item) => TextCell(
+        item.avgDailyUsage <= 0
+            ? ''
+            : StockLasts(item.product, item.avgDailyUsage, null).speed,
+      ),
+    ),
+    RecordColumn(
+      'Left',
+      width: 60,
+      end: true,
+      by: (item) => item.product.availableQuantity,
+      cell: (_, item) =>
+          FigureCell('${math.max(0, item.product.availableQuantity)}'),
+    ),
+    RecordColumn(
+      'Limit',
+      width: 54,
+      end: true,
+      from: 640,
+      by: (item) => item.product.lowStockThreshold,
+      cell: (_, item) =>
+          FigureCell('${item.product.lowStockThreshold}', strong: false),
+    ),
+    RecordColumn(
+      'Price each',
+      width: 90,
+      end: true,
+      from: 1300,
+      by: (item) => item.product.costPrice,
+      cell: (_, item) => FigureCell(
+        item.product.costPrice > 0
+            ? Money.short(symbol, item.product.costPrice)
+            : null,
+        strong: false,
+      ),
+    ),
+    RecordColumn(
+      'To buy',
+      width: 146,
+      end: true,
+      by: _getQty,
+      cell: (_, item) {
+        final id = item.product.id;
+        return _BuyField(
+          name: item.product.name,
+          unit: item.product.baseUnit,
+          quantity: _getQty(item),
+          suggested: _editedQty.containsKey(id) ? item.suggestedQty : null,
+          focusNode: _fields[id] ??= FocusNode(debugLabel: 'to buy'),
+          onTyped: (quantity) => _typed(item, quantity),
+          onDone: () => _nextField(id),
+        );
+      },
+    ),
+    RecordColumn(
+      'Comes to',
+      width: 100,
+      end: true,
+      from: 1200,
+      by: (item) => _getQty(item) * item.product.costPrice,
+      cell: (_, item) => FigureCell(
+        item.product.costPrice > 0
+            ? Money.withSymbol(
+                symbol,
+                _getQty(item) * item.product.costPrice,
+                decimals: 0,
+              )
+            : null,
+      ),
+    ),
+  ];
+}
+
+/// How many to order, typed right in the table.
+class _BuyField extends StatefulWidget {
+  const _BuyField({
+    required this.name,
+    required this.unit,
+    required this.quantity,
+    required this.suggested,
+    required this.focusNode,
+    required this.onTyped,
+    required this.onDone,
+  });
+
+  final String name;
+  final String unit;
+  final int quantity;
+
+  /// What we would order, while there is another number in the field.
+  final int? suggested;
+  final FocusNode focusNode;
+
+  /// Null takes the suggested number again.
+  final ValueChanged<int?> onTyped;
+  final VoidCallback onDone;
+
+  @override
+  State<_BuyField> createState() => _BuyFieldState();
+}
+
+class _BuyFieldState extends State<_BuyField> {
+  late final _number = TextEditingController(text: '${widget.quantity}');
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_settle);
+  }
+
+  @override
+  void didUpdateWidget(_BuyField old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) {
+      old.focusNode.removeListener(_settle);
+      widget.focusNode.addListener(_settle);
+    }
+    _settle();
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_settle);
+    _number.dispose();
+    super.dispose();
+  }
+
+  /// An empty field, once it is left, shows what is ordered in fact.
+  void _settle() {
+    if (!mounted || widget.focusNode.hasFocus) return;
+    if (_number.text != '${widget.quantity}') {
+      _number.text = '${widget.quantity}';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.end,
+    children: [
+      if (widget.suggested case final suggested?)
+        ExcludeFocus(
+          child: IconButton(
+            tooltip: 'Use $suggested',
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              widget.onTyped(null);
+              _number.text = '$suggested';
+            },
+            icon: const Icon(Icons.undo_rounded, size: 18),
+          ),
+        ),
+      SizedBox(
+        width: 100 * MediaQuery.textScalerOf(context).scale(1),
+        child: GoodsField(
+          controller: _number,
+          focusNode: widget.focusNode,
+          label: 'To buy, ${widget.name}',
+          unit: widget.unit,
+          onChanged: (text) {
+            final number = int.tryParse(text) ?? 0;
+            widget.onTyped(number > 0 ? number : null);
+          },
+          onDone: widget.onDone,
+        ),
+      ),
+    ],
+  );
+}
+
+/// The same colours as on "How long stock will last".
+StatusBadge _stateOf(BuildContext context, _ReorderItem item) {
+  final days = item.daysUntilStockout;
+  if (item.product.availableQuantity <= 0) {
+    return StatusBadge('Finished', color: AppTheme.danger(context));
+  }
+  if (item.avgDailyUsage <= 0) {
+    return StatusBadge('Not selling now', color: AppTheme.textSec(context));
+  }
+  return StatusBadge(
+    days == 0
+        ? 'Finishes today'
+        : days == 1
+        ? 'Lasts 1 day'
+        : 'Lasts $days days',
+    color: days <= 7
+        ? AppTheme.danger(context)
+        : days <= 30
+        ? AppTheme.warning(context)
+        : AppTheme.success(context),
+  );
+}
+
 /// One product to buy: how long what is there will last, and how many to order.
 class _ReorderCard extends StatelessWidget {
   const _ReorderCard({
@@ -468,29 +858,6 @@ class _ReorderCard extends StatelessWidget {
   final bool changed;
   final VoidCallback onToggle;
   final VoidCallback onQuantity;
-
-  /// The same colours as on "How long stock will last".
-  StatusBadge _state(BuildContext context) {
-    final days = item.daysUntilStockout;
-    if (item.product.availableQuantity <= 0) {
-      return StatusBadge('Finished', color: AppTheme.danger(context));
-    }
-    if (item.avgDailyUsage <= 0) {
-      return StatusBadge('Not selling now', color: AppTheme.textSec(context));
-    }
-    return StatusBadge(
-      days == 0
-          ? 'Finishes today'
-          : days == 1
-          ? 'Lasts 1 day'
-          : 'Lasts $days days',
-      color: days <= 7
-          ? AppTheme.danger(context)
-          : days <= 30
-          ? AppTheme.warning(context)
-          : AppTheme.success(context),
-    );
-  }
 
   /// What is left, the limit that put it on this list, and how fast it goes.
   String get _why {
@@ -524,7 +891,7 @@ class _ReorderCard extends StatelessWidget {
       leading: ProductAvatar.of(item.product),
       title: item.product.name,
       subtitle: _why,
-      badges: [_state(context), if (under) howMany],
+      badges: [_stateOf(context, item), if (under) howMany],
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

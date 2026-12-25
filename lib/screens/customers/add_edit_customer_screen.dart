@@ -14,6 +14,8 @@ import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/success_overlay.dart';
 import 'form_check.dart';
 
@@ -189,7 +191,9 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
           AppPermissions.manageCreditLimits,
         ) ==
         true;
-    return Scaffold(
+    final desk = FormSides.fitsIn(context);
+    return PageScaffold(
+      maxWidth: FormSides.widest,
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: AppBarTitleRow(
@@ -198,41 +202,64 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
           title: _isEditing ? 'Edit Customer' : 'Add Customer',
         ),
       ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            child: Form(
+      body: desk
+          // Each half in one piece: a field that scrolled out of a list would
+          // not be looked at when it is saved.
+          ? Form(
               key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _whoSection(),
-                  _addressSection(),
-                  if (canSetCredit) _creditSection(),
-                  _moreSection(),
-                  const SizedBox(height: 8),
-                  ShimmerButton(
-                    label: _isLoading
-                        ? 'Saving…'
-                        : _isEditing
-                        ? 'Save Changes'
-                        : 'Add Customer',
-                    icon: _isLoading ? null : Icons.check_rounded,
-                    onPressed: _isLoading ? null : _save,
+              child: FormSides(
+                main: [
+                  Column(children: [_whoSection(), _addressSection()]),
+                ],
+                side: [
+                  _saveButton(),
+                  const SizedBox(height: 18),
+                  Column(
+                    children: [
+                      if (canSetCredit) _creditSection(),
+                      _moreSection(),
+                    ],
                   ),
                 ],
               ),
+            )
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.formMaxWidth(context),
+                ),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _whoSection(),
+                        _addressSection(),
+                        if (canSetCredit) _creditSection(),
+                        _moreSection(),
+                        const SizedBox(height: 8),
+                        _saveButton(),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
+
+  Widget _saveButton() => ShimmerButton(
+    label: _isLoading
+        ? 'Saving…'
+        : _isEditing
+        ? 'Save Changes'
+        : 'Add Customer',
+    icon: _isLoading ? null : Icons.check_rounded,
+    onPressed: _isLoading ? null : _save,
+  );
 
   Widget _whoSection() => FormSection(
     title: 'Who',
@@ -241,6 +268,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       _row([
         TextFormField(
           controller: _nameController,
+          // On a phone the keyboard would jump up over the page.
+          autofocus: !_isEditing && FormSides.fitsIn(context),
           decoration: const InputDecoration(labelText: 'Name *'),
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,

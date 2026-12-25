@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../config/motion.dart';
 import '../config/routes.dart';
 import '../config/theme.dart';
+import '../utils/desk.dart';
 
 /// Web-only power-user keyboard shortcuts mounted at the app shell.
 ///
@@ -57,6 +58,10 @@ class _KeyboardShortcutsScopeState extends State<KeyboardShortcutsScope> {
       return false;
     }
     if (_isEditing) return false;
+    // Beside the menu of a computer, `DeskShell` listens for every page.
+    if (context.getInheritedWidgetOfExactType<DeskScope>()?.menu ?? false) {
+      return false;
+    }
     final char = event.character;
     if (char == '?') {
       _toggleOverlay();
@@ -81,23 +86,7 @@ class _KeyboardShortcutsScopeState extends State<KeyboardShortcutsScope> {
       return;
     }
     _overlayOpen = true;
-    final reduce = reduceMotion(context);
-    await showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Keyboard shortcuts',
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      transitionDuration:
-          reduce ? Duration.zero : const Duration(milliseconds: 200),
-      pageBuilder: (ctx, _, _) => const _ShortcutsDialog(),
-      transitionBuilder: (ctx, animation, _, child) {
-        if (reduce) return child;
-        return FadeTransition(
-          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-          child: child,
-        );
-      },
-    );
+    await showKeyboardShortcuts(context);
     _overlayOpen = false;
   }
 
@@ -105,15 +94,47 @@ class _KeyboardShortcutsScopeState extends State<KeyboardShortcutsScope> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// The list of keys that work.
+Future<void> showKeyboardShortcuts(BuildContext context) {
+  final reduce = reduceMotion(context);
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Keyboard shortcuts',
+    barrierColor: Colors.black.withValues(alpha: 0.45),
+    transitionDuration: reduce
+        ? Duration.zero
+        : const Duration(milliseconds: 200),
+    pageBuilder: (ctx, _, _) => const _ShortcutsDialog(),
+    transitionBuilder: (ctx, animation, _, child) {
+      if (reduce) return child;
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+        child: child,
+      );
+    },
+  );
+}
+
 class _ShortcutsDialog extends StatelessWidget {
   const _ShortcutsDialog();
 
-  static const _shortcuts = <(String, String)>[
-    ('/', 'Open search'),
-    ('?', 'Show this shortcuts panel'),
-    ('Esc', 'Close an open dialog or menu'),
-    ('Tab / Shift+Tab', 'Move focus between controls'),
-    ('Enter / Space', 'Activate the focused control'),
+  static const _always = <(String, String)>[
+    ('/', 'Search'),
+    ('?', 'Show these keys'),
+    ('Esc', 'Close what is open'),
+    ('Tab', 'Go to the next field or button'),
+    ('Enter or Space', 'Press the button you are on'),
+  ];
+
+  /// Only where the menu stands beside the page.
+  static const _computer = <(String, String)>[
+    ('/ or Ctrl+K', 'Search'),
+    ('N', 'Make something new. Then B for a bill, P for a product'),
+    ('Ctrl+Enter', 'Press the orange button: save, send, add'),
+    ('Up and Down', 'Go to the next record in a list'),
+    ('Esc', 'Close what is open'),
+    ('?', 'Show these keys'),
   ];
 
   @override
@@ -147,7 +168,7 @@ class _ShortcutsDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              for (final (keys, desc) in _shortcuts)
+              for (final (keys, desc) in Desk.of(context) ? _computer : _always)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(

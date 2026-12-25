@@ -17,6 +17,7 @@ import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/product_visuals.dart';
+import '../../widgets/show_sheet.dart';
 import 'settings_context.dart';
 import 'settings_page_shell.dart';
 
@@ -30,7 +31,7 @@ Future<bool?> showUnitConversionReview(
   BuildContext context, {
   required List<ProductModel> catalog,
 }) {
-  return showModalBottomSheet<bool>(
+  return showSheet<bool>(
     context: context,
     constraints: Responsive.sheetConstraints(context),
     isScrollControlled: true,
@@ -221,16 +222,7 @@ class _ReviewSheetState extends State<_ReviewSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 12),
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.emptyIcon(context),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            Center(child: const SheetHandle(width: 40)),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
               child: Text(

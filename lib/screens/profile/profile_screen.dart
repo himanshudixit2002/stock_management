@@ -10,12 +10,15 @@ import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/confirm_sign_out.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
+import '../../widgets/show_sheet.dart';
 import '../../config/app_navigation.dart';
 import '../customers/form_check.dart';
 import '../settings/settings_focus.dart';
+import '../settings/settings_page_shell.dart';
 import '../../utils/date_formats.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -29,6 +32,8 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
+  static const double _width = 960;
+
   bool _isEditingName = false;
   bool _resolvedFocus = false;
   late TextEditingController _nameCtrl;
@@ -65,88 +70,128 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
     // looked at, so an inspecting super-admin must not be offered them here.
     final inspecting = auth.isInspecting;
 
-    return AppScreenScaffold(
-      icon: Icons.person_rounded,
-      title: 'Profile',
-      // A form's width, like the settings pages. At the shared 1600 px cap
-      // the sign-out button ran 1312 px wide on a desktop.
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 40),
-            children: [
-              KeyedSubtree(
-                key: keyFor('account.profile'),
-                child: FadeSlideIn(
-                  index: 0,
-                  child: _buildAvatarHeader(context, user),
-                ),
-              ),
-              const SizedBox(height: 20),
-              KeyedSubtree(
-                key: keyFor('account.info'),
-                child: FadeSlideIn(
-                  index: 1,
-                  child: _buildAccountInfoSection(context, user),
-                ),
-              ),
-              if (!inspecting) ...[
-                const SizedBox(height: 12),
-                RowPanel(
-                  children: [
-                    KeyedSubtree(
-                      key: keyFor('account.security'),
-                      child: AppListRow(
-                        icon: Icons.lock_rounded,
-                        accent: AppTheme.indigoColor,
-                        title: 'Change password',
-                        subtitle: 'Choose a new one for this account',
-                        index: 2,
-                        highlighted: isFlashing('account.security'),
-                        onTap: () => _showChangePasswordSheet(context),
-                      ),
-                    ),
-                    KeyedSubtree(
-                      key: keyFor('account.danger'),
-                      child: AppListRow(
-                        icon: Icons.delete_forever_rounded,
-                        accent: AppTheme.dangerColor,
-                        title: 'Delete account',
-                        subtitle: 'Removes your account and data forever',
-                        index: 3,
-                        highlighted: isFlashing('account.danger'),
-                        onTap: () => _showDeleteAccountSheet(context),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Align(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: Responsive.isMobile(context)
-                          ? double.infinity
-                          : 320,
-                    ),
-                    child: OutlinedButton.icon(
-                      onPressed: () => _confirmLogout(context),
-                      icon: const Icon(Icons.logout_rounded, size: 20),
-                      label: const Text('Log out'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.danger(context),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+    final wide = FormSides.fitsIn(context);
+    final name = KeyedSubtree(
+      key: keyFor('account.profile'),
+      child: FadeSlideIn(index: 0, child: _buildAvatarHeader(context, user)),
+    );
+    final logOut = Align(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: Responsive.isMobile(context) ? double.infinity : 320,
+        ),
+        child: OutlinedButton.icon(
+          onPressed: () => _confirmLogout(context),
+          icon: const Icon(Icons.logout_rounded, size: 20),
+          label: const Text('Log out'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppTheme.danger(context),
           ),
         ),
       ),
+    );
+    final account = [
+      KeyedSubtree(
+        key: keyFor('account.info'),
+        child: FadeSlideIn(
+          index: 1,
+          child: _buildAccountInfoSection(context, user),
+        ),
+      ),
+      if (!inspecting) ...[
+        const SizedBox(height: 12),
+        RowPanel(
+          children: [
+            KeyedSubtree(
+              key: keyFor('account.security'),
+              child: AppListRow(
+                icon: Icons.lock_rounded,
+                accent: AppTheme.indigoColor,
+                title: 'Change password',
+                subtitle: 'Choose a new one for this account',
+                index: 2,
+                highlighted: isFlashing('account.security'),
+                onTap: () => _showChangePasswordSheet(context),
+              ),
+            ),
+            KeyedSubtree(
+              key: keyFor('account.danger'),
+              child: AppListRow(
+                icon: Icons.delete_forever_rounded,
+                accent: AppTheme.dangerColor,
+                title: 'Delete account',
+                subtitle: 'Removes your account and data forever',
+                index: 3,
+                highlighted: isFlashing('account.danger'),
+                onTap: () => _showDeleteAccountSheet(context),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ];
+
+    return AppScreenScaffold(
+      icon: Icons.person_rounded,
+      title: 'Profile',
+      constrainWidth: !wide,
+      maxWidth: wide ? _width : null,
+      // A form's width, like the settings pages. At the shared 1600 px cap
+      // the sign-out button ran 1312 px wide on a desktop.
+      body: wide
+          ? PageWidth(
+              width: _width,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 40),
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 20,
+                    children: [
+                      SizedBox(
+                        width: 280,
+                        child: GlassPanel(
+                          useContentVariant: true,
+                          padding: const EdgeInsets.fromLTRB(16, 24, 16, 20),
+                          child: Column(
+                            children: [
+                              name,
+                              if (!inspecting) ...[
+                                const SizedBox(height: 20),
+                                logOut,
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: account,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            )
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.formMaxWidth(context),
+                ),
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 40),
+                  children: [
+                    name,
+                    const SizedBox(height: 20),
+                    ...account,
+                    if (!inspecting) ...[const SizedBox(height: 20), logOut],
+                  ],
+                ),
+              ),
+            ),
     );
   }
 
@@ -291,7 +336,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
     final confirmPw = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
@@ -400,7 +445,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
     final passwordCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,

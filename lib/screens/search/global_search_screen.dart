@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/feature_map.dart';
@@ -21,6 +22,7 @@ import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/product_visuals.dart';
+import '../../widgets/show_sheet.dart' show SheetInMiddle;
 import '../../utils/currency.dart';
 import '../../utils/debouncer.dart';
 import '../../utils/date_formats.dart';
@@ -173,12 +175,71 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     await prefs.setStringList(_recentSearchesKey, _recentSearches);
   }
 
+  // -- In a window over the page, on a computer ------------------------------
+
+  /// The result that Enter opens. Up and down choose another.
+  int _at = 0;
+
+  bool get _floating => SheetInMiddle.isHere(context);
+
+  /// The window goes away; the page it was over does not.
+  void _open(String route, [Object? arguments]) {
+    final navigator = Navigator.of(context);
+    if (_floating) navigator.pop();
+    navigator.pushNamed(route, arguments: arguments);
+  }
+
+  /// The shown results in the order they stand in.
+  List<(String, Object?)> get _inOrder {
+    bool shows(_SearchCategory c) =>
+        _selectedCategory == _SearchCategory.all || _selectedCategory == c;
+    return [
+      if (shows(_SearchCategory.features))
+        for (final e in _featureResults) (e.route, null),
+      if (shows(_SearchCategory.products))
+        for (final p in _productResults) (AppRoutes.productDetail, p.product),
+      if (shows(_SearchCategory.vendors))
+        for (final v in _vendorResults) (AppRoutes.vendorDetail, v),
+      if (shows(_SearchCategory.customers))
+        for (final c in _customerResults) (AppRoutes.customerDetail, c.id),
+      if (shows(_SearchCategory.invoices))
+        for (final i in _invoiceResults) (AppRoutes.invoiceDetail, i.id),
+    ];
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || !_floating) return KeyEventResult.ignored;
+    final by = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => 1,
+      LogicalKeyboardKey.arrowUp => -1,
+      _ => 0,
+    };
+    final many = _inOrder.length;
+    if (by == 0 || many == 0) return KeyEventResult.ignored;
+    setState(() => _at = (_at + by) % many);
+    return KeyEventResult.handled;
+  }
+
+  void _onEnter(String _) {
+    // Letters typed just before have not been looked for yet.
+    final typed = _searchController.text.trim();
+    if (typed != _query) _performSearch(typed);
+    final found = _inOrder;
+    if (!_floating || found.isEmpty) return;
+    _addToRecentSearches(_query);
+    final (route, arguments) = found[_at.clamp(0, found.length - 1)];
+    _open(route, arguments);
+  }
+
   void _onSearchChanged(String value) {
     _searchDebounce.run(() => _performSearch(value.trim()));
   }
 
   void _performSearch(String query) {
-    setState(() => _query = query);
+    setState(() {
+      _query = query;
+      _at = 0;
+    });
 
     if (query.isEmpty) {
       setState(() {
@@ -279,23 +340,30 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         titleSpacing: 0,
+        leading: _floating ? const Icon(Icons.search_rounded) : null,
         title: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: Responsive.contentMaxWidth(context),
           ),
-          child: TextField(
-            controller: _searchController,
-            autofocus: true,
-            decoration: InputDecoration(
-              hintText: 'Search everything',
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+          child: Focus(
+            onKeyEvent: _onKey,
+            skipTraversal: true,
+            canRequestFocus: false,
+            child: TextField(
+              controller: _searchController,
+              autofocus: true,
+              onSubmitted: _floating ? _onEnter : null,
+              decoration: InputDecoration(
+                hintText: 'Search everything',
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              style: const TextStyle(fontSize: 16),
+              onChanged: _onSearchChanged,
             ),
-            style: const TextStyle(fontSize: 16),
-            onChanged: _onSearchChanged,
           ),
         ),
         actions: [
@@ -471,14 +539,22 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       if (showCustomers)
         ('Customers', _customerResults.map(_buildCustomerTile)),
       if (showInvoices) ('Invoices', _invoiceResults.map(_buildInvoiceTile)),
-    ].where((section) => section.$2.isNotEmpty);
+    ].where((section) => section.$2.isNotEmpty).toList();
+    // Where each section begins among all the results.
+    final begins = <int>[];
+    var many = 0;
+    for (final (_, tiles) in sections) {
+      begins.add(many);
+      many += tiles.length;
+    }
+    final floating = _floating;
 
     final side = Responsive.horizontalPadding(context);
 
     return FadeSlideIn(
       child: CustomScrollView(
         slivers: [
-          for (final (title, tiles) in sections) ...[
+          for (final (n, (title, tiles)) in sections.indexed) ...[
             SliverPadding(
               padding: EdgeInsets.fromLTRB(side, 12, side, 8),
               sliver: SliverToBoxAdapter(
@@ -493,7 +569,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
               sliver: PanelSliver(
                 count: tiles.length,
                 indent: 66,
-                row: tiles.elementAt,
+                row: (i) => floating
+                    ? _Chosen(
+                        chosen: begins[n] + i == _at,
+                        child: tiles.elementAt(i),
+                      )
+                    : tiles.elementAt(i),
               ),
             ),
           ],
@@ -637,11 +718,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         fit: BoxFit.scaleDown,
         child: StockPill(product: product),
       ),
-      onOpen: () => Navigator.pushNamed(
-        context,
-        AppRoutes.productDetail,
-        arguments: product,
-      ),
+      onOpen: () => _open(AppRoutes.productDetail, product),
     );
   }
 
@@ -652,15 +729,14 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     ),
     title: entry.label,
     about: entry.subtitle,
-    onOpen: () => Navigator.pushNamed(context, entry.route),
+    onOpen: () => _open(entry.route),
   );
 
   Widget _buildVendorTile(VendorModel vendor) => _tile(
     picture: LetterBlock(vendor.name, size: 40),
     title: vendor.name,
     about: vendor.phone.isNotEmpty ? vendor.phone : vendor.email,
-    onOpen: () =>
-        Navigator.pushNamed(context, AppRoutes.vendorDetail, arguments: vendor),
+    onOpen: () => _open(AppRoutes.vendorDetail, vendor),
   );
 
   Widget _buildInvoiceTile(InvoiceModel invoice) {
@@ -688,11 +764,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           ),
         ),
       ),
-      onOpen: () => Navigator.pushNamed(
-        context,
-        AppRoutes.invoiceDetail,
-        arguments: invoice.id,
-      ),
+      onOpen: () => _open(AppRoutes.invoiceDetail, invoice.id),
     );
   }
 
@@ -700,10 +772,32 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     picture: LetterBlock(customer.name, size: 40),
     title: customer.name,
     about: customer.phone.isNotEmpty ? customer.phone : customer.email,
-    onOpen: () => Navigator.pushNamed(
-      context,
-      AppRoutes.customerDetail,
-      arguments: customer.id,
-    ),
+    onOpen: () => _open(AppRoutes.customerDetail, customer.id),
   );
+}
+
+/// The result that Enter opens, on a ground of its own and always in view.
+class _Chosen extends StatelessWidget {
+  const _Chosen({required this.chosen, required this.child});
+
+  final bool chosen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (chosen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          Scrollable.ensureVisible(
+            context,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          );
+        }
+      });
+    }
+    return ColoredBox(
+      color: chosen ? AppTheme.primaryTint(context) : Colors.transparent,
+      child: child,
+    );
+  }
 }

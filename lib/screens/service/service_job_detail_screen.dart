@@ -17,6 +17,7 @@ import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
@@ -24,6 +25,7 @@ import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/sheet_fields.dart';
+import '../../widgets/show_sheet.dart';
 import 'service_job_list_screen.dart' show ServiceJobCard;
 
 /// One repair: diagnose it, fit parts, charge for it, hand it back.
@@ -64,7 +66,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     );
     var chargeable = !job.isUnderWarranty;
 
-    final confirmed = await showModalBottomSheet<bool>(
+    final confirmed = await showSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -244,7 +246,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
     final locations = context.read<SettingsProvider>().locations;
     var location = locations.isNotEmpty ? locations.first : 'Main';
 
-    final confirmed = await showModalBottomSheet<bool>(
+    final confirmed = await showSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -468,179 +470,188 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
       if (job.customerPhone.isNotEmpty) job.customerPhone,
     ].join(', ');
 
+    final lead = RecordCard(
+      leading: product.isEmpty
+          ? LetterBlock(customer.isEmpty ? 'Repair' : customer, size: 52)
+          : ProductAvatar(look: ProductLook.named(product), size: 52),
+      title: product.isNotEmpty
+          ? product
+          : customer.isNotEmpty
+          ? customer
+          : 'Repair',
+      subtitle: product.isEmpty ? null : customer,
+      badges: below ? const [] : badges,
+      footer: below ? Wrap(spacing: 6, runSpacing: 5, children: badges) : null,
+      amount: Money.short(symbol, job.billableTotal),
+      note: 'to charge',
+    );
+    final facts = _Facts([
+      if (job.faultDescription.isNotEmpty)
+        ('Problem', job.faultDescription, false),
+      if (job.resolution.isNotEmpty) ('What was done', job.resolution, false),
+      if (job.promisedAt case final promised?)
+        (
+          'Promised for',
+          '${AppDates.day.format(promised)}'
+              '${job.isOverdue ? ', late' : ''}',
+          job.isOverdue,
+        ),
+      (
+        'Came in',
+        [
+          AppDates.day.format(job.receivedAt),
+          if (job.isOpen && job.ageDays > 0)
+            job.ageDays == 1 ? '1 day ago' : '${job.ageDays} days ago',
+        ].join(', '),
+        false,
+      ),
+      if (job.closedAt case final closed?)
+        ('Closed on', AppDates.day.format(closed), false),
+      if (job.technicianName.isNotEmpty)
+        ('Repaired by', job.technicianName, false),
+      if (job.serialNumber.isNotEmpty)
+        ('Serial number', job.serialNumber, false),
+      if (job.notes.isNotEmpty) ('Notes', job.notes, false),
+    ]);
+    final parts = GlassSectionCard(
+      title: 'Parts',
+      trailing: canManage && job.canEdit
+          ? TextButton.icon(
+              onPressed: busy ? null : () => _addPart(job),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add part'),
+            )
+          : null,
+      child: job.parts.isEmpty
+          ? const _NothingYet('No parts used yet.')
+          : Column(
+              children: [
+                for (final (i, part) in job.parts.indexed) ...[
+                  if (i > 0) const Divider(),
+                  _PartRow(part: part, symbol: symbol),
+                ],
+              ],
+            ),
+    );
+    final charges = GlassSectionCard(
+      title: 'Work and other charges',
+      trailing: canManage && job.canEdit
+          ? TextButton.icon(
+              onPressed: busy ? null : () => _addCharge(job),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add'),
+            )
+          : null,
+      child: job.charges.isEmpty
+          ? const _NothingYet('Nothing charged for the work yet.')
+          : Column(
+              children: [
+                for (final (i, charge) in job.charges.indexed) ...[
+                  if (i > 0) const Divider(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            charge.label,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _Amount(Money.short(symbol, charge.amount)),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+    );
+    final others = [
+      for (final (icon, label, onPressed) in steps.skip(1))
+        OutlinedButton.icon(
+          onPressed: busy ? null : onPressed,
+          icon: Icon(icon, size: 20),
+          label: Text(label),
+        ),
+    ];
+    final buttons = [
+      if (steps.firstOrNull case (final icon, final label, final onPressed)?)
+        ShimmerButton(
+          icon: icon,
+          label: label,
+          onPressed: busy ? null : onPressed,
+        ),
+      if (steps.length > 1) ...[
+        const SizedBox(height: 10),
+        if (FormSides.fitsIn(context))
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: others,
+          )
+        else
+          ResponsiveFormRow(stackedSpacing: 10, children: others),
+      ],
+      if (canManage && job.canCancel) ...[
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppTheme.danger(context),
+          ),
+          onPressed: busy ? null : () => _cancel(job),
+          icon: const Icon(Icons.close_rounded, size: 20),
+          label: const Text('Cancel this repair'),
+        ),
+      ],
+      if (job.isOpen && job.hasUnissuedParts) ...[
+        const SizedBox(height: 12),
+        Text(
+          'Take the parts from stock before you finish the repair. '
+          'This keeps your stock numbers right.',
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+      ],
+    ];
+    const gap = SizedBox(height: 12);
+
     return AppScreenScaffold(
       icon: Icons.build_circle_rounded,
       title: job.jobNumber.isEmpty ? 'Repair' : job.jobNumber,
       subtitle: job.customerName.isEmpty ? job.productName : job.customerName,
       iconColor: ServiceJobCard.statusColor(context, job.status),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              RecordCard(
-                leading: product.isEmpty
-                    ? LetterBlock(
-                        customer.isEmpty ? 'Repair' : customer,
-                        size: 52,
-                      )
-                    : ProductAvatar(look: ProductLook.named(product), size: 52),
-                title: product.isNotEmpty
-                    ? product
-                    : customer.isNotEmpty
-                    ? customer
-                    : 'Repair',
-                subtitle: product.isEmpty ? null : customer,
-                badges: below ? const [] : badges,
-                footer: below
-                    ? Wrap(spacing: 6, runSpacing: 5, children: badges)
-                    : null,
-                amount: Money.short(symbol, job.billableTotal),
-                note: 'to charge',
-              ),
-              const SizedBox(height: 12),
-              _Facts([
-                if (job.faultDescription.isNotEmpty)
-                  ('Problem', job.faultDescription, false),
-                if (job.resolution.isNotEmpty)
-                  ('What was done', job.resolution, false),
-                if (job.promisedAt case final promised?)
-                  (
-                    'Promised for',
-                    '${AppDates.day.format(promised)}'
-                        '${job.isOverdue ? ', late' : ''}',
-                    job.isOverdue,
-                  ),
-                (
-                  'Came in',
-                  [
-                    AppDates.day.format(job.receivedAt),
-                    if (job.isOpen && job.ageDays > 0)
-                      job.ageDays == 1
-                          ? '1 day ago'
-                          : '${job.ageDays} days ago',
-                  ].join(', '),
-                  false,
+      maxWidth: FormSides.widest,
+      body: FormSides.fitsIn(context)
+          ? FormSides(
+              main: [facts, gap, parts, gap, charges],
+              side: [lead, const SizedBox(height: 14), ...buttons],
+            )
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.formMaxWidth(context),
                 ),
-                if (job.closedAt case final closed?)
-                  ('Closed on', AppDates.day.format(closed), false),
-                if (job.technicianName.isNotEmpty)
-                  ('Repaired by', job.technicianName, false),
-                if (job.serialNumber.isNotEmpty)
-                  ('Serial number', job.serialNumber, false),
-                if (job.notes.isNotEmpty) ('Notes', job.notes, false),
-              ]),
-              const SizedBox(height: 12),
-              GlassSectionCard(
-                title: 'Parts',
-                trailing: canManage && job.canEdit
-                    ? TextButton.icon(
-                        onPressed: busy ? null : () => _addPart(job),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Add part'),
-                      )
-                    : null,
-                child: job.parts.isEmpty
-                    ? const _NothingYet('No parts used yet.')
-                    : Column(
-                        children: [
-                          for (final (i, part) in job.parts.indexed) ...[
-                            if (i > 0) const Divider(),
-                            _PartRow(part: part, symbol: symbol),
-                          ],
-                        ],
-                      ),
-              ),
-              const SizedBox(height: 12),
-              GlassSectionCard(
-                title: 'Work and other charges',
-                trailing: canManage && job.canEdit
-                    ? TextButton.icon(
-                        onPressed: busy ? null : () => _addCharge(job),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Add'),
-                      )
-                    : null,
-                child: job.charges.isEmpty
-                    ? const _NothingYet('Nothing charged for the work yet.')
-                    : Column(
-                        children: [
-                          for (final (i, charge) in job.charges.indexed) ...[
-                            if (i > 0) const Divider(),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      charge.label,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  _Amount(Money.short(symbol, charge.amount)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-              ),
-              const SizedBox(height: 20),
-              if (steps.firstOrNull
-                  case (final icon, final label, final onPressed)?)
-                ShimmerButton(
-                  icon: icon,
-                  label: label,
-                  onPressed: busy ? null : onPressed,
-                ),
-              if (steps.length > 1) ...[
-                const SizedBox(height: 10),
-                ResponsiveFormRow(
-                  stackedSpacing: 10,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                   children: [
-                    for (final (icon, label, onPressed) in steps.skip(1))
-                      OutlinedButton.icon(
-                        onPressed: busy ? null : onPressed,
-                        icon: Icon(icon, size: 20),
-                        label: Text(label),
-                      ),
+                    lead,
+                    gap,
+                    facts,
+                    gap,
+                    parts,
+                    gap,
+                    charges,
+                    const SizedBox(height: 20),
+                    ...buttons,
                   ],
                 ),
-              ],
-              if (canManage && job.canCancel) ...[
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.danger(context),
-                  ),
-                  onPressed: busy ? null : () => _cancel(job),
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  label: const Text('Cancel this repair'),
-                ),
-              ],
-              if (job.isOpen && job.hasUnissuedParts) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Take the parts from stock before you finish the repair. '
-                  'This keeps your stock numbers right.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+              ),
+            ),
     );
   }
 }

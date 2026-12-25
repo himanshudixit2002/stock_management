@@ -13,9 +13,13 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/show_sheet.dart';
+import '../stock/widgets/stock_desk.dart' show tableFitsBeside;
 
 /// Review every OCR line before anything writes to the stock ledger.
 class BillReviewScreen extends StatefulWidget {
@@ -186,7 +190,7 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
   }
 
   Future<void> _searchCatalog(BillScanLine line) async {
-    final picked = await showModalBottomSheet<BillCatalogItem>(
+    final picked = await showSheet<BillCatalogItem>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => _CatalogSearchSheet(catalog: widget.catalog),
@@ -240,8 +244,48 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    final header = _HeaderStrip(
+      supplier: _supplier,
+      billNumber: _billNumber,
+      billDate: _billDate,
+      total: _total,
+      lineCount: _lines.length,
+      enabled: !_locked,
+      thumbnail: widget.billBytes,
+      mimeType: _effectiveMimeType,
+      onZoom: _zoomBill,
+    );
+    final error = _error == null
+        ? null
+        : Text(
+            _error!,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: AppTheme.danger(context),
+            ),
+          );
+    final next = _locked
+        ? _DoneBar(
+            added: _added,
+            onScanNext:
+                widget.onScanNext ??
+                () => Navigator.of(context).pop('scan_next'),
+            onDone: () => Navigator.of(context).pop('done'),
+          )
+        : _CommitBar(
+            checkedCount: _checkedCount,
+            amberCount: _amberCount,
+            committing: _committing,
+            canCommit: _canCommit,
+            onConfirm: _commit,
+            onCancel: () => Navigator.of(context).maybePop(),
+          );
+    final desk = tableFitsBeside(context, from: 1100);
+    return PageScaffold(
+      // Over the lines, which begin 16 inside their column.
+      maxWidth: desk
+          ? FormSides.widest
+          : _pageWidth + 2 * Responsive.horizontalPadding(context) - 32,
       appBar: AppBar(
         title: const AppBarTitleRow(
           icon: Icons.document_scanner_rounded,
@@ -249,74 +293,115 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
           title: 'Review supplier bill',
         ),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ResponsiveCenter(
-              maxWidth: _pageWidth,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                children: [
-                  _HeaderStrip(
-                    supplier: _supplier,
-                    billNumber: _billNumber,
-                    billDate: _billDate,
-                    total: _total,
-                    lineCount: _lines.length,
-                    enabled: !_locked,
-                    thumbnail: widget.billBytes,
-                    mimeType: _effectiveMimeType,
-                    onZoom: _zoomBill,
+      body: desk
+          ? _buildDesk(context, header: header, error: error, next: next)
+          : Column(
+              children: [
+                Expanded(
+                  child: ResponsiveCenter(
+                    maxWidth: _pageWidth,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      children: [
+                        header,
+                        const SizedBox(height: 12),
+                        for (var i = 0; i < _lines.length; i++) ...[
+                          _line(i),
+                          const SizedBox(height: 10),
+                        ],
+                        ?error,
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  for (var i = 0; i < _lines.length; i++) ...[
-                    _LineCard(
-                      line: _lines[i],
-                      controllers: _lineCtrls[i],
-                      enabled: !_locked,
-                      onChanged: () => setState(() => _refreshAfter(_lines[i])),
-                      onPickCandidate: (c) =>
-                          setState(() => _lines[i].applyMatch(c)),
-                      onSearch: () => _searchCatalog(_lines[i]),
-                      onNewItem: () => setState(_lines[i].applyNewItem),
-                      onLinkExisting: () => _searchCatalog(_lines[i]),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  if (_error != null)
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.danger(context),
-                      ),
-                    ),
-                ],
+                ),
+                BottomActionBar(
+                  maxWidth: _pageWidth,
+                  minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: next,
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _line(int i, {bool inTable = false}) => _LineCard(
+    line: _lines[i],
+    controllers: _lineCtrls[i],
+    enabled: !_locked,
+    inTable: inTable,
+    onChanged: () => setState(() => _refreshAfter(_lines[i])),
+    onPickCandidate: (c) => setState(() => _lines[i].applyMatch(c)),
+    onSearch: () => _searchCatalog(_lines[i]),
+    onNewItem: () => setState(_lines[i].applyNewItem),
+    onLinkExisting: () => _searchCatalog(_lines[i]),
+  );
+
+  /// On a computer the goods are a table, with the bill itself beside them, so
+  /// that one can be held against the other.
+  Widget _buildDesk(
+    BuildContext context, {
+    required Widget header,
+    required Widget? error,
+    required Widget next,
+  }) {
+    const gap = SizedBox(height: 14);
+    final edge = BorderSide(color: AppTheme.dividerC(context));
+    final photo = _effectiveMimeType == 'application/pdf'
+        ? null
+        : widget.billBytes;
+    final sum = _lines
+        .where((line) => line.checked)
+        .fold(0.0, (sum, line) => sum + line.qty * line.buyRate);
+    return FormSides(
+      main: [
+        GlassPanel(
+          useContentVariant: true,
+          padding: const EdgeInsets.fromLTRB(8, 12, 16, 6),
+          child: Column(
+            children: [
+              const _LineHead(),
+              const SizedBox(height: 8),
+              for (var i = 0; i < _lines.length; i++)
+                DecoratedBox(
+                  decoration: BoxDecoration(border: Border(top: edge)),
+                  child: _line(i, inTable: true),
+                ),
+            ],
+          ),
+        ),
+      ],
+      side: [
+        header,
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            'The chosen items come to ${Money.of(context, sum)}, '
+            'without tax.',
+            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+          ),
+        ),
+        gap,
+        if (error != null) ...[error, const SizedBox(height: 10)],
+        next,
+        if (photo != null) ...[
+          gap,
+          Tooltip(
+            message: 'Look at the bill',
+            child: InkWell(
+              onTap: _zoomBill,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                child: Image.memory(
+                  photo,
+                  fit: BoxFit.fitWidth,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
-          BottomActionBar(
-            maxWidth: _pageWidth,
-            minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: _locked
-                ? _DoneBar(
-                    added: _added,
-                    onScanNext:
-                        widget.onScanNext ??
-                        () => Navigator.of(context).pop('scan_next'),
-                    onDone: () => Navigator.of(context).pop('done'),
-                  )
-                : _CommitBar(
-                    checkedCount: _checkedCount,
-                    amberCount: _amberCount,
-                    committing: _committing,
-                    canCommit: _canCommit,
-                    onConfirm: _commit,
-                    onCancel: () => Navigator.of(context).maybePop(),
-                  ),
-          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -470,6 +555,7 @@ class _LineCard extends StatelessWidget {
     required this.onSearch,
     required this.onNewItem,
     required this.onLinkExisting,
+    this.inTable = false,
   });
 
   final BillScanLine line;
@@ -481,6 +567,9 @@ class _LineCard extends StatelessWidget {
   final VoidCallback onNewItem;
   final VoidCallback onLinkExisting;
 
+  /// One line of the table of a computer, under a [_LineHead].
+  final bool inTable;
+
   (String, Color) _state(BuildContext context) => switch (line.status) {
     BillLineStatus.matched => ('In your shop', AppTheme.success(context)),
     BillLineStatus.ambiguous => ('Choose which', AppTheme.warning(context)),
@@ -491,7 +580,7 @@ class _LineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final name =
         line.matchedProduct?.name ?? line.newItem?.name ?? line.rawName;
-    final (label, color) = _state(context);
+    if (inTable) return _row(context, name);
     return GlassPanel(
       useContentVariant: true,
       padding: const EdgeInsets.fromLTRB(4, 12, 14, 14),
@@ -500,60 +589,10 @@ class _LineCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Checkbox(
-                value: line.checked,
-                onChanged: enabled
-                    ? (v) {
-                        line.checked = v ?? false;
-                        onChanged();
-                      }
-                    : null,
-              ),
+              _tick(),
               ProductAvatar(look: ProductLook.named(name), size: 42),
               const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (name != line.rawName)
-                      Text(
-                        'On the bill: ${line.rawName}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.35,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 5,
-                      children: [
-                        StatusBadge(label, color: color),
-                        // In words too: the field it is about only has a line
-                        // of another colour around it.
-                        if (line.lowConfidenceQty || line.lowConfidenceRate)
-                          StatusBadge(
-                            !line.lowConfidenceRate
-                                ? 'Check how many'
-                                : !line.lowConfidenceQty
-                                ? 'Check the price'
-                                : 'Check both numbers',
-                            color: AppTheme.warning(context),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: _words(context, name)),
             ],
           ),
           const SizedBox(height: 14),
@@ -570,80 +609,185 @@ class _LineCard extends StatelessWidget {
     );
   }
 
-  Widget _qtyRateRow(BuildContext context) {
-    final parsedQty = double.tryParse(controllers.qty.text.trim());
-    final qtyInvalid =
-        parsedQty == null || !parsedQty.isFinite || parsedQty <= 0;
-    final parsedRate = double.tryParse(controllers.rate.text.trim());
-    final rateInvalid =
-        parsedRate == null || !parsedRate.isFinite || parsedRate < 0;
-    final unsure = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-      borderSide: BorderSide(color: AppTheme.warning(context), width: 1.6),
-    );
-    return Row(
+  Widget _tick() => Checkbox(
+    value: line.checked,
+    onChanged: enabled
+        ? (v) {
+            line.checked = v ?? false;
+            onChanged();
+          }
+        : null,
+  );
+
+  Widget _words(BuildContext context, String name) {
+    final (label, color) = _state(context);
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: TextFormField(
-            controller: controllers.qty,
-            enabled: enabled,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [_decimalFormatter],
-            decoration: InputDecoration(
-              labelText: 'How many',
-              isDense: true,
-              errorText: qtyInvalid ? 'Must be more than 0' : null,
-              enabledBorder: line.lowConfidenceQty ? unsure : null,
-            ),
-            onChanged: (v) {
-              final next = double.tryParse(v.trim());
-              if (next != null && next.isFinite) {
-                line.qty = next;
-                if (line.newItem != null) line.newItem!.qty = next;
-              }
-              onChanged();
-            },
-          ),
+        Text(
+          name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium,
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: TextFormField(
-            controller: controllers.rate,
-            enabled: enabled,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [_decimalFormatter],
-            decoration: InputDecoration(
-              labelText: 'Buying price',
-              isDense: true,
-              prefixText: _currency(context),
-              errorText: rateInvalid ? 'Write a price' : null,
-              enabledBorder: line.lowConfidenceRate ? unsure : null,
+        if (name != line.rawName)
+          Text(
+            'On the bill: ${line.rawName}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.35,
+              color: AppTheme.textSec(context),
             ),
-            onChanged: (v) {
-              final next = double.tryParse(v.trim());
-              if (next != null && next.isFinite) {
-                line.buyRate = next;
-                if (line.newItem != null) line.newItem!.buyRate = next;
-              }
-              onChanged();
-            },
           ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 5,
+          children: [
+            StatusBadge(label, color: color),
+            // In words too: the field it is about only has a line
+            // of another colour around it.
+            if (line.lowConfidenceQty || line.lowConfidenceRate)
+              StatusBadge(
+                !line.lowConfidenceRate
+                    ? 'Check how many'
+                    : !line.lowConfidenceQty
+                    ? 'Check the price'
+                    : 'Check both numbers',
+                color: AppTheme.warning(context),
+              ),
+          ],
         ),
       ],
     );
   }
 
+  /// What is to choose about a line stands under it; most have nothing.
+  Widget _row(BuildContext context, String name) {
+    final more = switch (line.status) {
+      BillLineStatus.matched => null,
+      BillLineStatus.ambiguous => _ambiguousChoice(context),
+      BillLineStatus.unmatched => _unmatchedChoice(context),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _tick(),
+              ProductAvatar(look: ProductLook.named(name), size: 38),
+              const SizedBox(width: 12),
+              Expanded(child: _words(context, name)),
+              const SizedBox(width: 10),
+              SizedBox(width: _LineHead.qty, child: _qtyField(context)),
+              const SizedBox(width: 10),
+              SizedBox(width: _LineHead.rate, child: _rateField(context)),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: _LineHead.stock,
+                child: line.status == BillLineStatus.matched
+                    ? _StockGoes(_before, _after)
+                    : null,
+              ),
+            ],
+          ),
+          if (more != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(90, 10, 0, 4),
+              child: more,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _qtyRateRow(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: _qtyField(context)),
+      const SizedBox(width: 10),
+      Expanded(child: _rateField(context)),
+    ],
+  );
+
+  /// Round a number the scan was not sure of.
+  static OutlineInputBorder _unsure(BuildContext context) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+    borderSide: BorderSide(color: AppTheme.warning(context), width: 1.6),
+  );
+
+  Widget _qtyField(BuildContext context) {
+    final parsedQty = double.tryParse(controllers.qty.text.trim());
+    final qtyInvalid =
+        parsedQty == null || !parsedQty.isFinite || parsedQty <= 0;
+    return TextFormField(
+      controller: controllers.qty,
+      enabled: enabled,
+      textAlign: inTable ? TextAlign.end : TextAlign.start,
+      textInputAction: inTable ? TextInputAction.next : null,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [_decimalFormatter],
+      decoration: InputDecoration(
+        labelText: inTable ? null : 'How many',
+        isDense: true,
+        errorText: qtyInvalid ? 'Must be more than 0' : null,
+        enabledBorder: line.lowConfidenceQty ? _unsure(context) : null,
+      ),
+      onChanged: (v) {
+        final next = double.tryParse(v.trim());
+        if (next != null && next.isFinite) {
+          line.qty = next;
+          if (line.newItem != null) line.newItem!.qty = next;
+        }
+        onChanged();
+      },
+    );
+  }
+
+  Widget _rateField(BuildContext context) {
+    final parsedRate = double.tryParse(controllers.rate.text.trim());
+    final rateInvalid =
+        parsedRate == null || !parsedRate.isFinite || parsedRate < 0;
+    return TextFormField(
+      controller: controllers.rate,
+      enabled: enabled,
+      textAlign: inTable ? TextAlign.end : TextAlign.start,
+      textInputAction: inTable ? TextInputAction.next : null,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [_decimalFormatter],
+      decoration: InputDecoration(
+        labelText: inTable ? null : 'Buying price',
+        isDense: true,
+        prefixText: _currency(context),
+        errorText: rateInvalid ? 'Write a price' : null,
+        enabledBorder: line.lowConfidenceRate ? _unsure(context) : null,
+      ),
+      onChanged: (v) {
+        final next = double.tryParse(v.trim());
+        if (next != null && next.isFinite) {
+          line.buyRate = next;
+          if (line.newItem != null) line.newItem!.buyRate = next;
+        }
+        onChanged();
+      },
+    );
+  }
+
+  int get _before => line.beforeStock ?? line.matchedProduct?.currentStock ?? 0;
+  int get _after => line.afterStock ?? (_before + line.qty.round());
+
   Widget _matchedBody(BuildContext context) {
-    final before = line.beforeStock ?? line.matchedProduct?.currentStock ?? 0;
-    final after = line.afterStock ?? (before + line.qty.round());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _qtyRateRow(context),
         const SizedBox(height: 10),
         Text(
-          'Stock goes from $before to $after',
+          'Stock goes from $_before to $_after',
           style: TextStyle(
             fontSize: 13.5,
             color: AppTheme.success(context),
@@ -654,7 +798,16 @@ class _LineCard extends StatelessWidget {
     );
   }
 
-  Widget _ambiguousBody(BuildContext context) {
+  Widget _ambiguousBody(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _ambiguousChoice(context),
+      const SizedBox(height: 10),
+      _qtyRateRow(context),
+    ],
+  );
+
+  Widget _ambiguousChoice(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -723,66 +876,158 @@ class _LineCard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        _qtyRateRow(context),
       ],
     );
   }
 
-  Widget _unmatchedBody(BuildContext context) {
-    final item = line.newItem;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _unmatchedBody(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _newOrLinked(),
+      const SizedBox(height: 12),
+      _nameField(),
+      const SizedBox(height: 12),
+      _qtyRateRow(context),
+      const SizedBox(height: 12),
+      _unitField(),
+    ],
+  );
+
+  Widget _unmatchedChoice(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 10,
+    children: [
+      _newOrLinked(),
+      Row(
+        spacing: 10,
+        children: [
+          Expanded(child: _nameField()),
+          SizedBox(width: _LineHead.stock, child: _unitField()),
+        ],
+      ),
+    ],
+  );
+
+  Widget _newOrLinked() => Wrap(
+    spacing: 8,
+    children: [
+      ChoiceChip(
+        label: const Text('Create & add stock'),
+        selected: line.createNew,
+        onSelected: enabled
+            ? (_) {
+                onNewItem();
+              }
+            : null,
+      ),
+      ChoiceChip(
+        label: const Text('Link to a product you have'),
+        selected: !line.createNew,
+        onSelected: enabled
+            ? (_) {
+                onLinkExisting();
+              }
+            : null,
+      ),
+    ],
+  );
+
+  Widget _nameField() => TextFormField(
+    controller: controllers.name,
+    enabled: enabled && line.createNew,
+    decoration: const InputDecoration(labelText: 'Name', isDense: true),
+    onChanged: (v) {
+      line.newItem?.name = v;
+      onChanged();
+    },
+  );
+
+  Widget _unitField() => TextFormField(
+    controller: controllers.unit,
+    enabled: enabled,
+    decoration: const InputDecoration(labelText: 'Unit', isDense: true),
+    onChanged: (v) {
+      line.unit = v;
+      line.newItem?.unit = v;
+      onChanged();
+    },
+  );
+}
+
+/// The names of the columns, once over all the lines.
+class _LineHead extends StatelessWidget {
+  const _LineHead();
+
+  static const double qty = 104;
+  static const double rate = 124;
+  static const double stock = 100;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget name(String text, {bool end = true}) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: end ? TextAlign.end : TextAlign.start,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.textTer(context),
+      ),
+    );
+    return Row(
       children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('Create & add stock'),
-              selected: line.createNew,
-              onSelected: enabled
-                  ? (_) {
-                      onNewItem();
-                    }
-                  : null,
-            ),
-            ChoiceChip(
-              label: const Text('Link to a product you have'),
-              selected: !line.createNew,
-              onSelected: enabled
-                  ? (_) {
-                      onLinkExisting();
-                    }
-                  : null,
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: controllers.name,
-          enabled: enabled && line.createNew,
-          decoration: const InputDecoration(labelText: 'Name', isDense: true),
-          onChanged: (v) {
-            item?.name = v;
-            onChanged();
-          },
-        ),
-        const SizedBox(height: 12),
-        _qtyRateRow(context),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: controllers.unit,
-          enabled: enabled,
-          decoration: const InputDecoration(labelText: 'Unit', isDense: true),
-          onChanged: (v) {
-            line.unit = v;
-            item?.unit = v;
-            onChanged();
-          },
-        ),
+        const SizedBox(width: 90),
+        Expanded(child: name('Product', end: false)),
+        const SizedBox(width: 10),
+        SizedBox(width: qty, child: name('How many')),
+        const SizedBox(width: 10),
+        SizedBox(width: rate, child: name('Buying price')),
+        const SizedBox(width: 10),
+        SizedBox(width: stock, child: name('In stock')),
       ],
     );
   }
+}
+
+/// What the stock is now, and what it will be.
+class _StockGoes extends StatelessWidget {
+  const _StockGoes(this.before, this.after);
+
+  final int before;
+  final int after;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Stock goes from $before to $after',
+    excludeSemantics: true,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: Row(
+        spacing: 5,
+        children: [
+          Text(
+            '$before',
+            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+          ),
+          Icon(
+            Icons.arrow_forward_rounded,
+            size: 14,
+            color: AppTheme.iconMute(context),
+          ),
+          Text(
+            '$after',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.success(context),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _CommitBar extends StatelessWidget {

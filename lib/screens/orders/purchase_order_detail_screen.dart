@@ -18,8 +18,9 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/not_found_state.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/success_overlay.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/whatsapp_share_ui.dart';
@@ -36,7 +37,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
     final order = context.watch<PurchaseOrderProvider>().getOrderById(orderId);
     final user = context.watch<AuthProvider>().currentUser;
     if (order == null) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(title: const Text('Purchase order')),
         body: NotFoundState(
           icon: Icons.shopping_cart_rounded,
@@ -61,6 +62,9 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
         order.status != POStatus.cancelled;
     final total = Money.withSymbol(symbol, order.totalAmount);
     final day = AppDates.day;
+    // A draft or a cancelled order has nothing to come.
+    final comes =
+        PurchaseOrderCard.isAwaited(order) || order.status == POStatus.received;
 
     return OrderPage(
       icon: Icons.shopping_cart_rounded,
@@ -113,6 +117,34 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
                   : AppTheme.warning(context),
               amount: Money.withSymbol(symbol, item.quantity * item.unitPrice),
             ),
+        ],
+        columns: [
+          const OrderColumn.name(),
+          const OrderColumn('Ordered', width: 76),
+          if (comes) const OrderColumn('Came', width: 76),
+          const OrderColumn('Cost of 1', width: 100),
+          const OrderColumn('Amount', width: 120),
+        ],
+        rows: [
+          for (final item in order.items)
+            [
+              OrderName(item.productName),
+              FigureCell('${item.quantity}'),
+              if (comes)
+                FigureCell(
+                  '${item.receivedQuantity}',
+                  color: item.receivedQuantity >= item.quantity
+                      ? AppTheme.success(context)
+                      : AppTheme.warning(context),
+                ),
+              FigureCell(
+                Money.withSymbol(symbol, item.unitPrice),
+                strong: false,
+              ),
+              FigureCell(
+                Money.withSymbol(symbol, item.quantity * item.unitPrice),
+              ),
+            ],
         ],
         sums: [OrderSum('Total', total, strong: true)],
       ),
@@ -222,7 +254,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
     );
     if (context.mounted && success) {
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Purchase order sent');
+      showOrderDone(context, message: 'Purchase order sent');
     } else if (context.mounted) {
       // Without a reason it was a second tap, while the first is being saved.
       final reason = context.read<PurchaseOrderProvider>().errorMessage;
@@ -298,7 +330,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
         return e.value >= item.quantity - item.receivedQuantity;
       });
       final coveredEveryLine = result.$2.length == open.length;
-      showSuccessOverlay(
+      showOrderDone(
         context,
         message: receivedAll && coveredEveryLine
             ? 'Order received'
@@ -347,7 +379,7 @@ class PurchaseOrderDetailScreen extends StatelessWidget {
     if (context.mounted && success) {
       context.read<ProductProvider>().invalidateAnalytics();
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Order cancelled');
+      showOrderDone(context, message: 'Order cancelled');
     } else if (context.mounted) {
       showErrorSnackBar(
         context,

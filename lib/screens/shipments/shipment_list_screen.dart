@@ -9,15 +9,18 @@ import '../../models/shipment_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/shipment_provider.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
+import '../../widgets/records.dart';
 import '../orders/widgets/order_kit.dart';
 
 /// Everything being picked, packed or shipped.
@@ -30,6 +33,13 @@ class ShipmentListScreen extends StatefulWidget {
 
 class _ShipmentListScreenState extends State<ShipmentListScreen> {
   ShipmentStatus? _filter;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -59,9 +69,21 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
           a.currentUser?.hasPermission(AppPermissions.manageShipments) ?? false,
     );
 
-    final shipments = _filter == null
-        ? provider.shipments
-        : provider.shipments.where((s) => s.status == _filter).toList();
+    final desk = Desk.of(context);
+    // Only a computer has the search, so only there it may leave something out.
+    final typed = desk ? _search.text : '';
+    final shipments = [
+      for (final s in provider.shipments)
+        if (_filter == null || s.status == _filter)
+          if (orderFound(typed, [
+            ShipmentCard.nameOf(s),
+            s.shipmentNumber,
+            orderNumber('SO', s.salesOrderId),
+            s.carrier,
+            s.trackingReference,
+          ]))
+            s,
+    ];
     final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
@@ -99,36 +121,42 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
               message: provider.errorMessage!,
               onDismiss: provider.clearError,
             ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: MetricCard(
-                    label: 'To pick',
-                    value: '${provider.toPick.length}',
-                    icon: Icons.playlist_add_check_rounded,
-                    color: AppTheme.warningColor,
-                    dense: true,
-                    index: 0,
+          if (!desk)
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 8, side, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: MetricCard(
+                      label: 'To pick',
+                      value: '${provider.toPick.length}',
+                      icon: Icons.playlist_add_check_rounded,
+                      color: AppTheme.warningColor,
+                      dense: true,
+                      index: 0,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: MetricCard(
-                    label: 'Ready to go',
-                    value: '${provider.readyToDispatch.length}',
-                    icon: Icons.local_shipping_rounded,
-                    color: AppTheme.successColor,
-                    dense: true,
-                    index: 1,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: MetricCard(
+                      label: 'Ready to go',
+                      value: '${provider.readyToDispatch.length}',
+                      icon: Icons.local_shipping_rounded,
+                      color: AppTheme.successColor,
+                      dense: true,
+                      index: 1,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          OrderChips(
-            children: [
+          OrderListTools(
+            search: OrderSearch(
+              controller: _search,
+              hint: 'Search name, number or carrier',
+              onChanged: (_) => setState(() {}),
+            ),
+            chips: [
               FilterChip(
                 label: const Text('All'),
                 selected: _filter == null,
@@ -145,28 +173,135 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
             ],
           ),
           Expanded(
-            child: shipments.isEmpty
-                ? const EmptyStateWidget(
-                    icon: Icons.inventory_rounded,
-                    title: 'Nothing here',
-                    subtitle: 'No shipment is in this state now. Tap All.',
-                  )
-                : RecordList(
-                    count: shipments.length,
-                    top: 4,
-                    card: (_, i) => ShipmentCard(
-                      shipment: shipments[i],
-                      onTap: () => context.pushAppRoute(
-                        AppRoutes.shipmentDetail,
-                        extra: shipments[i].id,
-                      ),
+            child: OrderRecords<ShipmentModel>(
+              records: shipments,
+              columns: _columns,
+              idOf: (s) => s.id,
+              onOpen: _open,
+              card: (_, s) => ShipmentCard(shipment: s, onTap: () => _open(s)),
+              figures: OrderFigures([
+                (
+                  'To pick',
+                  '${provider.toPick.length}',
+                  provider.toPick.isEmpty ? null : AppTheme.warning(context),
+                ),
+                (
+                  'Ready to go',
+                  '${provider.readyToDispatch.length}',
+                  provider.readyToDispatch.isEmpty
+                      ? null
+                      : AppTheme.success(context),
+                ),
+                ('On the way', '${provider.inTransit.length}', null),
+              ]),
+              nothing: typed.isEmpty
+                  ? const EmptyStateWidget(
+                      icon: Icons.inventory_rounded,
+                      title: 'Nothing here',
+                      subtitle: 'No shipment is in this state now. Tap All.',
+                    )
+                  : const EmptyStateWidget(
+                      icon: Icons.search_off_rounded,
+                      title: 'Nothing found',
+                      subtitle: 'Try other words, or tap All.',
                     ),
-                  ),
+            ),
           ),
         ],
       ),
     );
   }
+
+  void _open(ShipmentModel shipment) => openRecord(
+    context,
+    AppRoutes.shipmentDetail,
+    arguments: shipment.id,
+    id: shipment.id,
+  );
+
+  static final List<RecordColumn<ShipmentModel>> _columns = [
+    RecordColumn(
+      'Customer',
+      flex: 3,
+      by: (s) => ShipmentCard.nameOf(s).toLowerCase(),
+      cell: (context, s) => NameCell(
+        ShipmentCard.nameOf(s),
+        picture: LetterBlock(ShipmentCard.nameOf(s), size: 36),
+        line: Records.roomFor(context, 740) ? null : s.shipmentNumber,
+      ),
+    ),
+    RecordColumn(
+      'Number',
+      width: 104,
+      from: 740,
+      by: (s) => s.shipmentNumber,
+      cell: (_, s) => TextCell(s.shipmentNumber),
+    ),
+    RecordColumn(
+      'Order',
+      width: 100,
+      from: 1180,
+      by: (s) => orderNumber('SO', s.salesOrderId),
+      cell: (_, s) => TextCell(
+        s.salesOrderId.isEmpty ? '' : orderNumber('SO', s.salesOrderId),
+      ),
+    ),
+    RecordColumn(
+      'From',
+      width: 116,
+      from: 900,
+      by: (s) => s.location.toLowerCase(),
+      cell: (_, s) => TextCell(s.location),
+    ),
+    RecordColumn(
+      'Picked',
+      width: 100,
+      from: 600,
+      by: (s) => OrderProgressCell.part(
+        s.totalPicked,
+        s.totalOrdered,
+        waiting: s.canEdit,
+      ),
+      cell: (_, s) => OrderProgressCell(
+        done: s.totalPicked,
+        of: s.totalOrdered,
+        waiting: s.canEdit,
+      ),
+    ),
+    RecordColumn(
+      'Sent',
+      width: 100,
+      from: 860,
+      by: (s) => s.dispatchedAt,
+      cell: (_, s) => TextCell(
+        s.dispatchedAt == null ? '' : AppDates.day.format(s.dispatchedAt!),
+      ),
+    ),
+    // Whom to call when a customer asks where it is.
+    RecordColumn(
+      'Carrier',
+      width: 140,
+      from: 1040,
+      by: (s) => s.carrier.isEmpty ? null : s.carrier.toLowerCase(),
+      cell: (_, s) => TextCell(s.carrier),
+    ),
+    RecordColumn(
+      'Tracking number',
+      width: 150,
+      from: 1400,
+      by: (s) => s.trackingReference.isEmpty ? null : s.trackingReference,
+      cell: (_, s) => TextCell(s.trackingReference),
+    ),
+    RecordColumn(
+      'State',
+      width: 110,
+      by: (s) => s.status.index,
+      cell: (context, s) => StatusBadge(
+        s.statusLabel,
+        color: ShipmentCard.statusColor(context, s.status),
+      ),
+    ),
+  ];
 }
 
 /// One shipment, summarised.

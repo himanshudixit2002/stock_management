@@ -18,6 +18,7 @@ import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/show_sheet.dart';
 
 String _newLabel(String addLabel) =>
     addLabel.trim().isEmpty ? 'New name' : 'New ${addLabel.trim()} name';
@@ -46,7 +47,7 @@ void showManageListSheet(
   final sheetController = DraggableScrollableController();
   String? errorText;
 
-  showModalBottomSheet<void>(
+  showSheet<void>(
     context: context,
     constraints: Responsive.sheetConstraints(context),
     isScrollControlled: true,
@@ -74,7 +75,7 @@ void showManageListSheet(
             }
           }
 
-          return DraggableScrollableSheet(
+          return SheetPages(
             controller: sheetController,
             initialChildSize: 0.7,
             minChildSize: 0.35,
@@ -109,16 +110,7 @@ void showManageListSheet(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: 10),
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: AppTheme.dividerStrongC(context),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
+                      Center(child: const SheetHandle(width: 40)),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
                         child: Row(
@@ -263,7 +255,7 @@ Future<void> _showRenameSheet(
   required Future<bool> Function(String oldName, String newName) onRename,
   required VoidCallback onSuccess,
 }) async {
-  await showModalBottomSheet<void>(
+  await showSheet<void>(
     context: context,
     constraints: Responsive.sheetConstraints(context),
     isScrollControlled: true,
@@ -362,16 +354,7 @@ class _RenameItemSheetState extends State<_RenameItemSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.dividerStrongC(context),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ),
+                Center(child: const SheetHandle(width: 40)),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -432,7 +415,7 @@ Future<bool> _showRemoveConfirmation(
   BuildContext context,
   String itemName,
 ) async {
-  return await showModalBottomSheet<bool>(
+  return await showSheet<bool>(
         context: context,
         constraints: Responsive.sheetConstraints(context),
         backgroundColor: Colors.transparent,

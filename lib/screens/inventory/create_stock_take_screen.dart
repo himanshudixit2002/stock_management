@@ -14,10 +14,12 @@ import '../../providers/category_provider.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
@@ -31,6 +33,9 @@ class CreateStockTakeScreen extends StatefulWidget {
 }
 
 class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
+  /// Three fields and a button: wider than this they are only longer.
+  static const double _deskWidth = 784;
+
   final _formKey = GlobalKey<FormState>();
   // A count needs a name, and the day is the one everybody would give it.
   final _nameController = TextEditingController(
@@ -201,9 +206,12 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
         products.analyticsProducts.isEmpty &&
         (products.isLoading || products.isLoadingAnalytics);
 
+    final desk = Desk.of(context);
+
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-      child: Scaffold(
+      child: PageScaffold(
+        maxWidth: _deskWidth,
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const AppBarTitleRow(
@@ -215,14 +223,14 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
         body: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
+              maxWidth: desk ? _deskWidth : Responsive.formMaxWidth(context),
             ),
             child: Form(
               key: _formKey,
               child: ListView(
                 padding: EdgeInsets.symmetric(
                   horizontal: Responsive.horizontalPadding(context),
-                  vertical: 16,
+                  vertical: desk ? 4 : 16,
                 ),
                 children: [
                   FormSection(

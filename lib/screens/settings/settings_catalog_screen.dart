@@ -6,6 +6,7 @@ import '../../config/shop_options.dart';
 import '../../config/theme.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/desk.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import 'manage_list_sheet.dart';
@@ -159,6 +160,8 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
       title: 'Product lists',
       subtitle: 'How products are described',
       iconColor: AppTheme.indigoColor,
+      maxWidth: settingsWidth,
+      constrainWidth: !Desk.of(context),
       body: SettingsPageBody(
         children: [
           if (readOnly)
@@ -167,44 +170,49 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
               icon: Icons.visibility_rounded,
               color: AppTheme.warningColor,
             ),
-          SettingsGroup(
-            title: 'Product sizes and colours',
-            subtitle: 'Renaming one updates every product that uses it',
-            children: attributes,
+          SettingsColumns(
+            children: [
+              SettingsGroup(
+                title: 'Product sizes and colours',
+                subtitle: 'Renaming one updates every product that uses it',
+                children: attributes,
+              ),
+              if (units.isNotEmpty)
+                SettingsGroup(
+                  title: 'Units',
+                  subtitle: 'Count stock in pieces, sell it by the box',
+                  children: units,
+                ),
+              if (canSee('catalog.lowStock', ctx))
+                SettingsGroup(
+                  title: 'Stock',
+                  children: [
+                    row(
+                      'catalog.lowStock',
+                      writes: true,
+                      subtitle:
+                          '${settings.lowStockDefault} left, for new products',
+                      onTap: () => _chooseLowStock(context),
+                    ),
+                  ],
+                ),
+              if (canSee('catalog.zones', ctx))
+                SettingsGroup(
+                  title: 'Warehouse',
+                  children: [
+                    row(
+                      'catalog.zones',
+                      subtitle:
+                          'Make storage areas and set how much each can hold',
+                      onTap: () => openSetting(
+                        context,
+                        SettingsCatalog.leafById('catalog.zones')!,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ),
-          if (units.isNotEmpty)
-            SettingsGroup(
-              title: 'Units',
-              subtitle: 'Count stock in pieces, sell it by the box',
-              children: units,
-            ),
-          if (canSee('catalog.lowStock', ctx))
-            SettingsGroup(
-              title: 'Stock',
-              children: [
-                row(
-                  'catalog.lowStock',
-                  writes: true,
-                  subtitle:
-                      '${settings.lowStockDefault} left, for new products',
-                  onTap: () => _chooseLowStock(context),
-                ),
-              ],
-            ),
-          if (canSee('catalog.zones', ctx))
-            SettingsGroup(
-              title: 'Warehouse',
-              children: [
-                row(
-                  'catalog.zones',
-                  subtitle: 'Make storage areas and set how much each can hold',
-                  onTap: () => openSetting(
-                    context,
-                    SettingsCatalog.leafById('catalog.zones')!,
-                  ),
-                ),
-              ],
-            ),
         ],
       ),
     );

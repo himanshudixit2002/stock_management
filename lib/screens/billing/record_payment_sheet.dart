@@ -5,6 +5,7 @@ import '../../config/theme.dart';
 import '../../models/invoice_model.dart';
 import '../../providers/billing_provider.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
@@ -50,6 +51,21 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
     super.initState();
     _amountCtrl = TextEditingController(
       text: widget.amountDue.toStringAsFixed(2),
+    );
+  }
+
+  bool _marked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_marked || !Desk.of(context)) return;
+    _marked = true;
+    // The cursor starts in it on a computer, and typing replaces the whole
+    // amount.
+    _amountCtrl.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _amountCtrl.text.length,
     );
   }
 
@@ -121,6 +137,9 @@ class _RecordPaymentSheetState extends State<RecordPaymentSheet> {
             children: [
               TextFormField(
                 controller: _amountCtrl,
+                // With a keyboard on the table one types right away. On a phone
+                // it would jump up over the choices.
+                autofocus: Desk.of(context),
                 textInputAction: TextInputAction.next,
                 scrollPadding: const EdgeInsets.only(bottom: 120),
                 style: AppTheme.display(22, color: AppTheme.textPri(context)),

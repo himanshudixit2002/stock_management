@@ -11,11 +11,15 @@ import '../../services/file_helper.dart' as file_helper;
 import '../../models/vendor_model.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
+import '../../widgets/show_sheet.dart';
 import '../../models/stock_transaction_model.dart';
 import '../../models/product_model.dart';
 import '../../providers/vendor_provider.dart';
@@ -31,6 +35,7 @@ import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/product_look.dart';
 import '../../utils/whatsapp_share_ui.dart';
+import '../inventory/widgets/panel_table.dart';
 import 'vendor_list_screen.dart' show SupplierStars;
 
 // Vendor routes registered in app.dart onGenerateRoute
@@ -82,7 +87,10 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         .toList();
     final side = Responsive.horizontalPadding(context);
 
-    return Scaffold(
+    final twoHalves = FormSides.fitsIn(context);
+
+    return PageScaffold(
+      maxWidth: FormSides.widest,
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: const Text('Supplier'),
@@ -124,10 +132,20 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: Responsive.contentMaxWidth(context),
+            maxWidth: twoHalves
+                ? FormSides.widest
+                : Responsive.contentMaxWidth(context),
           ),
           child: isLoadingProducts && allProducts.isEmpty
               ? const ShimmerLoading(layout: ShimmerLayout.detail)
+              : twoHalves
+              ? _buildHalves(
+                  vendor,
+                  allProducts: allProducts,
+                  linkedProducts: linkedProducts,
+                  scorecard: scorecard,
+                  billingOn: billingOn,
+                )
               : ListView(
                   padding: EdgeInsets.fromLTRB(side, 8, side, 32),
                   children: [
@@ -174,6 +192,242 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         Expanded(child: _stack([about, ...past])),
         Expanded(child: products),
       ],
+    );
+  }
+
+  /// On a computer: what to order from them, their bills and their goods as
+  /// tables, and beside them who they are, what they get and the buttons.
+  Widget _buildHalves(
+    VendorModel vendor, {
+    required List<ProductModel> allProducts,
+    required List<ProductModel> linkedProducts,
+    required Map<String, dynamic> scorecard,
+    required bool billingOn,
+  }) {
+    const gap = SizedBox(height: 12);
+    final toOrder = context.read<VendorProvider>().generatePurchaseOrderDraft(
+      vendor.id,
+      allProducts,
+    );
+    final order = GlassSectionCard(
+      title: toOrder.isEmpty
+          ? 'Time to order'
+          : 'Time to order (${toOrder.length})',
+      child: toOrder.isEmpty
+          ? _quiet('Nothing from this supplier is running low.')
+          : _orderTable(toOrder),
+    );
+    return FormSides(
+      main: [
+        if (toOrder.isNotEmpty) ...[order, gap],
+        if (billingOn) ...[_billsTable(vendor), gap],
+        _productsTable(linkedProducts, allProducts, vendor),
+        gap,
+        if (toOrder.isEmpty) ...[order, gap],
+        _buildRecentTransactionsSection(scorecard['totalTransactions'] as int),
+      ],
+      side: [
+        _buildInfoCard(vendor),
+        gap,
+        _buildTotals(vendor, scorecard, billingOn: billingOn),
+        if (toOrder.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _orderButton(vendor, allProducts),
+          const SizedBox(height: 8),
+          _saveListButton(vendor, toOrder),
+        ],
+        if (billingOn) ...[
+          SizedBox(height: toOrder.isEmpty ? 14 : 4),
+          _newBillButton(vendor),
+        ],
+      ],
+    );
+  }
+
+  Widget _orderTable(List<Map<String, dynamic>> items) =>
+      PanelTable<Map<String, dynamic>>(
+        records: items,
+        idOf: (item) => item['productId'] as String,
+        columns: [
+          RecordColumn(
+            'Product',
+            by: (item) => (item['productName'] as String).toLowerCase(),
+            cell: (context, item) => NameCell(
+              item['productName'] as String,
+              picture: ProductAvatar(
+                look: _lookOf(
+                  item['productId'] as String,
+                  item['productName'] as String,
+                ),
+                size: 34,
+              ),
+            ),
+          ),
+          RecordColumn(
+            'Left',
+            width: 90,
+            end: true,
+            by: (item) => item['currentQty'] as int,
+            cell: (context, item) {
+              final left = item['currentQty'] as int;
+              return FigureCell(
+                left <= 0 ? 'Finished' : '$left ${item['unit']}',
+                color: left <= 0
+                    ? AppTheme.danger(context)
+                    : AppTheme.warning(context),
+              );
+            },
+          ),
+          RecordColumn(
+            'Limit',
+            width: 70,
+            end: true,
+            by: (item) => item['threshold'] as int,
+            cell: (_, item) =>
+                FigureCell('${item['threshold']}', strong: false),
+          ),
+          RecordColumn(
+            'Buy',
+            width: 90,
+            end: true,
+            by: (item) => item['suggestedOrderQty'] as int,
+            cell: (_, item) =>
+                FigureCell('${item['suggestedOrderQty']} ${item['unit']}'),
+          ),
+        ],
+      );
+
+  Widget _productsTable(
+    List<ProductModel> linkedProducts,
+    List<ProductModel> allProducts,
+    VendorModel vendor,
+  ) => GlassSectionCard(
+    title: 'You buy from them (${linkedProducts.length})',
+    trailing: TextButton(
+      onPressed: () => _showBulkAssignSheet(context, allProducts, vendor),
+      child: const Text('Choose'),
+    ),
+    child: linkedProducts.isEmpty
+        ? _quiet('Nothing chosen yet. Click Choose to pick the products.')
+        : PanelTable<ProductModel>(
+            records: linkedProducts,
+            idOf: (p) => p.id,
+            onOpen: (p) => openFromPage(
+              context,
+              AppRoutes.productDetail,
+              arguments: p,
+              id: p.id,
+            ),
+            columns: [
+              RecordColumn(
+                'Product',
+                by: (p) => p.name.toLowerCase(),
+                cell: (_, p) =>
+                    NameCell(p.name, picture: ProductAvatar.of(p, size: 34)),
+              ),
+              RecordColumn(
+                'Left',
+                width: 110,
+                end: true,
+                by: (p) => p.quantity,
+                cell: (context, p) => FigureCell(
+                  p.quantity <= 0 ? 'Finished' : p.formatQuantity(p.quantity),
+                  color: p.stockLevel == StockLevel.good
+                      ? null
+                      : p.stockLevel.color(context),
+                ),
+              ),
+              RecordColumn(
+                'Limit',
+                width: 70,
+                end: true,
+                by: (p) => p.lowStockThreshold,
+                cell: (_, p) =>
+                    FigureCell('${p.lowStockThreshold}', strong: false),
+              ),
+            ],
+          ),
+  );
+
+  static double _dueOf(InvoiceModel bill) =>
+      bill.isPaid || bill.isCancelled || bill.amountDue <= 0
+      ? 0
+      : bill.amountDue;
+
+  Widget _billsTable(VendorModel vendor) {
+    final bills = context.watch<BillingProvider>().invoicesForVendor(vendor.id);
+    final symbol = Money.symbolOf(context);
+    return GlassSectionCard(
+      title: bills.isEmpty ? 'Bills' : 'Bills (${bills.length})',
+      trailing: TextButton(
+        onPressed: () => context.pushAppRoute(AppRoutes.vendorStatement),
+        child: const Text('Statement'),
+      ),
+      child: bills.isEmpty
+          ? _quiet('No bills yet.')
+          : PanelTable<InvoiceModel>(
+              records: bills,
+              first: 8,
+              idOf: (bill) => bill.id,
+              onOpen: (bill) => openFromPage(
+                context,
+                AppRoutes.invoiceDetail,
+                arguments: bill.id,
+                id: bill.id,
+              ),
+              columns: [
+                RecordColumn(
+                  'Number',
+                  by: (b) => b.invoiceNumber,
+                  cell: (context, b) => TextCell(
+                    b.invoiceNumber,
+                    strong: true,
+                    color: AppTheme.textPri(context),
+                  ),
+                ),
+                RecordColumn(
+                  'Date',
+                  width: 96,
+                  by: (b) => b.invoiceDate,
+                  cell: (_, b) => TextCell(AppDates.day.format(b.invoiceDate)),
+                ),
+                RecordColumn(
+                  'Pay by',
+                  width: 96,
+                  from: 600,
+                  by: (b) => b.dueDate,
+                  cell: (_, b) => TextCell(
+                    b.isPaid || b.isCancelled
+                        ? ''
+                        : AppDates.day.format(b.dueDate),
+                  ),
+                ),
+                RecordColumn(
+                  'State',
+                  width: 104,
+                  by: (b) => b.statusLabel,
+                  cell: (_, b) =>
+                      StatusBadge(b.statusLabel, color: _billColor(b.status)),
+                ),
+                RecordColumn(
+                  'Left to pay',
+                  width: 100,
+                  end: true,
+                  by: _dueOf,
+                  cell: (context, b) => FigureCell(
+                    _dueOf(b) > 0 ? Money.short(symbol, _dueOf(b)) : null,
+                    color: AppTheme.danger(context),
+                  ),
+                ),
+                RecordColumn(
+                  'Total',
+                  width: 104,
+                  end: true,
+                  by: (b) => b.grandTotal,
+                  cell: (_, b) => FigureCell(Money.short(symbol, b.grandTotal)),
+                ),
+              ],
+            ),
     );
   }
 
@@ -507,34 +761,53 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
             _quiet('and $more more'),
           ],
           const SizedBox(height: 14),
-          ShimmerButton(
-            label: 'Order on WhatsApp',
-            icon: Icons.chat_rounded,
-            onPressed: () {
-              final products = allProducts
-                  .where(
-                    (p) => p.preferredVendorId == vendor.id && p.needsReorder,
-                  )
-                  .toList();
-              shareLowStockNudgeOnWhatsApp(
-                context,
-                products: products,
-                phone: vendor.phone,
-              );
-            },
-          ),
+          _orderButton(vendor, allProducts),
           const SizedBox(height: 4),
-          Center(
-            child: TextButton.icon(
-              onPressed: () => _exportPurchaseOrder(vendor, poItems),
-              icon: const Icon(Icons.file_download_rounded, size: 18),
-              label: const Text('Save the list as a file'),
-            ),
-          ),
+          _saveListButton(vendor, poItems),
         ],
       ),
     );
   }
+
+  Widget _orderButton(VendorModel vendor, List<ProductModel> allProducts) =>
+      ShimmerButton(
+        label: 'Order on WhatsApp',
+        icon: Icons.chat_rounded,
+        onPressed: () {
+          final products = allProducts
+              .where((p) => p.preferredVendorId == vendor.id && p.needsReorder)
+              .toList();
+          shareLowStockNudgeOnWhatsApp(
+            context,
+            products: products,
+            phone: vendor.phone,
+          );
+        },
+      );
+
+  Widget _saveListButton(
+    VendorModel vendor,
+    List<Map<String, dynamic>> items,
+  ) => Center(
+    child: TextButton.icon(
+      onPressed: () => _exportPurchaseOrder(vendor, items),
+      icon: const Icon(Icons.file_download_rounded, size: 18),
+      label: const Text('Save the list as a file'),
+    ),
+  );
+
+  Widget _newBillButton(VendorModel vendor) => OutlinedButton.icon(
+    onPressed: () => context.pushAppRoute(
+      AppRoutes.createInvoice,
+      extra: <String, dynamic>{
+        'type': InvoiceType.purchase,
+        'vendorId': vendor.id,
+        'vendorName': vendor.name,
+      },
+    ),
+    icon: const Icon(Icons.add_rounded, size: 20),
+    label: const Text('New bill'),
+  );
 
   Future<void> _exportPurchaseOrder(
     VendorModel vendor,
@@ -594,18 +867,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
             _billLine(bill),
           ],
           const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: () => context.pushAppRoute(
-              AppRoutes.createInvoice,
-              extra: <String, dynamic>{
-                'type': InvoiceType.purchase,
-                'vendorId': vendor.id,
-                'vendorName': vendor.name,
-              },
-            ),
-            icon: const Icon(Icons.add_rounded, size: 20),
-            label: const Text('New bill'),
-          ),
+          _newBillButton(vendor),
         ],
       ),
     );
@@ -798,7 +1060,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       }
     }
 
-    showModalBottomSheet(
+    showSheet(
       context: parentCtx,
       constraints: Responsive.sheetConstraints(parentCtx),
       isScrollControlled: true,
@@ -827,7 +1089,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
-              child: DraggableScrollableSheet(
+              child: SheetPages(
                 initialChildSize: 0.7,
                 minChildSize: 0.4,
                 maxChildSize: 0.9,

@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/bom_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
@@ -20,6 +21,7 @@ import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import 'build_assembly_sheet.dart';
 
 /// Assembly recipes, and the entry point to building from them.
@@ -143,81 +145,244 @@ class _BomListScreenState extends State<BomListScreen> {
                   ? () => context.pushAppRoute(AppRoutes.bomEditor)
                   : null,
             ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (error != null)
-                ProviderErrorBanner(
-                  message: error,
-                  onDismiss: provider.clearError,
+      body: Desk.of(context)
+          ? _desk(provider, boms, canManage: canManage, canBuild: canBuild)
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.formMaxWidth(context),
                 ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Row(
-                  spacing: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    FilterChip(
-                      label: const Text('All'),
-                      selected: _filter == null,
-                      onSelected: (_) => setState(() => _filter = null),
+                    if (error != null)
+                      ProviderErrorBanner(
+                        message: error,
+                        onDismiss: provider.clearError,
+                      ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Row(spacing: 8, children: _chips()),
                     ),
-                    for (final status in BomStatus.values)
-                      FilterChip(
-                        label: Text(switch (status) {
-                          BomStatus.draft => 'Draft',
-                          BomStatus.active => 'Active',
-                          BomStatus.archived => 'Archived',
-                        }),
-                        selected: _filter == status,
-                        onSelected: (_) => setState(
-                          () => _filter = _filter == status ? null : status,
+                    Expanded(
+                      child: boms.isEmpty
+                          ? _noneHere
+                          : ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                              itemCount: boms.length,
+                              itemBuilder: (context, i) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _card(
+                                  boms[i],
+                                  i,
+                                  canManage: canManage,
+                                  canBuild: canBuild,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  static const _noneHere = EmptyStateWidget(
+    icon: Icons.account_tree_rounded,
+    title: 'No recipe here',
+    subtitle: 'Tap "All" to see every recipe.',
+  );
+
+  List<Widget> _chips() => [
+    FilterChip(
+      label: const Text('All'),
+      selected: _filter == null,
+      onSelected: (_) => setState(() => _filter = null),
+    ),
+    for (final status in BomStatus.values)
+      FilterChip(
+        label: Text(switch (status) {
+          BomStatus.draft => 'Draft',
+          BomStatus.active => 'Active',
+          BomStatus.archived => 'Archived',
+        }),
+        selected: _filter == status,
+        onSelected: (_) =>
+            setState(() => _filter = _filter == status ? null : status),
+      ),
+  ];
+
+  // It has lines of goods to type, so it opens on the whole page.
+  void _edit(BomModel bom) =>
+      context.pushAppRoute(AppRoutes.bomEditor, extra: bom);
+
+  Widget _card(
+    BomModel bom,
+    int index, {
+    required bool canManage,
+    required bool canBuild,
+  }) => _BomCard(
+    bom: bom,
+    index: index,
+    canManage: canManage,
+    canBuild: canBuild,
+    onEdit: () => _edit(bom),
+    onDelete: () => _delete(bom),
+    onBuild: () => _build(bom),
+    onUnbuild: () => _build(bom, reverse: true),
+  );
+
+  Widget _desk(
+    BomProvider provider,
+    List<BomModel> boms, {
+    required bool canManage,
+    required bool canBuild,
+  }) {
+    final products = context.watch<ProductProvider>().analyticsProducts;
+    final stock = {for (final p in products) p.id: p.quantity};
+    // How many of each the shop has the parts for. An old recipe is only kept.
+    final canMakeNow = {
+      for (final bom in boms)
+        if (bom.status != BomStatus.archived)
+          bom.id: bom.outputFor(runsFrom(bom, stock)),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (provider.errorMessage case final error?)
+          ProviderErrorBanner(message: error, onDismiss: provider.clearError),
+        ListTools(chips: _chips()),
+        Expanded(
+          child: boms.isEmpty
+              ? _noneHere
+              : Records<BomModel>(
+                  records: boms,
+                  idOf: (bom) => bom.id,
+                  onOpen: canManage ? _edit : null,
+                  top: 4,
+                  card: (context, bom) =>
+                      _card(bom, 0, canManage: canManage, canBuild: canBuild),
+                  columns: [
+                    RecordColumn(
+                      'Recipe',
+                      flex: 3,
+                      by: (bom) => bom.name.toLowerCase(),
+                      cell: (context, bom) {
+                        final output = products
+                            .where((p) => p.id == bom.outputProductId)
+                            .firstOrNull;
+                        return NameCell(
+                          bom.name,
+                          picture: output == null
+                              ? ProductAvatar(
+                                  look: ProductLook.named(
+                                    bom.outputProductName.isEmpty
+                                        ? bom.name
+                                        : bom.outputProductName,
+                                  ),
+                                  size: 36,
+                                )
+                              : ProductAvatar.of(output, size: 36),
+                          line: Records.roomFor(context, 1000)
+                              ? 'Makes ${bom.outputQuantity} '
+                                        '${bom.outputProductName}'
+                                    .trim()
+                              : _BomCard.factsOf(bom),
+                        );
+                      },
+                    ),
+                    RecordColumn(
+                      'Parts',
+                      flex: 4,
+                      from: 1000,
+                      by: (bom) => bom.components.length,
+                      cell: (_, bom) => TextCell(
+                        [
+                          for (final part in bom.components)
+                            '${part.quantity} ${part.productName}',
+                        ].join(', '),
+                      ),
+                    ),
+                    RecordColumn(
+                      'Made so far',
+                      width: 88,
+                      end: true,
+                      from: 1000,
+                      by: (bom) => bom.totalBuilt,
+                      cell: (_, bom) => FigureCell(
+                        bom.totalBuilt > 0 ? '${bom.totalBuilt}' : null,
+                        strong: false,
+                      ),
+                    ),
+                    RecordColumn(
+                      'Enough parts for',
+                      width: 116,
+                      end: true,
+                      by: (bom) => canMakeNow[bom.id],
+                      cell: (context, bom) {
+                        final many = canMakeNow[bom.id];
+                        return FigureCell(
+                          many == null ? null : '$many',
+                          color: many == 0
+                              ? AppTheme.danger(context)
+                              : AppTheme.success(context),
+                        );
+                      },
+                    ),
+                    RecordColumn(
+                      'State',
+                      width: 84,
+                      by: (bom) => bom.status.index,
+                      cell: (context, bom) => _BomCard.badge(context, bom),
+                    ),
+                    if (canManage || canBuild)
+                      RecordColumn(
+                        '',
+                        width: 126,
+                        end: true,
+                        cell: (context, bom) => Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (canBuild && bom.isBuildable)
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(72, 36),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                ),
+                                onPressed: (canMakeNow[bom.id] ?? 0) > 0
+                                    ? () => _build(bom)
+                                    : null,
+                                child: const Text('Make'),
+                              ),
+                            SizedBox(
+                              width: 40,
+                              child: _BomCard.menu(
+                                context,
+                                canManage: canManage,
+                                canTakeApart:
+                                    canBuild &&
+                                    bom.isBuildable &&
+                                    bom.totalBuilt > 0,
+                                onEdit: () => _edit(bom),
+                                onUnbuild: () => _build(bom, reverse: true),
+                                onDelete: () => _delete(bom),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                   ],
                 ),
-              ),
-              Expanded(
-                child: boms.isEmpty
-                    ? const EmptyStateWidget(
-                        icon: Icons.account_tree_rounded,
-                        title: 'No recipe here',
-                        subtitle: 'Tap "All" to see every recipe.',
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                        itemCount: boms.length,
-                        itemBuilder: (context, i) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _BomCard(
-                            bom: boms[i],
-                            index: i,
-                            canManage: canManage,
-                            canBuild: canBuild,
-                            onEdit: () => context.pushAppRoute(
-                              AppRoutes.bomEditor,
-                              extra: boms[i],
-                            ),
-                            onDelete: () => _delete(boms[i]),
-                            onBuild: () => _build(boms[i]),
-                            onUnbuild: () => _build(boms[i], reverse: true),
-                          ),
-                        ),
-                      ),
-              ),
-            ],
-          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -245,7 +410,7 @@ class _BomCard extends StatelessWidget {
 
   /// "Makes 5 Masala Peanuts 200g from 3 parts, 200 made so far". The product
   /// is left out when the recipe has the same name.
-  String get _facts {
+  static String factsOf(BomModel bom) {
     final product = bom.outputProductName.trim();
     final sameName =
         product.isEmpty ||
@@ -257,6 +422,46 @@ class _BomCard extends StatelessWidget {
       if (bom.totalBuilt > 0) '${bom.totalBuilt} made so far',
     ].join(', ');
   }
+
+  static Widget badge(BuildContext context, BomModel bom) => StatusBadge(
+    bom.statusLabel,
+    color: bom.status == BomStatus.active
+        ? AppTheme.success(context)
+        : AppTheme.textSec(context),
+  );
+
+  /// Null when there is nothing in it for this person.
+  static Widget? menu(
+    BuildContext context, {
+    required bool canManage,
+    required bool canTakeApart,
+    required VoidCallback onEdit,
+    required VoidCallback onUnbuild,
+    required VoidCallback onDelete,
+  }) => !canManage && !canTakeApart
+      ? null
+      : PopupMenuButton<VoidCallback>(
+          tooltip: 'More',
+          icon: Icon(
+            Icons.more_vert_rounded,
+            color: AppTheme.iconMute(context),
+          ),
+          onSelected: (action) => action(),
+          itemBuilder: (context) => [
+            if (canManage)
+              PopupMenuItem(value: onEdit, child: const Text('Edit')),
+            if (canTakeApart)
+              PopupMenuItem(value: onUnbuild, child: const Text('Take apart')),
+            if (canManage)
+              PopupMenuItem(
+                value: onDelete,
+                child: Text(
+                  'Delete',
+                  style: TextStyle(color: AppTheme.danger(context)),
+                ),
+              ),
+          ],
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -289,42 +494,18 @@ class _BomCard extends StatelessWidget {
               )
             : ProductAvatar.of(output),
         title: bom.name,
-        subtitle: _facts,
-        badges: [
-          StatusBadge(
-            bom.statusLabel,
-            color: bom.status == BomStatus.active
-                ? AppTheme.success(context)
-                : AppTheme.textSec(context),
-          ),
-        ],
+        subtitle: factsOf(bom),
+        badges: [badge(context, bom)],
         onTap: canManage ? onEdit : null,
         trailing: !hasMenu
             ? null
-            : PopupMenuButton<VoidCallback>(
-                tooltip: 'More',
-                icon: Icon(
-                  Icons.more_vert_rounded,
-                  color: AppTheme.iconMute(context),
-                ),
-                onSelected: (action) => action(),
-                itemBuilder: (context) => [
-                  if (canManage)
-                    PopupMenuItem(value: onEdit, child: const Text('Edit')),
-                  if (canTakeApart)
-                    PopupMenuItem(
-                      value: onUnbuild,
-                      child: const Text('Take apart'),
-                    ),
-                  if (canManage)
-                    PopupMenuItem(
-                      value: onDelete,
-                      child: Text(
-                        'Delete',
-                        style: TextStyle(color: AppTheme.danger(context)),
-                      ),
-                    ),
-                ],
+            : menu(
+                context,
+                canManage: canManage,
+                canTakeApart: canTakeApart,
+                onEdit: onEdit,
+                onUnbuild: onUnbuild,
+                onDelete: onDelete,
               ),
         footer: bom.status == BomStatus.archived
             ? null

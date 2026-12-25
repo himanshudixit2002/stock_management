@@ -6,6 +6,7 @@ import '../../config/theme.dart';
 import '../../models/role_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/role_provider.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
@@ -15,7 +16,10 @@ import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
+import '../../widgets/show_sheet.dart';
+import '../settings/settings_page_shell.dart';
 import 'role_look.dart';
 
 class RoleListScreen extends StatelessWidget {
@@ -65,29 +69,58 @@ class _RoleListBody extends StatelessWidget {
         subtitle: 'Roles will appear here once created.',
       ),
       constrainWidth: false,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: RefreshIndicator(
-            color: AppTheme.primary(context),
-            onRefresh: () => _refresh(context),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                Responsive.horizontalPadding(context),
-                0,
-                Responsive.horizontalPadding(context),
-                100,
-              ),
-              children: _buildRoleSections(systemRoles, customRoles),
-            ),
-          ),
+      maxWidth: settingsWidth,
+      body: PageWidth(
+        child: RefreshIndicator(
+          color: AppTheme.primary(context),
+          onRefresh: () => _refresh(context),
+          child: Desk.of(context)
+              ? _buildTable(context, [...systemRoles, ...customRoles])
+              : ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    Responsive.horizontalPadding(context),
+                    0,
+                    Responsive.horizontalPadding(context),
+                    100,
+                  ),
+                  children: _buildRoleSections(systemRoles, customRoles),
+                ),
         ),
       ),
     );
   }
+
+  Widget _buildTable(BuildContext context, List<RoleModel> roles) =>
+      Records<RoleModel>(
+        records: roles,
+        idOf: (role) => role.id,
+        groupOf: (role) => role.isSystem ? 'Ready to use' : 'Made by you',
+        onOpen: (role) =>
+            Navigator.pushNamed(context, AppRoutes.roleEditor, arguments: role),
+        card: (_, role) => _RoleCard(role: role),
+        top: 4,
+        rowHeight: 56,
+        columns: [
+          RecordColumn(
+            'Role',
+            flex: 5,
+            by: (role) => role.name.toLowerCase(),
+            cell: (_, role) => NameCell(
+              role.name,
+              picture: ToyBlock(icon: role.icon, color: role.paint, size: 36),
+              line: role.description,
+            ),
+          ),
+          RecordColumn(
+            'What they can do',
+            flex: 3,
+            by: (role) => role.enabledCount,
+            cell: (_, role) => _RoleBar(role: role),
+          ),
+          RecordColumn('', width: 44, cell: (_, role) => _RoleMenu(role: role)),
+        ],
+      );
 
   List<Widget> _buildRoleSections(
     List<RoleModel> systemRoles,
@@ -138,7 +171,7 @@ class _RoleListBody extends StatelessWidget {
   }
 
   void _showInfoSheet(BuildContext context) {
-    showModalBottomSheet(
+    showSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -193,54 +226,74 @@ class _RoleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final can = role.enabledCount;
-    final all = role.totalCount;
     return RecordCard(
       leading: ToyBlock(icon: role.icon, color: role.paint, size: 44),
       title: role.name,
       subtitle: role.description,
-      trailing: _buildPopupMenu(context),
+      trailing: _RoleMenu(role: role),
       footer: Padding(
         // The card leaves less room on the side of its menu.
         padding: const EdgeInsets.only(right: 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: all == 0 ? 0 : (can / all).clamp(0.0, 1.0),
-                  minHeight: 6,
-                  color: AppTheme.adaptiveAccent(context, role.paint),
-                  backgroundColor: AppTheme.well(context),
-                ),
-              ),
-            ),
-            // As wide on every card, so that the bars can be compared.
-            SizedBox(
-              width: MediaQuery.textScalerOf(context).scale(122),
-              child: Text(
-                can >= all ? 'Can do everything' : 'Can do $can of $all',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: AppTheme.tabular,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-            ),
-          ],
-        ),
+        child: _RoleBar(role: role),
       ),
       onTap: () =>
           Navigator.pushNamed(context, AppRoutes.roleEditor, arguments: role),
     );
   }
+}
 
-  Widget _buildPopupMenu(BuildContext context) {
+/// How much of the app is open to a role.
+class _RoleBar extends StatelessWidget {
+  const _RoleBar({required this.role});
+
+  final RoleModel role;
+
+  @override
+  Widget build(BuildContext context) {
+    final can = role.enabledCount;
+    final all = role.totalCount;
+    return Row(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: all == 0 ? 0 : (can / all).clamp(0.0, 1.0),
+              minHeight: 6,
+              color: AppTheme.adaptiveAccent(context, role.paint),
+              backgroundColor: AppTheme.well(context),
+            ),
+          ),
+        ),
+        // As wide on every card, so that the bars can be compared.
+        SizedBox(
+          width: MediaQuery.textScalerOf(context).scale(122),
+          child: Text(
+            can >= all ? 'Can do everything' : 'Can do $can of $all',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              fontFeatures: AppTheme.tabular,
+              color: AppTheme.textSec(context),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Change, copy and delete.
+class _RoleMenu extends StatelessWidget {
+  const _RoleMenu({required this.role});
+
+  final RoleModel role;
+
+  @override
+  Widget build(BuildContext context) {
     final isOwnerRole = role.id == RoleModel.ownerRoleId;
     return PopupMenuButton<String>(
       tooltip: 'More',

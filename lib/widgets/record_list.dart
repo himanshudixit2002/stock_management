@@ -14,6 +14,7 @@ class RecordList extends StatelessWidget {
     required this.count,
     required this.card,
     this.head,
+    this.foot,
     this.controller,
     this.top = 8,
     this.bottom = 96,
@@ -24,6 +25,9 @@ class RecordList extends StatelessWidget {
 
   /// Scrolls away with the records: their totals, a note.
   final Widget? head;
+
+  /// After the last one: "Show more".
+  final Widget? foot;
   final ScrollController? controller;
   final double top;
 
@@ -45,6 +49,7 @@ class RecordList extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final columns = columnsFor(box.maxWidth - 2 * side);
+        final rows = (count / columns).ceil();
         return ListView.builder(
           controller: controller,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -54,7 +59,7 @@ class RecordList extends StatelessWidget {
             side,
             bottom + MediaQuery.paddingOf(context).bottom,
           ),
-          itemCount: first + (count / columns).ceil(),
+          itemCount: first + rows + (foot == null ? 0 : 1),
           itemBuilder: (context, position) {
             if (position < first) {
               return Padding(
@@ -63,6 +68,7 @@ class RecordList extends StatelessWidget {
               );
             }
             final row = position - first;
+            if (row == rows) return foot;
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: AnimatedListItem(

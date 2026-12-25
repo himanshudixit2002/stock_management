@@ -8,6 +8,7 @@ import '../../../utils/product_look.dart';
 import '../../../utils/responsive.dart';
 import '../../../widgets/empty_state_widget.dart';
 import '../../../widgets/product_visuals.dart';
+import '../../../widgets/show_sheet.dart';
 import 'dashboard_panel.dart';
 
 /// What is finished and what is running low, over the page one is on.
@@ -16,12 +17,12 @@ import 'dashboard_panel.dart';
 void showLowStock(BuildContext context, {ValueChanged<ProductModel>? onOpen}) {
   final goods = [...context.read<ProductProvider>().lowStockProducts]
     ..sort((a, b) => a.availableQuantity.compareTo(b.availableQuantity));
-  showModalBottomSheet<void>(
+  showSheet<void>(
     context: context,
     constraints: Responsive.sheetConstraints(context),
     isScrollControlled: true,
     backgroundColor: AppTheme.surface(context),
-    builder: (sheet) => DraggableScrollableSheet(
+    builder: (sheet) => SheetPages(
       initialChildSize: 0.6,
       minChildSize: 0.3,
       maxChildSize: 0.9,
@@ -62,16 +63,7 @@ class LowStockList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 10),
-        Center(
-          child: Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppTheme.dividerStrongC(context),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
+        Center(child: const SheetHandle(width: 40)),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
           child: Column(
@@ -119,29 +111,35 @@ class LowStockList extends StatelessWidget {
                   ),
                   itemCount: goods.length,
                   separatorBuilder: (_, _) => DashboardRow.line,
-                  itemBuilder: (context, i) => _row(context, goods[i]),
+                  itemBuilder: (context, i) => row(
+                    context,
+                    goods[i],
+                    onTap: onOpen == null ? null : () => onOpen!(goods[i]),
+                  ),
                 ),
         ),
       ],
     );
   }
 
-  Widget _row(BuildContext context, ProductModel product) {
-    final open = onOpen;
-    return DashboardRow(
-      look: ProductLook.of(product),
-      name: product.name,
-      facts: [
-        product.kindLabel,
-        ...product.locations,
-        // Without it a red "48 pcs" makes no sense.
-        if (product.heldQuantity > 0)
-          '${product.formatQuantity(product.heldQuantity)} kept aside',
-      ],
-      figure: product.formatQuantity(product.quantity),
-      color: product.stockLevel.color(context),
-      words: product.isOutOfStock ? 'finished' : 'running low',
-      onTap: open == null ? null : () => open(product),
-    );
-  }
+  /// One of them, here and in the panel beside the shelves.
+  static Widget row(
+    BuildContext context,
+    ProductModel product, {
+    VoidCallback? onTap,
+  }) => DashboardRow(
+    look: ProductLook.of(product),
+    name: product.name,
+    facts: [
+      product.kindLabel,
+      ...product.locations,
+      // Without it a red "48 pcs" makes no sense.
+      if (product.heldQuantity > 0)
+        '${product.formatQuantity(product.heldQuantity)} kept aside',
+    ],
+    figure: product.formatQuantity(product.quantity),
+    color: product.stockLevel.color(context),
+    words: product.isOutOfStock ? 'finished' : 'running low',
+    onTap: onTap,
+  );
 }

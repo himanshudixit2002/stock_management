@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../models/product_model.dart';
 import '../../models/transfer_order_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
@@ -15,6 +16,9 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/pack_quantity_field.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
@@ -43,6 +47,7 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
   String _to = '';
   DateTime? _expectedAt;
   List<TransferOrderLine> _lines = [];
+  final _cursor = OrderCursor();
 
   bool get _isEditing => widget.order != null;
 
@@ -72,6 +77,7 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
     _carrier.dispose();
     _tracking.dispose();
     _notes.dispose();
+    _cursor.dispose();
     super.dispose();
   }
 
@@ -87,17 +93,37 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
       showInfoSnackBar(context, '${picked.name} is already on this transfer.');
       return;
     }
-    setState(() {
-      _lines = [
-        ..._lines,
-        TransferOrderLine(
-          productId: picked.id,
-          productName: picked.name,
-          unit: picked.unit,
-          quantity: 1,
-        ),
-      ];
-    });
+    _add(picked);
+  }
+
+  void _add(ProductModel picked) => setState(() {
+    _lines = [
+      ..._lines,
+      TransferOrderLine(
+        productId: picked.id,
+        productName: picked.name,
+        unit: picked.unit,
+        quantity: 1,
+      ),
+    ];
+  });
+
+  void _setLine(int at, TransferOrderLine line) =>
+      setState(() => _lines = [..._lines]..[at] = line);
+
+  void _takeLine(int at) => setState(() => _lines = [..._lines]..removeAt(at));
+
+  /// Found by typing on a computer: a new line with one of it, or one more where
+  /// it is on the transfer already. Then the cursor stands in how many.
+  void _put(ProductModel product) {
+    var at = _lines.indexWhere((l) => l.productId == product.id);
+    if (at == -1) {
+      _add(product);
+      at = _lines.length - 1;
+    } else {
+      _setLine(at, _lines[at].copyWith(quantity: _lines[at].quantity + 1));
+    }
+    _cursor.toMany(at);
   }
 
   Future<void> _pickExpected() async {
@@ -192,138 +218,223 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
       (value) => setState(() => _to = value),
     );
 
+    final fromTo = Row(
+      children: [
+        Expanded(child: from),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Icon(
+            Icons.arrow_forward_rounded,
+            size: 18,
+            color: AppTheme.iconMute(context),
+          ),
+        ),
+        Expanded(child: to),
+      ],
+    );
+    final date = OrderDateField(
+      label: _expectedAt == null ? 'Expected on (optional)' : 'Expected on',
+      date: _expectedAt,
+      onTap: _pickExpected,
+      onClear: () => setState(() => _expectedAt = null),
+    );
+    final save = ShimmerButton(
+      onPressed: busy ? null : _save,
+      icon: Icons.save_rounded,
+      label: busy
+          ? 'Saving…'
+          : _isEditing
+          ? 'Save changes'
+          : 'Save draft',
+    );
+    const about = OrderSmallPrint(
+      'Making a draft does not change stock. Stock goes out only when '
+      'you send it.',
+    );
+
     return AppScreenScaffold(
       icon: Icons.local_shipping_rounded,
       title: _isEditing ? 'Edit transfer' : 'New transfer',
+      maxWidth: FormSides.widest,
       body: Form(
         key: _formKey,
-        child: ResponsiveBody(
-          useFormWidth: true,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            children: [
-              FormSection(
-                title: 'From and to',
-                icon: Icons.route_rounded,
-                index: 0,
-                children: [
-                  // Side by side on a small phone, of "Main Store" an "M" is left.
-                  if (orderTight(context)) ...[
-                    from,
-                    to,
-                  ] else
-                    Row(
-                      children: [
-                        Expanded(child: from),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 18,
-                            color: AppTheme.iconMute(context),
-                          ),
-                        ),
-                        Expanded(child: to),
-                      ],
-                    ),
-                  OrderDateField(
-                    label: _expectedAt == null
-                        ? 'Expected on (optional)'
-                        : 'Expected on',
-                    date: _expectedAt,
-                    onTap: _pickExpected,
-                    onClear: () => setState(() => _expectedAt = null),
-                  ),
-                  CustomTextField(
-                    controller: _reference,
-                    label: 'Reference (optional)',
-                    hint: 'Your own docket or challan number',
-                  ),
-                ],
+        child: FormSides(
+          sideWidth: orderSideWidth(context),
+          main: orderApart([
+            OrderPanel(children: [fromTo]),
+            OrderPanel(
+              title: 'What is moving',
+              children: [_buildTable(products)],
+            ),
+          ]),
+          side: orderApart([
+            GlassPanel(
+              useContentVariant: true,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              child: OrderSum(
+                'In all',
+                howMany(_lines.fold(0, (sum, l) => sum + l.quantity), 'unit'),
+                strong: true,
               ),
-              FormSection(
-                title: 'What is moving',
-                icon: Icons.inventory_2_rounded,
-                index: 1,
-                children: [
-                  for (var i = 0; i < _lines.length; i++) ...[
-                    if (i > 0) const Divider(height: 9),
-                    _LineEditor(
-                      key: ValueKey('${_lines[i].productId}-$i'),
-                      line: _lines[i],
-                      from: _from,
-                      // What the source location can actually spare right now,
-                      // so an over-quantity is caught here rather than at
-                      // dispatch.
-                      available: products
-                          .where((p) => p.id == _lines[i].productId)
-                          .map((p) => p.availableAtLocation(_from))
-                          .firstOrNull,
-                      onChanged: (line) => setState(() {
-                        final next = [..._lines];
-                        next[i] = line;
-                        _lines = next;
-                      }),
-                      onRemove: () => setState(() {
-                        final next = [..._lines]..removeAt(i);
-                        _lines = next;
-                      }),
-                    ),
-                  ],
-                  OutlinedButton.icon(
-                    onPressed: _addLine,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text(
-                      _lines.isEmpty ? 'Add a product' : 'Add another product',
-                    ),
+            ),
+            save,
+            about,
+            OrderPanel(
+              title: 'Carrier and notes',
+              children: [
+                date,
+                TextField(
+                  controller: _carrier,
+                  decoration: const InputDecoration(
+                    labelText: 'Carrier (optional)',
+                    hintText: 'Who is moving it',
                   ),
-                ],
-              ),
-              FormSection(
-                title: 'Carrier and notes',
-                icon: Icons.local_shipping_rounded,
-                index: 2,
-                children: [
-                  CustomTextField(
-                    controller: _carrier,
-                    label: 'Carrier (optional)',
-                    hint: 'Who is moving it',
-                  ),
-                  CustomTextField(
-                    controller: _tracking,
-                    label: 'Tracking number (optional)',
-                    hint: 'Vehicle number, LR number, tracking id',
-                  ),
-                  CustomTextField(
-                    controller: _notes,
-                    label: 'Notes',
-                    maxLines: 3,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ShimmerButton(
-                onPressed: busy ? null : _save,
-                icon: Icons.save_rounded,
-                label: busy
-                    ? 'Saving…'
-                    : _isEditing
-                    ? 'Save changes'
-                    : 'Save draft',
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Making a draft does not change stock. Stock goes out only when '
-                'you send it.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.4,
-                  color: AppTheme.textSec(context),
                 ),
-              ),
-            ],
-          ),
+                TextField(
+                  controller: _tracking,
+                  decoration: const InputDecoration(
+                    labelText: 'Tracking number (optional)',
+                    hintText: 'Vehicle number, LR number, tracking id',
+                  ),
+                ),
+                TextField(
+                  controller: _reference,
+                  decoration: const InputDecoration(
+                    labelText: 'Reference (optional)',
+                    hintText: 'Your own docket or challan number',
+                  ),
+                ),
+                TextField(
+                  controller: _notes,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes',
+                    alignLabelWithHint: true,
+                  ),
+                  maxLines: 3,
+                ),
+              ],
+            ),
+          ]),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          narrow: [
+            FormSection(
+              title: 'From and to',
+              icon: Icons.route_rounded,
+              index: 0,
+              children: [
+                // Side by side on a small phone, of "Main Store" an "M" is left.
+                if (orderTight(context)) ...[from, to] else fromTo,
+                date,
+                CustomTextField(
+                  controller: _reference,
+                  label: 'Reference (optional)',
+                  hint: 'Your own docket or challan number',
+                ),
+              ],
+            ),
+            FormSection(
+              title: 'What is moving',
+              icon: Icons.inventory_2_rounded,
+              index: 1,
+              children: [
+                for (var i = 0; i < _lines.length; i++) ...[
+                  if (i > 0) const Divider(height: 9),
+                  _LineEditor(
+                    key: ValueKey('${_lines[i].productId}-$i'),
+                    line: _lines[i],
+                    product: _productOf(_lines[i], products),
+                    from: _from,
+                    onChanged: (line) => _setLine(i, line),
+                    onRemove: () => _takeLine(i),
+                  ),
+                ],
+                OutlinedButton.icon(
+                  onPressed: _addLine,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(
+                    _lines.isEmpty ? 'Add a product' : 'Add another product',
+                  ),
+                ),
+              ],
+            ),
+            FormSection(
+              title: 'Carrier and notes',
+              icon: Icons.local_shipping_rounded,
+              index: 2,
+              children: [
+                CustomTextField(
+                  controller: _carrier,
+                  label: 'Carrier (optional)',
+                  hint: 'Who is moving it',
+                ),
+                CustomTextField(
+                  controller: _tracking,
+                  label: 'Tracking number (optional)',
+                  hint: 'Vehicle number, LR number, tracking id',
+                ),
+                CustomTextField(
+                  controller: _notes,
+                  label: 'Notes',
+                  maxLines: 3,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            save,
+            const SizedBox(height: 12),
+            about,
+          ],
         ),
+      ),
+    );
+  }
+
+  static ProductModel? _productOf(
+    TransferOrderLine line,
+    List<ProductModel> products,
+  ) => products.where((p) => p.id == line.productId).firstOrNull;
+
+  /// The goods as a table: a product by its name or its code, how many, Enter,
+  /// and the next one.
+  Widget _buildTable(List<ProductModel> products) {
+    final packed = _lines.any(
+      (l) => _productOf(l, products)?.hasPackUnit ?? false,
+    );
+    return OrderTable(
+      columns: [
+        const OrderColumn.name(),
+        OrderCountFields.column(packed: packed),
+      ],
+      count: _lines.length,
+      keyOf: (i) => ValueKey('${_lines[i].productId}-$i'),
+      onRemove: _takeLine,
+      cells: (context, i) {
+        final line = _lines[i];
+        final product = _productOf(line, products);
+        final (there, over) = _stockAt(_from, line, product);
+        return [
+          GoodsName(
+            line.productName,
+            line: there,
+            lineColor: over ? AppTheme.danger(context) : null,
+          ),
+          OrderCountCell(
+            quantity: line.quantity,
+            product: product,
+            unit: line.unit,
+            besidePacks: packed,
+            focusNode: _cursor.many(i),
+            onChanged: (many) => _setLine(i, line.copyWith(quantity: many)),
+            onDone: _cursor.toGoods,
+          ),
+        ];
+      },
+      foot: GoodsSearch(
+        focusNode: _cursor.goods,
+        products: products,
+        showPrice: false,
+        autofocus: !_isEditing,
+        onPicked: _put,
       ),
     );
   }
@@ -350,19 +461,34 @@ class _CreateTransferOrderScreenState extends State<CreateTransferOrderScreen> {
   );
 }
 
+/// What the place it leaves can spare right now, and whether that is too little:
+/// caught here, and not when it is sent.
+(String, bool tooLittle) _stockAt(
+  String from,
+  TransferOrderLine line,
+  ProductModel? product,
+) {
+  if (product == null) return ('Stock not known', false);
+  final available = product.availableAtLocation(from);
+  final there = '${product.formatQuantity(available)} in $from';
+  return line.quantity > available ? ('Only $there', true) : (there, false);
+}
+
 class _LineEditor extends StatefulWidget {
   const _LineEditor({
     super.key,
     required this.line,
+    required this.product,
     required this.from,
-    required this.available,
     required this.onChanged,
     required this.onRemove,
   });
 
   final TransferOrderLine line;
+
+  /// Null for one that is not in the shop any more.
+  final ProductModel? product;
   final String from;
-  final int? available;
   final ValueChanged<TransferOrderLine> onChanged;
   final VoidCallback onRemove;
 
@@ -383,18 +509,10 @@ class _LineEditorState extends State<_LineEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final available = widget.available;
-    final over = available != null && widget.line.quantity > available;
     // Moved by the box when the product comes in boxes; the line holds pieces.
-    final product = context
-        .watch<ProductProvider>()
-        .analyticsProducts
-        .where((p) => p.id == widget.line.productId)
-        .firstOrNull;
+    final product = widget.product;
     final packed = product != null && product.hasPackUnit;
-    final there = available == null
-        ? 'Stock not known'
-        : '${product?.formatQuantity(available) ?? available} in ${widget.from}';
+    final (there, over) = _stockAt(widget.from, widget.line, product);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -402,7 +520,7 @@ class _LineEditorState extends State<_LineEditor> {
       children: [
         OrderLine(
           name: widget.line.productName,
-          words: over ? 'Only $there' : there,
+          words: there,
           wordsColor: over ? AppTheme.danger(context) : null,
           trailing: IconButton(
             onPressed: widget.onRemove,

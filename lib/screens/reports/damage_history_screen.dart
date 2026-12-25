@@ -14,11 +14,14 @@ import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
+import '../../widgets/records.dart';
 import 'report_data.dart';
 import 'reports_screen.dart' show RankRow;
 import 'widgets/report_kit.dart';
+import '../../widgets/show_sheet.dart';
 
 /// What was spoiled, broken or thrown away, and what it cost the shop.
 class DamageHistoryScreen extends StatelessWidget {
@@ -75,10 +78,113 @@ class DamageHistoryScreen extends StatelessWidget {
     final reasons = byReason.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
+    final desk = ReportPage.onDesk(context);
+    final answer = [
+      if (rows.isNotEmpty) ...[
+        ReportCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Lost, ${range.dates}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+              Text(
+                reportMoney(symbol, money),
+                style: TextStyle(
+                  fontFamily: AppTheme.displayFamily,
+                  fontSize: 34,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTheme.tabular,
+                  color: AppTheme.danger(context),
+                ),
+              ),
+              Text(
+                [
+                  pieces == 1 ? '1 piece' : '$pieces pieces',
+                  if (was > 0.5)
+                    '${reportMoney(symbol, was)} in the days before',
+                ].join(', '),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ReportCard(
+          title: 'What was lost the most',
+          child: Column(
+            children: [
+              for (final e in items.take(6))
+                RankRow(
+                  look: products[e.key] == null
+                      ? ProductLook.named(e.value.$1)
+                      : ProductLook.of(products[e.key]!),
+                  name: e.value.$1,
+                  share: items.first.value.$3 <= 0
+                      ? 0
+                      : e.value.$3 / items.first.value.$3,
+                  value: reportMoney(symbol, e.value.$3),
+                  hint: e.value.$2 == 1 ? '1 piece' : '${e.value.$2} pieces',
+                  onTap: _open(context, products[e.key]),
+                ),
+            ],
+          ),
+        ),
+        if (reasons.length > 1)
+          ReportCard(
+            title: 'Why',
+            child: Column(
+              children: [
+                for (final e in reasons.take(6))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            e.key,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppTheme.textPri(context),
+                            ),
+                          ),
+                        ),
+                        Text(
+                          reportMoney(symbol, e.value),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: AppTheme.tabular,
+                            color: AppTheme.textPri(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    ];
     return ReportPage(
       title: 'Damage report',
       onlyLoadedStock: true,
+      maxWidth: desk ? ReportPage.widest : 860,
       actions: const [HideAmountsButton()],
+      side: answer,
+      table: !desk || rows.isEmpty
+          ? null
+          : (context, foot) => _table(context, rows, products, lost, foot),
       children: [
         if (rows.isEmpty)
           const ReportCard(
@@ -88,99 +194,7 @@ class DamageHistoryScreen extends StatelessWidget {
             ),
           )
         else ...[
-          ReportCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Lost, ${range.dates}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-                Text(
-                  reportMoney(symbol, money),
-                  style: TextStyle(
-                    fontFamily: AppTheme.displayFamily,
-                    fontSize: 34,
-                    height: 1.25,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: AppTheme.tabular,
-                    color: AppTheme.danger(context),
-                  ),
-                ),
-                Text(
-                  [
-                    pieces == 1 ? '1 piece' : '$pieces pieces',
-                    if (was > 0.5)
-                      '${reportMoney(symbol, was)} in the days before',
-                  ].join(', '),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ReportCard(
-            title: 'What was lost the most',
-            child: Column(
-              children: [
-                for (final e in items.take(6))
-                  RankRow(
-                    look: products[e.key] == null
-                        ? ProductLook.named(e.value.$1)
-                        : ProductLook.of(products[e.key]!),
-                    name: e.value.$1,
-                    share: items.first.value.$3 <= 0
-                        ? 0
-                        : e.value.$3 / items.first.value.$3,
-                    value: reportMoney(symbol, e.value.$3),
-                    hint: e.value.$2 == 1 ? '1 piece' : '${e.value.$2} pieces',
-                    onTap: _open(context, products[e.key]),
-                  ),
-              ],
-            ),
-          ),
-          if (reasons.length > 1)
-            ReportCard(
-              title: 'Why',
-              child: Column(
-                children: [
-                  for (final e in reasons.take(6))
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              e.key,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: AppTheme.textPri(context),
-                              ),
-                            ),
-                          ),
-                          Text(
-                            reportMoney(symbol, e.value),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: AppTheme.tabular,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          ...answer,
           ReportCard(
             title: rows.length == 1 ? '1 entry' : '${rows.length} entries',
             padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
@@ -206,14 +220,161 @@ class DamageHistoryScreen extends StatelessWidget {
     );
   }
 
-  static VoidCallback? _open(BuildContext context, ProductModel? product) =>
-      product == null
+  /// Every entry in columns, day by day.
+  Widget _table(
+    BuildContext context,
+    List<StockTransactionModel> rows,
+    Map<String, ProductModel> products,
+    double Function(StockTransactionModel t) lost,
+    Widget? foot,
+  ) {
+    final symbol = Money.symbolOf(context);
+    final places = context.watch<SettingsProvider>().locations.length;
+    ProductLook look(StockTransactionModel t) => products[t.productId] == null
+        ? ProductLook.named(t.productName)
+        : ProductLook.of(products[t.productId]!);
+    return Records<StockTransactionModel>(
+      records: rows,
+      idOf: (t) => t.id,
+      top: 4,
+      foot: foot,
+      onOpen: (t) => _open(context, products[t.productId], id: t.id)?.call(),
+      card: (context, t) => ReportCard(
+        padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+        child: _DamageTile(
+          txn: t,
+          lost: reportMoney(symbol, lost(t)),
+          look: look(t),
+          onTap: _open(context, products[t.productId], id: t.id),
+        ),
+      ),
+      columns: [
+        RecordColumn(
+          'Item',
+          flex: 3,
+          by: (t) => t.productName.toLowerCase(),
+          cell: (context, t) => NameCell(
+            t.productName.isEmpty ? 'Removed item' : t.productName,
+            picture: ProductAvatar(look: look(t), size: 36),
+            line: [
+              if (!Records.roomFor(context, 620))
+                AppDates.of('d MMM').format(t.date),
+              if (places > 1 && !Records.roomFor(context, 860)) t.location,
+            ].where((w) => w.isNotEmpty).join(', '),
+          ),
+        ),
+        RecordColumn(
+          'When',
+          width: 116,
+          from: 620,
+          by: (t) => t.date,
+          cell: (_, t) => TextCell(AppDates.of('d MMM, h:mm a').format(t.date)),
+        ),
+        RecordColumn(
+          'Why',
+          by: (t) => t.reason.toLowerCase(),
+          cell: (_, t) =>
+              Tooltip(message: t.reason.trim(), child: TextCell(t.reason)),
+        ),
+        if (places > 1)
+          RecordColumn(
+            'Where',
+            width: 110,
+            from: 860,
+            by: (t) => t.location.toLowerCase(),
+            cell: (_, t) => TextCell(t.location),
+          ),
+        RecordColumn(
+          'Who',
+          width: 110,
+          from: 720,
+          by: (t) => t.userName.toLowerCase(),
+          cell: (_, t) => TextCell(t.userName),
+        ),
+        RecordColumn(
+          'Pieces',
+          width: 58,
+          end: true,
+          by: (t) => t.quantity,
+          cell: (_, t) => FigureCell('${t.quantity}', strong: false),
+        ),
+        RecordColumn(
+          'Lost',
+          width: 92,
+          end: true,
+          by: lost,
+          cell: (context, t) => FigureCell(
+            reportMoney(symbol, lost(t)),
+            color: AppTheme.danger(context),
+          ),
+        ),
+        if (places > 1)
+          RecordColumn(
+            '',
+            width: 40,
+            cell: (context, t) => IconButton(
+              tooltip: 'Change the place',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.edit_location_alt_rounded, size: 20),
+              onPressed: () => _changePlace(context, t),
+            ),
+          ),
+      ],
+    );
+  }
+
+  static VoidCallback? _open(
+    BuildContext context,
+    ProductModel? product, {
+    String? id,
+  }) => product == null
       ? null
-      : () => Navigator.pushNamed(
+      : () => openRecord(
           context,
           AppRoutes.productDetail,
           arguments: product,
+          id: id ?? product.id,
         );
+}
+
+Future<void> _changePlace(
+  BuildContext context,
+  StockTransactionModel txn,
+) async {
+  final stockProvider = context.read<StockProvider>();
+  final settingsProvider = context.read<SettingsProvider>();
+  final productProvider = context.read<ProductProvider>();
+
+  final settingsLocations = settingsProvider.locations;
+  final productLocations = productProvider.availableLocationsFromProducts;
+  final allLocations = <String>{
+    ...settingsLocations,
+    ...productLocations,
+    if (txn.location.isNotEmpty) txn.location,
+  }.toList()..sort();
+
+  final loc = await showSheet<String>(
+    context: context,
+    constraints: Responsive.sheetConstraints(context),
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _DamageLocationSheet(
+      productName: txn.productName,
+      currentLocation: txn.location,
+      allLocations: allLocations,
+    ),
+  );
+  if (loc == null || loc.isEmpty || loc == txn.location || !context.mounted) {
+    return;
+  }
+  final ok = await stockProvider.updateTransactionLocation(txn.id, loc);
+  if (context.mounted && !ok) {
+    showInfoSnackBar(
+      context,
+      stockProvider.errorMessage ?? 'Could not update location',
+    );
+  }
 }
 
 class _DamageTile extends StatelessWidget {
@@ -228,43 +389,6 @@ class _DamageTile extends StatelessWidget {
   final String lost;
   final ProductLook look;
   final VoidCallback? onTap;
-
-  Future<void> _showChangeLocationSheet(BuildContext context) async {
-    final stockProvider = context.read<StockProvider>();
-    final settingsProvider = context.read<SettingsProvider>();
-    final productProvider = context.read<ProductProvider>();
-
-    final settingsLocations = settingsProvider.locations;
-    final productLocations = productProvider.availableLocationsFromProducts;
-    final allLocations = <String>{
-      ...settingsLocations,
-      ...productLocations,
-      if (txn.location.isNotEmpty) txn.location,
-    }.toList()..sort();
-
-    final loc = await showModalBottomSheet<String>(
-      context: context,
-      constraints: Responsive.sheetConstraints(context),
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _DamageLocationSheet(
-        productName: txn.productName,
-        currentLocation: txn.location,
-        allLocations: allLocations,
-      ),
-    );
-    if (loc == null || loc.isEmpty || loc == txn.location || !context.mounted) {
-      return;
-    }
-    final ok = await stockProvider.updateTransactionLocation(txn.id, loc);
-    if (context.mounted && !ok) {
-      showInfoSnackBar(
-        context,
-        stockProvider.errorMessage ?? 'Could not update location',
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -332,7 +456,7 @@ class _DamageTile extends StatelessWidget {
               IconButton(
                 tooltip: 'Change the place',
                 icon: const Icon(Icons.edit_location_alt_rounded, size: 20),
-                onPressed: () => _showChangeLocationSheet(context),
+                onPressed: () => _changePlace(context, txn),
               )
             else
               const SizedBox(width: 8),
@@ -386,7 +510,7 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
         ),
         child: SafeArea(
           top: false,
-          child: DraggableScrollableSheet(
+          child: SheetPages(
             initialChildSize: 0.5,
             minChildSize: 0.35,
             maxChildSize: 0.85,
@@ -394,14 +518,7 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
             builder: (_, scrollController) => Column(
               children: [
                 const SizedBox(height: 10),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.dividerStrongC(context),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
+                const SheetHandle(width: 40),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 10, 8),
                   child: Row(

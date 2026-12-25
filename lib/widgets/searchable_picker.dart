@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../config/theme.dart';
 import '../utils/responsive.dart';
 import 'animations.dart';
+import 'show_sheet.dart';
 
 class PickerItem {
   final String value;
@@ -35,7 +36,7 @@ Future<String?> showSearchablePicker({
   String? addNewLabel,
   String? addNewValue,
 }) {
-  return showModalBottomSheet<String>(
+  return showSheet<String>(
     context: context,
     constraints: Responsive.sheetConstraints(context),
     isScrollControlled: true,
@@ -106,6 +107,7 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
     final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
     final primary = AppTheme.primary(context);
+    final inMiddle = SheetInMiddle.isHere(context);
 
     return Padding(
       padding: EdgeInsets.only(bottom: keyboardHeight),
@@ -118,16 +120,7 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 10),
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.dividerStrongC(context),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
+              Center(child: const SheetHandle(width: 40)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 10, 10, 4),
                 child: Row(
@@ -177,6 +170,12 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                 child: TextField(
                   controller: _searchCtrl,
+                  // On a computer the keys are there already. On a phone the
+                  // keyboard would cover the list.
+                  autofocus: inMiddle,
+                  onSubmitted: inMiddle && filtered.isNotEmpty
+                      ? (_) => Navigator.pop(context, filtered.first.value)
+                      : null,
                   keyboardType: TextInputType.text,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
@@ -228,7 +227,10 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                             padding: const EdgeInsets.only(bottom: 2),
                             child: ListTile(
                               dense: true,
-                              selected: isSelected,
+                              // Painted, as it is the one that Enter takes.
+                              selected:
+                                  isSelected ||
+                                  inMiddle && _search.isNotEmpty && i == 0,
                               selectedTileColor: AppTheme.tint(
                                 context,
                                 primary,

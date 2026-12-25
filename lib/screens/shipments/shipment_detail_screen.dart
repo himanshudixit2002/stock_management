@@ -20,7 +20,9 @@ import '../../widgets/brand/toy_block.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../orders/widgets/order_kit.dart';
+import '../../widgets/show_sheet.dart';
 import 'shipment_list_screen.dart' show ShipmentCard;
 
 /// One shipment: pick it, pack it, send it.
@@ -47,7 +49,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
   }
 
   Future<void> _editPick(ShipmentModel shipment) async {
-    final picks = await showModalBottomSheet<List<int>>(
+    final picks = await showSheet<List<int>>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -310,6 +312,31 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                   : '${line.shortPicked} missing',
               noteColor: AppTheme.warning(context),
             ),
+        ],
+        columns: [
+          const OrderColumn.name(),
+          const OrderColumn('Ordered', width: 84),
+          const OrderColumn('Picked', width: 84),
+          if (!onBench) const OrderColumn('Packed', width: 84),
+          if (shipment.status != ShipmentStatus.cancelled)
+            OrderColumn(onBench ? 'Left to pick' : 'Missing', width: 92),
+        ],
+        rows: [
+          for (final line in shipment.lines)
+            [
+              OrderName(line.productName),
+              FigureCell('${line.orderedQuantity}'),
+              FigureCell(
+                '${line.pickedQuantity}',
+                color: line.shortPicked == 0 ? AppTheme.success(context) : null,
+              ),
+              if (!onBench) FigureCell('${line.packedQuantity}'),
+              if (shipment.status != ShipmentStatus.cancelled)
+                FigureCell(
+                  line.shortPicked == 0 ? null : '${line.shortPicked}',
+                  color: AppTheme.warning(context),
+                ),
+            ],
         ],
       ),
       facts: [

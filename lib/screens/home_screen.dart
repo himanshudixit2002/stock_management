@@ -12,9 +12,11 @@ import '../providers/home_customization_provider.dart';
 import '../config/feature_map.dart';
 import '../config/feature_visibility.dart';
 import '../config/permissions.dart';
+import '../config/router.dart' show withPane;
 import '../config/theme.dart';
 import '../config/motion.dart';
 import '../models/user_model.dart';
+import '../utils/desk.dart';
 import '../utils/responsive.dart';
 import '../utils/dialogs.dart';
 import '../widgets/feature_tour.dart';
@@ -26,6 +28,7 @@ import 'ai/ask_ai_launcher.dart';
 import 'ai/widgets/nova_bot_button.dart';
 import 'settings/settings_screen.dart' deferred as settings_screen;
 import '../widgets/deferred_screen_loader.dart';
+import '../widgets/desk/desk_nav.dart';
 import '../widgets/animations.dart';
 import '../widgets/floating_bottom_nav.dart';
 import '../widgets/new_version_bar.dart';
@@ -34,6 +37,7 @@ import '../widgets/brand/toy_block.dart';
 import '../widgets/branded_splash.dart';
 import '../widgets/floating_nav_padding.dart';
 import '../widgets/neumorphic.dart';
+import '../widgets/show_sheet.dart';
 import '../models/company_plan_model.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -173,6 +177,7 @@ class HomeScreenState extends State<HomeScreen>
   void initState() {
     super.initState();
     _tabController.value = 1.0;
+    DeskNav.instance.enterShop(this, FloatingNavTabKind.home, switchToTabKind);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadAnalyticsIfNeeded(0);
       _checkFeatureTour();
@@ -181,6 +186,7 @@ class HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    DeskNav.instance.leaveShop(this);
     _tabController.dispose();
     super.dispose();
   }
@@ -196,7 +202,7 @@ class HomeScreenState extends State<HomeScreen>
       grouped.putIfAbsent(e.category, () => []).add(e);
     }
 
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: Colors.transparent,
@@ -301,6 +307,9 @@ class HomeScreenState extends State<HomeScreen>
     // Mount the active tab on demand (idempotent); previously visited tabs stay
     // in [_mountedTabs] so the IndexedStack keeps their state alive.
     _mountedTabs.add(tabs[safeIndex].kind);
+    DeskNav.instance.showsTab(tabs[safeIndex].kind);
+    // On a computer the menu stands beside every page, not only these four.
+    final hasMenu = Desk.hasMenu(context);
 
     Widget scaffold;
 
@@ -311,10 +320,12 @@ class HomeScreenState extends State<HomeScreen>
           decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
           child: Row(
             children: [
-              _buildNavigationRail(context, tabs, safeIndex, quickActions),
+              if (!hasMenu)
+                _buildNavigationRail(context, tabs, safeIndex, quickActions),
               Expanded(
+                key: const ValueKey('tabs'),
                 child: FloatingNavExtras(
-                  askAiVisible: aiAvailable,
+                  askAiVisible: aiAvailable && !hasMenu,
                   child: _tabTransition(
                     IndexedStack(
                       index: safeIndex,
@@ -329,7 +340,7 @@ class HomeScreenState extends State<HomeScreen>
             ],
           ),
         ),
-        floatingActionButton: aiAvailable
+        floatingActionButton: aiAvailable && !hasMenu
             ? _buildAskAIFab(context, isWide: true)
             : null,
       );
@@ -489,7 +500,7 @@ class HomeScreenState extends State<HomeScreen>
         if (_mountedTabs.contains(t.kind))
           KeyedSubtree(
             key: ValueKey<FloatingNavTabKind>(t.kind),
-            child: Builder(builder: t.builder),
+            child: withPane(Builder(builder: t.builder)),
           )
         else
           const SizedBox.shrink(),

@@ -5,8 +5,11 @@ import '../../config/routes.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../config/app_navigation.dart';
+import '../settings/settings_page_shell.dart';
 import '../../widgets/branded_splash.dart' show BrandLogo;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -18,6 +21,8 @@ class AboutScreen extends StatefulWidget {
 }
 
 class _AboutScreenState extends State<AboutScreen> {
+  static const double _width = 900;
+
   PackageInfo? _packageInfo;
 
   @override
@@ -35,8 +40,47 @@ class _AboutScreenState extends State<AboutScreen> {
   Widget build(BuildContext context) {
     final hPad = Responsive.horizontalPadding(context);
 
-    return Scaffold(
+    // The app at one side, what one can do about it at the other.
+    if (FormSides.fitsIn(context)) {
+      return PageScaffold(
+        maxWidth: _width,
+        appBar: AppBar(title: const Text('About')),
+        body: PageWidth(
+          width: _width,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 40),
+            children: [
+              Row(
+                spacing: 32,
+                children: [
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _buildLogoSection(context),
+                        const SizedBox(height: 20),
+                        _buildFlutterBadge(context),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _buildRateSection(context),
+                        const SizedBox(height: 12),
+                        _buildLinksSection(context),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return PageScaffold(
       backgroundColor: AppTheme.bg(context),
+      maxWidth: Responsive.formMaxWidth(context),
       appBar: AppBar(title: const Text('About')),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),

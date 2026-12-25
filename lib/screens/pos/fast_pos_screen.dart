@@ -31,6 +31,7 @@ import '../../services/counter_sale_service.dart';
 import '../../services/credit_control_service.dart';
 import '../../services/pos_draft_store.dart';
 import '../../services/thermal_receipt_pdf.dart';
+import '../../utils/desk.dart';
 import '../../utils/currency.dart';
 import '../../utils/invoice_print_format.dart';
 import '../../utils/linked_order_policy.dart';
@@ -413,11 +414,20 @@ class _CounterState extends State<_Counter> {
   bool get _typingInField =>
       FocusManager.instance.primaryFocus?.context?.widget is EditableText;
 
+  /// In a field that is not on this page: Nova stands beside it on a computer, and
+  /// a minus in a question to her took one off the bill.
+  bool get _typingElsewhere {
+    final field = Desk.writingIn;
+    return field != null &&
+        !identical(ModalRoute.of(field), ModalRoute.of(context));
+  }
+
   /// Works on key events, not focus, because a scanner types wherever it
   /// likes: over a tile, over the bill, with nothing focused at all.
   bool _onKey(KeyEvent event) {
     if (!mounted || event is KeyUpEvent) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    if (_typingElsewhere) return false;
     final key = event.logicalKey;
     final board = HardwareKeyboard.instance;
     if (event is KeyDownEvent) {
